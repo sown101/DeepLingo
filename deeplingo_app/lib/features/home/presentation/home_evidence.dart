@@ -35,71 +35,77 @@ class HomeEvidence extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final s = ReviewStrings.of(context);
-    return AppCard(
-      variant: AppCardVariant.elevated,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          if (showActivity)
-            if (calendarFailed)
-              _Failed(
-                message: s.t('Your activity could not be loaded.'),
-                retry: retryActivity,
-              )
-            else if (calendar case final loaded?)
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  ActivityHeatmap(
-                    calendar: loaded,
-                    onTap: openProgress,
-                    maxWeeks: 13,
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (showActivity)
+          AppCard(
+            variant: AppCardVariant.elevated,
+            child: calendarFailed
+                ? _Failed(
+                    message: s.t('Your activity could not be loaded.'),
+                    retry: retryActivity,
+                  )
+                : calendar == null
+                ? Text(s.t('Loading activity…'))
+                : Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      ActivityHeatmap(
+                        calendar: calendar!,
+                        onTap: openProgress,
+                        maxWeeks: 13,
+                      ),
+                      const SizedBox(height: 8),
+                      _ActivityFacts(calendar: calendar!),
+                    ],
                   ),
-                  const SizedBox(height: 8),
-                  _ActivityFacts(calendar: loaded),
-                ],
-              )
-            else
-              Text(s.t('Loading activity…')),
-          if (showActivity && showWords) const Divider(height: 24),
-          if (showWords) ...[
-            Wrap(
-              alignment: WrapAlignment.spaceBetween,
-              crossAxisAlignment: WrapCrossAlignment.center,
+          ),
+        if (showActivity && showWords) const SizedBox(height: 12),
+        if (showWords)
+          AppCard(
+            variant: AppCardVariant.elevated,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
+                Wrap(
+                  alignment: WrapAlignment.spaceBetween,
+                  crossAxisAlignment: WrapCrossAlignment.center,
                   children: [
-                    Text(
-                      s.t('Words to review'),
-                      style: Theme.of(context).textTheme.titleMedium,
+                    Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          s.t('Words to review'),
+                          style: Theme.of(context).textTheme.titleMedium,
+                        ),
+                        Text(
+                          s.t('Next 7 days'),
+                          style: Theme.of(context).textTheme.bodySmall,
+                        ),
+                      ],
                     ),
-                    Text(
-                      s.t('Next 7 days'),
-                      style: Theme.of(context).textTheme.bodySmall,
+                    AppPrimaryButton(
+                      label: s.t('Review now'),
+                      onPressed: openReview,
+                      fullWidth: false,
+                      compact: true,
                     ),
                   ],
                 ),
-                AppPrimaryButton(
-                  label: s.t('Review now'),
-                  onPressed: openReview,
-                  fullWidth: false,
-                  compact: true,
-                ),
+                if (wordsFailed)
+                  _Failed(
+                    message: s.t('Your words could not be loaded.'),
+                    retry: retryWords,
+                  )
+                else if (dueCounts case final counts?)
+                  DueWordsChart(counts: counts)
+                else
+                  Text(s.t('Loading words…')),
               ],
             ),
-            if (wordsFailed)
-              _Failed(
-                message: s.t('Your words could not be loaded.'),
-                retry: retryWords,
-              )
-            else if (dueCounts case final counts?)
-              DueWordsChart(counts: counts)
-            else
-              Text(s.t('Loading words…')),
-          ],
-        ],
-      ),
+          ),
+      ],
     );
   }
 }

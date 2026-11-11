@@ -149,25 +149,34 @@ class _HomeVideosState extends State<HomeVideos> with RevalidateWhenVisible {
         children: [
           Text(s.t('Your videos'), style: AppTypography.headlineSmall),
           const SizedBox(height: AppSpacing.sm),
-          AppTextField(
-            key: const Key('home-video-url'),
-            controller: _url,
-            label: s.t('Paste a YouTube link'),
-            keyboardType: TextInputType.url,
-            textInputAction: TextInputAction.done,
-            autocorrect: false,
-            errorText: _error == null ? null : s.t(_error!),
-            onChanged: (_) {
-              if (_error != null) setState(() => _error = null);
-            },
-            onSubmitted: (_) => _submit(),
-          ),
-          const SizedBox(height: AppSpacing.sm),
-          AppPrimaryButton(
-            key: const Key('home-video-add'),
-            label: s.t(state.isImporting ? 'Adding…' : 'Add'),
-            isLoading: state.isImporting,
-            onPressed: state.isImporting ? null : _submit,
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(
+                child: AppTextField(
+                  key: const Key('home-video-url'),
+                  controller: _url,
+                  label: s.t('Paste a YouTube link'),
+                  keyboardType: TextInputType.url,
+                  textInputAction: TextInputAction.done,
+                  autocorrect: false,
+                  errorText: _error == null ? null : s.t(_error!),
+                  onChanged: (_) {
+                    if (_error != null) setState(() => _error = null);
+                  },
+                  onSubmitted: (_) => _submit(),
+                ),
+              ),
+              const SizedBox(width: 8),
+              AppPrimaryButton(
+                key: const Key('home-video-add'),
+                label: s.t(state.isImporting ? 'Adding…' : 'Add'),
+                isLoading: state.isImporting,
+                fullWidth: false,
+                compact: true,
+                onPressed: state.isImporting ? null : _submit,
+              ),
+            ],
           ),
           if (state.actionFailure != null) ...[
             const SizedBox(height: AppSpacing.sm),

@@ -129,8 +129,17 @@ class ActivityHeatmap extends StatelessWidget {
         if (!months.keys.any((week) => week < 4)) {
           months[0] = activityDate(today, startOffset);
         }
-        Color color(int level) =>
-            Color.lerp(theme.surfaceSubtle, theme.primary, level / 4)!;
+        final empty = Color.lerp(
+          theme.surfaceElevated,
+          theme.textSecondary,
+          .20,
+        )!;
+        final future = Color.lerp(
+          theme.surfaceElevated,
+          theme.textSecondary,
+          .10,
+        )!;
+        Color color(int level) => Color.lerp(empty, theme.primary, level / 4)!;
         return Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -170,7 +179,7 @@ class ActivityHeatmap extends StatelessWidget {
                                     height: math.max(0, extent - 2),
                                     decoration: BoxDecoration(
                                       color: attempts == null
-                                          ? null
+                                          ? future
                                           : color((attempts / peak * 4).ceil()),
                                       borderRadius: BorderRadius.circular(2),
                                     ),
