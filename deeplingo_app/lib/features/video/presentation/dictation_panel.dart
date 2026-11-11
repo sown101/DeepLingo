@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../../../core/ids/uuid.dart';
+import '../../../design_system/components/app_icon.dart';
 import '../../../design_system/components/app_buttons.dart';
 import '../../../design_system/components/app_chip.dart';
 import '../../../design_system/theme/app_theme_extension.dart';
@@ -290,14 +291,14 @@ class _DictationPanelState extends State<DictationPanel> {
           IconButton(
             tooltip: 'Previous sentence',
             onPressed: _index > 0 ? () => _goTo(_index - 1) : null,
-            icon: const Icon(Icons.chevron_left_rounded),
+            icon: const AppIcon(Icons.chevron_left_rounded),
           ),
           IconButton(
             tooltip: 'Skip sentence',
             onPressed: _index < widget.segments.length - 1
                 ? () => _goTo(_index + 1)
                 : null,
-            icon: const Icon(Icons.chevron_right_rounded),
+            icon: const AppIcon(Icons.chevron_right_rounded),
           ),
         ],
       ),

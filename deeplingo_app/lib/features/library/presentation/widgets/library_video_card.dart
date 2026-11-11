@@ -1,8 +1,9 @@
 import 'package:flutter/material.dart';
 
+import '../../../../design_system/components/app_icon.dart';
 import '../../../../design_system/components/app_buttons.dart';
 import '../../../../design_system/components/app_card.dart';
-import '../../../../design_system/components/app_chip.dart';
+import '../../../../core/l10n/review_strings.dart';
 import '../../../../design_system/theme/app_theme_extension.dart';
 import '../../../../design_system/tokens/app_radius.dart';
 import '../../../../design_system/tokens/app_spacing.dart';
@@ -15,6 +16,8 @@ class LibraryVideoCard extends StatelessWidget {
     required this.video,
     this.onOpen,
     this.onRetry,
+    this.onRetryPreparation,
+    this.coverage,
     this.isRetrying = false,
     super.key,
   });
@@ -22,109 +25,198 @@ class LibraryVideoCard extends StatelessWidget {
   final LibraryVideoSummary video;
   final VoidCallback? onOpen;
   final VoidCallback? onRetry;
+  final VoidCallback? onRetryPreparation;
+  final VideoCoverage? coverage;
   final bool isRetrying;
 
   @override
   Widget build(BuildContext context) {
     final theme = context.appTheme;
-    final status = VideoStatusPresentation.forStatus(video.processingStatus);
-
+    final s = ReviewStrings.of(context);
+    final ready = video.processingStatus == VideoProcessingStatus.ready;
+    final retryPreparation =
+        ready && video.learningStatus == LearningPreparationStatus.failed;
+    final retryProcessing =
+        video.processingStatus == VideoProcessingStatus.failed &&
+        video.failure?.retryable == true;
+    final retry = retryPreparation
+        ? onRetryPreparation
+        : retryProcessing
+        ? onRetry
+        : null;
+    final count = video.learningObjectCount;
+    final status = ready
+        ? switch (video.learningStatus) {
+            LearningPreparationStatus.ready => 'Ready for practice',
+            LearningPreparationStatus.processing =>
+              'Preparing learning material…',
+            LearningPreparationStatus.noContent =>
+              'No practice material available',
+            LearningPreparationStatus.failed => 'Practice preparation failed',
+            _ => count == null ? 'Ready' : 'Ready to watch',
+          }
+        : VideoStatusPresentation.forStatus(video.processingStatus).label;
     return AppCard(
       key: ValueKey('library-video-${video.libraryItemId}'),
-      padding: AppSpacing.insetMd,
-      onTap: video.processingStatus == VideoProcessingStatus.ready
-          ? onOpen
-          : null,
+      variant: AppCardVariant.elevated,
+      padding: EdgeInsets.zero,
+      onTap: ready ? onOpen : null,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              ClipRRect(
-                borderRadius: AppRadius.borderSm,
-                child: SizedBox(
-                  width: 112,
-                  height: 72,
-                  child: _Thumbnail(url: video.thumbnailUrl),
-                ),
-              ),
-              const SizedBox(width: AppSpacing.md),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
+          ClipRRect(
+            borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
+            child: LayoutBuilder(
+              builder: (context, constraints) => SizedBox(
+                height: (constraints.maxWidth * 9 / 16)
+                    .clamp(0, 220)
+                    .toDouble(),
+                child: Stack(
+                  fit: StackFit.expand,
                   children: [
-                    Text(
-                      video.title,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: AppTypography.titleSmall.copyWith(
-                        color: theme.textPrimary,
+                    _Thumbnail(url: video.thumbnailUrl),
+                    Positioned(
+                      left: 8,
+                      bottom: 8,
+                      child: _ThumbnailLabel(
+                        text: s.t(switch (video.languageCode) {
+                          'en' => 'English',
+                          'zh' => 'Chinese',
+                          'vi' => 'Vietnamese',
+                          _ => video.languageCode,
+                        }),
                       ),
                     ),
-                    const SizedBox(height: AppSpacing.xs),
-                    Text(
-                      _metadata(video),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: AppTypography.caption.copyWith(
-                        color: theme.textSecondary,
+                    if (video.durationMs case final int duration
+                        when duration > 0)
+                      Positioned(
+                        right: 8,
+                        bottom: 8,
+                        child: _ThumbnailLabel(text: _formatDuration(duration)),
                       ),
-                    ),
-                    const SizedBox(height: AppSpacing.sm),
-                    AppChip(
-                      label: status.label,
-                      leading: Icon(
-                        status.icon,
-                        size: 15,
-                        color: status.color(theme),
-                      ),
-                    ),
                   ],
                 ),
               ),
-              if (video.processingStatus == VideoProcessingStatus.ready)
-                Icon(Icons.chevron_right_rounded, color: theme.textTertiary),
-            ],
+            ),
           ),
-          if (video.processingStatus.isProcessing) ...[
-            const SizedBox(height: AppSpacing.md),
-            LinearProgressIndicator(
-              minHeight: 3,
-              color: theme.primary,
-              backgroundColor: theme.surfaceSubtle,
-            ),
-          ],
-          if (video.processingStatus == VideoProcessingStatus.failed) ...[
-            const SizedBox(height: AppSpacing.md),
-            Text(
-              video.failure?.displayMessage ??
-                  'We could not prepare this video. Please try again later.',
-              style: AppTypography.bodySmall.copyWith(color: theme.error),
-            ),
-            if (video.failure?.retryable == true && onRetry != null) ...[
-              const SizedBox(height: AppSpacing.sm),
-              Align(
-                alignment: Alignment.centerLeft,
-                child: AppTextButton(
-                  label: isRetrying ? 'Retrying…' : 'Retry',
-                  icon: Icons.refresh_rounded,
-                  onPressed: isRetrying ? null : onRetry,
+          Padding(
+            padding: AppSpacing.insetBase,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(video.title, style: AppTypography.headlineSmall),
+                if (coverage case final estimate? when ready) ...[
+                  const SizedBox(height: 8),
+                  _CoverageBar(coverage: estimate),
+                ],
+                const SizedBox(height: 8),
+                Wrap(
+                  spacing: 8,
+                  children: [
+                    Text(
+                      s.t(status),
+                      style: AppTypography.caption.copyWith(
+                        color: theme.textTertiary,
+                      ),
+                    ),
+                    if (ready &&
+                        video.learningStatus ==
+                            LearningPreparationStatus.ready &&
+                        count != null)
+                      Text(
+                        s.t(
+                          count == 1
+                              ? '{n} learning item'
+                              : '{n} learning items',
+                          {'n': count},
+                        ),
+                        style: AppTypography.caption.copyWith(
+                          color: theme.textTertiary,
+                        ),
+                      ),
+                  ],
                 ),
-              ),
-            ],
-          ],
-          if (video.processingStatus == VideoProcessingStatus.unknown) ...[
-            const SizedBox(height: AppSpacing.md),
-            Text(
-              'This video’s status is temporarily unavailable.',
-              style: AppTypography.bodySmall.copyWith(
-                color: theme.textSecondary,
-              ),
+                if (video.processingStatus == VideoProcessingStatus.failed)
+                  Text(
+                    s.t(
+                      video.failure?.displayMessage ?? 'We could not prepare this video. Please try again later.',
+                    ),
+                    style: AppTypography.bodySmall.copyWith(color: theme.error),
+                  ),
+                if (retry != null)
+                  AppSecondaryButton(
+                    label: s.t(
+                      isRetrying
+                          ? 'Retrying…'
+                          : retryPreparation
+                          ? 'Retry preparation'
+                          : 'Retry',
+                    ),
+                    onPressed: isRetrying ? null : retry,
+                    fullWidth: false,
+                    compact: true,
+                  ),
+              ],
             ),
-          ],
+          ),
         ],
       ),
+    );
+  }
+}
+
+class _ThumbnailLabel extends StatelessWidget {
+  const _ThumbnailLabel({required this.text});
+  final String text;
+
+  @override
+  Widget build(BuildContext context) => DecoratedBox(
+    decoration: BoxDecoration(
+      color: context.appTheme.surface.withAlpha(235),
+      borderRadius: AppRadius.borderSm,
+    ),
+    child: Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+      child: Text(
+        text,
+        style: AppTypography.caption.copyWith(fontWeight: FontWeight.w600),
+      ),
+    ),
+  );
+}
+
+class _CoverageBar extends StatelessWidget {
+  const _CoverageBar({required this.coverage});
+  final VideoCoverage coverage;
+
+  @override
+  Widget build(BuildContext context) {
+    final s = ReviewStrings.of(context);
+    final theme = context.appTheme;
+    final (label, color) = switch (coverage.label) {
+      VideoCoverageLabel.suitable => ('Comfortable', theme.success),
+      VideoCoverageLabel.challenging => ('Challenging', theme.accent),
+      VideoCoverageLabel.hard => ('Hard', theme.error),
+    };
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          s.t('{v1} · about {v2} known', {
+            'v1': s.t(label),
+            'v2': '${(coverage.fraction * 100).round()}%',
+          }),
+          style: AppTypography.caption,
+        ),
+        const SizedBox(height: 4),
+        LinearProgressIndicator(
+          value: coverage.fraction,
+          minHeight: 4,
+          borderRadius: AppRadius.borderFull,
+          color: color,
+          backgroundColor: theme.surfaceSubtle,
+        ),
+      ],
     );
   }
 }
@@ -155,7 +247,7 @@ class _FallbackThumbnail extends StatelessWidget {
     return ColoredBox(
       color: theme.surfaceSubtle,
       child: Center(
-        child: Icon(
+        child: AppIcon(
           Icons.ondemand_video_rounded,
           color: theme.textTertiary,
           size: 28,
@@ -163,15 +255,6 @@ class _FallbackThumbnail extends StatelessWidget {
       ),
     );
   }
-}
-
-String _metadata(LibraryVideoSummary video) {
-  final parts = <String>[
-    video.languageCode.toUpperCase(),
-    if (video.durationMs case final milliseconds?)
-      _formatDuration(milliseconds),
-  ];
-  return parts.join(' · ');
 }
 
 String _formatDuration(int milliseconds) {

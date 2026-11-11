@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
+import '../design_system/components/app_icon.dart';
 import '../core/auth/session_manager.dart';
 import '../features/auth/presentation/screens/auth_screen.dart';
 import '../features/auth/presentation/screens/splash_screen.dart';
@@ -16,12 +17,16 @@ import '../features/progress/presentation/progress_screen.dart';
 import '../features/learning_session/presentation/learning_session_screen.dart';
 import '../features/onboarding/presentation/screens/onboarding_screen.dart';
 import '../features/onboarding/application/onboarding_bloc.dart';
+import '../features/review/data/api_quick_review_repository.dart';
 import '../features/review/presentation/screens/quick_review_screen.dart';
 import '../features/review/presentation/screens/grammar_review_screen.dart';
 import '../features/speaking/presentation/jam_screen.dart';
+import '../features/words/domain/notebook_review.dart';
 import '../features/words/presentation/my_words_screen.dart';
 import '../features/words/presentation/notebooks_screen.dart';
 import '../features/words/presentation/notebook_screen.dart';
+import '../features/words/presentation/notebook_study_screen.dart';
+import '../features/words/presentation/word_sets_screen.dart';
 import '../features/video/presentation/video_player_screen.dart';
 import 'app_shell.dart';
 
@@ -39,11 +44,15 @@ abstract final class AppRoutes {
       '/library/videos/:libraryItemId/known-check/:learningObjectId';
   static const myWords = '/words';
   static const notebooks = '/words/lists';
+  static const wordSets = '/words/sets';
   static const examplePractice = '/words/:conceptId/practice';
   static const speakingJam = '/speaking/jam';
   static const agent = '/agent';
   static const privacy = '/privacy';
   static const profile = '/profile';
+
+  static String notebookStudyPath(String id, NotebookStudyMode mode) =>
+      '/notebook/${Uri.encodeComponent(id)}/${mode.name}';
 
   static String libraryVideoPath(String libraryItemId) =>
       '/library/videos/${Uri.encodeComponent(libraryItemId)}';
@@ -95,6 +104,11 @@ GoRouter buildRouter(
       path: '/learning-progress',
       redirect: (_, state) =>
           state.uri.replace(path: AppRoutes.progress).toString(),
+    ),
+    GoRoute(
+      path: '/review/quick',
+      redirect: (_, state) =>
+          state.uri.replace(path: AppRoutes.review).toString(),
     ),
     GoRoute(path: AppRoutes.library, redirect: (_, _) => AppRoutes.home),
     GoRoute(
@@ -180,10 +194,51 @@ GoRouter buildRouter(
           NotebookScreen(notebookId: state.pathParameters['notebookId']!),
     ),
     GoRoute(
+      path: AppRoutes.wordSets,
+      builder: (context, state) => WordSetsScreen(
+        key: ValueKey(context.watch<SessionManager?>()?.principalId),
+      ),
+    ),
+    GoRoute(
+      path: '${AppRoutes.wordSets}/:setKey',
+      builder: (context, state) => WordSetsScreen(
+        key: ValueKey((
+          state.uri,
+          context.watch<SessionManager?>()?.principalId,
+        )),
+        setKey: state.pathParameters['setKey'],
+      ),
+    ),
+    GoRoute(
+      path: '/notebook/:notebookId/:mode',
+      redirect: (_, state) =>
+          NotebookStudyMode.values.any(
+            (mode) => mode.name == state.pathParameters['mode'],
+          )
+          ? null
+          : AppRoutes.notebooks,
+      builder: (context, state) => NotebookStudyScreen(
+        key: ValueKey((
+          state.uri,
+          context.watch<SessionManager?>()?.principalId,
+        )),
+        id: state.pathParameters['notebookId']!,
+        mode: NotebookStudyMode.values.byName(state.pathParameters['mode']!),
+        reviewPlan: switch (state.extra) {
+          final NotebookReviewPlan plan
+              when plan.scope == state.pathParameters['notebookId'] =>
+            plan,
+          _ => null,
+        },
+      ),
+    ),
+    GoRoute(
       path: AppRoutes.profile,
       builder: (context, state) => Scaffold(
         appBar: AppBar(
-          leading: BackButton(
+          leading: IconButton(
+            tooltip: MaterialLocalizations.of(context).backButtonTooltip,
+            icon: const AppIcon.named(WebIconName.back),
             onPressed: () =>
                 context.canPop() ? context.pop() : context.go(AppRoutes.home),
           ),
@@ -227,7 +282,9 @@ GoRouter buildRouter(
           routes: [
             GoRoute(
               path: AppRoutes.myWords,
-              builder: (context, state) => const MyWordsScreen(),
+              builder: (context, state) => MyWordsScreen(
+                level: notebookReviewLevel(state.uri.queryParameters['level']),
+              ),
             ),
           ],
         ),
@@ -249,6 +306,21 @@ GoRouter buildRouter(
                           .toString(),
                     )
                   : QuickReviewScreen(
+                      key:
+                          state.extra == true ||
+                              state.uri.queryParameters.containsKey(
+                                'concept_ids',
+                              ) ||
+                              state.uri.queryParameters['then'] == 'cloze'
+                          ? ValueKey(state.uri)
+                          : null,
+                      conceptIds:
+                          state.uri.queryParametersAll['concept_ids']
+                              ?.take(ApiQuickReviewRepository.maxConceptIds)
+                              .toList() ??
+                          const [],
+                      thenCloze: state.uri.queryParameters['then'] == 'cloze',
+                      scheduled: state.extra == true,
                       mode: state.uri.queryParameters['mode'] ?? 'review',
                       groupId: state.uri.queryParameters['group_id'],
                       questionType:

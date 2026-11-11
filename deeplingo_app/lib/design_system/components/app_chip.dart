@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../theme/app_theme_extension.dart';
+import '../tokens/app_motion.dart';
 import '../tokens/app_radius.dart';
 import '../tokens/app_spacing.dart';
 import '../tokens/app_typography.dart';
@@ -28,9 +29,8 @@ class AppChip extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = context.appTheme;
 
-    final bgColor = isSelected ? theme.primaryContainer : theme.surface;
-    final borderColor = isSelected ? theme.primary : theme.border;
-    final textColor = isSelected ? theme.primary : theme.textPrimary;
+    final bgColor = isSelected ? theme.primaryContainer : theme.surfaceSubtle;
+    final textColor = isSelected ? theme.onPrimaryContainer : theme.textPrimary;
 
     return Material(
       color: Colors.transparent,
@@ -38,7 +38,10 @@ class AppChip extends StatelessWidget {
         onTap: onTap,
         borderRadius: AppRadius.borderFull,
         child: AnimatedContainer(
-          duration: const Duration(milliseconds: 180),
+          duration: MediaQuery.disableAnimationsOf(context)
+              ? Duration.zero
+              : AppMotion.normal,
+          constraints: const BoxConstraints(minHeight: 36),
           padding: const EdgeInsets.symmetric(
             horizontal: AppSpacing.md,
             vertical: AppSpacing.sm,
@@ -46,10 +49,6 @@ class AppChip extends StatelessWidget {
           decoration: BoxDecoration(
             color: bgColor,
             borderRadius: AppRadius.borderFull,
-            border: Border.all(
-              color: borderColor,
-              width: isSelected ? 1.6 : 1.0,
-            ),
           ),
           child: Row(
             mainAxisSize: MainAxisSize.min,
@@ -58,11 +57,13 @@ class AppChip extends StatelessWidget {
                 leading!,
                 const SizedBox(width: AppSpacing.xs + 2),
               ],
-              Text(
-                label,
-                style: AppTypography.labelMedium.copyWith(
-                  color: textColor,
-                  fontWeight: isSelected ? FontWeight.w600 : FontWeight.w500,
+              Flexible(
+                child: Text(
+                  label,
+                  style: AppTypography.labelMedium.copyWith(
+                    color: textColor,
+                    fontWeight: isSelected ? FontWeight.w600 : FontWeight.w500,
+                  ),
                 ),
               ),
               if (badgeText != null) ...[

@@ -3,6 +3,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../../app/router.dart';
+import '../../../../design_system/components/app_icon.dart';
 import '../../../../design_system/components/app_card.dart';
 import '../../../../design_system/components/app_entrance.dart';
 import '../../../../design_system/components/app_error_state.dart';
@@ -114,7 +115,7 @@ class _DetailContent extends StatelessWidget {
                                   ),
                                 ],
                               ),
-                              child: const Icon(
+                              child: const AppIcon(
                                 Icons.play_arrow_rounded,
                                 color: Colors.white,
                                 size: 34,
@@ -167,7 +168,7 @@ class _DetailContent extends StatelessWidget {
                     variant: AppCardVariant.filled,
                     child: Row(
                       children: [
-                        Icon(status.icon, color: status.color(theme)),
+                        AppIcon(status.icon, color: status.color(theme)),
                         const SizedBox(width: AppSpacing.md),
                         Expanded(
                           child: Text(
@@ -345,7 +346,7 @@ class _ActionTile extends StatelessWidget {
                     : (iconColor ?? theme.accent),
                 borderRadius: BorderRadius.circular(14),
               ),
-              child: Icon(icon, color: Colors.white, size: 22),
+              child: AppIcon(icon, color: Colors.white, size: 22),
             ),
             const SizedBox(width: AppSpacing.md),
             Expanded(
@@ -367,7 +368,7 @@ class _ActionTile extends StatelessWidget {
                 ],
               ),
             ),
-            Icon(Icons.chevron_right_rounded, color: sub),
+            AppIcon(Icons.chevron_right_rounded, color: sub),
           ],
         ),
       ),
@@ -393,7 +394,7 @@ class _LearningStatusCard extends StatelessWidget {
       variant: AppCardVariant.filled,
       child: Row(
         children: [
-          Icon(icon, color: isError ? theme.error : theme.primary),
+          AppIcon(icon, color: isError ? theme.error : theme.primary),
           const SizedBox(width: AppSpacing.md),
           Expanded(
             child: Text(
@@ -421,7 +422,7 @@ class _DetailThumbnail extends StatelessWidget {
     if (resolved == null || resolved.isEmpty) {
       return ColoredBox(
         color: theme.surfaceSubtle,
-        child: Icon(
+        child: AppIcon(
           Icons.ondemand_video_rounded,
           color: theme.textTertiary,
           size: 52,
@@ -455,7 +456,7 @@ class _MetaLabel extends StatelessWidget {
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
-        Icon(icon, size: 16, color: theme.textSecondary),
+        AppIcon(icon, size: 16, color: theme.textSecondary),
         const SizedBox(width: AppSpacing.xs),
         Text(
           label,

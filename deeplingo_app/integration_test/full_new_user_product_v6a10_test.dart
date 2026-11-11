@@ -36,7 +36,7 @@ Future<void> _waitFor(
 }
 
 Future<void> _waitForHome(WidgetTester tester) async {
-  await _waitFor(tester, find.byKey(const Key('home-plan-intro')));
+  await _waitFor(tester, find.byKey(const Key('home-heading')));
   expect(find.text('Continue watching'), findsNothing);
   expect(find.text('Your progress'), findsNothing);
 }
@@ -96,7 +96,7 @@ void main() {
     await bootstrap();
     final initialDeadline = DateTime.now().add(const Duration(seconds: 90));
     while (find.text('Sign In').evaluate().isEmpty &&
-        find.byKey(const Key('home-plan-intro')).evaluate().isEmpty &&
+        find.byKey(const Key('home-heading')).evaluate().isEmpty &&
         DateTime.now().isBefore(initialDeadline)) {
       await tester.pump(const Duration(milliseconds: 350));
     }

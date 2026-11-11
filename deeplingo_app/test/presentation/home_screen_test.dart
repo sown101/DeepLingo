@@ -8,6 +8,7 @@ import 'package:deeplingo_app/features/home/presentation/screens/home_screen.dar
 import 'package:deeplingo_app/features/plan/domain/plan_models.dart';
 import 'package:deeplingo_app/features/plan/domain/plan_repository.dart';
 import 'package:deeplingo_app/features/progress/domain/learner_stats.dart';
+import 'package:deeplingo_app/features/words/domain/words.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
@@ -20,6 +21,7 @@ Widget _buildTestApp(
   WidgetTester tester, {
   required HomeTestPlan plan,
   HomeTestCalendar? calendar,
+  HomeTestWords? words,
   double textScaleFactor = 1,
   ReadCache? readCache,
 }) {
@@ -60,6 +62,7 @@ Widget _buildTestApp(
   return MultiProvider(
     providers: [
       Provider<StudyPlanRepository>.value(value: plan),
+      if (words != null) Provider<WordsRepository>.value(value: words),
       if (calendar != null)
         Provider<LearnerStatsRepository>.value(value: calendar),
       if (readCache != null)
@@ -79,80 +82,84 @@ Widget _buildTestApp(
 
 void main() {
   testWidgets(
-    'Home renders the agent greeting before at most three server suggestions',
+    'Home shows the greeting before the first open video and omits old suggestions',
     (tester) async {
       final plan = HomeTestPlan(
         items: [
-          for (var i = 1; i <= 4; i++)
-            homeSuggestion(i, reason: 'Suggestion $i'),
+          homeSuggestion(1, reason: 'Review due words'),
+          homeSuggestion(
+            2,
+            kind: PlanItemKind.videoPractice,
+            title: 'First video',
+          ),
+          homeSuggestion(
+            3,
+            kind: PlanItemKind.videoPractice,
+            title: 'Second video',
+          ),
         ],
       );
       await tester.pumpWidget(_buildTestApp(tester, plan: plan));
       await tester.pumpAndSettle();
-
-      final greeting = tester.getTopLeft(find.text(homeGreeting)).dy;
-      final first = tester.getTopLeft(find.text('Suggestion 1')).dy;
-      final second = tester.getTopLeft(find.text('Suggestion 2')).dy;
-      final third = tester.getTopLeft(find.text('Suggestion 3')).dy;
-      expect(greeting < first, isTrue);
-      expect(first < second && second < third, isTrue);
-      expect(find.text('Start'), findsNWidgets(3));
-      expect(find.text('Suggestion 4'), findsNothing);
-      expect(find.text('Continue watching'), findsNothing);
-      expect(find.text('Your progress'), findsNothing);
+      expect(
+        tester.getTopLeft(find.byKey(const Key('home-heading'))).dy,
+        lessThan(tester.getTopLeft(find.text('First video')).dy),
+      );
+      expect(find.text('Second video'), findsNothing);
+      expect(find.text('Review due words'), findsNothing);
+      expect(find.text('Resume this video'), findsOneWidget);
       expect(plan.accepted, isEmpty);
     },
   );
 
-  testWidgets(
-    'Home keeps the review count supplied by the server instead of capping it',
-    (tester) async {
-      final plan = HomeTestPlan(
-        items: [homeSuggestion(1, reason: 'Review 25 due words.', count: 25)],
-      );
-      await tester.pumpWidget(_buildTestApp(tester, plan: plan));
-      await tester.pumpAndSettle();
-      expect(find.text('Review 25 due words.'), findsOneWidget);
-      expect(find.text('20+ words to review'), findsNothing);
-      expect(plan.days, [localDay()]);
-    },
-  );
+  testWidgets('Home counts every due word instead of capping the chart', (
+    tester,
+  ) async {
+    final plan = HomeTestPlan();
+    final words = HomeTestWords(25);
+    await tester.pumpWidget(_buildTestApp(tester, plan: plan, words: words));
+    await tester.pumpAndSettle();
+    expect(find.text('25'), findsOneWidget);
+    expect(words.languages, ['en']);
+    expect(plan.days, [localDay()]);
+  });
 
   testWidgets(
-    'Home shows the server review suggestion and opens its existing route',
+    'Home opens Review from the due chart without accepting a plan item',
     (tester) async {
-      final plan = HomeTestPlan(
-        items: [homeSuggestion(1, reason: 'Review 3 due words.', count: 3)],
+      final plan = HomeTestPlan();
+      await tester.pumpWidget(
+        _buildTestApp(tester, plan: plan, words: HomeTestWords(3)),
       );
-      await tester.pumpWidget(_buildTestApp(tester, plan: plan));
       await tester.pumpAndSettle();
-      expect(find.text('Review 3 due words.'), findsOneWidget);
-      await tester.tap(find.text('Start'));
+      expect(find.text('3'), findsOneWidget);
+      await tester.ensureVisible(find.text('Review now'));
+      await tester.tap(find.text('Review now'));
       await tester.pumpAndSettle();
-      expect(plan.accepted, [progressIdentity(1)]);
+      expect(plan.accepted, isEmpty);
       expect(find.text('Review Flow'), findsOneWidget);
     },
   );
 
-  testWidgets(
-    'Home never invents due items when the server has no suggestions',
-    (tester) async {
-      final plan = HomeTestPlan(items: []);
-      await tester.pumpWidget(_buildTestApp(tester, plan: plan));
-      await tester.pumpAndSettle();
-      expect(find.text('You are all set for today.'), findsOneWidget);
-      expect(find.text('Start'), findsNothing);
-      expect(find.textContaining('words to review'), findsNothing);
-      expect(plan.accepted, isEmpty);
-    },
-  );
+  testWidgets('Home shows zero due words when the server returns none', (
+    tester,
+  ) async {
+    final plan = HomeTestPlan(items: []);
+    await tester.pumpWidget(
+      _buildTestApp(tester, plan: plan, words: HomeTestWords()),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Resume this video'), findsNothing);
+    expect(find.text('No words come due in the next 7 days.'), findsOneWidget);
+    expect(plan.accepted, isEmpty);
+  });
 
   testWidgets('Home omits the retired skills card and has no Progress tab', (
     tester,
   ) async {
     await tester.pumpWidget(_buildTestApp(tester, plan: HomeTestPlan()));
     await tester.pumpAndSettle();
-    expect(find.text(homeGreeting), findsOneWidget);
+    expect(find.byKey(const Key('home-heading')), findsOneWidget);
     expect(
       find.text('Practice evidence is available for your skills.'),
       findsNothing,
@@ -179,7 +186,7 @@ void main() {
       }
       await tester.tap(find.byIcon(Icons.home_outlined));
       await tester.pumpAndSettle();
-      expect(find.text(homeGreeting), findsOneWidget);
+      expect(find.byKey(const Key('home-heading')), findsOneWidget);
       await tester.tap(find.byIcon(Icons.mic_none_rounded));
       await tester.pumpAndSettle();
       expect(find.text('Tata Flow'), findsOneWidget);
@@ -195,7 +202,7 @@ void main() {
       addTearDown(tester.view.resetDevicePixelRatio);
       await tester.pumpWidget(_buildTestApp(tester, plan: HomeTestPlan()));
       await tester.pumpAndSettle();
-      expect(find.text(homeGreeting), findsOneWidget);
+      expect(find.byKey(const Key('home-heading')), findsOneWidget);
       expect(tester.takeException(), isNull);
     },
   );
@@ -209,8 +216,9 @@ void main() {
         );
         await tester.pumpAndSettle();
         expect(
-          MediaQuery.textScalerOf(tester.element(find.text(homeGreeting)))
-              .scale(10),
+          MediaQuery.textScalerOf(
+            tester.element(find.byKey(const Key('home-heading'))),
+          ).scale(10),
           scale * 10,
         );
         expect(tester.takeException(), isNull);
@@ -229,12 +237,12 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byIcon(Icons.home_outlined));
     await tester.pumpAndSettle();
-    expect(find.text(homeGreeting), findsOneWidget);
+    expect(find.byKey(const Key('home-heading')), findsOneWidget);
     expect(plan.days.length, 1);
   });
 
   testWidgets(
-    'Home shows suggestions while its secondary calendar is still loading',
+    'Home shows the video while its activity calendar is still loading',
     (tester) async {
       final calendar = HomeTestCalendar()
         ..pending = Completer<ActivityCalendar>();
@@ -242,15 +250,15 @@ void main() {
         _buildTestApp(tester, plan: HomeTestPlan(), calendar: calendar),
       );
       await tester.pumpAndSettle();
-      expect(find.text(homeGreeting), findsOneWidget);
-      expect(find.text('Start'), findsOneWidget);
+      expect(find.byKey(const Key('home-heading')), findsOneWidget);
+      expect(find.text('Resume this video'), findsOneWidget);
       expect(find.text('4-day streak'), findsNothing);
       calendar.pending!.complete(
         const ActivityCalendar(days: [], activeDays: 4, currentStreakDays: 4),
       );
       await tester.pumpAndSettle();
       expect(find.text('4-day streak'), findsOneWidget);
-      expect(find.text('Start'), findsOneWidget);
+      expect(find.text('Resume this video'), findsOneWidget);
     },
   );
 
@@ -263,14 +271,20 @@ void main() {
       _buildTestApp(tester, plan: plan, readCache: readCache),
     );
     await tester.pumpAndSettle();
-    expect(find.text(homeGreeting), findsOneWidget);
-    plan.intro = 'Your updated server greeting.';
+    expect(find.byKey(const Key('home-heading')), findsOneWidget);
+    plan.items = [
+      homeSuggestion(
+        2,
+        kind: PlanItemKind.videoPractice,
+        title: 'Updated video',
+      ),
+    ];
     readCache.markAllStale();
     await tester.pump();
     expect(find.text('Preparing your suggestions…'), findsNothing);
     await tester.pumpAndSettle();
     expect(plan.days.length, 2);
-    expect(find.text('Your updated server greeting.'), findsOneWidget);
+    expect(find.text('Updated video'), findsOneWidget);
   });
 
   testWidgets('A hidden tab defers revalidation until it is shown again', (

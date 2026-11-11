@@ -9,17 +9,20 @@ import '../../../../app/router.dart';
 import '../../../../core/auth/session_manager.dart';
 import '../../../../core/cache/revalidate_when_visible.dart';
 import '../../../../core/l10n/review_strings.dart';
+import '../../../../design_system/components/app_icon.dart';
 import '../../../../design_system/components/app_buttons.dart';
 import '../../../../design_system/components/app_card.dart';
-import '../../../../design_system/components/app_entrance.dart';
+import '../../../../design_system/components/app_mascot.dart';
 import '../../../../design_system/components/app_tab_bar.dart';
 import '../../../../design_system/theme/app_theme_extension.dart';
 import '../../../../design_system/tokens/app_spacing.dart';
 import '../../../../design_system/tokens/app_typography.dart';
-import '../../../companion/domain/companion_models.dart';
 import '../../../plan/domain/plan_models.dart';
 import '../../../plan/domain/plan_repository.dart';
 import '../../../progress/domain/learner_stats.dart';
+import '../../../progress/presentation/activity_charts.dart';
+import '../../../words/domain/words.dart';
+import '../home_evidence.dart';
 import '../../../library/domain/library_repository.dart';
 import '../home_videos.dart';
 
@@ -33,6 +36,9 @@ class HomeScreen extends StatefulWidget {
 class _HomeScreenState extends State<HomeScreen> with RevalidateWhenVisible {
   StudyPlan? _plan;
   ActivityCalendar? _calendar;
+  List<int>? _dueCounts;
+  bool _calendarFailed = false;
+  bool _wordsFailed = false;
   bool _loading = true;
   bool _failed = false;
   bool _busy = false;
@@ -71,6 +77,9 @@ class _HomeScreenState extends State<HomeScreen> with RevalidateWhenVisible {
       _principal = principal;
       _plan = null;
       _calendar = null;
+      _dueCounts = null;
+      _calendarFailed = false;
+      _wordsFailed = false;
       _hidden.clear();
       _busy = false;
       _failed = false;
@@ -93,14 +102,19 @@ class _HomeScreenState extends State<HomeScreen> with RevalidateWhenVisible {
       unawaited(_loadCalendar(stats, generation));
     }
     try {
+      final words = context.read<WordsRepository?>();
       final plan = await context.read<StudyPlanRepository>().today(localDay());
       if (!_isCurrent(generation)) return;
       setState(() {
         if (_plan?.day != plan.day) _hidden.clear();
+        if (_plan?.languageCode != plan.languageCode) _dueCounts = null;
         _plan = plan;
         _loading = false;
         _failed = false;
       });
+      if (words != null) {
+        unawaited(_loadWords(words, plan.languageCode, generation));
+      }
     } catch (_) {
       if (!_isCurrent(generation)) return;
       setState(() {
@@ -115,10 +129,35 @@ class _HomeScreenState extends State<HomeScreen> with RevalidateWhenVisible {
     int generation,
   ) async {
     try {
-      final calendar = await stats.loadActivityCalendar(days: 35);
-      if (_isCurrent(generation)) setState(() => _calendar = calendar);
+      final calendar = await stats.loadActivityCalendar(
+        days: activityCalendarDays,
+      );
+      if (_isCurrent(generation)) {
+        setState(() {
+          _calendar = calendar;
+          _calendarFailed = false;
+        });
+      }
     } catch (_) {
-      // The streak is secondary; suggestions are still available.
+      if (_isCurrent(generation)) setState(() => _calendarFailed = true);
+    }
+  }
+
+  Future<void> _loadWords(
+    WordsRepository words,
+    String languageCode,
+    int generation,
+  ) async {
+    try {
+      final result = await words.list(languageCode: languageCode);
+      if (_isCurrent(generation)) {
+        setState(() {
+          _dueCounts = dueWordCounts(result, DateTime.now());
+          _wordsFailed = false;
+        });
+      }
+    } catch (_) {
+      if (_isCurrent(generation)) setState(() => _wordsFailed = true);
     }
   }
 
@@ -141,7 +180,7 @@ class _HomeScreenState extends State<HomeScreen> with RevalidateWhenVisible {
     final generation = _sessionGeneration;
     setState(() => _busy = true);
     unawaited(_recordAcceptance(context.read<StudyPlanRepository>(), item.id));
-    await context.push<void>(_itemPath(item));
+    await context.push<void>(AppRoutes.libraryWatchPath(item.libraryItemId!));
     if (_isSameSession(generation)) {
       setState(() => _busy = false);
       await _load(background: true);
@@ -180,19 +219,23 @@ class _HomeScreenState extends State<HomeScreen> with RevalidateWhenVisible {
   Widget build(BuildContext context) {
     final theme = context.appTheme;
     final s = ReviewStrings.of(context);
+    final stats = context.read<LearnerStatsRepository?>();
+    final words = context.read<WordsRepository?>();
+    final language = _plan?.languageCode;
     final hour = DateTime.now().hour;
     final greeting = hour < 12
         ? s.t('Good morning')
         : hour < 18
         ? s.t('Good afternoon')
         : s.t('Good evening');
-    final items = _plan?.items
+    final video = _plan?.items
         .where(
           (item) =>
-              item.status == PlanItemStatus.open && !_hidden.contains(item.id),
+              item.kind == PlanItemKind.videoPractice &&
+              item.status == PlanItemStatus.open &&
+              !_hidden.contains(item.id),
         )
-        .take(3)
-        .toList();
+        .firstOrNull;
 
     return Scaffold(
       backgroundColor: theme.bg,
@@ -202,7 +245,7 @@ class _HomeScreenState extends State<HomeScreen> with RevalidateWhenVisible {
           bottom: false,
           child: Center(
             child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 600),
+              constraints: const BoxConstraints(maxWidth: 800),
               child: ListView(
                 physics: const AlwaysScrollableScrollPhysics(),
                 padding: tabBarScrollPadding(
@@ -215,8 +258,10 @@ class _HomeScreenState extends State<HomeScreen> with RevalidateWhenVisible {
                       Expanded(
                         child: Semantics(
                           header: true,
+                          label: s.t('Home'),
                           child: Text(
-                            s.t('Home'),
+                            greeting,
+                            key: const Key('home-heading'),
                             style: AppTypography.displayMedium.copyWith(
                               color: theme.textPrimary,
                               fontWeight: FontWeight.w800,
@@ -227,30 +272,18 @@ class _HomeScreenState extends State<HomeScreen> with RevalidateWhenVisible {
                       IconButton(
                         tooltip: s.t('Profile'),
                         onPressed: () => context.go(AppRoutes.profile),
-                        icon: const Icon(Icons.person_rounded),
+                        icon: const AppIcon(Icons.person_rounded),
                       ),
                     ],
                   ),
                   const SizedBox(height: AppSpacing.sm),
                   Text(
-                    _plan?.intro ??
-                        s.t('{greeting} — ready for a few minutes?', {
-                          'greeting': greeting,
-                        }),
-                    key: _plan == null ? null : const Key('home-plan-intro'),
-                    style: AppTypography.bodyLarge.copyWith(
-                      color: theme.textPrimary,
+                    MaterialLocalizations.of(context)
+                        .formatFullDate(DateTime.now()),
+                    style: AppTypography.caption.copyWith(
+                      color: theme.textSecondary,
                     ),
                   ),
-                  if (_calendar case final calendar?) ...[
-                    const SizedBox(height: AppSpacing.xs),
-                    Text(
-                      s.t('{n}-day streak', {'n': calendar.currentStreakDays}),
-                      style: AppTypography.caption.copyWith(
-                        color: theme.textSecondary,
-                      ),
-                    ),
-                  ],
                   const SizedBox(height: AppSpacing.lg),
                   if (_loading && _plan == null)
                     Text(s.t('Preparing your suggestions…')),
@@ -278,27 +311,36 @@ class _HomeScreenState extends State<HomeScreen> with RevalidateWhenVisible {
                     ),
                     const SizedBox(height: AppSpacing.sm),
                   ],
-                  if (items != null && items.isEmpty)
-                    Text(
-                      s.t('You are all set for today.'),
-                      style: AppTypography.bodyMedium.copyWith(
-                        color: theme.textSecondary,
-                      ),
+                  if (video != null) ...[
+                    _ResumeVideo(
+                      item: video,
+                      busy: _busy,
+                      onResume: () => _start(video),
+                      onDismiss: () => _dismiss(video),
                     ),
-                  if (items != null)
-                    for (final (index, item) in items.indexed) ...[
-                      AppEntrance(
-                        index: index,
-                        child: _SuggestionCard(
-                          key: ValueKey(item.id),
-                          item: item,
-                          busy: _busy,
-                          onStart: () => _start(item),
-                          onDismiss: () => _dismiss(item),
-                        ),
-                      ),
-                      const SizedBox(height: AppSpacing.md),
-                    ],
+                    const SizedBox(height: AppSpacing.md),
+                  ],
+                  if (stats != null || (words != null && language != null)) ...[
+                    HomeEvidence(
+                      calendar: _calendar,
+                      showActivity: stats != null,
+                      calendarFailed: _calendarFailed,
+                      dueCounts: _dueCounts,
+                      showWords: words != null && language != null,
+                      wordsFailed: _wordsFailed,
+                      retryActivity: () {
+                        if (stats != null) _loadCalendar(stats, _generation);
+                      },
+                      retryWords: () {
+                        if (words != null && language != null) {
+                          _loadWords(words, language, _generation);
+                        }
+                      },
+                      openProgress: () => context.go(AppRoutes.progress),
+                      openReview: () => context.push(AppRoutes.review),
+                    ),
+                    const SizedBox(height: AppSpacing.md),
+                  ],
                   if (context.read<LibraryRepository?>() case final repository?)
                     HomeVideos(
                       key: ValueKey(_principal),
@@ -315,104 +357,61 @@ class _HomeScreenState extends State<HomeScreen> with RevalidateWhenVisible {
   }
 }
 
-String _itemPath(PlanItem item) => switch (item.kind) {
-  PlanItemKind.review => AppRoutes.review,
-  PlanItemKind.videoPractice => AppRoutes.libraryWatchPath(item.libraryItemId!),
-  PlanItemKind.myWords => AppRoutes.myWords,
-  PlanItemKind.addVideo => AppRoutes.library,
-  PlanItemKind.conversation => AppRoutes.agentPath(
-    switch (item.companionEntry) {
-      PlanCompanionEntry.video => CompanionEntry.video,
-      PlanCompanionEntry.review => CompanionEntry.review,
-      _ => CompanionEntry.home,
-    },
-    libraryItemId: item.libraryItemId,
-  ),
-};
-
-String _itemLabel(PlanItem item, ReviewStrings s) => switch (item.kind) {
-  PlanItemKind.review => s.t('Review'),
-  PlanItemKind.videoPractice => s.t('Watch a video'),
-  PlanItemKind.myWords => s.t('My words'),
-  PlanItemKind.addVideo => s.t('Add a video'),
-  PlanItemKind.conversation =>
-    item.companionEntry == PlanCompanionEntry.home
-        ? s.t('Talk about a topic')
-        : s.t('Talk with your companion'),
-};
-
-class _SuggestionCard extends StatelessWidget {
-  const _SuggestionCard({
+class _ResumeVideo extends StatelessWidget {
+  const _ResumeVideo({
     required this.item,
     required this.busy,
-    required this.onStart,
+    required this.onResume,
     required this.onDismiss,
-    super.key,
   });
 
   final PlanItem item;
   final bool busy;
-  final VoidCallback onStart;
+  final VoidCallback onResume;
   final VoidCallback onDismiss;
 
   @override
   Widget build(BuildContext context) {
-    final theme = context.appTheme;
     final s = ReviewStrings.of(context);
-    final start = ElevatedButton(
-      onPressed: busy ? null : onStart,
-      child: Text(s.t('Start')),
-    );
-    final dismiss = OutlinedButton(
-      onPressed: busy ? null : onDismiss,
-      child: Text(s.t('Not today')),
-    );
-    final largeText = MediaQuery.textScalerOf(context).scale(15) > 15 * 1.3;
     return AppCard(
-      borderRadius: BorderRadius.circular(20),
+      key: const Key('home-resume-card'),
+      variant: AppCardVariant.elevated,
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text(
-            _itemLabel(item, s),
-            style: AppTypography.titleMedium.copyWith(
-              color: theme.textPrimary,
-              fontWeight: FontWeight.w700,
-            ),
-          ),
-          const SizedBox(height: AppSpacing.xs),
-          Text(
-            item.videoTitle == null
-                ? s.t('About {n} min', {'n': item.minutes})
-                : s.t('About {n} min · {title}', {
-                    'n': item.minutes,
-                    'title': item.videoTitle!,
-                  }),
-            style: AppTypography.caption.copyWith(color: theme.textSecondary),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const AppMascot(size: 56),
+              const SizedBox(width: AppSpacing.sm),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(s.t('Resume watching'), style: AppTypography.caption),
+                    Text(
+                      item.videoTitle ?? s.t('Watch a video'),
+                      style: AppTypography.titleMedium,
+                    ),
+                  ],
+                ),
+              ),
+              IconButton(
+                tooltip: s.t('Not today'),
+                onPressed: busy ? null : onDismiss,
+                icon: const AppIcon(Icons.close_rounded),
+              ),
+            ],
           ),
           const SizedBox(height: AppSpacing.sm),
-          Text(
-            item.reason,
-            style: AppTypography.bodyMedium.copyWith(color: theme.textPrimary),
-          ),
-          const SizedBox(height: AppSpacing.md),
-          if (largeText)
-            Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                start,
-                const SizedBox(height: AppSpacing.sm),
-                dismiss,
-              ],
-            )
-          else
-            Row(
-              children: [
-                Expanded(child: start),
-                const SizedBox(width: AppSpacing.sm),
-                Expanded(child: dismiss),
-              ],
+          FilledButton(
+            onPressed: busy ? null : onResume,
+            style: FilledButton.styleFrom(
+              minimumSize: const Size(0, 52),
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
             ),
+            child: Text(s.t('Resume this video'), textAlign: TextAlign.center),
+          ),
         ],
       ),
     );

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../../../../design_system/components/app_icon.dart';
 import '../../../../../design_system/components/app_card.dart';
 import '../../../../../design_system/components/app_text_field.dart';
 import '../../../../../design_system/theme/app_theme_extension.dart';
@@ -102,7 +103,7 @@ class SentenceBuildActivityWidget extends StatelessWidget {
           ),
           child: Row(
             children: [
-              Icon(Icons.edit_note_rounded, color: theme.primary, size: 20),
+              AppIcon(Icons.edit_note_rounded, color: theme.primary, size: 20),
               const SizedBox(width: AppSpacing.sm),
               Expanded(
                 child: Text(

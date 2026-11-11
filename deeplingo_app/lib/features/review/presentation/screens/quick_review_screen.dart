@@ -23,11 +23,17 @@ class QuickReviewScreen extends StatefulWidget {
     this.mode = 'review',
     this.groupId,
     this.questionType = 'mcq',
+    this.conceptIds = const [],
+    this.thenCloze = false,
+    this.scheduled = false,
     super.key,
   });
   final String mode;
   final String? groupId;
   final String questionType;
+  final List<String> conceptIds;
+  final bool thenCloze;
+  final bool scheduled;
   @override
   State<QuickReviewScreen> createState() => _QuickReviewScreenState();
 }
@@ -71,7 +77,26 @@ class _QuickReviewScreenState extends State<QuickReviewScreen> {
   final _answer = TextEditingController();
   int? _selected;
 
-  String get _scope => ApiQuickReviewRepository.scope(_group, _type);
+  bool get _configured =>
+      widget.scheduled || widget.thenCloze || widget.conceptIds.isNotEmpty;
+  String get _scope => ApiQuickReviewRepository.scope(
+    _group,
+    _type,
+    conceptIds: widget.conceptIds,
+  );
+
+  void _continueWithCloze() => context.go(
+    Uri(
+      path: AppRoutes.review,
+      queryParameters: {
+        'mode': 'review',
+        'group_id': ?_group,
+        'question_type': 'cloze',
+        if (widget.conceptIds.isNotEmpty) 'concept_ids': widget.conceptIds,
+      },
+    ).toString(),
+    extra: true,
+  );
   bool _current(int generation) =>
       mounted &&
       generation == _generation &&
@@ -256,7 +281,11 @@ class _QuickReviewScreenState extends State<QuickReviewScreen> {
       }
       await _repo.preview(_group, _type);
       if (!_current(generation)) return;
-      final start = await _repo.start(_group, _type);
+      final start = await _repo.start(
+        _group,
+        _type,
+        conceptIds: widget.conceptIds,
+      );
       if (!_current(generation)) return;
       if (start.sessionId == _lastCompleted) {
         throw const FormatException('Repeated completed review batch');
@@ -286,7 +315,16 @@ class _QuickReviewScreenState extends State<QuickReviewScreen> {
         }
         _lastCompleted = result.state.sessionId;
         _completed += result.state.completedCount;
-        await _start(generation);
+        if (_configured) {
+          setState(() {
+            _loading = false;
+            _empty = true;
+            _feedback = null;
+            _submission = null;
+          });
+        } else {
+          await _start(generation);
+        }
         return;
       }
       if (result.state.status != LearningSessionStatus.active) {
@@ -474,7 +512,7 @@ class _QuickReviewScreenState extends State<QuickReviewScreen> {
                           key: const Key('mode-familiarize'),
                           label: Text(s.t('Familiarize')),
                           selected: _mode == 'familiarize',
-                          onSelected: _busy
+                          onSelected: _busy || _configured
                               ? null
                               : (_) {
                                   _mode = 'familiarize';
@@ -485,7 +523,7 @@ class _QuickReviewScreenState extends State<QuickReviewScreen> {
                           key: const Key('mode-review'),
                           label: Text(s.t('Review')),
                           selected: _mode == 'review',
-                          onSelected: _busy
+                          onSelected: _busy || _configured
                               ? null
                               : (_) {
                                   _mode = 'review';
@@ -503,7 +541,7 @@ class _QuickReviewScreenState extends State<QuickReviewScreen> {
                       items: [
                         DropdownMenuItem(
                           value: '',
-                          child: Text(s.t('All saved words')),
+                          child: Text(s.t('All words')),
                         ),
                         for (final n in _notebooks)
                           DropdownMenuItem(value: n.id, child: Text(n.name)),
@@ -511,10 +549,10 @@ class _QuickReviewScreenState extends State<QuickReviewScreen> {
                             !_notebooks.any((n) => n.id == _group))
                           DropdownMenuItem(
                             value: _group,
-                            child: Text(s.t('Current notebook')),
+                            child: Text(s.t('Notebook')),
                           ),
                       ],
-                      onChanged: _busy
+                      onChanged: _busy || _configured
                           ? null
                           : (value) {
                               _group = value == '' ? null : value;
@@ -548,7 +586,7 @@ class _QuickReviewScreenState extends State<QuickReviewScreen> {
                             child: Text(s.t('Fill in the blank')),
                           ),
                         ],
-                        onChanged: _busy
+                        onChanged: _busy || _configured
                             ? null
                             : (value) {
                                 _type = value!;
@@ -754,6 +792,12 @@ class _QuickReviewScreenState extends State<QuickReviewScreen> {
               'Your answers set when each word comes back. Practice only: they do not change any score.',
             ),
           ),
+          if (widget.thenCloze && _type == 'mcq')
+            _button(
+              'review-continue-cloze',
+              s.t('Continue with Fill in the blank'),
+              _busy ? null : _continueWithCloze,
+            ),
         ],
       );
     }
@@ -890,7 +934,7 @@ class _QuickReviewScreenState extends State<QuickReviewScreen> {
               FilledButton(
                 key: const Key('answer-submit'),
                 style: FilledButton.styleFrom(
-                  backgroundColor: context.appTheme.primary,
+                  backgroundColor: context.appTheme.primaryHover,
                   foregroundColor: context.appTheme.onPrimary,
                 ),
                 onPressed:

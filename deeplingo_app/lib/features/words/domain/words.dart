@@ -18,6 +18,8 @@ class MyWord {
     required this.list,
     required this.saved,
     this.gloss,
+    this.reading,
+    this.traditional,
     this.saveSource,
     this.addedAt,
     this.masteryOverall,
@@ -32,7 +34,7 @@ class MyWord {
   final String languageCode;
   final String text;
   final String kind;
-  final String? gloss;
+  final String? gloss, reading, traditional;
   final WordList list;
   final bool saved;
   final String? saveSource;
@@ -81,6 +83,8 @@ class MyWord {
       list: list,
       saved: saved,
       gloss: _optional(json['gloss']),
+      reading: _optional(json['reading']),
+      traditional: _optional(json['traditional']),
       saveSource: _optional(json['save_source']),
       addedAt: _date(json['added_at']),
       masteryOverall: (overall as num?)?.toDouble(),

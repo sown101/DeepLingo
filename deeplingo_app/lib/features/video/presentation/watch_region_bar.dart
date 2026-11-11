@@ -2,22 +2,24 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../../../core/l10n/review_strings.dart';
+import '../../../design_system/components/app_icon.dart';
 import '../../../design_system/components/app_buttons.dart';
 import '../../../design_system/theme/app_theme_extension.dart';
 import '../../../design_system/tokens/app_spacing.dart';
 import '../../../design_system/tokens/app_typography.dart';
 import '../application/watch_workspace_cubit.dart';
 import '../domain/workspace.dart';
+import '../domain/video_parts.dart';
 
 /// The study part of this video: choose it, see whether its words are ready, play it or change it.
 class WatchRegionBar extends StatelessWidget {
   const WatchRegionBar({
-    required this.onPlayPart,
     required this.onFinish,
+    required this.onStartPart,
     super.key,
   });
 
-  final void Function(StudyRegion region) onPlayPart;
+  final void Function(StudyRegion region) onStartPart;
 
   /// The learner is done: the screen pauses the video and asks for the summary.
   final VoidCallback onFinish;
@@ -30,6 +32,22 @@ class WatchRegionBar extends StatelessWidget {
     return BlocBuilder<WatchWorkspaceCubit, WatchWorkspaceState>(
       builder: (context, state) {
         final region = state.region;
+        final parts = state.parts?.parts ?? const <VideoPart>[];
+        final selected = parts.indexWhere(
+          (part) =>
+              part.range.startSegmentId == region?.startSegmentId &&
+              part.range.endSegmentId == region?.endSegmentId,
+        );
+        final busy = state.regionSaving || state.picking;
+        Future<void> choose(int index) async {
+          if (busy || index == selected) return;
+          if (!await cubit.selectPart(parts[index], seekOnSuccess: false) ||
+              !context.mounted) {
+            return;
+          }
+          if (cubit.state.region case final chosen?) onStartPart(chosen);
+        }
+
         final Widget content;
         if (state.picking) {
           content = Row(
@@ -63,7 +81,9 @@ class WatchRegionBar extends StatelessWidget {
                 TextSpan(
                   children: [
                     TextSpan(
-                      text: s.t('Study part'),
+                      text:
+                          (selected < 0 ? null : parts[selected].title) ??
+                          s.t('Study part'),
                       style: const TextStyle(fontWeight: FontWeight.w700),
                     ),
                     TextSpan(
@@ -78,16 +98,29 @@ class WatchRegionBar extends StatelessWidget {
               ),
               Wrap(
                 children: [
-                  AppTextButton(
-                    key: const Key('region-play'),
-                    label: s.t('Play part'),
-                    onPressed: () => onPlayPart(region),
-                  ),
-                  AppTextButton(
-                    key: const Key('region-change'),
-                    label: s.t('Change part'),
-                    onPressed: cubit.startPicking,
-                  ),
+                  if (parts.length > 1) ...[
+                    IconButton(
+                      tooltip: s.t('Previous part'),
+                      icon: const AppIcon(Icons.chevron_left),
+                      onPressed: busy || selected <= 0
+                          ? null
+                          : () => choose(selected - 1),
+                    ),
+                    IconButton(
+                      tooltip: s.t('Next part'),
+                      icon: const AppIcon(Icons.chevron_right),
+                      onPressed:
+                          busy || selected < 0 || selected == parts.length - 1
+                          ? null
+                          : () => choose(selected + 1),
+                    ),
+                  ],
+                  if (parts.isEmpty)
+                    AppTextButton(
+                      key: const Key('region-change'),
+                      label: s.t('Change part'),
+                      onPressed: cubit.startPicking,
+                    ),
                   AppTextButton(
                     key: const Key('region-finish'),
                     label: state.finishing
@@ -137,42 +170,53 @@ class WatchRegionBar extends StatelessWidget {
             key: const Key('region-bar'),
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              if (state.parts case final parts?)
-                DropdownButtonFormField<String>(
-                  key: ValueKey(
-                    'study-parts/${region?.startSegmentId}/${region?.endSegmentId}',
-                  ),
-                  isExpanded: true,
-                  initialValue: parts.parts
-                      .where(
-                        (p) =>
-                            p.range.startSegmentId == region?.startSegmentId &&
-                            p.range.endSegmentId == region?.endSegmentId,
-                      )
-                      .firstOrNull
-                      ?.range
-                      .startSegmentId,
-                  decoration: InputDecoration(labelText: s.t('Study part')),
-                  items: [
-                    for (final (index, part) in parts.parts.indexed)
-                      DropdownMenuItem(
-                        value: part.range.startSegmentId,
-                        child: Text(
-                          part.title ?? '${s.t('Study part')} ${index + 1}',
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                      ),
-                  ],
-                  onChanged: state.regionSaving || state.picking
-                      ? null
-                      : (id) {
-                          final part = parts.parts
-                              .where((p) => p.range.startSegmentId == id)
-                              .firstOrNull;
-                          if (part != null) cubit.selectPart(part);
-                        },
+              if (parts.length > 1) ...[
+                Text(
+                  selected < 0
+                      ? s.t('Study part')
+                      : s.t('Part {n} of {total}', {
+                          'n': selected + 1,
+                          'total': parts.length,
+                        }),
                 ),
+                SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  child: Row(
+                    children: [
+                      for (final (index, part) in parts.indexed)
+                        Padding(
+                          padding: const EdgeInsets.only(right: 4),
+                          child: Semantics(
+                            selected: selected == index,
+                            child: OutlinedButton(
+                              key: ValueKey('watch-part-${index + 1}'),
+                              onPressed: busy || selected == index
+                                  ? null
+                                  : () => choose(index),
+                              style: OutlinedButton.styleFrom(
+                                minimumSize: const Size(48, 48),
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 12,
+                                ),
+                                disabledBackgroundColor: selected == index
+                                    ? theme.primaryContainer
+                                    : null,
+                              ),
+                              child: Tooltip(
+                                message: s.t('Part {n}: {title} ({time})', {
+                                  'n': index + 1,
+                                  'title': part.title ?? s.t('Study part'),
+                                  'time': formatClock(part.range.startMs),
+                                }),
+                                child: Text('${index + 1}'),
+                              ),
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+              ],
               content,
               if (state.finishError case final error?)
                 Text(

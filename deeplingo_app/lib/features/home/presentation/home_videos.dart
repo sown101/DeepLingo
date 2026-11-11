@@ -11,6 +11,7 @@ import '../../../design_system/tokens/app_spacing.dart';
 import '../../../design_system/tokens/app_typography.dart';
 import '../../library/application/library_bloc.dart';
 import '../../library/domain/library_repository.dart';
+import '../../library/domain/library_models.dart';
 import '../../library/presentation/widgets/library_video_card.dart';
 
 /// Home owns the video list and import form, using the existing polling and retry pipeline.
@@ -32,6 +33,53 @@ class _HomeVideosState extends State<HomeVideos> with RevalidateWhenVisible {
   final _url = TextEditingController();
   String? _error;
   String? _submittedUrl;
+  Map<String, VideoCoverage> _coverage = const {};
+  Set<String> _requestedCoverage = const {};
+
+  Future<void> _loadCoverage(List<LibraryVideoSummary> items) async {
+    final repository = widget.repository;
+    if (repository is! LibraryLearningRepository) return;
+    final ready = {
+      for (final item in items)
+        if (item.processingStatus == VideoProcessingStatus.ready)
+          item.libraryItemId,
+    };
+    if (ready.isEmpty ||
+        (ready.length == _requestedCoverage.length &&
+            ready.containsAll(_requestedCoverage))) {
+      return;
+    }
+    _requestedCoverage = ready;
+    try {
+      final result = await (repository as LibraryLearningRepository)
+          .loadCoverage();
+      if (mounted && identical(_requestedCoverage, ready)) {
+        setState(() => _coverage = result);
+      }
+    } catch (_) {
+      // The library is usable without estimates.
+    }
+  }
+
+  Iterable<LibraryVideoSummary> _ranked(List<LibraryVideoSummary> items) {
+    final ranked = items.indexed.toList();
+    ranked.sort((a, b) {
+      final left = _coverage[a.$2.libraryItemId];
+      final right = _coverage[b.$2.libraryItemId];
+      final byLabel = (left?.label.index ?? 3).compareTo(
+        right?.label.index ?? 3,
+      );
+      if (byLabel != 0) return byLabel;
+      if (left != null && right != null) {
+        final byFit = (left.fraction - .95).abs().compareTo(
+          (right.fraction - .95).abs(),
+        );
+        if (byFit != 0) return byFit;
+      }
+      return a.$1.compareTo(b.$1);
+    });
+    return ranked.map((row) => row.$2);
+  }
 
   @override
   void initState() {
@@ -83,11 +131,17 @@ class _HomeVideosState extends State<HomeVideos> with RevalidateWhenVisible {
     return BlocConsumer<LibraryBloc, LibraryState>(
       bloc: _bloc,
       listenWhen: (previous, current) =>
-          previous.isImporting && !current.isImporting,
+          !identical(previous.items, current.items) ||
+          (previous.isImporting && !current.isImporting),
       listener: (_, state) {
-        if (state.actionFailure == null && _url.text.trim() == _submittedUrl) {
+        _loadCoverage(state.items);
+        if (_submittedUrl != null &&
+            !state.isImporting &&
+            state.actionFailure == null &&
+            _url.text.trim() == _submittedUrl) {
           _url.clear();
         }
+        if (!state.isImporting) _submittedUrl = null;
       },
       builder: (context, state) => Column(
         key: const Key('home-videos'),
@@ -133,10 +187,19 @@ class _HomeVideosState extends State<HomeVideos> with RevalidateWhenVisible {
                 s.t('Paste a YouTube link to start learning from it.'),
               ),
             ),
-          for (final video in state.items) ...[
+          for (final video in _ranked(state.items)) ...[
             const SizedBox(height: AppSpacing.md),
             LibraryVideoCard(
               video: video,
+              coverage: _coverage[video.libraryItemId],
+              onRetryPreparation: widget.repository is LibraryLearningRepository
+                  ? () => _bloc.add(
+                      LibraryVideoRetryRequested(
+                        video.libraryItemId,
+                        preparation: true,
+                      ),
+                    )
+                  : null,
               onOpen: () =>
                   context.push(AppRoutes.libraryWatchPath(video.libraryItemId)),
               onRetry: () =>

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
+import '../../../../design_system/components/app_icon.dart';
 import '../../../../design_system/components/app_banner.dart';
 import '../../../../design_system/components/app_buttons.dart';
 import '../../../../design_system/components/app_card.dart';
@@ -205,7 +206,7 @@ class _OnboardingEditor extends StatelessWidget {
                               ),
                             ),
                             if (isSelected)
-                              Icon(
+                              AppIcon(
                                 Icons.check_circle_rounded,
                                 color: theme.primary,
                                 size: 20,

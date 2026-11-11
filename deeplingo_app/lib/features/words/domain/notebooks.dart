@@ -1,3 +1,5 @@
+import 'words.dart';
+
 final notebookUuid = RegExp(
   r'^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$',
   caseSensitive: false,
@@ -42,6 +44,17 @@ class NotebookSummary {
 }
 
 class NotebookMember {
+  NotebookMember.fromWord(MyWord word)
+    : id = word.conceptId,
+      text = word.text,
+      gloss = word.gloss,
+      status = word.status,
+      rung = word.rung,
+      level = word.levelLabel,
+      aboveLevel = word.aboveLevel,
+      reading = word.reading,
+      traditional = word.traditional;
+
   NotebookMember.fromJson(Map<String, Object?> r)
     : id = notebookId(r['concept_id']),
       text = notebookText(r['text']),
@@ -49,6 +62,8 @@ class NotebookMember {
       rung = notebookCount(r['rung']),
       status = notebookText(r['status']),
       level = r['level_label'] == null ? null : notebookText(r['level_label']),
+      reading = r['reading'] as String?,
+      traditional = r['traditional'] as String?,
       aboveLevel = r['above_level'] == true {
     if (rung > 5 ||
         !['backlog', 'active', 'suspended', 'known'].contains(status)) {
@@ -56,9 +71,21 @@ class NotebookMember {
     }
   }
   final String id, text, status;
-  final String? gloss, level;
+  final String? gloss, level, reading, traditional;
   final int rung;
   final bool aboveLevel;
+}
+
+class NotebookWordImage {
+  NotebookWordImage.fromJson(Map<String, Object?> raw)
+    : conceptId = notebookId(raw['concept_id']),
+      url = Uri.parse(notebookText(raw['thumbnail_url'] ?? raw['image_url'])),
+      creator = raw['creator'] as String?,
+      license = raw['license'] as String?;
+
+  final String conceptId;
+  final Uri url;
+  final String? creator, license;
 }
 
 class NotebookCandidate {
@@ -142,4 +169,33 @@ List<String> splitNotebookImport(String text) {
   }
   if (lines.isNotEmpty) result.add(lines.join('\n'));
   return result;
+}
+
+class NotebookWordSet {
+  NotebookWordSet.fromJson(Map<String, Object?> row)
+    : key = notebookText(row['key']),
+      language = notebookText(row['language_code']),
+      name = notebookText(row['name']),
+      count = notebookCount(row['word_count']);
+
+  final String key, language, name;
+  final int count;
+}
+
+class NotebookWordSetPage extends NotebookWordSet {
+  NotebookWordSetPage.fromJson(super.row)
+    : offset = notebookCount(row['offset']),
+      words = [
+        for (final word in notebookRows(row['words']))
+          (
+            id: notebookId(word['entry_id']),
+            text: notebookText(word['text']),
+            reading: word['reading'] as String?,
+            meaning: notebookText(word['meaning']),
+          ),
+      ],
+      super.fromJson();
+
+  final int offset;
+  final List<({String id, String text, String? reading, String meaning})> words;
 }

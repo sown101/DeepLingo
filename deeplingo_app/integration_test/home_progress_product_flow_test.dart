@@ -24,7 +24,7 @@ Future<void> _waitFor(
 }
 
 Future<void> _waitForHome(WidgetTester tester) async {
-  await _waitFor(tester, find.byKey(const Key('home-plan-intro')));
+  await _waitFor(tester, find.byKey(const Key('home-heading')));
   expect(find.text('Continue watching'), findsNothing);
   expect(find.text('Your progress'), findsNothing);
 }

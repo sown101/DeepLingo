@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import 'app_icon.dart';
 import '../theme/app_theme_extension.dart';
 import '../tokens/app_radius.dart';
 import '../tokens/app_spacing.dart';
@@ -71,7 +72,7 @@ class AppBanner extends StatelessWidget {
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Icon(icon, color: fg, size: 22),
+          AppIcon(icon, color: fg, size: 22),
           const SizedBox(width: AppSpacing.md),
           Expanded(
             child: Column(
@@ -119,7 +120,7 @@ class AppBanner extends StatelessWidget {
           if (onDismiss != null) ...[
             const SizedBox(width: AppSpacing.xs),
             IconButton(
-              icon: Icon(
+              icon: AppIcon(
                 Icons.close_rounded,
                 size: 18,
                 color: theme.textSecondary,

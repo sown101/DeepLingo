@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../../../../design_system/components/app_icon.dart';
 import '../../../../../design_system/components/app_card.dart';
 import '../../../../../design_system/theme/app_theme_extension.dart';
 import '../../../../../design_system/tokens/app_radius.dart';
@@ -122,7 +123,7 @@ class McqActivityWidget extends StatelessWidget {
         bgColor = theme.successContainer;
         borderColor = theme.success;
         textColor = theme.success;
-        trailingIcon = Icon(
+        trailingIcon = AppIcon(
           Icons.check_circle_rounded,
           color: theme.success,
           size: 22,

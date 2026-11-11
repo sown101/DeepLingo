@@ -3,6 +3,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../../../../core/auth/session_manager.dart';
 import '../../../../core/errors/app_failure.dart';
+import '../../../../design_system/components/app_icon.dart';
 import '../../../../design_system/components/app_buttons.dart';
 import '../../../../design_system/theme/app_theme_extension.dart';
 import '../../../../design_system/tokens/app_radius.dart';
@@ -71,7 +72,7 @@ class _SplashScreenState extends State<SplashScreen> {
                     ],
                   ),
                   child: Center(
-                    child: Icon(
+                    child: AppIcon(
                       Icons.auto_stories_rounded,
                       color: theme.onPrimary,
                       size: 36,

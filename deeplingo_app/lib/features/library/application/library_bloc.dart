@@ -70,9 +70,13 @@ final class LibraryVideoImportRequested extends LibraryEvent {
 }
 
 final class LibraryVideoRetryRequested extends LibraryEvent {
-  const LibraryVideoRetryRequested(this.libraryItemId);
+  const LibraryVideoRetryRequested(
+    this.libraryItemId, {
+    this.preparation = false,
+  });
 
   final String libraryItemId;
+  final bool preparation;
 }
 
 final class LibraryPollRequested extends LibraryEvent {
@@ -222,16 +226,26 @@ class LibraryBloc extends Bloc<LibraryEvent, LibraryState> {
   ) async {
     if (state.retryingItemIds.contains(event.libraryItemId)) return;
     _pollTimer?.cancel();
-    final retrying = {...state.retryingItemIds, event.libraryItemId};
-    emit(state.copyWith(retryingItemIds: retrying, actionFailure: null));
+    final learning = repository;
+    if (event.preparation && learning is! LibraryLearningRepository) return;
+    emit(
+      state.copyWith(
+        retryingItemIds: {...state.retryingItemIds, event.libraryItemId},
+        actionFailure: null,
+      ),
+    );
     try {
-      final result = await repository.retryVideoProcessing(event.libraryItemId);
+      final result = event.preparation
+          ? await (learning as LibraryLearningRepository)
+                .retryLearningPreparation(event.libraryItemId)
+          : await repository.retryVideoProcessing(event.libraryItemId);
       if (isClosed) return;
       final items = _upsert(state.items, result.item);
       emit(
         state.copyWith(
           items: items,
-          retryingItemIds: {...retrying}..remove(event.libraryItemId),
+          retryingItemIds: {...state.retryingItemIds}
+            ..remove(event.libraryItemId),
         ),
       );
       _schedulePoll(items);
@@ -239,7 +253,8 @@ class LibraryBloc extends Bloc<LibraryEvent, LibraryState> {
       if (isClosed) return;
       emit(
         state.copyWith(
-          retryingItemIds: {...retrying}..remove(event.libraryItemId),
+          retryingItemIds: {...state.retryingItemIds}
+            ..remove(event.libraryItemId),
           actionFailure: failure,
         ),
       );
@@ -248,7 +263,8 @@ class LibraryBloc extends Bloc<LibraryEvent, LibraryState> {
       if (isClosed) return;
       emit(
         state.copyWith(
-          retryingItemIds: {...retrying}..remove(event.libraryItemId),
+          retryingItemIds: {...state.retryingItemIds}
+            ..remove(event.libraryItemId),
           actionFailure: const UnknownFailure(),
         ),
       );
@@ -262,9 +278,7 @@ class LibraryBloc extends Bloc<LibraryEvent, LibraryState> {
   ) async {
     _pollTimer?.cancel();
     _pollTimer = null;
-    final active = state.items
-        .where((item) => item.processingStatus.isProcessing)
-        .toList(growable: false);
+    final active = state.items.where(_needsPoll).toList(growable: false);
     if (active.isEmpty) return;
 
     var items = state.items;
@@ -287,7 +301,7 @@ class LibraryBloc extends Bloc<LibraryEvent, LibraryState> {
   void _schedulePoll(List<LibraryVideoSummary> items) {
     _pollTimer?.cancel();
     _pollTimer = null;
-    if (isClosed || !items.any((item) => item.processingStatus.isProcessing)) {
+    if (isClosed || !items.any(_needsPoll)) {
       return;
     }
     _pollTimer = Timer(pollInterval, () {
@@ -302,6 +316,10 @@ class LibraryBloc extends Bloc<LibraryEvent, LibraryState> {
     await super.close();
   }
 }
+
+bool _needsPoll(LibraryVideoSummary item) =>
+    item.processingStatus.isProcessing ||
+    item.learningStatus == LearningPreparationStatus.processing;
 
 List<LibraryVideoSummary> _deduplicate(List<LibraryVideoSummary> items) {
   final seen = <String>{};

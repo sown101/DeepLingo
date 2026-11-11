@@ -181,10 +181,12 @@ class WatchWorkspaceCubit extends Cubit<WatchWorkspaceState> {
     }
   }
 
-  Future<void> selectPart(VideoPart part) async {
-    if (await saveRegion(part.range.startSegmentId, part.range.endSegmentId)) {
-      seek(part.range.startMs);
+  Future<bool> selectPart(VideoPart part, {bool seekOnSuccess = true}) async {
+    if (!await saveRegion(part.range.startSegmentId, part.range.endSegmentId)) {
+      return false;
     }
+    if (seekOnSuccess) seek(part.range.startMs);
+    return true;
   }
 
   void _reloadLater(Duration after) {
@@ -288,29 +290,31 @@ class WatchWorkspaceCubit extends Cubit<WatchWorkspaceState> {
   );
 
   /// A tap on a sentence while choosing: the first one, then the last (either order).
-  Future<void> pickSegment(
+  Future<StudyRegion?> pickSegment(
     TranscriptSegmentView segment,
     List<TranscriptSegmentView> all,
   ) async {
-    if (!state.picking || state.regionSaving) return;
+    if (!state.picking || state.regionSaving) return null;
     final firstId = state.pickedFirstId;
     if (firstId == null) {
       emit(state.copyWith(pickedFirstId: segment.id));
-      return;
+      return null;
     }
     final a = all.indexWhere((s) => s.id == firstId);
     final b = all.indexWhere((s) => s.id == segment.id);
     if (a < 0 || b < 0) {
       emit(state.copyWith(pickedFirstId: null));
-      return;
+      return null;
     }
     final start = all[a <= b ? a : b];
     final end = all[a <= b ? b : a];
     if (await saveRegion(start.id, end.id)) {
       emit(state.copyWith(picking: false, pickedFirstId: null));
+      return state.region;
     } else {
       emit(state.copyWith(pickedFirstId: null));
     }
+    return null;
   }
 
   /// Asking again for the same part re-admits a failed, retryable preparation on the server.

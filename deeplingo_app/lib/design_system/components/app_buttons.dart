@@ -1,7 +1,8 @@
 import 'package:flutter/material.dart';
 
+import 'app_icon.dart';
 import '../theme/app_theme_extension.dart';
-import '../tokens/app_radius.dart';
+import '../tokens/app_motion.dart';
 import '../tokens/app_spacing.dart';
 import '../tokens/app_typography.dart';
 
@@ -13,6 +14,7 @@ class AppPrimaryButton extends StatelessWidget {
     this.isLoading = false,
     this.icon,
     this.fullWidth = true,
+    this.compact = false,
     super.key,
   });
 
@@ -21,27 +23,36 @@ class AppPrimaryButton extends StatelessWidget {
   final bool isLoading;
   final IconData? icon;
   final bool fullWidth;
+  final bool compact;
 
   @override
   Widget build(BuildContext context) {
     final theme = context.appTheme;
     final isEnabled = onPressed != null && !isLoading;
 
+    final height = compact ? 44.0 : (fullWidth ? 50.0 : 44.0);
+    final duration = MediaQuery.disableAnimationsOf(context)
+        ? Duration.zero
+        : AppMotion.normal;
     final child = SizedBox(
-      height: 52,
+      height: height,
       child: ElevatedButton(
         onPressed: isEnabled ? onPressed : null,
         style: ElevatedButton.styleFrom(
-          backgroundColor: theme.primary,
+          backgroundColor: theme.primaryHover,
           foregroundColor: theme.onPrimary,
-          minimumSize: Size(fullWidth ? double.infinity : 0, 52),
-          disabledBackgroundColor: theme.primary.withAlpha(90),
-          disabledForegroundColor: theme.onPrimary.withAlpha(180),
+          minimumSize: Size(fullWidth ? double.infinity : 44, height),
+          animationDuration: duration,
+          textStyle: AppTypography.labelLarge.copyWith(
+            fontSize: compact ? 15 : 17,
+          ),
+          disabledBackgroundColor: theme.surfaceSubtle,
+          disabledForegroundColor: theme.textDisabled,
           elevation: 0,
-          shape: const RoundedRectangleBorder(borderRadius: AppRadius.borderMd),
+          shape: const StadiumBorder(),
           padding: const EdgeInsets.symmetric(
             horizontal: AppSpacing.lg,
-            vertical: AppSpacing.md,
+            vertical: AppSpacing.xs,
           ),
         ),
         child: isLoading
@@ -58,15 +69,12 @@ class AppPrimaryButton extends StatelessWidget {
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
                   if (icon != null) ...[
-                    Icon(icon, size: 20),
+                    AppIcon(icon, size: 20),
                     const SizedBox(width: AppSpacing.sm),
                   ],
                   Flexible(
                     child: Text(
                       label,
-                      style: AppTypography.labelLarge.copyWith(
-                        color: theme.onPrimary,
-                      ),
                       overflow: TextOverflow.ellipsis,
                       maxLines: 1,
                     ),
@@ -88,6 +96,7 @@ class AppSecondaryButton extends StatelessWidget {
     this.isLoading = false,
     this.icon,
     this.fullWidth = true,
+    this.compact = false,
     super.key,
   });
 
@@ -96,28 +105,36 @@ class AppSecondaryButton extends StatelessWidget {
   final bool isLoading;
   final IconData? icon;
   final bool fullWidth;
+  final bool compact;
 
   @override
   Widget build(BuildContext context) {
     final theme = context.appTheme;
     final isEnabled = onPressed != null && !isLoading;
 
+    final height = compact ? 44.0 : (fullWidth ? 50.0 : 44.0);
+    final duration = MediaQuery.disableAnimationsOf(context)
+        ? Duration.zero
+        : AppMotion.normal;
     final child = SizedBox(
-      height: 52,
+      height: height,
       child: OutlinedButton(
         onPressed: isEnabled ? onPressed : null,
         style: OutlinedButton.styleFrom(
-          foregroundColor: theme.primary,
+          foregroundColor: theme.onPrimaryContainer,
+          backgroundColor: theme.primaryContainer,
+          disabledBackgroundColor: theme.surfaceSubtle,
           disabledForegroundColor: theme.textDisabled,
-          minimumSize: Size(fullWidth ? double.infinity : 0, 52),
-          side: BorderSide(
-            color: isEnabled ? theme.border : theme.border.withAlpha(100),
-            width: 1.2,
+          minimumSize: Size(fullWidth ? double.infinity : 44, height),
+          animationDuration: duration,
+          textStyle: AppTypography.labelLarge.copyWith(
+            fontSize: compact ? 15 : 17,
           ),
-          shape: const RoundedRectangleBorder(borderRadius: AppRadius.borderMd),
+          side: BorderSide.none,
+          shape: const StadiumBorder(),
           padding: const EdgeInsets.symmetric(
             horizontal: AppSpacing.lg,
-            vertical: AppSpacing.md,
+            vertical: AppSpacing.xs,
           ),
         ),
         child: isLoading
@@ -134,15 +151,12 @@ class AppSecondaryButton extends StatelessWidget {
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
                   if (icon != null) ...[
-                    Icon(icon, size: 20),
+                    AppIcon(icon, size: 20),
                     const SizedBox(width: AppSpacing.sm),
                   ],
                   Flexible(
                     child: Text(
                       label,
-                      style: AppTypography.labelLarge.copyWith(
-                        color: theme.textPrimary,
-                      ),
                       overflow: TextOverflow.ellipsis,
                       maxLines: 1,
                     ),
@@ -175,34 +189,26 @@ class AppTextButton extends StatelessWidget {
     return TextButton(
       onPressed: onPressed,
       style: TextButton.styleFrom(
-        foregroundColor: theme.primary,
+        foregroundColor: theme.onPrimaryContainer,
+        disabledForegroundColor: theme.textDisabled,
+        minimumSize: const Size(44, 44),
+        textStyle: AppTypography.labelMedium,
         padding: const EdgeInsets.symmetric(
           horizontal: AppSpacing.sm,
           vertical: AppSpacing.xs,
         ),
-        shape: const RoundedRectangleBorder(borderRadius: AppRadius.borderSm),
+        shape: const StadiumBorder(),
       ),
       child: icon != null
           ? Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                Icon(icon, size: 16),
+                AppIcon(icon, size: 16),
                 const SizedBox(width: AppSpacing.xs),
-                Flexible(
-                  child: Text(
-                    label,
-                    style: AppTypography.labelMedium.copyWith(
-                      color: theme.primary,
-                    ),
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                ),
+                Flexible(child: Text(label, overflow: TextOverflow.ellipsis)),
               ],
             )
-          : Text(
-              label,
-              style: AppTypography.labelMedium.copyWith(color: theme.primary),
-            ),
+          : Text(label),
     );
   }
 }
@@ -228,7 +234,7 @@ class AppIconButton extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = context.appTheme;
     return IconButton(
-      icon: Icon(icon, size: size),
+      icon: AppIcon(icon, size: size),
       tooltip: tooltip,
       onPressed: onPressed,
       color: color ?? theme.textPrimary,

@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../../../core/errors/app_failure.dart';
+import '../../../design_system/components/app_icon.dart';
 import '../../../design_system/components/app_buttons.dart';
 import '../../../design_system/components/app_loading.dart';
 import '../../../design_system/theme/app_theme_extension.dart';
@@ -106,7 +107,7 @@ class _ConceptSheetBody extends StatelessWidget {
                   ),
                   IconButton(
                     tooltip: 'Close explanation',
-                    icon: const Icon(Icons.close_rounded),
+                    icon: const AppIcon(Icons.close_rounded),
                     onPressed: () => Navigator.of(context).pop(),
                   ),
                 ],

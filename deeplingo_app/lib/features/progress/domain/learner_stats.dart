@@ -73,3 +73,51 @@ ActivityCalendar decodeActivityCalendar(Object? response) {
     throw const UnknownFailure();
   }
 }
+
+enum PronunciationMetric {
+  pronunciation,
+  accuracy,
+  fluency,
+  completeness,
+  prosody,
+}
+
+class PronunciationDay {
+  const PronunciationDay(this.date, this.sessions, this.scores);
+
+  final DateTime date;
+  final int sessions;
+  final Map<PronunciationMetric, double> scores;
+}
+
+abstract interface class PronunciationProgressRepository {
+  Future<List<PronunciationDay>> loadPronunciation(String language);
+}
+
+List<PronunciationDay> decodePronunciationProgress(Object? response) {
+  try {
+    final raw = _object(response)['days'];
+    if (raw is! List) throw const FormatException('Invalid pronunciation days');
+    return List.unmodifiable(
+      raw.map((item) {
+        final row = _object(item);
+        final scores = <PronunciationMetric, double>{};
+        for (final metric in PronunciationMetric.values) {
+          final value = row[metric.name];
+          if (value == null) continue;
+          if (value is! num || !value.isFinite || value < 0 || value > 100) {
+            throw const FormatException('Invalid pronunciation score');
+          }
+          scores[metric] = value.toDouble();
+        }
+        return PronunciationDay(
+          _date(row['date']),
+          _count(row['sessions']),
+          Map.unmodifiable(scores),
+        );
+      }),
+    );
+  } catch (_) {
+    throw const UnknownFailure();
+  }
+}

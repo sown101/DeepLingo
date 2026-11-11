@@ -13,3 +13,10 @@ abstract interface class LibraryRepository {
 
   Future<LibraryVideoImportResult> retryVideoProcessing(String libraryItemId);
 }
+
+abstract interface class LibraryLearningRepository {
+  Future<Map<String, VideoCoverage>> loadCoverage();
+  Future<LibraryVideoImportResult> retryLearningPreparation(
+    String libraryItemId,
+  );
+}

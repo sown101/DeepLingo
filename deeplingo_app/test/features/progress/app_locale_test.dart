@@ -18,13 +18,11 @@ void main() {
       for (final key in ['Home', 'Notebook', 'Tata', 'Progress']) {
         expect(find.text(s.t(key)), findsWidgets);
       }
-      expect(find.text(s.t('Start')), findsNWidgets(3));
+      expect(find.text(s.t('Resume this video')), findsOneWidget);
+      expect(find.text(s.t('Words to review')), findsOneWidget);
       expect(find.text(s.t('{n}-day streak', {'n': 3})), findsOneWidget);
-      expect(
-        find.text('Chào bạn! Hôm nay mình cùng luyện một chút nhé.'),
-        findsOneWidget,
-      );
-      expect(find.text('Ôn những từ đã đến hạn.'), findsOneWidget);
+      expect(find.byKey(const Key('home-heading')), findsOneWidget);
+      expect(find.text('Ôn những từ đã đến hạn.'), findsNothing);
       // The old link opens the same Progress tab as the current address.
       f.router.go('/learning-progress');
       await tester.pumpAndSettle();
@@ -50,7 +48,7 @@ void main() {
         expect(MediaQuery.textScalerOf(context).scale(10), 20);
         if (path == '/home') {
           final s = ReviewStrings(Locale(support));
-          for (final key in ['Start', 'Not today']) {
+          for (final key in ['Resume this video']) {
             final paragraph = tester.renderObject<RenderParagraph>(
               find.text(s.t(key)).first,
             );

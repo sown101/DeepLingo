@@ -225,21 +225,21 @@ void main() {
       await tester.pumpAndSettle();
       await _waitFor(
         tester,
-        find.byKey(const Key('home-plan-intro')),
+        find.byKey(const Key('home-heading')),
         diagnostics: () =>
             'Route: ${router.routeInformationProvider.value.uri}; '
             'Fixture calls: ${fixture.calls}; '
             'UI: ${tester.widgetList<Text>(find.byType(Text)).map((item) => item.data).take(12).toList()}',
       );
-      expect(find.byKey(const Key('home-plan-intro')), findsOneWidget);
-      expect(find.text('Bắt đầu'), findsNWidgets(3));
+      expect(find.byKey(const Key('home-heading')), findsOneWidget);
+      expect(find.text('Xem tiếp'), findsOneWidget);
       expect(find.text('Chuỗi 3 ngày'), findsOneWidget);
       expect(tester.takeException(), isNull);
       await binding.convertFlutterSurfaceToImage();
       await tester.pumpAndSettle();
       await binding.takeScreenshot('flutter-home-android');
 
-      await tester.tap(find.byIcon(Icons.insights_outlined));
+      await tester.tap(find.byIcon(Icons.bar_chart_outlined));
       await tester.pumpAndSettle();
       await _waitFor(tester, find.byKey(const Key('word-stage-3')));
       expect(

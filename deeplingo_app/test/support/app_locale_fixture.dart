@@ -155,6 +155,8 @@ class AppLocaleFixture extends QuickReviewFixture {
               'language_code': language,
               'text': language == 'zh' ? '茶' : 'tea',
               'gloss': 'trà',
+              'list': 'saved',
+              'kind': 'word',
               'saved': true,
               'status': 'active',
               'rung': language == 'zh' ? 4 : 3,

@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
 import '../../../core/errors/app_failure.dart';
+import '../../../core/l10n/review_strings.dart';
 import '../../../design_system/components/app_buttons.dart';
 import '../../../design_system/components/app_loading.dart';
 import '../../../design_system/theme/app_theme_extension.dart';
@@ -20,11 +21,15 @@ class WordLookupSheet extends StatefulWidget {
     required this.selected,
     required this.load,
     this.saveRequest,
+    this.segmentText,
+    this.notebookLanguage,
     super.key,
   });
 
   /// The tapped text, shown while the lookup runs.
   final String selected;
+  final String? segmentText;
+  final String? notebookLanguage;
   final Future<WordLookup> Function() load;
 
   /// How to save the looked-up sense to My words; null hides the button.
@@ -78,7 +83,12 @@ class _WordLookupSheetState extends State<WordLookupSheet> {
                         onRetry: () => setState(() => _future = widget.load()),
                       )
                     else if (data != null)
-                      _LookupBody(data: data, saveRequest: widget.saveRequest),
+                      _LookupBody(
+                        data: data,
+                        saveRequest: widget.saveRequest,
+                        segmentText: widget.segmentText,
+                        notebookLanguage: widget.notebookLanguage,
+                      ),
                   ],
                 ),
               );
@@ -98,13 +108,22 @@ class _WordLookupSheetState extends State<WordLookupSheet> {
 }
 
 class _LookupBody extends StatelessWidget {
-  const _LookupBody({required this.data, this.saveRequest});
+  const _LookupBody({
+    required this.data,
+    this.saveRequest,
+    this.segmentText,
+    this.notebookLanguage,
+  });
+  final String? segmentText;
+  final String? notebookLanguage;
   final SaveWordRequest Function(WordLookup lookup)? saveRequest;
   final WordLookup data;
 
   @override
   Widget build(BuildContext context) {
     final theme = context.appTheme;
+    final s = ReviewStrings.of(context);
+    final runes = segmentText?.runes.toList();
     final selected = data.selectionIsPart
         ? String.fromCharCodes(
             data.unitText.runes.toList().sublist(
@@ -118,6 +137,33 @@ class _LookupBody extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        if (data.contextBefore != null || data.contextAfter != null)
+          Padding(
+            padding: const EdgeInsets.only(bottom: AppSpacing.md),
+            child: Text.rich(
+              TextSpan(
+                children: [
+                  if (data.contextBefore case final before?)
+                    TextSpan(text: '$before '),
+                  if (runes != null)
+                    TextSpan(
+                      text: String.fromCharCodes(runes.take(data.unitStart)),
+                    ),
+                  TextSpan(
+                    text: data.unitText,
+                    style: const TextStyle(fontWeight: FontWeight.w700),
+                  ),
+                  if (runes != null)
+                    TextSpan(
+                      text: String.fromCharCodes(runes.skip(data.unitEnd)),
+                    ),
+                  if (data.contextAfter case final after?)
+                    TextSpan(text: ' $after'),
+                ],
+              ),
+              semanticsLabel: s.t('In context'),
+            ),
+          ),
         if (selected != null)
           Container(
             key: const Key('word-lookup-part'),
@@ -137,7 +183,7 @@ class _LookupBody extends StatelessWidget {
             ),
           ),
         if (data.meaning case final meaning?) ...[
-          Text('Meaning here', style: label),
+          Text(s.t('Meaning here'), style: label),
           const SizedBox(height: AppSpacing.xs),
           Text(meaning, key: const Key('word-lookup-meaning'), style: body),
           const SizedBox(height: AppSpacing.xs),
@@ -151,13 +197,35 @@ class _LookupBody extends StatelessWidget {
           ),
           const SizedBox(height: AppSpacing.md),
         ],
+        if (data.pattern.isNotEmpty) ...[
+          Text(s.t('Structure'), style: label),
+          Text(data.pattern.join(' + '), style: body),
+          if (data.patternExplanation case final explanation?)
+            Text(explanation),
+          const SizedBox(height: AppSpacing.md),
+        ],
         if (data.note case final note?) ...[
-          Text('How it is used', style: label),
+          Text(s.t('How it is used'), style: label),
           const SizedBox(height: AppSpacing.xs),
           Text(
             note,
             style: AppTypography.bodyMedium.copyWith(color: theme.textPrimary),
           ),
+          const SizedBox(height: AppSpacing.md),
+        ],
+        if (data.examples.isNotEmpty) ...[
+          Text(s.t('Examples'), style: label),
+          for (final example in data.examples)
+            Padding(
+              padding: const EdgeInsets.only(bottom: AppSpacing.sm),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(example.text, style: body),
+                  Text(example.translation),
+                ],
+              ),
+            ),
           const SizedBox(height: AppSpacing.md),
         ],
         if (data.dictionaryGloss case final gloss?)
@@ -199,7 +267,10 @@ class _LookupBody extends StatelessWidget {
           ),
         if (saveRequest != null && data.headword != null) ...[
           const SizedBox(height: AppSpacing.lg),
-          WordActions(request: saveRequest!(data)),
+          WordActions(
+            request: saveRequest!(data),
+            notebookLanguage: notebookLanguage,
+          ),
         ],
       ],
     );

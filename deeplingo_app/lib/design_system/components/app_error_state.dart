@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import 'app_icon.dart';
 import '../../core/errors/app_failure.dart';
 import '../theme/app_theme_extension.dart';
 import '../tokens/app_spacing.dart';
@@ -89,7 +90,7 @@ class AppErrorState extends StatelessWidget {
                 color: theme.errorContainer,
                 shape: BoxShape.circle,
               ),
-              child: Icon(icon, size: 32, color: theme.error),
+              child: AppIcon(icon, size: 32, color: theme.error),
             ),
             const SizedBox(height: AppSpacing.lg),
             Text(

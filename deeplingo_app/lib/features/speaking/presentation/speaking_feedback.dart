@@ -4,6 +4,7 @@ import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:just_audio/just_audio.dart';
 
+import '../../../design_system/components/app_icon.dart';
 import '../../../design_system/components/app_progress_bar.dart';
 import '../../../design_system/theme/app_theme_extension.dart';
 import '../../../design_system/tokens/app_radius.dart';
@@ -260,7 +261,7 @@ class _RecordingPlaybackButtonState extends State<RecordingPlaybackButton> {
   @override
   Widget build(BuildContext context) => TextButton.icon(
     onPressed: _toggle,
-    icon: Icon(_playing ? Icons.stop_rounded : Icons.hearing_rounded),
+    icon: AppIcon(_playing ? Icons.stop_rounded : Icons.hearing_rounded),
     label: Text(_playing ? 'Stop playback' : 'Hear my recording'),
   );
 }

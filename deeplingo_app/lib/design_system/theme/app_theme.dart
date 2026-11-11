@@ -15,7 +15,7 @@ abstract final class AppTheme {
     surfaceSubtle: AppColors.lightSurfaceSubtle,
     border: AppColors.lightBorder,
     borderFocus: AppColors.lightBorderFocus,
-    primary: AppColors.lightPrimary,
+    primary: AppColors.lightPrimaryHover,
     onPrimary: AppColors.lightOnPrimary,
     primaryContainer: AppColors.lightPrimaryContainer,
     onPrimaryContainer: AppColors.lightOnPrimaryContainer,
@@ -35,7 +35,7 @@ abstract final class AppTheme {
     surfaceSubtle: AppColors.darkSurfaceSubtle,
     border: AppColors.darkBorder,
     borderFocus: AppColors.darkBorderFocus,
-    primary: AppColors.darkPrimary,
+    primary: AppColors.darkPrimaryHover,
     onPrimary: AppColors.darkOnPrimary,
     primaryContainer: AppColors.darkPrimaryContainer,
     onPrimaryContainer: AppColors.darkOnPrimaryContainer,
@@ -101,6 +101,7 @@ abstract final class AppTheme {
     );
 
     return ThemeData(
+      fontFamily: AppTypography.fontFamily,
       useMaterial3: true,
       brightness: brightness,
       colorScheme: colorScheme,
@@ -197,11 +198,11 @@ abstract final class AppTheme {
       dialogTheme: DialogThemeData(
         backgroundColor: surface,
         elevation: 0,
-        shape: const RoundedRectangleBorder(
-          borderRadius: AppRadius.borderXl,
-        ),
+        shape: const RoundedRectangleBorder(borderRadius: AppRadius.borderXl),
         titleTextStyle: AppTypography.titleLarge.copyWith(color: textPrimary),
-        contentTextStyle: AppTypography.bodyMedium.copyWith(color: textSecondary),
+        contentTextStyle: AppTypography.bodyMedium.copyWith(
+          color: textSecondary,
+        ),
       ),
       bottomSheetTheme: BottomSheetThemeData(
         backgroundColor: surface,
@@ -220,9 +221,7 @@ abstract final class AppTheme {
           horizontal: AppSpacing.md,
           vertical: AppSpacing.sm,
         ),
-        shape: const RoundedRectangleBorder(
-          borderRadius: AppRadius.borderFull,
-        ),
+        shape: const RoundedRectangleBorder(borderRadius: AppRadius.borderFull),
         side: BorderSide(color: border, width: 1.0),
         labelStyle: AppTypography.labelMedium.copyWith(color: textPrimary),
         secondaryLabelStyle: AppTypography.labelMedium.copyWith(color: primary),
