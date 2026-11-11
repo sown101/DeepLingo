@@ -402,6 +402,7 @@ export function RealtimeScreen({ watching, fullPage = false, topicPicker = false
       ) : null}  </>;
   if (fullPage) {
     const saved = previewWords.data?.words.filter(word => word.saved && word.status === "active").slice(0, 5) ?? [];
+    const latestCard = cards.at(-1);
     const latestHint = [...cards].reverse().find(card => card.kind === "hint");
     const activeHint = helpStep > 0 && latestHint?.kind === "hint" ? latestHint.hint : null;
     const hintWord = activeHint?.items[0]?.text ?? null;
@@ -411,7 +412,7 @@ export function RealtimeScreen({ watching, fullPage = false, topicPicker = false
     if (topicPicker) { regular.set("scenario", scenarioId); regular.set("swap", swapRoles ? "1" : "0"); }
     return <AgentVoiceStage phase={phase} paused={paused} remaining={remaining} words={saved}
       wordsLoading={previewWords.isPending} wordsFailed={previewWords.isError}
-      permissions={permissions} actions={tasks.length || offer ? <div className="agent-actions">
+      permissions={permissions} actions={!ended && (tasks.length || offer) ? <div className="agent-actions">
         <FollowUpList items={tasks} />
         {offer ? <Link className="dl-btn dl-btn--primary" to={OFFER_PATHS[offer]}><T>{OFFER_LABEL[offer]}</T></Link> : null}
       </div> : null} error={error} canStart={granted && !consentQuery.isError && scenarioReady}
@@ -420,6 +421,7 @@ export function RealtimeScreen({ watching, fullPage = false, topicPicker = false
         : activeHint && activeHint.level >= 2 ? activeHint.frame
         : hintWord ? t("Try using {word}", { word: hintWord }) : null}
       hintWord={hintWord} helping={activeHint !== null}
+      helpCard={latestCard && latestCard.kind !== "hint" ? <HelpCard card={latestCard} /> : null}
       errorActions={<Link className="dl-btn dl-btn--plain" to={`/agent?${regular}`}><T>Use recorded turns</T></Link>}
       feedback={ended ? <div className="agent-feedback">{feedback}</div> : null}
       helpLabel={t(helpStep === 0 ? "Hint" : helpStep === 1 ? "More help" : "Show a full example")}
@@ -427,9 +429,9 @@ export function RealtimeScreen({ watching, fullPage = false, topicPicker = false
       onEnd={() => { stopMedia(); session.current?.end(); }} onHelp={() => session.current?.help()}
       onRetryWords={() => void previewWords.refetch()}
       tools={<>
-        <button type="button" onClick={() => session.current?.suggest()}><T>Ideas</T></button>
-        <button type="button" onClick={() => session.current?.explain()}><T>Explain</T></button>
-        <button type="button" onClick={() => session.current?.natural()}><T>Sound natural</T></button>
+        <button type="button" className="dl-btn dl-btn--secondary dl-btn--sm" onClick={() => session.current?.suggest()}><T>Ideas</T></button>
+        <button type="button" className="dl-btn dl-btn--secondary dl-btn--sm" onClick={() => session.current?.explain()}><T>Explain</T></button>
+        <button type="button" className="dl-btn dl-btn--secondary dl-btn--sm" onClick={() => session.current?.natural()}><T>Sound natural</T></button>
         {cards.length || lines.length ? <details><summary><T>Conversation details</T></summary>{feedback}</details> : null}
       </>} />;
   }

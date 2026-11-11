@@ -19,6 +19,7 @@ import { prefersReducedMotion, resolveScrollBehavior } from "../../lib/motion";
 import { youTubeEmbedSrc } from "../../lib/media";
 import { ApiError } from "../../lib/api/errors";
 import type { TranscriptSegmentView } from "../../lib/api/dto";
+import type { VideoPart } from "./workspace/videoParts";
 import { useWatchPlayer } from "./useWatchPlayer";
 import { DictationPanel, type DictationCheck } from "./dictation/DictationPanel";
 import { ShadowingPanel, shadowingSegments } from "../speaking/ShadowingPanel";
@@ -291,9 +292,13 @@ function VideoWorkspace({ libraryItemId }: { libraryItemId: string }) {
     }
   }
 
+  // Choosing a part starts it from its first sentence, so there is no separate "play part" button.
   async function changePart(key: string) {
     const part = parts?.find((item) => partKey(item) === key);
-    if (part && await openPart(part)) seek(part.start_ms);
+    if (part && await openPart(part)) {
+      seek(part.start_ms);
+      player.play();
+    }
   }
 
   async function studyNext(part: SummaryPart) {
@@ -459,6 +464,42 @@ function VideoWorkspace({ libraryItemId }: { libraryItemId: string }) {
           </div>
         ) : null}
 
+        {transcript ? <>
+            <div className="region-bar" aria-label={t("Study part")}>
+              {region ? (
+                <PartsBar
+                  parts={parts ?? []}
+                  current={currentPart}
+                  region={region}
+                  busy={regionSaving}
+                  finishing={finishing}
+                  onChange={(key) => void changePart(key)}
+                  onFinish={() => void finishSession()}
+                  note={<PreparationNote preparation={region.preparation} busy={regionSaving} onRetry={retryPreparation} />}
+                />
+              ) : partsQuery.isFetching || regionSaving ? (
+                <span role="status"><T>Splitting the video into parts…</T></span>
+              ) : partsQuery.isError ? (
+                <>
+                  <span role="status"><T>We could not split this video into parts.</T></span>
+                  <button type="button" className="btn ghost small" onClick={() => void partsQuery.refetch()}>
+                    <T>Try again</T>
+                  </button>
+                </>
+              ) : null}
+            </div>
+            {regionError ? (
+              <p className="region-error" role="alert">
+                {regionError}
+              </p>
+            ) : null}
+            {finishError ? (
+              <p className="region-error" role="alert">
+                {finishError}
+              </p>
+            ) : null}
+        </> : null}
+
         {agentHold && !player.playing ? <button type="button" className="btn secondary" onClick={() => { player.play(); setAgentHold(false); }}><T>Resume video</T></button> : null}
       </div>
       <div className="watch-right stack">
@@ -539,55 +580,6 @@ function VideoWorkspace({ libraryItemId }: { libraryItemId: string }) {
                 />
               ))}
             </div>
-            <div className="region-bar" aria-label={t("Study part")}>
-              {region ? (
-                <>
-                  <span>
-                    <strong>{currentPart?.title ?? <T>Study part</T>}</strong> {formatClock(region.start_ms)}–{formatClock(region.end_ms)} ·{" "}
-                    <T n={region.segment_count}>{region.segment_count === 1 ? "{n} sentence" : "{n} sentences"}</T>
-                    <PreparationNote preparation={region.preparation} busy={regionSaving} onRetry={retryPreparation} />
-                  </span>
-                  <span className="row">
-                    <button type="button" className="btn ghost small" onClick={() => player.playClip(region.start_ms, region.end_ms)}>
-                      <T>Play part</T>
-                    </button>
-                    {parts && parts.length > 1 ? (
-                      <select aria-label={t("Change part")} value={currentPart ? partKey(currentPart) : ""} disabled={regionSaving}
-                        onChange={(event) => void changePart(event.target.value)}>
-                        {currentPart ? null : <option value="">{t("Study part")}</option>}
-                        {parts.map((part) => (
-                          <option key={partKey(part)} value={partKey(part)}>
-                            {formatClock(part.start_ms)}{part.title ? ` · ${part.title}` : ""}
-                          </option>
-                        ))}
-                      </select>
-                    ) : null}
-                    <button type="button" className="btn secondary small" onClick={() => void finishSession()} disabled={finishing}>
-                      {finishing ? <T>Summarizing…</T> : <T>Finish</T>}
-                    </button>
-                  </span>
-                </>
-              ) : partsQuery.isFetching || regionSaving ? (
-                <span role="status"><T>Splitting the video into parts…</T></span>
-              ) : partsQuery.isError ? (
-                <>
-                  <span role="status"><T>We could not split this video into parts.</T></span>
-                  <button type="button" className="btn ghost small" onClick={() => void partsQuery.refetch()}>
-                    <T>Try again</T>
-                  </button>
-                </>
-              ) : null}
-            </div>
-            {regionError ? (
-              <p className="region-error" role="alert">
-                {regionError}
-              </p>
-            ) : null}
-            {finishError ? (
-              <p className="region-error" role="alert">
-                {finishError}
-              </p>
-            ) : null}
             {summary ? (
               <SessionSummaryCard
                 summary={nextPart ? { ...summary, next_part: nextPart } : summary}
@@ -666,6 +658,57 @@ function VideoWorkspace({ libraryItemId }: { libraryItemId: string }) {
 }
 
 // Readiness of the part's words and questions. Watching, Dictation and Shadowing never wait for it.
+// The video's parts as a strip sized by length, the current part's details, and its actions.
+function PartsBar({ parts, current, region, busy, finishing, onChange, onFinish, note }: {
+  parts: VideoPart[];
+  current: VideoPart | undefined;
+  region: { start_ms: number; end_ms: number; segment_count: number };
+  busy: boolean;
+  finishing: boolean;
+  onChange: (key: string) => void;
+  onFinish: () => void;
+  note: React.ReactNode;
+}) {
+  const t = useT();
+  const index = current ? parts.findIndex((part) => partKey(part) === partKey(current)) : -1;
+  const step = (offset: number) => {
+    const next = parts[index + offset];
+    if (next) onChange(partKey(next));
+  };
+  return <div className="parts-bar">
+    {parts.length > 1 ? <>
+      <div className="parts-bar__head">
+        <span className="parts-bar__label"><T>Study part</T></span>
+        {index >= 0 ? <span className="parts-bar__count">{t("Part {n} of {total}", { n: index + 1, total: parts.length })}</span> : null}
+      </div>
+      <div className="parts-strip" role="group" aria-label={t("Change part")}>
+        {parts.map((part, position) => {
+          const on = index === position;
+          return <button key={partKey(part)} type="button" className="parts-strip__part" aria-pressed={on} disabled={busy}
+            style={{ flexGrow: Math.max(1, part.end_ms - part.start_ms) }}
+            aria-label={t("Part {n}: {title} ({time})", { n: position + 1, title: part.title ?? t("Study part"), time: formatClock(part.start_ms) })}
+            title={`${formatClock(part.start_ms)}${part.title ? ` · ${part.title}` : ""}`}
+            onClick={() => { if (!on) onChange(partKey(part)); }}>{position + 1}</button>;
+        })}
+      </div>
+    </> : null}
+    <div className="parts-bar__current">
+      {parts.length > 1 ? <button type="button" className="parts-bar__nav" aria-label={t("Previous part")} disabled={busy || index <= 0} onClick={() => step(-1)}>‹</button> : null}
+      <span className="parts-bar__info">
+        <strong>{current?.title ?? <T>Study part</T>}</strong>
+        <small>{formatClock(region.start_ms)}–{formatClock(region.end_ms)} ·{" "}
+          <T n={region.segment_count}>{region.segment_count === 1 ? "{n} sentence" : "{n} sentences"}</T>{note}</small>
+      </span>
+      {parts.length > 1 ? <button type="button" className="parts-bar__nav" aria-label={t("Next part")} disabled={busy || index < 0 || index >= parts.length - 1} onClick={() => step(1)}>›</button> : null}
+      <span className="parts-bar__actions">
+        <button type="button" className="btn primary small" onClick={onFinish} disabled={finishing}>
+          {finishing ? <T>Summarizing…</T> : <T>Finish</T>}
+        </button>
+      </span>
+    </div>
+  </div>;
+}
+
 function PreparationNote({
   preparation,
   busy,

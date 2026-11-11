@@ -341,6 +341,16 @@ export function parseWordLookupView(raw: unknown, segmentText: string): WordLook
     sense_id: nullableString(r.sense_id, "sense_id"),
     meaning,
     note: nullableString(r.note, "note"),
+    // Absent from older servers: an explanation without them still shows.
+    pattern: Array.isArray(r.pattern) ? r.pattern.filter((part): part is string => typeof part === "string" && part.length > 0).slice(0, 6) : [],
+    pattern_explanation: r.pattern_explanation == null ? null : nullableString(r.pattern_explanation, "pattern_explanation"),
+    examples: Array.isArray(r.examples) ? r.examples.flatMap((item) => {
+      const example = item && typeof item === "object" ? item as Record<string, unknown> : null;
+      return example && typeof example.text === "string" && typeof example.translation === "string" && example.text
+        ? [{ text: example.text, translation: example.translation }] : [];
+    }).slice(0, 2) : [],
+    context_before: r.context_before == null ? null : nullableString(r.context_before, "context_before"),
+    context_after: r.context_after == null ? null : nullableString(r.context_after, "context_after"),
     meaning_provenance: provenance as LookupProvenance,
     level: nullableString(r.level, "level"),
     source,

@@ -247,6 +247,12 @@ export interface WordLookupView {
   sense_id: string | null;
   meaning: string | null;
   note: string | null;
+  // Written by the model for this sentence: the structure, what it means here and new examples.
+  pattern: string[];
+  pattern_explanation: string | null;
+  examples: { text: string; translation: string }[];
+  context_before: string | null;
+  context_after: string | null;
   meaning_provenance: LookupProvenance;
   level: string | null;
   source: LookupSourceView | null;

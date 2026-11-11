@@ -22,7 +22,8 @@ export function LookupSheet({
   onClose: () => void;
 }) {
   const t = useT();
-  const { playback } = useContainer();
+  const { playback, onboarding } = useContainer();
+  const profile = useQuery({ queryKey: ["language-profile"], queryFn: () => onboarding.loadProfile(), retry: false });
   const dialogRef = useModalDialog(onClose);
   const lookupQuery = useQuery({
     queryKey: ["lookup", libraryItemId, segment.segment_id, span.start, span.end],
@@ -44,7 +45,10 @@ export function LookupSheet({
         tabIndex={-1}
       >
         <div className="row between">
-          <h2 id="lookup-sheet-title" className="title-2">{data ? data.unit_text : selected}</h2>
+          <div className="lookup-head">
+            <h2 id="lookup-sheet-title" className="title-2">{data ? data.unit_text : selected}</h2>
+            {data && data.selection_is_part ? <small>{data.unit_kind === "phrase" ? t("phrase") : t("word")} · {t("you chose “{selected}”", { selected })}</small> : null}
+          </div>
           <button type="button" className="dl-icon-btn" onClick={onClose} aria-label={t("Close")} title={t("Close")}>
             <Icon name="close" />
           </button>
@@ -63,6 +67,13 @@ export function LookupSheet({
 
         {data ? (
           <>
+            {data.context_before || data.context_after ? (
+              <p className="lookup-context" aria-label={t("In context")}>
+                {data.context_before ? <>{data.context_before} </> : null}
+                {[...segment.text].slice(0, data.unit_start).join("")}<b>{data.unit_text}</b>{[...segment.text].slice(data.unit_end).join("")}
+                {data.context_after ? <> {data.context_after}</> : null}
+              </p>
+            ) : null}
             {data.selection_is_part ? (
               <p className="lookup-part" role="note">
                 “{[...segment.text].slice(data.selection_start, data.selection_end).join("")}<T>” is part of the</T>{" "}
@@ -84,10 +95,29 @@ export function LookupSheet({
                   </dd>
                 </>
               ) : null}
+              {data.pattern.length ? (
+                <>
+                  <dt><T>Structure</T></dt>
+                  <dd>
+                    <span className="lookup-pattern">
+                      {data.pattern.map((part, index) => <span key={index}>{index ? <em aria-hidden="true">+</em> : null}<span className="lookup-pattern__part">{part}</span></span>)}
+                    </span>
+                    {data.pattern_explanation ? <span className="lookup-pattern__text">{data.pattern_explanation}</span> : null}
+                  </dd>
+                </>
+              ) : null}
               {data.note ? (
                 <>
                   <dt><T>How it is used</T></dt>
                   <dd>{data.note}</dd>
+                </>
+              ) : null}
+              {data.examples.length ? (
+                <>
+                  <dt><T>Examples</T></dt>
+                  <dd className="lookup-examples">
+                    {data.examples.map(example => <span key={example.text}><span>{example.text}</span><small>{example.translation}</small></span>)}
+                  </dd>
                 </>
               ) : null}
               {data.dictionary_gloss && data.source ? (
@@ -114,6 +144,7 @@ export function LookupSheet({
             </dl>
             {data.headword ? (
               <WordActions
+                notebookLanguage={profile.data?.learning_language ?? undefined}
                 save={{
                   source: "lookup",
                   library_item_id: libraryItemId,

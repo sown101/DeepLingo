@@ -92,7 +92,7 @@ describe("Shadowing on the watch page", () => {
     expect(speaking.assessShadowing).toHaveBeenCalledWith(LIB, SEGMENT, expect.any(Int16Array));
     expect(screen.getByRole("img", { name: "Pronunciation 82 out of 100" })).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "leaves" }));
-    expect(screen.getByRole("status")).toHaveTextContent("Mispronounced");
+    expect(screen.getAllByRole("status").some(status => status.textContent?.includes("Mispronounced"))).toBe(true);
   });
 
   it("explains a blocked microphone and never uploads", async () => {

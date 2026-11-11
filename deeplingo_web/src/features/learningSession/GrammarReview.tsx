@@ -29,26 +29,10 @@ export function parseGrammarCatalog(value: unknown): Catalog {
   return value as Catalog;
 }
 
-function LessonView({ lesson, title }: { lesson: Lesson; title: string }) {
-  const t = useT();
-  return <details className="grammar-lesson">
-    <summary aria-label={t("View lesson: {title}", { title })}>{t("View lesson")}</summary>
-    <div className="stack tight">
-      <p>{lesson.summary}</p>
-      <h3>{t("Rules")}</h3>
-      <ul>{lesson.rules.map(rule => <li key={rule}>{rule}</li>)}</ul>
-      <h3>{t("Examples")}</h3>
-      <ul>{lesson.examples.map(example => <li key={example.text}><span lang={undefined}>{example.text}</span> <span className="muted">{example.meaning}</span></li>)}</ul>
-      {lesson.mistakes?.length ? <>
-        <h3>{t("Common mistakes")}</h3>
-        <ul>{lesson.mistakes.map(mistake => <li key={mistake.wrong}><s>{mistake.wrong}</s> → <strong>{mistake.right}</strong> <span className="muted">{mistake.why}</span></li>)}</ul>
-      </> : null}
-    </div>
-  </details>;
-}
+export type GrammarCatalog = Catalog;
 
-export function GrammarReview({ scope = "current" }: { scope?: string }) {
-  const t = useT();
+// The grammar practice state, shared by the review screen and the notebook's Grammar tab.
+export function useGrammarPractice(scope = "current") {
   const { client } = useContainer();
   const [level, setLevel] = useState("");
   const catalog = useQuery({ queryKey: ["grammar-review", scope, level], queryFn: async () =>
@@ -76,52 +60,31 @@ export function GrammarReview({ scope = "current" }: { scope?: string }) {
     return raw as Grade;
   }, onSuccess: data => { setGrade(data); void catalog.refetch(); } });
   function next() { setIndex(value => value + 1); setChoice(""); setGrade(null); setAttempt(crypto.randomUUID()); answer.reset(); }
-  return <section className="stack grammar-review" aria-label={t("Grammar review")}>
-    {catalog.isPending ? <p role="status">{t("Loading…")}</p> : null}
-    {catalog.isError ? <div role="alert">{t("The practice could not be loaded.")} <button className="btn secondary" onClick={() => void catalog.refetch()}>{t("Retry")}</button></div> : null}
-    {catalog.data?.levels.length === 0 ? <p>{t("Content for your language is being prepared.")}</p> : null}
-    {!batch && !!catalog.data?.levels.length ? <div className="stack grammar-roadmap">
-      <div className="card stack grammar-setup">
-        <div className="grammar-levels" role="group" aria-label={t("Level")}>
-          {catalog.data.levels.map(v => <button key={v} type="button" className="dl-chip dl-chip--neutral" aria-pressed={(level || catalog.data!.levels[0]) === v}
-            onClick={() => setLevel(v)}>{v}</button>)}
-        </div>
-        <div className="row between">
-          <strong>{t("{done}/{total} points practised", { done: practised, total: catalog.data.points.length })}</strong>
-          <button className="btn primary" disabled={start.isPending} onClick={() => start.mutate(undefined)}>{t("Start")}</button>
-        </div>
-        <div className="dl-progress" aria-hidden="true"><i style={{ width: `${catalog.data.points.length ? practised / catalog.data.points.length * 100 : 0}%` }} /></div>
-        {start.isError ? <p role="alert">{t("The questions could not be loaded. Please try again.")}</p> : null}
-      </div>
-      <ol className="grammar-path" aria-label={t("Grammar roadmap")}>{catalog.data.points.map((p, index) => {
-        const done = p.correct_count + p.incorrect_count > 0;
-        return <li key={p.key} className={`card grammar-node${done ? " done" : ""}`}>
-          <span className="grammar-node-no" aria-hidden="true">{String(index + 1).padStart(2, "0")}</span>
-          <div className="stack tight grammar-node-body">
-            <span className="small muted grammar-node-topic">{topics.get(p.topic_key) ?? ""}</span>
-            <strong>{p.title}</strong>
-            <span className="small muted">{done ? t("{correct} correct, {wrong} wrong", { correct: p.correct_count, wrong: p.incorrect_count }) : t("Not practised yet")}</span>
-            {done ? <span className="grammar-split" aria-hidden="true"><i style={{ width: `${p.correct_count / (p.correct_count + p.incorrect_count) * 100}%` }} /></span> : null}
-          </div>
-          <button className="btn secondary small" disabled={start.isPending} aria-label={t("Practise: {title}", { title: p.title })} onClick={() => start.mutate(p.key)}>{t("Practise")}</button>
-          {p.lesson ? <LessonView lesson={p.lesson} title={p.title} /> : null}
-        </li>;
-      })}</ol>
-    </div> : null}
-    {batch && question ? <div className="card stack grammar-question">
-      <p className="small muted">{t("Question {n}/{total}", { n: index + 1, total: batch.questions.length })}</p><p>{question.prompt}</p>
-      <fieldset className="grammar-options" disabled={answer.isPending || answer.isError || !!grade}><legend>{t("Choose an answer")}</legend>
-        {question.options.map(o => <label key={o.id} className="grammar-option" data-result={grade ? o.id === grade.correct_option_id ? "correct" : o.id === choice ? "incorrect" : undefined : undefined}><input type="radio" name="grammar-choice"
-          value={o.id} checked={choice === o.id} onChange={() => setChoice(o.id)} />{o.text}</label>)}
-      </fieldset>
-      {!grade ? <button className="btn primary" disabled={!choice || answer.isPending} onClick={() => answer.mutate()}>{t("Check")}</button> : null}
-      {answer.isError ? <p role="alert">{t("The result was not received. Press Check to send it again.")}</p> : null}
-      {grade ? <div role="status" className="stack grammar-feedback"><strong>{grade.is_correct ? t("Correct") : t("Not quite")}</strong>
-        <p>{t("Answer: {answer}", { answer: question.options.find(o => o.id === grade.correct_option_id)?.text ?? "" })}</p><p>{grade.explanation}</p>
-        <button className="btn primary" onClick={next}>{t("Next question")}</button></div> : null}
-      <button className="btn ghost" disabled={answer.isPending} onClick={() => { setBatch(null); answer.reset(); }}>{t("Choose another set")}</button>
-    </div> : null}
-    {batch && !question ? <div role="status"><p>{t("Practice round complete.")}</p>
-      <button className="btn secondary" onClick={() => setBatch(null)}>{t("Choose another set")}</button></div> : null}
-  </section>;
+  const shownLevel = level || catalog.data?.levels[0] || "";
+  function leave() { setBatch(null); answer.reset(); }
+  return { catalog, level: shownLevel, setLevel, batch, index, question, choice, setChoice, grade, start, answer, next, leave, topics, practised };
+}
+
+export type GrammarPractice = ReturnType<typeof useGrammarPractice>;
+
+// `leaveButton` is off where the page has its own way back.
+export function GrammarQuestion({ practice, leaveButton = true }: { practice: GrammarPractice; leaveButton?: boolean }) {
+  const t = useT();
+  const { batch, index, question, choice, setChoice, grade, answer, next, leave } = practice;
+  if (!batch) return null;
+  if (!question) return <div role="status"><p>{t("Practice round complete.")}</p>
+    <button className="btn secondary" onClick={leave}>{t("Choose another set")}</button></div>;
+  return <div className="card stack grammar-question">
+    <p className="small muted">{t("Question {n}/{total}", { n: index + 1, total: batch.questions.length })}</p><p>{question.prompt}</p>
+    <fieldset className="grammar-options" disabled={answer.isPending || answer.isError || !!grade}><legend>{t("Choose an answer")}</legend>
+      {question.options.map(o => <label key={o.id} className="grammar-option" data-result={grade ? o.id === grade.correct_option_id ? "correct" : o.id === choice ? "incorrect" : undefined : undefined}><input type="radio" name="grammar-choice"
+        value={o.id} checked={choice === o.id} onChange={() => setChoice(o.id)} />{o.text}</label>)}
+    </fieldset>
+    {!grade ? <button className="btn primary" disabled={!choice || answer.isPending} onClick={() => answer.mutate()}>{t("Check")}</button> : null}
+    {answer.isError ? <p role="alert">{t("The result was not received. Press Check to send it again.")}</p> : null}
+    {grade ? <div role="status" className="stack grammar-feedback"><strong>{grade.is_correct ? t("Correct") : t("Not quite")}</strong>
+      <p>{t("Answer: {answer}", { answer: question.options.find(o => o.id === grade.correct_option_id)?.text ?? "" })}</p><p>{grade.explanation}</p>
+      <button className="btn primary" onClick={next}>{t("Next question")}</button></div> : null}
+    {leaveButton ? <button className="btn ghost" disabled={answer.isPending} onClick={leave}>{t("Choose another set")}</button> : null}
+  </div>;
 }

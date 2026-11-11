@@ -43,7 +43,7 @@ for (const scenario of [{ language: "en", word: "share", width: 1280, leave: fal
         else if (path.endsWith("/learner/me/agent/transcripts/consent")) body = { status: "revoked", decided_at: "2026-11-07T10:00:00Z", active: false };
         else if (path.endsWith("/learner/me/library/videos")) body = [];
         else if (path.endsWith("/learner/me/words")) body = { words: [], summary: null };
-        else if (path.endsWith("/learner/me/lists")) body = [];
+        else if (path.endsWith("/learner/me/lists") || path.endsWith("/learner/me/word-sets")) body = [];
         else { unexpected.push(path); return route.abort(); }
         return route.fulfill({ contentType: "application/json", body: JSON.stringify(body) });
       }

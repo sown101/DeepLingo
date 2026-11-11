@@ -39,16 +39,16 @@ for (const language of ["en", "zh"]) {
       }
       return url.origin === "http://localhost:5173" ? route.continue() : route.abort();
     });
-    await page.goto("/review/quick?mode=familiarize");
-    await page.getByRole("tab", { name: "Grammar", exact: true }).click();
-    await expect(page.getByRole("tab", { name: "Grammar", exact: true })).toHaveAttribute("aria-selected", "true");
+    await page.goto("/words/lists?tab=grammar");
+    await expect(page.getByRole("heading", { name: "Test topic" })).toBeVisible();
     expect(writes).toHaveLength(0);
-    await page.getByRole("button", { name: "Start" }).click();
+    await page.getByRole("button", { name: "Practise now" }).click();
     await page.getByLabel("Option a").check();
     await page.getByRole("button", { name: "Check" }).click();
     await expect(page.getByText("Stored grammar explanation")).toBeVisible();
     await page.getByRole("button", { name: "Next question" }).click();
     await expect(page.getByText("Practice round complete.")).toBeVisible();
+    await expect(page).toHaveURL(/\/words\/lists\?tab=grammar$/);
     expect(writes).toHaveLength(1); expect(errors).toEqual([]);
   });
 }

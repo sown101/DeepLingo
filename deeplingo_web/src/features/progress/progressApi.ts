@@ -21,7 +21,9 @@ export class ProgressApi {
 
 // --- Practice calendar (read-only server projection) ---
 
-export interface PronunciationDay { date: string; pronunciation: number; accuracy: number; fluency: number; sessions: number }
+// Completeness and prosody are empty on days before they were kept, and prosody outside English.
+export interface PronunciationDay { date: string; pronunciation: number; accuracy: number; fluency: number;
+  completeness?: number | null; prosody?: number | null; sessions: number }
 export interface PronunciationProgress { days: PronunciationDay[]; weak_words: string[] }
 
 export interface ActivityDay {

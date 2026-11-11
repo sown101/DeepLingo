@@ -5,12 +5,16 @@ const paths = {
   review: "M8 3h11a2 2 0 0 1 2 2v11h-2V5H8zM5.5 7h9A2.5 2.5 0 0 1 17 9.5v9a2.5 2.5 0 0 1-2.5 2.5h-9A2.5 2.5 0 0 1 3 18.5v-9A2.5 2.5 0 0 1 5.5 7z",
   chart: "M4 20V10m6 10V4m6 16v-7m4 7H3",
   back: "m14 6-6 6 6 6",
+  chevron: "m9 6 6 6-6 6",
   close: "m6 6 12 12M6 18 18 6",
   profile: "M20 21v-2a8 8 0 0 0-16 0v2M16 7a4 4 0 1 1-8 0 4 4 0 0 1 8 0Z",
   settings: "M4 7h16M4 17h16M8 4v6M16 14v6",
   logout: "M9 4H4v16h5M9 12h11m-4-4 4 4-4 4",
   search: "m20 20-5-5M17 10a7 7 0 1 1-14 0 7 7 0 0 1 14 0Z",
   plus: "M12 5v14M5 12h14",
+  flame: "M12 3c1 3 5 5 5 10a5 5 0 0 1-10 0c0-2 1-3 2-4 0 2 1 3 2 3 1-3-1-6 1-9z",
+  calendar: "M4 6h16v14H4zM4 10h16M8 3v4M16 3v4",
+  check: "m5 12 5 5 9-10",
   analyze: "M4 5h16M4 10h10M4 15h6m5-1-3 3 3 3m3-6 3 3-3 3",
   subtitles: "M4 5h16v14H4zM7 10h4M7 14h4M14 10h3M14 14h3",
   scissors: "m8 8 12 12M8 16 20 4M9 6a3 3 0 1 1-6 0 3 3 0 0 1 6 0ZM9 18a3 3 0 1 1-6 0 3 3 0 0 1 6 0Z",
@@ -26,6 +30,9 @@ const paths = {
 } as const;
 
 export function Icon({ name }: { name: keyof typeof paths }) {
-  const filled = ["home", "library", "notebook", "review"].includes(name);
-  return <svg width="20" height="20" viewBox="0 0 24 24" fill={filled ? "currentColor" : "none"} stroke={filled ? undefined : "currentColor"} strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={paths[name]} fillRule="evenodd" /></svg>;
+  return <IconGlyph d={paths[name]} filled={["home", "library", "notebook", "review"].includes(name)} />;
+}
+
+export function IconGlyph({ d, filled = false }: { d: string; filled?: boolean }) {
+  return <svg width="20" height="20" viewBox="0 0 24 24" fill={filled ? "currentColor" : "none"} stroke={filled ? undefined : "currentColor"} strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={d} fillRule="evenodd" /></svg>;
 }

@@ -52,9 +52,7 @@ export function FollowUpList({ items }: { items: PlanItem[] }) {
           <li key={item.id} className="plan-item">
             <div className="plan-item-body">
               <strong>{t(KIND_LABEL[item.kind])}</strong>
-              <span className="muted small">
-                <T>About</T> {item.minutes} <T>min</T>{item.video_title ? ` · ${item.video_title}` : ""}
-              </span>
+              {item.video_title ? <span className="muted">{item.video_title}</span> : null}
               <span className="plan-reason" lang="vi">{item.reason}</span>
             </div>
             <div className="plan-item-actions">
@@ -69,7 +67,6 @@ export function FollowUpList({ items }: { items: PlanItem[] }) {
           </li>
         ))}
       </ul>
-      <span className="muted small"><T>Also in today's plan on Home.</T></span>
     </section>
   );
 }

@@ -14,8 +14,8 @@ for (const state of ["populated", "empty", "without-video"] as const) {
   test(`live Home proof accepts current ${state} server projections`, async ({ page }) => {
     await fixture(page, state);
     await verifyProductHome(page, "http://localhost:5173");
-    await expect(page.getByRole("heading", { name: "Activity", exact: true })).toBeVisible();
-    await expect(page.getByRole("heading", { name: "About to forget", exact: true })).toBeVisible();
+    await expect(page.getByRole("group", { name: "Activity", exact: true })).toBeVisible();
+    await expect(page.getByRole("group", { name: "Words to review", exact: true })).toBeVisible();
     await expect(page.getByRole("heading", { name: "Continue learning", exact: true })).toHaveCount(0);
   });
 }

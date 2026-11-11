@@ -7,7 +7,7 @@ import logging
 from datetime import date
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, Response, UploadFile
 from pydantic import BaseModel, ConfigDict, Field
 
 from app.modules.identity.api.dependencies import require_authenticated_user
@@ -15,6 +15,7 @@ from app.bootstrap.wiring.speaking import (
     get_companion_service,
     get_jam_practice_service,
     get_shadowing_practice_service,
+    get_word_speech_service,
     get_speaking_rate_limiter,
 )
 from app.platform.rate_limit import SlidingWindowLimiter
@@ -23,6 +24,7 @@ from app.modules.learning.application.companion import CompanionService
 from app.modules.learning.application.companion_views import CompanionFinishView, CompanionTurnView, CompanionScenarioView
 from app.modules.learning.application.jam import JamPracticeService
 from app.modules.learning.application.shadowing import ShadowingPracticeService
+from app.modules.learning.application.word_speech import WordPronunciationView, WordSpeechService
 from app.modules.learning.application.speaking_ports import SpeakingPracticeError
 from app.modules.learning.application.speaking_views import (
     JamLiveView,
@@ -39,6 +41,7 @@ logger = logging.getLogger(__name__)
 
 MAX_UPLOAD_BYTES = 2_600_000
 SHADOWING_MAX_MS = 60_000
+WORD_MAX_MS = 8_000
 JAM_CHUNK_MAX_MS = 12_000
 JAM_REPORT_MAX_MS = 75_000
 COMPANION_TURN_MAX_MS = 15_000
@@ -104,6 +107,33 @@ def assess_shadowing_attempt(
     _limit(limiter, user, "shadowing")
     parsed = _read_audio(audio, max_duration_ms=SHADOWING_MAX_MS)
     return _call(lambda: service.assess(user, library_item_id, segment_id, parsed))
+
+
+@router.get("/learner/me/dictionary/audio")
+def read_word_audio(
+    language_code: str = Query(min_length=2, max_length=16),
+    text: str = Query(min_length=1, max_length=60),
+    user: CurrentUser = Depends(require_authenticated_user),
+    service: WordSpeechService = Depends(get_word_speech_service),
+    limiter: SlidingWindowLimiter = Depends(get_speaking_rate_limiter),
+):
+    _limit(limiter, user, "word_audio")
+    data = _call(lambda: service.audio(language_code.strip().casefold(), text))
+    return Response(content=data, media_type="audio/mpeg", headers={"Cache-Control": "private, max-age=2592000"})
+
+
+@router.post("/learner/me/dictionary/pronunciation", response_model=WordPronunciationView)
+def assess_word_pronunciation(
+    language_code: str = Form(min_length=2, max_length=16),
+    text: str = Form(min_length=1, max_length=60),
+    audio: UploadFile = File(...),
+    user: CurrentUser = Depends(require_authenticated_user),
+    service: WordSpeechService = Depends(get_word_speech_service),
+    limiter: SlidingWindowLimiter = Depends(get_speaking_rate_limiter),
+):
+    _limit(limiter, user, "shadowing")
+    parsed = _read_audio(audio, max_duration_ms=WORD_MAX_MS)
+    return _call(lambda: service.assess(user, language_code.strip().casefold(), text, parsed))
 
 
 @router.get("/learner/me/speaking/jam/topics", response_model=JamTopicListView)

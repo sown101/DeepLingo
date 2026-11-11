@@ -39,6 +39,8 @@ const WordListsScreen = lazy(() =>
 const WordListScreen = lazy(() =>
   import("./features/words/WordListScreen").then((m) => ({ default: m.WordListScreen })),
 );
+const WordSetScreen = lazy(() => import("./features/words/WordSetScreen").then((m) => ({ default: m.WordSetScreen })));
+const StudyRoute = lazy(() => import("./features/notebookStudy/StudyRoute").then((m) => ({ default: m.StudyRoute })));
 const MyWordsScreen = lazy(() =>
   import("./features/words/MyWordsScreen").then((m) => ({ default: m.MyWordsScreen })),
 );
@@ -138,6 +140,8 @@ function AppRoutesWithContainer() {
                 <Route path="/words" element={<MyWordsScreen />} />
                 <Route path="/words/lists" element={<WordListsScreen />} />
                 <Route path="/words/lists/:listId" element={<WordListScreen />} />
+                <Route path="/words/sets/:setKey" element={<WordSetScreen />} />
+                <Route path="/notebook/:scope/:mode" element={<StudyRoute />} />
                 {/* The one-word practice was removed (2026-11-05): the notebook's Learn mode asks the same questions. */}
                 <Route path="/words/:conceptId/practice" element={<Navigate to="/words" replace />} />
                 <Route path="/review/quick" element={<QuickReviewScreen />} />

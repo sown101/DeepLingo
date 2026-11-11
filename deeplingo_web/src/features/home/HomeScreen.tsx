@@ -4,7 +4,8 @@ import { useNavigate } from "react-router-dom";
 import { useContainer } from "../../app/container";
 import { localDay, planItemPath, type PlanItem } from "../plan/planModels";
 import { T, useT } from "../../i18n/i18n";
-import { HEATMAP_DAYS, HomeEvidence } from "./HomeEvidence";
+import { HomeEvidence } from "./HomeEvidence";
+import { CALENDAR_DAYS } from "../progress/activityCharts";
 import type { ActivityCalendar } from "../progress/progressApi";
 import "./home.css";
 import { Mascot } from "../../design/Mascot";
@@ -19,7 +20,7 @@ export function HomeScreen() {
   // Secondary: its failure never blocks the suggestions.
   const calendarQuery = useQuery({
     queryKey: ["home", "activity-calendar"],
-    queryFn: () => progress.loadActivityCalendar(HEATMAP_DAYS),
+    queryFn: () => progress.loadActivityCalendar(CALENDAR_DAYS),
     retry: false,
   });
   const hour = new Date().getHours();
@@ -58,10 +59,8 @@ function HomeLoading() {
         </div>
         <div className="dl-skel home-loading-button" />
       </div>
-      <div className="home-evidence">
-        {[0, 1].map(index => <div className="dl-card home-loading-evidence" key={index}>
-          <div className="dl-skel" /><div className="dl-skel" /><div className="dl-skel" />
-        </div>)}
+      <div className="dl-card home-loading-evidence">
+        <div className="dl-skel" /><div className="dl-skel" /><div className="dl-skel" />
       </div>
     </div>
   </div>;

@@ -307,7 +307,7 @@ def test_a_lookup_stores_its_vietnamese_sense_once():
     [rows] = built.translations.save.call_args.args
     assert rows == [{"dictionary_entry_id": GIVE_UP.id, "sense_id": "enwikt:giveup1", "support_language_code": "vi",
                      "language_code": "en", "headword": "give up", "part_of_speech": "verb", "meaning": "bỏ cuộc",
-                     "origin": "lookup", "prompt_version": "word_lookup_sense_v1"}]
+                     "origin": "lookup", "prompt_version": "word_lookup_sense_v2"}]
     built.translations.save.side_effect = RuntimeError("database unavailable")
     built2, segment2 = lookup_service("I never gave up.", GIVE_UP, GAVE, GIVE,
                                       outputs=({"sense_id": "enwikt:giveup1", "meaning": "bỏ cuộc", "note": None},))

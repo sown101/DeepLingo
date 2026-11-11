@@ -149,6 +149,21 @@ class ExampleSentenceService:
             stored = self.examples.list_for_concept(concept_id)
         if stored:
             return self._view(concept_id, stored)
+        self._write(user, concept)
+        return self._view(concept_id, self.examples.list_for_concept(concept_id))
+
+    def ensure_fill_in_sentence(self, user, concept_id: UUID) -> None:
+        """Adds a sentence holding the word's exact form when no written sentence has it. Fails closed."""
+        concept = self._saved_concept(user, concept_id)
+        if any(item.source_kind != ExampleSourceKind.DICTIONARY
+               and find_form_span(item.text, concept.canonical_text, concept.language_code)
+               for item in self.examples.list_for_concept(concept_id)):
+            return
+        self._write(user, concept)
+
+    # -- internals ---------------------------------------------------------------------------
+
+    def _write(self, user, concept: Concept) -> None:
         gloss = (concept.metadata or {}).get("sense_gloss")
         if not isinstance(gloss, str) or not gloss.strip():
             raise ExampleSentenceError("This word has no dictionary meaning to write an example for.",
@@ -161,9 +176,6 @@ class ExampleSentenceService:
                                        status_code=503, code="example_unavailable")
         for sentence in accepted[:MAX_STORED_GENERATED]:
             self.examples.add(sentence)
-        return self._view(concept_id, self.examples.list_for_concept(concept_id))
-
-    # -- internals ---------------------------------------------------------------------------
 
     def _saved_concept(self, user, concept_id: UUID) -> Concept:
         concept = self.concepts.get_by_id(concept_id) if concept_id in self.saved.concept_ids_for(

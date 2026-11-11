@@ -41,12 +41,13 @@ class PronunciationScoreRepository(V3Repository):
     table_name = "learner_pronunciation_scores"
 
     def record(self, user_id: UUID, *, language_code: str, source: str, pronunciation: float, accuracy: float,
-               fluency: float, weak_words: list[str]) -> None:
+               fluency: float, weak_words: list[str], completeness: float | None = None, prosody: float | None = None) -> None:
         self.table().insert({"user_id": str(user_id), "language_code": language_code, "source": source,
                              "pronunciation": pronunciation, "accuracy": accuracy, "fluency": fluency,
+                             "completeness": completeness, "prosody": prosody,
                              "weak_words": [str(word)[:80] for word in weak_words[:10]]}).execute()
 
     def rows_since(self, user_id: UUID, *, language_code: str, since: datetime) -> list[dict]:
-        return list(self.table().select("occurred_at,pronunciation,accuracy,fluency,weak_words").eq("user_id", str(user_id))
+        return list(self.table().select("occurred_at,pronunciation,accuracy,fluency,completeness,prosody,weak_words").eq("user_id", str(user_id))
                     .eq("language_code", language_code).gte("occurred_at", since.isoformat())
                     .order("occurred_at").limit(1000).execute().data or [])

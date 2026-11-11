@@ -49,6 +49,10 @@ const KEPT: KeptTranscript = {
   occurred_at: "2026-11-07T10:00:00Z",
 };
 
+const pick = (group: string, name: string) => userEvent.click(within(screen.getByRole("group", { name: group })).getByRole("button", { name }));
+const chosen = (group: string) => within(screen.getByRole("group", { name: group })).getByRole("button", { pressed: true });
+const openRow = async (name: string) => userEvent.click(await screen.findByRole("button", { name }));
+
 const TRAVEL: AgentSignal = { id: "11111111-1111-4111-8111-111111111111", language_code: "en", kind: "topic", code: "travel", usage_count: 1 };
 const TENSE: AgentSignal = { id: "22222222-2222-4222-8222-222222222222", language_code: "en", kind: "error_type", code: "verb_tense", usage_count: 3 };
 
@@ -79,9 +83,10 @@ function mount(failed = false, companion = agentApi(), client: unknown = { post:
 describe("Profile language settings", () => {
   it("saves the declared level through the language profile without a daily limit", async () => {
     const api = mount();
-    expect(await screen.findByLabelText("My level")).toHaveValue("A2");
+    await screen.findByRole("group", { name: "My level" });
+    expect(chosen("My level")).toHaveTextContent("A2");
     expect(screen.queryByLabelText("New words per day")).not.toBeInTheDocument();
-    await userEvent.selectOptions(screen.getByLabelText("My level"), "B1");
+    await pick("My level", "B1");
     await userEvent.click(screen.getByRole("button", { name: "Save profile" }));
     await waitFor(() => expect(api.saveProfile).toHaveBeenCalledWith({ learningLanguageCode: "en", supportLanguageCode: "vi", declaredLevel: "B1" }));
     expect(await screen.findByRole("status")).toHaveTextContent("Profile saved.");
@@ -91,38 +96,42 @@ describe("Profile language settings", () => {
 
   it("switches language and support, clears the previous scale, and submits the chosen HSK level", async () => {
     const api = mount();
-    await userEvent.selectOptions(await screen.findByLabelText("Learning language"), "zh");
-    expect(screen.getByLabelText("My level")).toHaveValue("");
-    expect(screen.queryByRole("option", { name: "A2" })).not.toBeInTheDocument();
-    await userEvent.selectOptions(screen.getByLabelText("My level"), "HSK3");
-    await userEvent.selectOptions(screen.getByLabelText("Support language"), "en");
+    await screen.findByRole("group", { name: "Learning language" });
+    await pick("Learning language", "Chinese");
+    expect(chosen("My level")).toHaveTextContent("Not set");
+    expect(within(screen.getByRole("group", { name: "My level" })).queryByRole("button", { name: "A2" })).not.toBeInTheDocument();
+    await pick("My level", "HSK3");
+    await pick("Support language", "English");
     await userEvent.click(screen.getByRole("button", { name: "Save profile" }));
     await waitFor(() => expect(api.saveProfile).toHaveBeenCalledWith({ learningLanguageCode: "zh", supportLanguageCode: "en", declaredLevel: "HSK3" }));
   });
 
   it("preserves a different language's stored level when it was not edited", async () => {
     const api = mount();
-    await userEvent.selectOptions(await screen.findByLabelText("Learning language"), "zh");
+    await screen.findByRole("group", { name: "Learning language" });
+    await pick("Learning language", "Chinese");
     await userEvent.click(screen.getByRole("button", { name: "Save profile" }));
     await waitFor(() => expect(api.saveProfile).toHaveBeenCalledWith({ learningLanguageCode: "zh", supportLanguageCode: "vi" }));
-    await waitFor(() => expect(screen.getByLabelText("My level")).toHaveValue("HSK4"));
+    await waitFor(() => expect(chosen("My level")).toHaveTextContent("HSK4"));
   });
 
   it("can clear a declared level and rejects equal learning and support languages", async () => {
     const api = mount();
-    await userEvent.selectOptions(await screen.findByLabelText("My level"), "");
+    await screen.findByRole("group", { name: "My level" });
+    await pick("My level", "Not set");
     await userEvent.click(screen.getByRole("button", { name: "Save profile" }));
     await waitFor(() => expect(api.saveProfile).toHaveBeenCalledWith({ learningLanguageCode: "en", supportLanguageCode: "vi", declaredLevel: "" }));
-    await userEvent.selectOptions(screen.getByLabelText("Support language"), "en");
+    await pick("Support language", "English");
     expect(screen.getByRole("button", { name: "Save profile" })).toBeDisabled();
     expect(api.saveProfile).toHaveBeenCalledTimes(1);
   });
 
   it("reports a failed save without replacing the authoritative cached profile", async () => {
     const api = mount(true);
-    await userEvent.selectOptions(await screen.findByLabelText("My level"), "B1");
+    await screen.findByRole("group", { name: "My level" });
+    await pick("My level", "B1");
     await userEvent.click(screen.getByRole("button", { name: "Save profile" }));
-    expect(await screen.findByRole("alert")).toHaveTextContent("Your profile could not be saved.");
+    expect(await screen.findByText("Your profile could not be saved. Please try again.")).toBeInTheDocument();
     expect(screen.queryByText("private provider detail")).not.toBeInTheDocument();
     expect(api.query.getQueryData(["language-profile"])).toMatchObject({ declared_level: "A2" });
   });
@@ -132,21 +141,28 @@ describe("Profile agent consent and personalization signals", () => {
   it("asks once, grants the single voice consent and can revoke it", async () => {
     const api = mount(false, agentApi("ask"));
     expect(await screen.findByText("You have not decided yet.")).toBeInTheDocument();
-    await userEvent.click(screen.getByRole("button", { name: "Allow voice processing" }));
+    const voice = screen.getByRole("switch", { name: "Voice processing" });
+    expect(voice).toHaveAttribute("aria-checked", "false");
+    await userEvent.click(voice);
     expect(await screen.findByText("Voice processing is on.")).toBeInTheDocument();
     expect(api.companion.setAgentConsent).toHaveBeenCalledWith(true);
-    await userEvent.click(screen.getByRole("button", { name: "Turn off voice processing" }));
+    expect(screen.getByRole("switch", { name: "Voice processing" })).toHaveAttribute("aria-checked", "true");
+    await userEvent.click(screen.getByRole("switch", { name: "Voice processing" }));
     expect(await screen.findByText("Voice processing is off.")).toBeInTheDocument();
     expect(api.companion.setAgentConsent).toHaveBeenLastCalledWith(false);
-    expect(screen.getByRole("button", { name: "Turn on voice processing" })).toBeInTheDocument();
+    // The full explanation stays one tap away.
+    expect(screen.getAllByText(/sending audio to a speech service/)).toHaveLength(1);
   });
 
   it("lists signals as plain labels, deletes one, then all, and keeps them visible after revoking", async () => {
     const api = mount(false, agentApi("revoked", [TRAVEL, TENSE]));
+    await waitFor(() => expect(screen.getByRole("button", { name: "What Tata knows about you" })).toBeEnabled());
+    expect(screen.getByRole("button", { name: "What Tata knows about you" })).toHaveAccessibleDescription("2 notes");
+    await openRow("What Tata knows about you");
     expect(await screen.findByText("Travel")).toBeInTheDocument();
     expect(screen.getByText("Verb tense")).toBeInTheDocument();
-    const signalsCard = screen.getByRole("heading", { name: "Personalization signals" }).closest(".card") as HTMLElement;
-    expect(within(signalsCard).queryByText(/quote|transcript/i)).not.toBeInTheDocument();
+    const signalsRow = screen.getByRole("button", { name: "What Tata knows about you" }).closest(".pf-row") as HTMLElement;
+    expect(within(signalsRow).queryByText(/quote|transcript/i)).not.toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "Delete signal: Travel" }));
     await waitFor(() => expect(screen.queryByText("Travel")).not.toBeInTheDocument());
     expect(api.companion.deleteAgentSignal).toHaveBeenCalledWith(TRAVEL.id);
@@ -162,8 +178,10 @@ describe("Profile agent consent and personalization signals", () => {
     const alert = await screen.findByText("Your agent settings could not be loaded.");
     expect(alert).toBeInTheDocument();
     expect(screen.queryByText("private provider detail")).not.toBeInTheDocument();
-    expect(screen.queryByText("The agent has not noted anything about you yet.")).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "What Tata knows about you" })).toBeDisabled();
     await userEvent.click(screen.getByRole("button", { name: "Retry agent settings" }));
+    await waitFor(() => expect(screen.getByRole("button", { name: "What Tata knows about you" })).toBeEnabled());
+    await openRow("What Tata knows about you");
     expect(await screen.findByText("The agent has not noted anything about you yet.")).toBeInTheDocument();
   });
 });
@@ -173,12 +191,12 @@ describe("Profile kept transcripts (FR-3.11)", () => {
     const companion = { ...agentApi("granted"), ...transcriptApi("ask") };
     mount(false, companion);
     expect(await screen.findByText("Transcripts are off until you allow them.")).toBeInTheDocument();
-    expect(await screen.findByText("No transcripts are kept.")).toBeInTheDocument();
-    await userEvent.click(screen.getByRole("button", { name: "Allow keeping transcripts" }));
+    await waitFor(() => expect(screen.getByRole("button", { name: "Kept transcripts" })).toHaveAccessibleDescription("No transcripts are kept."));
+    await userEvent.click(screen.getByRole("switch", { name: "Keep transcripts" }));
     expect(await screen.findByText("Transcripts are being kept.")).toBeInTheDocument();
     expect(companion.setTranscriptConsent).toHaveBeenCalledWith(true);
     expect(companion.setAgentConsent).not.toHaveBeenCalled();
-    await userEvent.click(screen.getByRole("button", { name: "Stop keeping transcripts" }));
+    await userEvent.click(screen.getByRole("switch", { name: "Keep transcripts" }));
     expect(await screen.findByText("Transcripts are not kept.")).toBeInTheDocument();
     expect(companion.setTranscriptConsent).toHaveBeenLastCalledWith(false);
   });
@@ -192,6 +210,8 @@ describe("Profile kept transcripts (FR-3.11)", () => {
     const second = { ...KEPT, id: "55555555-5555-4555-8555-555555555555", learner_text: "I like travel.", agent_text: null, grammar_errors: [], word_scores: [] };
     const companion = { ...agentApi("granted"), ...transcriptApi("revoked", [KEPT, second]) };
     mount(false, companion);
+    await waitFor(() => expect(screen.getByRole("button", { name: "Kept transcripts" })).toHaveAccessibleDescription("2 turns kept"));
+    await openRow("Kept transcripts");
     expect(await screen.findByText("I go to the market yesterday.")).toBeInTheDocument();
     expect(screen.getByText("What did you do yesterday?")).toBeInTheDocument();
     expect(screen.getByText("I went")).toBeInTheDocument();
@@ -201,7 +221,7 @@ describe("Profile kept transcripts (FR-3.11)", () => {
     await waitFor(() => expect(screen.queryByText("I go to the market yesterday.")).not.toBeInTheDocument());
     expect(companion.deleteTranscript).toHaveBeenCalledWith(KEPT.id);
     await userEvent.click(screen.getByRole("button", { name: "Delete all transcripts" }));
-    expect(await screen.findByText("No transcripts are kept.")).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByRole("button", { name: "Kept transcripts" })).toHaveAccessibleDescription("No transcripts are kept."));
     expect(companion.deleteAllTranscripts).toHaveBeenCalledTimes(1);
   });
 
@@ -212,6 +232,8 @@ describe("Profile kept transcripts (FR-3.11)", () => {
       .mockResolvedValueOnce({ transcripts: [KEPT], next_before: KEPT.occurred_at })
       .mockResolvedValueOnce({ transcripts: [older], next_before: null });
     mount(false, companion);
+    await waitFor(() => expect(screen.getByRole("button", { name: "Kept transcripts" })).toBeEnabled());
+    await openRow("Kept transcripts");
     await userEvent.click(await screen.findByRole("button", { name: "Show older transcripts" }));
     expect(await screen.findByText("An older turn.")).toBeInTheDocument();
     expect(companion.getTranscripts).toHaveBeenLastCalledWith(KEPT.occurred_at);
@@ -275,7 +297,8 @@ describe("delete my account (FR-6.1)", () => {
   it("can be cancelled", async () => {
     mount();
     await userEvent.click(await screen.findByRole("button", { name: "Delete my account" }));
-    await userEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    const row = screen.getByRole("button", { name: "Delete my account" }).closest(".pf-row") as HTMLElement;
+    await userEvent.click(within(row).getByRole("button", { name: "Cancel" }));
     expect(screen.queryByLabelText("Type DELETE to confirm")).not.toBeInTheDocument();
   });
 });

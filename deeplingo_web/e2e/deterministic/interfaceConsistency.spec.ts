@@ -21,7 +21,7 @@ async function fixture(page: Page) {
       if (path === `${API}/language-profile`) return json({ learning_language: "en", support_language: "vi", declared_level: null, is_complete: true });
       if (path === `${API}/words`) return json({ words: [{ concept_id: WORD, language_code: "en", text: "reservation", gloss: "a booking", kind: "word",
         saved: true, explicit: true, list: "saved", status: "active", rung: 0, save_source: "manual", next_review_at: null }], summary: null });
-      if (path === `${API}/lists` || path === `${API}/library/videos`) return json([]);
+      if (path === `${API}/lists` || path === `${API}/library/videos` || path === `${API}/word-sets`) return json([]);
       if (path === `${API}/quick-review/skips`) return json({ concept_ids: [], words: [] });
       if (path === `${API}/speaking-sessions`) return json({ sessions: [], next_cursor: null });
       if (path === `${API}/activity-calendar`) return json({ days: [], active_days: 0, current_streak_days: 0 });
@@ -101,9 +101,10 @@ for (const width of [390, 1180, 1440]) for (const theme of ["light", "dark"] as 
     await expect(page.getByRole("button", { name: "Organise saved words" })).toHaveCount(0);
     expect(writes).toHaveLength(1);
     await page.getByRole("button", { name: "Close agent" }).click();
+    // The old grammar page now opens the notebook's Grammar tab.
     await page.goto("/review/quick?mode=grammar");
-    await expect(page.getByRole("list", { name: "Grammar roadmap" })).toBeVisible();
-    await expect(page.getByRole("heading", { name: "Review", exact: true })).toHaveCount(1);
+    await expect(page).toHaveURL(/\/words\/lists\?tab=grammar$/);
+    await expect(page.getByRole("button", { name: "Practise now" })).toBeVisible();
     await expect(page.getByText("Right and wrong answers are saved separately for each grammar point.")).toHaveCount(0);
     await page.screenshot({ path: info.outputPath("grammar-review.png"), fullPage: true });
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);

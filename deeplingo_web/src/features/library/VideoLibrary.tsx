@@ -204,27 +204,31 @@ function LibraryCard({
   const learningFailed = video.learning_status === "failed";
   const retryable = video.failure?.retryable === true;
   return (
-    <li className="card library-card">
+    // A ready card opens the video wherever it is pressed: the title link covers the whole card.
+    <li className={`card library-card${ready ? " is-ready" : ""}`}>
       <div className="library-thumb">
         {video.thumbnail_url ? (
           <img src={video.thumbnail_url} alt="" loading="lazy" />
         ) : (
           <div className="thumb-fallback" aria-hidden="true" />
         )}
+        <span className="library-lang">{t(LANGUAGE_NAMES[video.language_code] ?? video.language_code)}</span>
         {video.duration_ms !== null && video.duration_ms > 0 ? <span className="library-dur">{formatDuration(video.duration_ms)}</span> : null}
       </div>
       <div className="library-body">
         <h3>{ready ? <Link to={`/library/videos/${video.library_item_id}/watch`}>{video.title}</Link> : video.title}</h3>
-        <p className="muted">
-          {video.language_code}
-          {ready && video.learning_status === "ready"
-            ? ` · ${t(video.learning_object_count === 1 ? "{n} learning item" : "{n} learning items", { n: video.learning_object_count })}`
-            : ""}
-        </p>
-        <StatusLine video={video} />
         {ready && coverage?.label && coverage.coverage !== null ? (
-          <p><CoverageBadge label={coverage.label} coverage={coverage.coverage} languageCode={coverage.languageCode} /></p>
+          <div className={`library-coverage coverage-${coverage.label}`}>
+            <CoverageBadge label={coverage.label} coverage={coverage.coverage} languageCode={coverage.languageCode} />
+            <span className="library-coverage__bar" aria-hidden="true"><i style={{ width: `${Math.round(coverage.coverage * 100)}%` }} /></span>
+          </div>
         ) : null}
+        <div className="library-foot">
+          <StatusLine video={video} />
+          {ready && video.learning_status === "ready"
+            ? <span>{t(video.learning_object_count === 1 ? "{n} learning item" : "{n} learning items", { n: video.learning_object_count })}</span>
+            : null}
+        </div>
       </div>
       <div className="library-actions">
         {video.processing_status === "failed" && retryable ? (
@@ -241,6 +245,8 @@ function LibraryCard({
     </li>
   );
 }
+
+const LANGUAGE_NAMES: Record<string, string> = { en: "English", zh: "Chinese", vi: "Vietnamese" };
 
 function StatusLine({ video }: { video: LibraryVideoSummary }) {
   switch (video.processing_status) {

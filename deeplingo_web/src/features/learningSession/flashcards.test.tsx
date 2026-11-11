@@ -102,13 +102,13 @@ describe("Familiarize", () => {
     expect(c.learningSession.startQuickReview).not.toHaveBeenCalled();
   });
 
-  it("changes notebooks without showing words from the previous selection", async () => {
+  it("is a screen of its own, showing only the words of the notebook it was opened from", async () => {
     const c = environment([word(uuid(1), "inside A", "2020-01-01"), word(uuid(3), "inside B", "2026-01-01")]);
     mount(c, `/review/quick?mode=familiarize&group_id=${A}`);
+    expect(await screen.findByRole("heading", { name: "Flashcards" })).toBeInTheDocument();
     expect((await screen.findByRole("button", { name: "Flip card" })).querySelector('[aria-hidden="false"]')).toHaveTextContent("inside A");
-    await userEvent.selectOptions(screen.getByRole("combobox", { name: "Notebook" }), B);
-    await waitFor(() => expect(screen.getByRole("button", { name: "Flip card" }).querySelector('[aria-hidden="false"]')).toHaveTextContent("inside B"));
-    expect(c.lists.detail).toHaveBeenCalledWith(B);
+    expect(screen.queryByRole("tablist")).not.toBeInTheDocument();
+    expect(screen.queryByRole("combobox", { name: "Notebook" })).not.toBeInTheDocument();
     expect(c.learningSession.startQuickReview).not.toHaveBeenCalled();
   });
 

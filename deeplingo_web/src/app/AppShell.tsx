@@ -22,6 +22,7 @@ export function AppShell() {
   const launcherRef = useRef<HTMLButtonElement>(null);
   const wasOpen = useRef(false);
   const [agentOpen, setAgentOpen] = useState(false);
+  const [agentCompact, setAgentCompact] = useState(false);
   const [accountOpen, setAccountOpen] = useState(false);
   const accountRef = useRef<HTMLDivElement>(null);
   const accountButton = useRef<HTMLButtonElement>(null);
@@ -30,7 +31,8 @@ export function AppShell() {
   const [agentSegmentId, setAgentSegmentId] = useState<string | null>(null);
   const panelContext = useMemo(() => ({ host: agentHost, onPhaseChange: setVideoPhase, onSegmentChange: setAgentSegmentId }), [agentHost]);
   const onAgentPage = location.pathname === "/agent";
-  const showAgentLauncher = !onAgentPage;
+  // Study screens stand alone, as in the approved design; the bar would cover their controls.
+  const showAgentLauncher = !onAgentPage && !location.pathname.startsWith("/notebook/");
   const agentParams = agentConversationParams(location.pathname, location.search, agentSegmentId);
 
   function closeAgent() {
@@ -57,7 +59,20 @@ export function AppShell() {
     window.scrollTo(0, 0);
     setAgentOpen(false);
     setAccountOpen(false);
+    setAgentCompact(false);
   }, [location.pathname]);
+
+  useEffect(() => {
+    let last = window.scrollY;
+    function onScroll() {
+      const y = window.scrollY;
+      if (Math.abs(y - last) < 12) return;
+      setAgentCompact(y > last && y > 80);
+      last = y;
+    }
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => window.removeEventListener("scroll", onScroll);
+  }, []);
 
   useEffect(() => {
     if (!accountOpen) return;
@@ -85,7 +100,7 @@ export function AppShell() {
   }, [agentOpen]);
 
   return (
-    <div className={`app-shell dl-app${location.pathname === "/home" || location.pathname === "/progress" ? " home-design" : ""}${onAgentPage ? " agent-page" : ""}${agentOpen && !onAgentPage ? " agent-is-open" : ""}`}>
+    <div className={`app-shell dl-app${location.pathname === "/home" || location.pathname === "/progress" ? " home-design" : ""}${onAgentPage ? " agent-page" : ""}${agentOpen && !onAgentPage ? " agent-is-open" : ""}${agentCompact ? " agent-compact" : ""}`}>
       <header className="topbar">
         <NavLink to="/home" className="brand">
           <Mascot className="dl-brand-mascot" />

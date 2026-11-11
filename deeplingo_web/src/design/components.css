@@ -36,6 +36,35 @@
 .dl-field .dl-select--inset { background:var(--fill); box-shadow:none; }
 .dl-segmented .mode-tab { min-height:var(--touch-min); font:400 16px/22px var(--font-sans); transition:background-color var(--dur-quick) var(--ease-out), color var(--dur-quick) var(--ease-out); }
 
+/* Filter segments: equal columns, one thumb that slides between them. */
+.mode-tabs.dl-filter { position:relative; isolation:isolate; display:grid; grid-template-columns:repeat(var(--n),minmax(0,1fr)); gap:0; width:100%; }
+.mode-tabs.dl-filter::before { content:""; position:absolute; z-index:-1; top:var(--space-half); bottom:var(--space-half); left:var(--space-half); width:calc((100% - var(--space-1)) / var(--n)); border-radius:var(--radius-pill); background:var(--card); box-shadow:var(--shadow-card); transform:translateX(calc(var(--i) * 100%)); transition:transform var(--dur-collapse) var(--spring-nav); }
+.mode-tabs.dl-filter .choice { min-width:0; padding:var(--space-1) var(--space-half); background:transparent; box-shadow:none; color:var(--label-2); font:500 15px/20px var(--font-sans); transition:color var(--dur-quick) var(--ease-out); }
+.mode-tabs.dl-filter .choice.active { background:transparent; color:var(--label); font-weight:600; box-shadow:none; }
+@media (max-width:699px) { .mode-tabs.dl-filter .choice { font-size:13px; } }
+
+/* Height motion for anything that opens in place. */
+.dl-collapse { display:grid; grid-template-rows:0fr; visibility:hidden; transition:grid-template-rows var(--dur-collapse) var(--spring-nav), visibility 0s linear var(--dur-collapse); }
+.dl-collapse.is-open { grid-template-rows:1fr; visibility:visible; transition-delay:0s; }
+.dl-collapse__body { min-height:0; overflow:hidden; }
+
+/* Lists and groups of cards arrive one after another; the delay stops growing after the eighth. */
+.dl-stagger > * { animation:dl-rise var(--dur-nav) var(--spring-nav) backwards; animation-delay:320ms; }
+.dl-stagger > :nth-child(1) { animation-delay:0ms; }
+.dl-stagger > :nth-child(2) { animation-delay:40ms; }
+.dl-stagger > :nth-child(3) { animation-delay:80ms; }
+.dl-stagger > :nth-child(4) { animation-delay:120ms; }
+.dl-stagger > :nth-child(5) { animation-delay:160ms; }
+.dl-stagger > :nth-child(6) { animation-delay:200ms; }
+.dl-stagger > :nth-child(7) { animation-delay:240ms; }
+.dl-stagger > :nth-child(8) { animation-delay:280ms; }
+@keyframes dl-rise { from { opacity:0; transform:translateY(var(--space-1)); } }
+@keyframes dl-grow-x { from { transform:scaleX(0); } }
+@keyframes dl-reveal-x { from { clip-path:inset(-10% 100% -10% 0); } to { clip-path:inset(-10% -10% -10% 0); } }
+@keyframes dl-press-in { from { opacity:0; transform:scale(.6); } }
+@keyframes dl-answer-right { 40% { transform:scale(1.03); } }
+@keyframes dl-answer-wrong { 20% { transform:translateX(-6px); } 40% { transform:translateX(6px); } 60% { transform:translateX(-4px); } 80% { transform:translateX(3px); } }
+
 /* ---------- Button ---------- */
 .dl-btn {
   --h: var(--button-md);
@@ -67,6 +96,8 @@
 .dl-icon-btn:active { transform: scale(0.92); transition-duration: var(--dur-tap); }
 .dl-icon-btn--primary { background: var(--blue-strong); color: var(--on-blue); }
 .dl-icon-btn svg, .dl-btn svg { width: 20px; height: 20px; fill: currentColor; flex: none; }
+.dl-btn svg[stroke] { fill: none; }
+.dl-btn--sm svg { width: 16px; height: 16px; }
 .dl-spinner { width: 18px; height: 18px; border-radius: 50%; border: 2px solid currentColor; border-right-color: transparent; animation: dl-spin 0.8s linear infinite; }
 @keyframes dl-spin { to { transform: rotate(360deg); } }
 
@@ -274,8 +305,6 @@
   @media (prefers-reduced-motion: reduce) { select::picker-icon { transition: none; } }
 }
 
-.theme-choices { display:flex; flex-wrap:wrap; gap:var(--space-1); }
-.theme-choices .dl-chip[aria-pressed="true"] { background:var(--blue-strong); color:var(--on-blue); }
 
 .ag-heading .ag-alert-text { display:inline-flex; align-items:center; gap:var(--space-half); color:var(--danger-text); }
 .ag-heading .ag-alert { width:16px; height:16px; fill:currentColor; flex:none; }

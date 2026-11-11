@@ -37,21 +37,28 @@ function mount(fail = false, calendarFailed = false) {
 }
 
 describe("Home design evidence", () => {
-  it("draws 13 weeks of real attempts as a heatmap", async () => {
+  it("draws a year of real attempts with the streak facts and links it to Progress", async () => {
     mount();
-    expect(screen.getByRole("img")).toHaveAccessibleName("107 practice attempts in the last 13 weeks");
-    expect(document.querySelectorAll(".home-heatmap-week")).toHaveLength(13);
+    expect(screen.getByRole("img", { name: "107 practice attempts in the last 53 weeks" })).toBeInTheDocument();
+    expect(document.querySelectorAll(".act-heatmap__grid .act-cell")).toHaveLength(53 * 7);
     expect(document.querySelector('[title="2026-10-25: 100"]')).toHaveClass("level-4");
     expect(document.querySelector('[title="2026-10-26: 2"]')).toHaveClass("level-1");
-    await screen.findByText("3 words to review today");
+    expect(document.querySelector('[title="2026-10-31: 5"]')).toHaveClass("today");
+    // The current streak is the server's; the longest run, share of days and average come from the year shown.
+    expect(document.querySelector(".act-facts")).toHaveTextContent("Current streak 1 days · Longest 2 days · Practised on 1% of days · Average 36/day");
+    expect(screen.getByRole("link", { name: "Open Progress" })).toHaveAttribute("href", "/progress");
+    await screen.findByRole("img", { name: /Words to review over the next 7 days/ });
   });
 
-  it("lists only saved active words that are due, longest overdue first, and opens review", async () => {
+  it("charts the next 7 days of due words, overdue ones counted today, and opens review", async () => {
     const { list } = mount();
-    await screen.findByText("3 words to review today");
-    expect([...document.querySelectorAll(".home-word-chips .dl-chip")].map(chip => chip.textContent)).toEqual(["delay", "airport", "itinerary"]);
-    expect(screen.queryByText("paused")).not.toBeInTheDocument();
-    expect(screen.queryByText("later")).not.toBeInTheDocument();
+    const chart = await screen.findByRole("img", { name: "Words to review over the next 7 days: 3, 0, 0, 0, 0, 0, 0" });
+    const today = chart.querySelector(".today")!;
+    expect(today).toHaveTextContent("3");
+    expect(today).toHaveTextContent("Today");
+    // Paused, lookup-only and later words stay out; the first due words show on hover.
+    expect(today).toHaveAttribute("title", "airport · itinerary · delay");
+    expect(chart.children).toHaveLength(7);
     expect(screen.getByRole("link", { name: "Review now" })).toHaveAttribute("href", "/review/quick");
     expect(list).toHaveBeenCalledWith("en");
   });

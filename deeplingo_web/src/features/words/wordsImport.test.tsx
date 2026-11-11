@@ -1,4 +1,5 @@
 import { render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter } from "react-router-dom";
 import { describe, expect, it, vi } from "vitest";
@@ -21,6 +22,10 @@ describe("words imported from a named list", () => {
     const words = new WordsApi({ get } as unknown as ApiClient);
     const container = {
       words,
+      notebook: {
+        details: async () => ({ conceptId: importedWord.concept_id, text: "airport", traditional: null, reading: null, level: null, senses: [], characters: [], compounds: [] }),
+        images: async () => [],
+      },
       onboarding: { loadProfile: async () => ({ learning_language: "en", support_language: "vi" }) },
       learningSession: { listQuickReviewSkips: async () => ({ conceptIds: [], words: [] }) },
     } as unknown as AppContainer;
@@ -33,8 +38,9 @@ describe("words imported from a named list", () => {
       </MemoryRouter>,
     );
     expect(await screen.findByText("airport")).toBeInTheDocument();
-    expect(screen.getByText("Learning", { exact: true })).toBeInTheDocument();
     expect(screen.queryByText("Your words could not be loaded.")).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Open airport" }));
+    expect(await screen.findByText("Learning", { exact: true })).toBeInTheDocument();
     expect(get).toHaveBeenCalledWith("/learner/me/words?language_code=en");
   });
 

@@ -268,6 +268,20 @@ def get_word_concept_service():
     )
 
 
+def get_word_reference_service():
+    """Ready-made word sets, a word's dictionary details and its picture."""
+    import httpx
+    from app.modules.content.application.word_reference import WordReferenceService
+    from app.modules.content.infrastructure.openverse import OpenverseImageSearch
+    from app.modules.content.infrastructure.repositories.concept_images import ConceptImageRepository
+    from app.modules.content.infrastructure.repositories.concepts import ConceptRepository
+    from app.modules.content.infrastructure.repositories.dictionary_entries import DictionaryEntryRepository
+    client = supabase_service
+    return WordReferenceService(dictionary=DictionaryEntryRepository(client), concepts=ConceptRepository(client),
+                                images=ConceptImageRepository(client),
+                                image_search=OpenverseImageSearch(httpx.Client(timeout=8.0)))
+
+
 def get_example_sentence_service():
     """Dictionary and AI-written examples for a learner's saved word."""
     from app.modules.content.application.example_sentences import ExampleSentenceService

@@ -76,7 +76,7 @@ describe("Quick review (M1 S5)", () => {
       },
     };
     mountSession(api);
-    expect(await screen.findByRole("heading", { name: "Review" })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "Learn" })).toBeInTheDocument();
     await userEvent.click(await screen.findByRole("radio", { name: "Không nhớ" }).catch(() =>
       screen.getByRole("button", { name: "Không nhớ" })));
     const check = screen.queryByRole("button", { name: "Check" });
@@ -92,6 +92,19 @@ describe("Quick review (M1 S5)", () => {
     const call = api.attempts.submitAnswer.mock.calls[0] as unknown as unknown[];
     expect(call[1]).toEqual({ selected_option: 3 });
     expect(JSON.stringify(call)).not.toMatch(/correct|score|rating|due/);
+  });
+
+  it("offers Fill in the blank on the same words after Multiple choice when both were chosen", async () => {
+    const api = {
+      startQuickReview: vi.fn(async () => {
+        throw new ApiError("conflict", 409, { code: "quick_review_empty", message: "Nothing to review right now." });
+      }),
+      nextQuickReview: vi.fn(),
+      attempts: { submitAnswer: vi.fn() },
+    };
+    mountSession(api, "/review/quick?mode=review&then=cloze&group_id=nb1&concept_ids=c1");
+    expect(await screen.findByRole("link", { name: "Continue with Fill in the blank" }))
+      .toHaveAttribute("href", "/review/quick?mode=review&group_id=nb1&concept_ids=c1&question_type=cloze");
   });
 
   it("explains an empty batch instead of failing silently", async () => {

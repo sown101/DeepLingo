@@ -94,8 +94,8 @@ export async function verifyProductHome(page, base) {
   await page.goto(base + "/home");
   await page.getByRole("heading", { name: "Home", level: 1 }).waitFor();
   const [plan, calendar, words] = await projections;
-  await page.getByRole("heading", { name: "Activity", level: 2, exact: true }).waitFor();
-  await page.getByRole("heading", { name: "About to forget", level: 2, exact: true }).waitFor();
+  await page.getByRole("group", { name: "Activity", exact: true }).waitFor();
+  await page.getByRole("group", { name: "Words to review", exact: true }).waitFor();
   await page.waitForFunction(() => {
     const home = document.querySelector(".home-screen");
     return home?.getAttribute("aria-busy") === "false" && !home.querySelector(".home-skeleton");
@@ -105,17 +105,18 @@ export async function verifyProductHome(page, base) {
     const featured = plan.items.find(item => item.status === "open" && item.kind === "video_practice");
     const today = new Date();
     const end = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, "0")}-${String(today.getDate()).padStart(2, "0")}`;
-    const shown = [...home.querySelectorAll(".home-heatmap-cell[title]")].map(el => el.getAttribute("title"));
+    const shown = [...home.querySelectorAll(".act-heatmap__grid .act-cell[title]")].map(el => el.getAttribute("title"));
     const expectedCells = shown.every(title => {
       const [date, attempts] = title.split(": ");
       return date <= end && Number(attempts) === (calendar.days.find(day => day.date === date)?.attempts ?? 0);
     });
-    const due = words.words.filter(word => word.saved && word.status === "active" && word.next_review_at && new Date(word.next_review_at) <= today)
-      .sort((a, b) => a.next_review_at.localeCompare(b.next_review_at)).slice(0, 3).map(word => word.text.trim());
-    const actualWords = [...home.querySelectorAll(".home-word-chips .dl-chip")].map(el => el.textContent.trim());
-    return home.querySelectorAll(".home-evidence-card").length === 2 &&
-      home.querySelectorAll(".home-heatmap-week").length === 13 && expectedCells &&
-      JSON.stringify(actualWords) === JSON.stringify(due) &&
+    // Today's bar counts saved active words due by the end of today, overdue ones included.
+    const localKey = value => { const d = new Date(value); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
+    const dueToday = words.words.filter(word => word.saved && word.status === "active" && word.next_review_at && localKey(word.next_review_at) <= end).length;
+    const todayBar = home.querySelector(".due-chart .today b")?.textContent.trim();
+    return home.querySelectorAll(".home-activity-card").length === 1 &&
+      shown.length > 0 && expectedCells &&
+      todayBar === String(dueToday) &&
       home.querySelectorAll(".home-featured").length === (featured ? 1 : 0) &&
       (!featured || home.querySelector(".home-featured h2")?.textContent.trim() === (featured.video_title || "Watch a video"));
   }, { plan, calendar, words });
@@ -137,12 +138,16 @@ async function waitForQuestion(page, body) {
 }
 
 export async function quickReview(page, { strict = false, onStep = () => {} } = {}) {
-  // Review is a study mode of a word set (2026-11-05): Notebook -> All words -> Learn opens it.
+  // Review is a study mode of a word set (2026-11-05): Notebook -> All words -> Review -> Start opens it.
   await page.getByRole("link", { name: "Notebook", exact: true }).first().click();
   await page.getByRole("link", { name: /^All words/ }).click();
+  await page.getByRole("button", { name: "Review", exact: true }).click();
+  const sheet = page.getByRole("dialog", { name: "Review settings" });
+  // The sheet picks only the first few words; review them all, whichever the server finds due.
+  await sheet.getByRole("button", { name: "Select all", exact: true }).click();
   const started = performance.now();
   const firstResponse = page.waitForResponse((r) => /\/quick-review\/sessions\/[^/]+\/next$/.test(new URL(r.url()).pathname));
-  await page.getByRole("navigation", { name: "Study modes" }).getByRole("link", { name: /^Learn/ }).click();
+  await sheet.getByRole("button", { name: "Start", exact: true }).click();
   const first = await firstResponse;
   if (!first.ok()) throw new Error("Quick review first next failed");
   const firstBody = await first.json();

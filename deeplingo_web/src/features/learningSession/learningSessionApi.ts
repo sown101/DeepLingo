@@ -35,11 +35,13 @@ export class LearningSessionApi {
   }
 
   // M1 S5: resume the open Quick review batch, or let the server build one.
-  async startQuickReview(groupId?: string, questionType: "mcq" | "cloze" = "mcq"): Promise<VideoLearningSessionStart> {
-    const context = (groupId ? `quick-review:${groupId}` : "quick-review") + (questionType === "cloze" ? ":cloze" : "");
+  // `conceptIds` narrows the batch to words the learner chose (at most 50); absent means every eligible word.
+  async startQuickReview(groupId?: string, questionType: "mcq" | "cloze" = "mcq", conceptIds?: string[]): Promise<VideoLearningSessionStart> {
+    const context = (groupId ? `quick-review:${groupId}` : "quick-review") + (questionType === "cloze" ? ":cloze" : "") + (conceptIds?.length ? ":picked" : "");
     this.attempts.setContext(context);
     const params = new URLSearchParams(groupId ? { group_id: groupId } : {});
     if (questionType === "cloze") params.set("question_type", questionType);
+    conceptIds?.forEach((id) => params.append("concept_ids", id));
     const query = params.size ? `?${params}` : "";
     const raw = await this.client.post<unknown>(`/learner/me/quick-review/sessions${query}`, {});
     const result = parseVideoSessionStart(raw, QUICK_REVIEW_MAX_ACTIVITIES);

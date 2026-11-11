@@ -62,7 +62,7 @@ export interface RealtimeLookup {
 
 export const OFFER_PATHS = {
   review: "/review/quick",
-  grammar: "/review/quick?mode=grammar",
+  grammar: "/words/lists?tab=grammar",
   jam: "/agent?mode=voice&practice=jam",
   notebook: "/words/lists",
 } as const;

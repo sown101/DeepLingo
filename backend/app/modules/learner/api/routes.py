@@ -1,4 +1,5 @@
 from datetime import datetime
+from typing import Literal
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
@@ -317,6 +318,27 @@ def set_my_word_status(
     return _words_call(service.set_status, current_user, concept_id, update.status)
 
 
+class WordPersonalUpdate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    note: str | None = Field(default=None, max_length=1000)
+    favorite: bool | None = None
+    self_usage: Literal["not_yet", "with_help", "on_my_own"] | None = None
+
+
+@router.put("/learner/me/words/{concept_id}/personal", response_model=MyWordView)
+def set_my_word_personal(
+    concept_id: UUID,
+    update: WordPersonalUpdate,
+    current_user: CurrentUser = Depends(require_authenticated_user),
+    service: MyWordsService = Depends(get_my_words_service),
+) -> MyWordView:
+    """Only the fields sent change. Sending null clears a note or a self-assessment."""
+    fields = update.model_dump(exclude_unset=True)
+    if not fields or fields.get("favorite", True) is None:
+        raise HTTPException(status_code=422, detail={"code": "nothing_to_update", "message": "Nothing to update."})
+    return _words_call(service.set_personal, current_user, concept_id, fields)
+
+
 @router.delete("/learner/me/words/{concept_id}", status_code=status.HTTP_204_NO_CONTENT)
 def remove_my_word(
     concept_id: UUID,
@@ -435,6 +457,21 @@ def add_word_to_list(
     service: WordListService = Depends(get_word_list_service),
 ) -> None:
     _lists_call(service.add_word, current_user, list_id, concept_id)
+
+
+class AddFromSetRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    entry_ids: list[UUID] = Field(min_length=1, max_length=50)
+
+
+@router.post("/learner/me/lists/{list_id}/from-set", response_model=ImportReport)
+def add_words_from_set(
+    list_id: UUID,
+    request: AddFromSetRequest,
+    current_user: CurrentUser = Depends(require_authenticated_user),
+    service: WordListService = Depends(get_word_list_service),
+) -> ImportReport:
+    return _lists_call(service.add_from_set, current_user, list_id, request.entry_ids)
 
 
 @router.delete("/learner/me/lists/{list_id}/words/{concept_id}", status_code=status.HTTP_204_NO_CONTENT)

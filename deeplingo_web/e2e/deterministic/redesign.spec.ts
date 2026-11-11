@@ -55,6 +55,10 @@ async function fixture(page: Page, signedIn: boolean) {
         learner_transcript: null, reply: "Where would you like to travel?", reply_support: "Bạn muốn đi du lịch ở đâu?",
         hints: { question: null, items: [], frame: null, model_sentence: null }, correction: null, used_items: [], next: "continue", audio: null, audio_status: "unavailable",
       });
+      if (url.pathname === `${API}/progress/pronunciation`) return json({ days: [
+        { date: "2026-10-20", pronunciation: 62, accuracy: 70, fluency: 58, sessions: 1 }, { date: "2026-10-24", pronunciation: 71, accuracy: 74, fluency: 66, sessions: 2 },
+        { date: "2026-10-28", pronunciation: 68, accuracy: 72, fluency: 70, sessions: 1 }, { date: "2026-10-31", pronunciation: 83, accuracy: 85, fluency: 78, sessions: 1 },
+      ], weak_words: ["reservation", "itinerary"] });
       if (url.pathname === `${API}/agent/consent`) return json({ status: "granted", decided_at: "2026-10-31T01:00:00Z" });
       if (url.pathname === `${API}/agent/signals`) return json({ signals: [] });
       if (url.pathname === `${API}/library/videos/${VIDEO}/playback`) return json({ library_item_id: VIDEO, video_id: VIDEO, provider: "youtube", external_video_id: "jNQXAC9IVRw", title: video.title, language_code: "en", duration_ms: video.duration_ms });
@@ -78,14 +82,18 @@ const screens = [
   { name: "notebooks", path: "/words/lists", heading: "Notebooks", signedIn: true },
   { name: "notebook", path: `/words/lists/${GROUP}`, heading: "Du lịch", signedIn: true },
   { name: "words", path: "/words", heading: "All words", signedIn: true },
-  { name: "review", path: "/review/quick?mode=familiarize", heading: "Review", signedIn: true },
+  { name: "review", path: "/review/quick?mode=familiarize", heading: "Flashcards", signedIn: true },
+  { name: "learn", path: `/review/quick?mode=review&group_id=${GROUP}`, heading: "Learn", signedIn: true },
+  { name: "fill", path: `/review/quick?mode=review&question_type=cloze&group_id=${GROUP}`, heading: "Fill in the blank", signedIn: true },
+  { name: "grammar", path: "/words/lists?tab=grammar", heading: "Notebooks", signedIn: true },
+  { name: "progress", path: "/progress", heading: "Progress", signedIn: true },
   { name: "profile", path: "/account", heading: "Profile", signedIn: true },
   { name: "agent", path: "/agent", heading: "Agent", signedIn: true },
   { name: "voice", path: "/agent?mode=voice", heading: "Agent", signedIn: true },
   { name: "video", path: `/library/videos/${VIDEO}/watch`, heading: "Du lịch Đà Nẵng", signedIn: true },
 ];
 
-for (const screen of screens) for (const width of [390, 1180, 1440]) for (const colorScheme of ["light", "dark"] as const) {
+for (const screen of screens) for (const width of [390, 1180, 1440, 2000]) for (const colorScheme of ["light", "dark"] as const) {
   test(`redesign ${screen.name} ${width}px ${colorScheme}`, async ({ page }, info) => {
     await page.setViewportSize({ width, height: 960 });
     await page.emulateMedia({ colorScheme, reducedMotion: "reduce" });

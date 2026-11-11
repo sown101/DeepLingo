@@ -252,3 +252,38 @@ def test_a_word_with_its_own_entry_also_offers_its_base_forms_senses():
     prompt = built.provider.prompts[0]
     assert "[enwikt:putting1]" in prompt and "[enwikt:put1]" in prompt and "enwikt:putting2" not in prompt
     assert (view.headword, view.sense_id, view.unit_text) == ("put", "enwikt:put1", "putting")
+
+
+def test_the_prompt_carries_the_neighbouring_subtitles_and_asks_for_the_structure():
+    prompt = build_word_lookup_prompt(source_language="English", support_language="Vietnamese",
+                                      sentence="and then I got my beans paid", unit_text="got my beans",
+                                      senses=[], before="and it cost $10 to get to the farm", after="$8.")
+    for part in ("<before>\nand it cost $10 to get to the farm\n</before>", "<after>\n$8.\n</after>",
+                 "pattern:", "pattern_explanation:", "examples:", "never word by word"):
+        assert part in prompt
+
+
+def test_a_lookup_returns_the_structure_examples_and_context_from_the_neighbours():
+    explained = {"sense_id": None, "meaning": "được trả tiền cho số đậu", "note": None,
+                 "pattern": ["get", "tân ngữ", "V3"], "pattern_explanation": "Nhờ hoặc được người khác làm việc gì.",
+                 "examples": [{"text": "I got my car fixed.", "translation": "Tôi đã mang xe đi sửa."}]}
+    built, segment = service("and then I got my beans paid", outputs=(explained,))
+    segment.sequence_number = 5
+    neighbours = {4: SimpleNamespace(text="and it cost $10 to get to the farm"), 6: SimpleNamespace(text="$8.")}
+    built.segments.get_neighbor = lambda transcript_id, sequence_number, offset: neighbours.get(sequence_number + offset)
+    view = lookup(built, segment, 11, 23)
+    assert (view.context_before, view.context_after) == ("and it cost $10 to get to the farm", "$8.")
+    assert view.pattern == ["get", "tân ngữ", "V3"]
+    assert view.pattern_explanation == "Nhờ hoặc được người khác làm việc gì."
+    assert [example.text for example in view.examples] == ["I got my car fixed."]
+    assert "<before>" in built.provider.prompts[0]
+
+
+def test_a_lookup_still_works_when_the_neighbours_cannot_be_read():
+    built, segment = service("I give up.")
+    segment.sequence_number = 1
+    def broken(**_):
+        raise RuntimeError("database down")
+    built.segments.get_neighbor = broken
+    view = lookup(built, segment, 2, 6)
+    assert (view.context_before, view.context_after, view.pattern, view.examples) == (None, None, [], [])

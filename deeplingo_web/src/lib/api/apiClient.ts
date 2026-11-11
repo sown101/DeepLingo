@@ -13,6 +13,8 @@ export interface RequestOptions {
   signal?: AbortSignal;
   /** Lets a small save finish while the page unloads (fetch keepalive). */
   keepalive?: boolean;
+  /** Return a successful response as a Blob, such as word audio. */
+  blob?: boolean;
 }
 
 export interface ApiClientOptions {
@@ -88,7 +90,7 @@ export class ApiClient {
         signal: controller.signal,
         ...(options.keepalive ? { keepalive: true } : {}),
       });
-      const parsed = await this.parseBody(response);
+      const parsed = options.blob && response.ok ? await response.blob() : await this.parseBody(response);
       // A late old-user response (including 401) cannot affect the new session.
       this.assertScope(session.userId);
       if (response.status === 401) {
@@ -98,7 +100,7 @@ export class ApiClient {
       if (!response.ok) {
         throw kindFromStatus(response.status, detailFromResponse(parsed));
       }
-      if (parsed !== null && typeof parsed === "string") {
+      if (typeof parsed === "string") {
         throw new ApiError("parse", response.status, { message: "Non-JSON learner API response" });
       }
       return parsed as T;

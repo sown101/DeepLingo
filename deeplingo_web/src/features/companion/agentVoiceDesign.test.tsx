@@ -72,7 +72,33 @@ it("shows the agent's tasks and activity button during the conversation", async 
   act(() => { socket.readyState = 1; socket.onopen?.(); });
   act(() => socket.receive({ type: "ready", max_seconds: 60, language_code: "en", topic: "Travel" }));
   act(() => socket.receive({ type: "offer", kind: "grammar" }));
-  expect(await screen.findByRole("link", { name: "Grammar" })).toHaveAttribute("href", "/review/quick?mode=grammar");
+  expect(await screen.findByRole("link", { name: "Grammar" })).toHaveAttribute("href", "/words/lists?tab=grammar");
+});
+
+it("shows help on screen while the conversation is running", async () => {
+  mount();
+  await waitFor(() => expect(Socket.last).not.toBeNull());
+  const socket = Socket.last!;
+  act(() => { socket.readyState = 1; socket.onopen?.(); });
+  act(() => socket.receive({ type: "ready", max_seconds: 60, language_code: "en", topic: "Travel" }));
+  expect(await screen.findByRole("button", { name: "Hint" })).toBeVisible();
+  expect(screen.getByRole("button", { name: "Ideas" })).toBeVisible();
+  act(() => socket.receive({ type: "suggestions", items: [{ sentence: "I would like a window seat.", explanation: "Asking politely." }] }));
+  await waitFor(() => expect(document.querySelector(".agent-live-help")).toHaveTextContent("I would like a window seat."));
+});
+
+it("ends on the summary, without the word chips or the opening tasks", async () => {
+  mount();
+  await screen.findByText("airport");
+  await waitFor(() => expect(Socket.last).not.toBeNull());
+  const socket = Socket.last!;
+  act(() => { socket.readyState = 1; socket.onopen?.(); });
+  act(() => socket.receive({ type: "ready", max_seconds: 60, language_code: "en", topic: "Travel" }));
+  act(() => socket.receive({ type: "offer", kind: "grammar" }));
+  expect(await screen.findByRole("link", { name: "Grammar" })).toBeInTheDocument();
+  act(() => socket.receive({ type: "ended", reason: "learner_ended", follow_ups: [] }));
+  await waitFor(() => expect(screen.queryByText("airport")).not.toBeInTheDocument());
+  expect(screen.queryByRole("link", { name: "Grammar" })).not.toBeInTheDocument();
 });
 
 it("swaps roles before starting and sends only the selected server scenario and role flag", async () => {

@@ -12,6 +12,7 @@ import { SpeakingApi } from "../features/speaking/speakingApi";
 import { CompanionApi } from "../features/companion/companionApi";
 import { WordsApi } from "../features/words/wordsApi";
 import { WordListsApi } from "../features/words/listsApi";
+import type { NotebookApi } from "../features/words/notebookApi";
 import { CoverageApi } from "../features/coverage/coverageApi";
 import { PlanApi } from "../features/plan/planApi";
 
@@ -28,8 +29,21 @@ export interface AppContainer {
   companion: CompanionApi;
   words: WordsApi;
   lists: WordListsApi;
+  notebook: NotebookApi;
   coverage: CoverageApi;
   plan: PlanApi;
+}
+
+// Only the Notebook pages use this API, so its code stays out of the first download.
+function lazyNotebook(client: ApiClient): NotebookApi {
+  let loaded: Promise<NotebookApi> | null = null;
+  const load = () => (loaded ??= import("../features/words/notebookApi").then(module => new module.NotebookApi(client)));
+  return new Proxy({} as NotebookApi, {
+    get: (_target, method: string) => async (...args: unknown[]) => {
+      const api = await load() as unknown as Record<string, (...values: unknown[]) => unknown>;
+      return api[method](...args);
+    },
+  });
 }
 
 export function buildContainer(
@@ -52,6 +66,7 @@ export function buildContainer(
     companion: new CompanionApi(client),
     words: new WordsApi(client),
     lists: new WordListsApi(client),
+    notebook: lazyNotebook(client),
     coverage: new CoverageApi(client),
     plan: new PlanApi(client),
   };
