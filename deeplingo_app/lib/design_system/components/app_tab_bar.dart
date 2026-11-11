@@ -127,7 +127,7 @@ class _TabButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = context.appTheme;
-    final color = selected ? theme.primary : theme.textSecondary;
+    final color = selected ? theme.onPrimaryContainer : theme.textSecondary;
 
     return Semantics(
       button: true,
@@ -146,13 +146,13 @@ class _TabButton extends StatelessWidget {
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
               AnimatedScale(
-                scale: selected ? 1.08 : 1,
+                scale: selected && duration != Duration.zero ? 1.08 : 1,
                 duration: duration,
                 curve: AppMotion.bounceSubtle,
                 child: Icon(
                   selected ? item.selectedIcon : item.icon,
                   color: color,
-                  size: 24,
+                  size: 20,
                 ),
               ),
               const SizedBox(height: 2),

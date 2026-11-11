@@ -32,6 +32,16 @@ void main() {
       },
     );
 
+    test('themes use the approved web colors', () {
+      expect(AppColors.lightPrimary, const Color(0xFF12958B));
+      expect(AppColors.darkPrimary, const Color(0xFF2BB8AC));
+      expect(
+        AppTheme.lightTheme.scaffoldBackgroundColor,
+        const Color(0xFFF2F2F7),
+      );
+      expect(AppTheme.darkTheme.scaffoldBackgroundColor, Colors.black);
+    });
+
     test('color tokens provide distinct light and dark palettes', () {
       expect(AppColors.lightPrimary, isNot(equals(AppColors.darkPrimary)));
       expect(AppColors.lightBg, isNot(equals(AppColors.darkBg)));
@@ -296,9 +306,7 @@ void main() {
       await tester.pumpWidget(
         MaterialApp(
           theme: AppTheme.lightTheme,
-          home: const Scaffold(
-            body: AppSkeleton(width: 100, height: 20),
-          ),
+          home: const Scaffold(body: AppSkeleton(width: 100, height: 20)),
         ),
       );
 
@@ -336,37 +344,38 @@ void main() {
       },
     );
 
-    testWidgets('DictationActivityRenderer play/pause action has semantics and tooltip', (
-      tester,
-    ) async {
-      var playTapped = false;
-      const activity = DictationActivity(
-        'dict-1',
-        'en',
-        prompt: 'Type what you hear.',
-        audio: SourceMediaWindow(
-          provider: 'youtube',
-          externalVideoId: 'test-vid',
-          startMs: 0,
-          endMs: 2500,
-        ),
-      );
+    testWidgets(
+      'DictationActivityRenderer play/pause action has semantics and tooltip',
+      (tester) async {
+        var playTapped = false;
+        const activity = DictationActivity(
+          'dict-1',
+          'en',
+          prompt: 'Type what you hear.',
+          audio: SourceMediaWindow(
+            provider: 'youtube',
+            externalVideoId: 'test-vid',
+            startMs: 0,
+            endMs: 2500,
+          ),
+        );
 
-      await tester.pumpWidget(
-        MaterialApp(
-          theme: AppTheme.lightTheme,
-          home: Scaffold(
-            body: DictationActivityWidget(
-              activity: activity,
-              onPlayPause: () => playTapped = true,
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: AppTheme.lightTheme,
+            home: Scaffold(
+              body: DictationActivityWidget(
+                activity: activity,
+                onPlayPause: () => playTapped = true,
+              ),
             ),
           ),
-        ),
-      );
+        );
 
-      expect(find.byTooltip('Play audio segment'), findsOneWidget);
-      await tester.tap(find.byTooltip('Play audio segment'));
-      expect(playTapped, isTrue);
-    });
+        expect(find.byTooltip('Play audio segment'), findsOneWidget);
+        await tester.tap(find.byTooltip('Play audio segment'));
+        expect(playTapped, isTrue);
+      },
+    );
   });
 }

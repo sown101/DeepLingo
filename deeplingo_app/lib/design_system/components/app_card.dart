@@ -32,7 +32,11 @@ class AppCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = context.appTheme;
-    final radius = borderRadius ?? AppRadius.borderLg;
+    final radius =
+        borderRadius ??
+        (variant == AppCardVariant.elevated
+            ? AppRadius.borderXxl
+            : AppRadius.borderLg);
 
     final bg =
         backgroundColor ??
@@ -43,10 +47,7 @@ class AppCard extends StatelessWidget {
         };
 
     final border = switch (variant) {
-      AppCardVariant.elevated => Border.all(
-        color: theme.border.withAlpha(80),
-        width: 1,
-      ),
+      AppCardVariant.elevated => null,
       AppCardVariant.outlined => Border.all(
         color: borderColor ?? theme.border,
         width: 1.2,
@@ -55,31 +56,29 @@ class AppCard extends StatelessWidget {
     };
 
     final shadows = switch (variant) {
-      AppCardVariant.elevated => AppElevation.level1,
+      AppCardVariant.elevated =>
+        Theme.of(context).brightness == Brightness.dark
+            ? AppElevation.darkLevel1
+            : AppElevation.level2,
       _ => const <BoxShadow>[],
     };
 
-    Widget content = Container(
-      padding: padding,
+    final body = Padding(padding: padding, child: child);
+    final content = DecoratedBox(
       decoration: BoxDecoration(
         color: bg,
         borderRadius: radius,
         border: border,
         boxShadow: shadows,
       ),
-      child: child,
+      child: Material(
+        type: MaterialType.transparency,
+        child: onTap == null
+            ? body
+            : InkWell(borderRadius: radius, onTap: onTap, child: body),
+      ),
     );
-
-    if (onTap != null) {
-      content = _PressScale(
-        child: Material(
-          color: Colors.transparent,
-          child: InkWell(borderRadius: radius, onTap: onTap, child: content),
-        ),
-      );
-    }
-
-    return content;
+    return onTap == null ? content : _PressScale(child: content);
   }
 }
 
@@ -108,9 +107,9 @@ class _PressScaleState extends State<_PressScale> {
       onPointerUp: (_) => _set(false),
       onPointerCancel: (_) => _set(false),
       child: AnimatedScale(
-        scale: _pressed ? 0.98 : 1,
+        scale: _pressed && !reduceMotion ? 0.98 : 1,
         duration: reduceMotion ? Duration.zero : AppMotion.fast,
-        curve: AppMotion.standard,
+        curve: AppMotion.decelerate,
         child: widget.child,
       ),
     );

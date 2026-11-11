@@ -7,6 +7,8 @@ import 'package:flutter/material.dart';
 /// - Vietnamese (generous line-height to prevent tone-mark / diacritic clipping)
 /// - Japanese / Chinese / Korean (balanced CJK fallbacks and glyph metrics)
 abstract final class AppTypography {
+  static const fontFamily = 'Wix Madefor Text';
+
   /// Font family fallbacks covering Latin, Vietnamese, and East Asian scripts.
   static const List<String> fontFallbacks = [
     'Noto Sans',
@@ -30,6 +32,7 @@ abstract final class AppTypography {
     height: 1.35,
     letterSpacing: -0.5,
     leadingDistribution: TextLeadingDistribution.even,
+    fontFamily: fontFamily,
     fontFamilyFallback: fontFallbacks,
   );
 
@@ -39,6 +42,7 @@ abstract final class AppTypography {
     height: 1.35,
     letterSpacing: -0.3,
     leadingDistribution: TextLeadingDistribution.even,
+    fontFamily: fontFamily,
     fontFamilyFallback: fontFallbacks,
   );
 
@@ -48,6 +52,7 @@ abstract final class AppTypography {
     height: 1.4,
     letterSpacing: -0.2,
     leadingDistribution: TextLeadingDistribution.even,
+    fontFamily: fontFamily,
     fontFamilyFallback: fontFallbacks,
   );
 
@@ -57,6 +62,7 @@ abstract final class AppTypography {
     height: 1.4,
     letterSpacing: -0.1,
     leadingDistribution: TextLeadingDistribution.even,
+    fontFamily: fontFamily,
     fontFamilyFallback: fontFallbacks,
   );
 
@@ -66,6 +72,7 @@ abstract final class AppTypography {
     height: 1.45,
     letterSpacing: 0.0,
     leadingDistribution: TextLeadingDistribution.even,
+    fontFamily: fontFamily,
     fontFamilyFallback: fontFallbacks,
   );
 
@@ -75,6 +82,7 @@ abstract final class AppTypography {
     height: 1.45,
     letterSpacing: 0.1,
     leadingDistribution: TextLeadingDistribution.even,
+    fontFamily: fontFamily,
     fontFamilyFallback: fontFallbacks,
   );
 
@@ -84,6 +92,7 @@ abstract final class AppTypography {
     height: 1.45,
     letterSpacing: 0.1,
     leadingDistribution: TextLeadingDistribution.even,
+    fontFamily: fontFamily,
     fontFamilyFallback: fontFallbacks,
   );
 
@@ -93,6 +102,7 @@ abstract final class AppTypography {
     height: 1.5,
     letterSpacing: 0.15,
     leadingDistribution: TextLeadingDistribution.even,
+    fontFamily: fontFamily,
     fontFamilyFallback: fontFallbacks,
   );
 
@@ -102,6 +112,7 @@ abstract final class AppTypography {
     height: 1.5,
     letterSpacing: 0.2,
     leadingDistribution: TextLeadingDistribution.even,
+    fontFamily: fontFamily,
     fontFamilyFallback: fontFallbacks,
   );
 
@@ -111,6 +122,7 @@ abstract final class AppTypography {
     height: 1.45,
     letterSpacing: 0.2,
     leadingDistribution: TextLeadingDistribution.even,
+    fontFamily: fontFamily,
     fontFamilyFallback: fontFallbacks,
   );
 
@@ -120,6 +132,7 @@ abstract final class AppTypography {
     height: 1.35,
     letterSpacing: 0.2,
     leadingDistribution: TextLeadingDistribution.even,
+    fontFamily: fontFamily,
     fontFamilyFallback: fontFallbacks,
   );
 
@@ -129,6 +142,7 @@ abstract final class AppTypography {
     height: 1.35,
     letterSpacing: 0.3,
     leadingDistribution: TextLeadingDistribution.even,
+    fontFamily: fontFamily,
     fontFamilyFallback: fontFallbacks,
   );
 
@@ -138,6 +152,7 @@ abstract final class AppTypography {
     height: 1.3,
     letterSpacing: 0.3,
     leadingDistribution: TextLeadingDistribution.even,
+    fontFamily: fontFamily,
     fontFamilyFallback: fontFallbacks,
   );
 
@@ -147,6 +162,7 @@ abstract final class AppTypography {
     height: 1.4,
     letterSpacing: 0.2,
     leadingDistribution: TextLeadingDistribution.even,
+    fontFamily: fontFamily,
     fontFamilyFallback: fontFallbacks,
   );
 
@@ -158,6 +174,7 @@ abstract final class AppTypography {
     height: 1.6,
     letterSpacing: 0.3,
     leadingDistribution: TextLeadingDistribution.even,
+    fontFamily: fontFamily,
     fontFamilyFallback: fontFallbacks,
   );
 
@@ -168,6 +185,7 @@ abstract final class AppTypography {
     height: 1.45,
     letterSpacing: 0.1,
     leadingDistribution: TextLeadingDistribution.even,
+    fontFamily: fontFamily,
     fontFamilyFallback: fontFallbacks,
   );
 
@@ -178,6 +196,7 @@ abstract final class AppTypography {
     height: 1.5,
     letterSpacing: 0.15,
     leadingDistribution: TextLeadingDistribution.even,
+    fontFamily: fontFamily,
     fontFamilyFallback: fontFallbacks,
   );
 }

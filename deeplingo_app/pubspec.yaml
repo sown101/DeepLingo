@@ -70,6 +70,13 @@ flutter:
   # included with your application, so that you can use the icons in
   # the material Icons class.
   uses-material-design: true
+  assets:
+    - assets/tata/
+    - assets/fonts/OFL.txt
+  fonts:
+    - family: Wix Madefor Text
+      fonts:
+        - asset: assets/fonts/WixMadeforText.ttf
 
   # To add assets to your application, add an assets section, like this:
   # assets:
