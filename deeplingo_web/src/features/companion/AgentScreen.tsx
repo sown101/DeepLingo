@@ -6,14 +6,12 @@ import "./agent.css";
 
 const CompanionScreen = lazy(() => import("./CompanionScreen").then(module => ({ default: module.CompanionScreen })));
 const RealtimeScreen = lazy(() => import("./RealtimeScreen").then(module => ({ default: module.RealtimeScreen })));
-const JamScreen = lazy(() => import("../speaking/JamScreen").then(module => ({ default: module.JamScreen })));
 
 export function AgentScreen() {
   const t = useT();
   const [params] = useSearchParams();
   const mode = params.get("mode") ?? "voice";
   const topicPicker = ["topic", "roleplay"].includes(params.get("practice") ?? "");
-  const jam = params.get("practice") === "jam";
   const item = params.get("entry") === "video" ? params.get("item") : null;
   return <section className="agent-screen agent-focus">
     <h1 className="sr-only"><T>Agent</T></h1>
@@ -25,7 +23,7 @@ export function AgentScreen() {
       </div>
     </header>
     <Suspense fallback={<RouteContentLoading />}>
-      {jam ? <JamScreen /> : mode === "voice" ? <RealtimeScreen key={params.toString()} fullPage topicPicker={topicPicker} /> : <CompanionScreen />}
+      {mode === "voice" ? <RealtimeScreen key={params.toString()} fullPage topicPicker={topicPicker} /> : <CompanionScreen />}
     </Suspense>
   </section>;
 }

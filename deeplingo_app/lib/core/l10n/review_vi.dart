@@ -526,7 +526,6 @@ const reviewVietnamese = <String, String>{
   "Agent": "Trợ lý",
   "Agent modes": "Chế độ của trợ lý",
   "Live voice": "Giọng nói trực tiếp",
-  "Speak for one minute": "JAM 1 phút",
   "Agent conversation": "Trò chuyện với trợ lý",
   "Open full conversation": "Mở toàn bộ cuộc trò chuyện",
   "Close agent": "Đóng trợ lý",

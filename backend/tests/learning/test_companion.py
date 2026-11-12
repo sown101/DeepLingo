@@ -373,7 +373,7 @@ def test_ticket_size_is_bounded_and_kinds_are_domain_separated():
     assert len(token) <= MAX_TOKEN_CHARS and 2 < len(kept) < MAX_HISTORY_MESSAGES
     assert kept[0].text.startswith("000") and kept[-1].text.startswith(f"{MAX_HISTORY_MESSAGES - 1:03d}")
     from app.bootstrap.wiring import speaking
-    assert speaking.companion_ticket_secret() != speaking.jam_ticket_secret()
+    assert speaking.companion_ticket_secret() != speaking.speaking_ticket_secret()
 
 
 # --- Azure synthesis adapter --------------------------------------------------------------

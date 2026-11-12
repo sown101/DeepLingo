@@ -8,9 +8,8 @@ import { ShadowingScreen } from "./ShadowingScreen";
 import { WatchScreen } from "../video/WatchScreen";
 
 const WATCH = "/library/videos/:libraryItemId/watch";
-import { JamScreen } from "./JamScreen";
-import { parseJamReport, parseJamSession, parseShadowingAssessment } from "./speakingModels";
-import { reportPayload, sessionPayload, shadowingPayload } from "../../test/speakingFixtures";
+import { parseShadowingAssessment } from "./speakingModels";
+import { shadowingPayload } from "../../test/speakingFixtures";
 
 const recorder = vi.hoisted(() => ({
   startPcmRecorder: vi.fn(),
@@ -146,73 +145,5 @@ describe("Shadowing on the watch page", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Record" }));
     fireEvent.click(await screen.findByRole("button", { name: /Stop/ }));
     expect(await screen.findByText(/could not hear any speech/)).toBeInTheDocument();
-  });
-});
-
-describe("JamScreen", () => {
-  function container() {
-    return {
-      speaking: {
-        listJamTopics: vi.fn().mockResolvedValue([{ id: "nature-season", category: "nature", title: "Mùa bạn thích nhất" }]),
-        startJam: vi.fn().mockResolvedValue(parseJamSession(sessionPayload)),
-        sendJamChunk: vi.fn().mockResolvedValue({ sequence: 0, text: "My favourite season is autumn", used_hint_ids: [], suggested_hint_ids: ["h-prefer"] }),
-        finishJam: vi.fn().mockResolvedValue(parseJamReport(reportPayload)),
-      },
-    } as unknown as Partial<AppContainer>;
-  }
-
-  it("records locally until finish and shows the grounded report", async () => {
-    vi.useFakeTimers({ toFake: ["setInterval", "clearInterval", "setTimeout", "clearTimeout", "performance"] });
-    recorder.startPcmRecorder.mockImplementation(async () => fakeRecorder());
-    const deps = container();
-    renderWithContainer(deps, "/speaking", "/speaking", <JamScreen />);
-    await act(async () => { await vi.runOnlyPendingTimersAsync(); });
-
-    fireEvent.click(screen.getByRole("button", { name: /Mùa bạn thích nhất/ }));
-    await act(async () => { await vi.runOnlyPendingTimersAsync(); });
-    expect(screen.getByText("What is your favourite season?")).toBeInTheDocument();
-    expect(screen.queryByText("golden leaves")).not.toBeInTheDocument();
-
-    fireEvent.click(screen.getByRole("button", { name: /Start speaking/ }));
-    await act(async () => { await vi.advanceTimersByTimeAsync(3100); });
-    expect(screen.getByRole("timer")).toHaveTextContent("60s");
-
-    await act(async () => { await vi.advanceTimersByTimeAsync(6100); });
-    expect(screen.getByText("Need a hint?")).toBeInTheDocument();
-    expect(screen.queryByText("My favourite season is autumn")).not.toBeInTheDocument();
-
-    fireEvent.click(screen.getByRole("button", { name: "Finish" }));
-    await act(async () => { await vi.runOnlyPendingTimersAsync(); });
-    expect(screen.getByText("Bạn nói rất tự nhiên.")).toBeInTheDocument();
-    expect(screen.getByText("they turn")).toBeInTheDocument();
-    expect(screen.getByText("1/2")).toBeInTheDocument();
-    const speaking = deps.speaking as unknown as Record<string, ReturnType<typeof vi.fn>>;
-    expect(speaking.sendJamChunk).not.toHaveBeenCalled();
-    expect(speaking.finishJam).toHaveBeenCalledTimes(1);
-  });
-
-  it("releases a microphone granted after the screen unmounted", async () => {
-    const rec = fakeRecorder();
-    let grant!: (value: ReturnType<typeof fakeRecorder>) => void;
-    recorder.startPcmRecorder.mockReturnValue(new Promise((resolve) => { grant = resolve; }));
-    const view = renderWithContainer(container(), "/speaking", "/speaking", <JamScreen />);
-    fireEvent.click(await screen.findByRole("button", { name: /Mùa bạn thích nhất/ }));
-    fireEvent.click(await screen.findByRole("button", { name: /Start speaking/ }));
-    expect(recorder.startPcmRecorder).toHaveBeenCalledTimes(1);
-
-    view.unmount();
-    await act(async () => { grant(rec); });
-    expect(rec.dispose).toHaveBeenCalled();
-  });
-
-  it("shows start failures without leaving the topic picker", async () => {
-    const deps = container();
-    (deps.speaking as unknown as Record<string, ReturnType<typeof vi.fn>>).startJam.mockRejectedValue(
-      new ApiError("conflict", 409, { code: "language_profile_required" }),
-    );
-    renderWithContainer(deps, "/speaking", "/speaking", <JamScreen />);
-    fireEvent.click(await screen.findByRole("button", { name: "Surprise me" }));
-    expect(await screen.findByRole("alert")).toHaveTextContent("temporarily unavailable");
-    expect(screen.getByRole("button", { name: "Surprise me" })).toBeEnabled();
   });
 });

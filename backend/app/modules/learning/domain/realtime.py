@@ -46,7 +46,7 @@ MAX_HINT_WORDS = 3
 
 
 def hint_items(words: list[str], items: tuple[CompanionItem, ...] | list) -> list[CompanionItem]:
-    """Offered items named by the hint; words outside the offered items are dropped (as in JAM)."""
+    """Offered items named by the hint; words outside the offered items are dropped."""
     by_text = {normalize_for_matching(item.text): item for item in items}
     chosen: list[CompanionItem] = []
     for word in words[:12]:

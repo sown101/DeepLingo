@@ -28,7 +28,6 @@ String speakingFailureMessage(Object error) {
     'speaking_rate_limited' =>
       "You're practising fast! Wait a few seconds and try again.",
     'speech_service_busy' => 'The speech service is busy. Try again in a moment.',
-    'jam_ticket_invalid' => 'This session expired. Start a new one.',
     'language_profile_required' => 'Choose your learning language first.',
     _ when error is NetworkFailure =>
       'Connection problem. Check your network and retry.',

@@ -63,7 +63,6 @@ export interface RealtimeLookup {
 export const OFFER_PATHS = {
   review: "/review/quick",
   grammar: "/words/lists?tab=grammar",
-  jam: "/agent?mode=voice&practice=jam",
   notebook: "/words/lists",
 } as const;
 export type OfferKind = keyof typeof OFFER_PATHS;

@@ -39,7 +39,7 @@ type Card =
   | { kind: "correction"; correction: RealtimeCorrection }
   | { kind: "lookup"; lookup: RealtimeLookup };
 
-const OFFER_LABEL: Record<OfferKind, string> = { review: "Review", grammar: "Grammar", jam: "Speak for one minute", notebook: "Notebook" };
+const OFFER_LABEL: Record<OfferKind, string> = { review: "Review", grammar: "Grammar", notebook: "Notebook" };
 
 const SEND_INTERVAL_MS = 100;
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;

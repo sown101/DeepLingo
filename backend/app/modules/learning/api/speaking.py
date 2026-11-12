@@ -1,4 +1,4 @@
-"""Learner speaking practice: shadowing and JAM; voice companion.
+"""Learner speaking practice: shadowing; voice companion.
 
 Learners submit only selectors and raw audio. The backend chooses references,
 calls speech providers and returns non-evidential practice feedback.
@@ -13,7 +13,6 @@ from pydantic import BaseModel, ConfigDict, Field
 from app.modules.identity.api.dependencies import require_authenticated_user
 from app.bootstrap.wiring.speaking import (
     get_companion_service,
-    get_jam_practice_service,
     get_shadowing_practice_service,
     get_word_speech_service,
     get_speaking_rate_limiter,
@@ -22,15 +21,10 @@ from app.platform.rate_limit import SlidingWindowLimiter
 from app.modules.identity.contracts import CurrentUser
 from app.modules.learning.application.companion import CompanionService
 from app.modules.learning.application.companion_views import CompanionFinishView, CompanionTurnView, CompanionScenarioView
-from app.modules.learning.application.jam import JamPracticeService
 from app.modules.learning.application.shadowing import ShadowingPracticeService
 from app.modules.learning.application.word_speech import WordPronunciationView, WordSpeechService
 from app.modules.learning.application.speaking_ports import SpeakingPracticeError
 from app.modules.learning.application.speaking_views import (
-    JamLiveView,
-    JamReportView,
-    JamSessionView,
-    JamTopicListView,
     ShadowingAssessmentView,
 )
 from app.modules.learning.domain.companion import MAX_COMPANION_TICKET_CHARS, CompanionEntry
@@ -42,15 +36,8 @@ logger = logging.getLogger(__name__)
 MAX_UPLOAD_BYTES = 2_600_000
 SHADOWING_MAX_MS = 60_000
 WORD_MAX_MS = 8_000
-JAM_CHUNK_MAX_MS = 12_000
-JAM_REPORT_MAX_MS = 75_000
 COMPANION_TURN_MAX_MS = 15_000
 _STATUS = {"not_found": 404, "conflict": 409, "unsupported": 422, "invalid_input": 422, "unavailable": 503}
-
-
-class JamStartRequest(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-    topic_id: str | None = Field(default=None, min_length=1, max_length=64, pattern=r"^[a-z0-9-]+$")
 
 
 class CompanionStartRequest(BaseModel):
@@ -134,52 +121,6 @@ def assess_word_pronunciation(
     _limit(limiter, user, "shadowing")
     parsed = _read_audio(audio, max_duration_ms=WORD_MAX_MS)
     return _call(lambda: service.assess(user, language_code.strip().casefold(), text, parsed))
-
-
-@router.get("/learner/me/speaking/jam/topics", response_model=JamTopicListView)
-def list_jam_topics(
-    user: CurrentUser = Depends(require_authenticated_user),
-    service: JamPracticeService = Depends(get_jam_practice_service),
-):
-    return _call(lambda: service.topics(user))
-
-
-@router.post("/learner/me/speaking/jam/sessions", response_model=JamSessionView)
-def start_jam_session(
-    request: JamStartRequest,
-    user: CurrentUser = Depends(require_authenticated_user),
-    service: JamPracticeService = Depends(get_jam_practice_service),
-    limiter: SlidingWindowLimiter = Depends(get_speaking_rate_limiter),
-):
-    _limit(limiter, user, "jam_start")
-    return _call(lambda: service.start(user, request.topic_id))
-
-
-@router.post("/learner/me/speaking/jam/live", response_model=JamLiveView)
-def transcribe_jam_chunk(
-    ticket: str = Form(..., min_length=1, max_length=8192),
-    sequence: int = Form(..., ge=0, le=30),
-    audio: UploadFile = File(...),
-    user: CurrentUser = Depends(require_authenticated_user),
-    service: JamPracticeService = Depends(get_jam_practice_service),
-    limiter: SlidingWindowLimiter = Depends(get_speaking_rate_limiter),
-):
-    _limit(limiter, user, "jam_live")
-    parsed = _read_audio(audio, max_duration_ms=JAM_CHUNK_MAX_MS, min_duration_ms=200)
-    return _call(lambda: service.live(user, ticket, sequence, parsed))
-
-
-@router.post("/learner/me/speaking/jam/report", response_model=JamReportView)
-def report_jam_session(
-    ticket: str = Form(..., min_length=1, max_length=8192),
-    audio: UploadFile = File(...),
-    user: CurrentUser = Depends(require_authenticated_user),
-    service: JamPracticeService = Depends(get_jam_practice_service),
-    limiter: SlidingWindowLimiter = Depends(get_speaking_rate_limiter),
-):
-    _limit(limiter, user, "jam_report")
-    parsed = _read_audio(audio, max_duration_ms=JAM_REPORT_MAX_MS, min_duration_ms=1000)
-    return _call(lambda: service.report(user, ticket, parsed))
 
 
 @router.post("/learner/me/companion/sessions", response_model=CompanionTurnView)

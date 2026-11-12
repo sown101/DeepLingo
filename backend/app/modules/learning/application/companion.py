@@ -83,7 +83,7 @@ from app.modules.learning.domain.companion import (
     reply_within_policy,
 )
 from app.modules.learning.domain.speaking import (
-    JamHintMatcher,
+    HintMatcher,
     is_grounded_quote,
     normalize_for_matching,
     spoken_unit_count,
@@ -783,7 +783,7 @@ def _practice_suggestion(output: CompanionTurnOutput, ticket: CompanionTicket) -
 def _used_items(output: CompanionTurnOutput, ticket: CompanionTicket, learner_said: str | None) -> list[str]:
     if not learner_said:
         return []
-    matchers = [JamHintMatcher(hint_id=item.item_id, forms=item.forms or (item.text,)) for item in ticket.items]
+    matchers = [HintMatcher(hint_id=item.item_id, forms=item.forms or (item.text,)) for item in ticket.items]
     detected = used_hint_ids(learner_said, matchers, ticket.language_code)
     return list(dict.fromkeys([*detected, *output.used_item_ids]))
 

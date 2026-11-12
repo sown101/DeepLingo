@@ -20,7 +20,6 @@ import '../features/onboarding/application/onboarding_bloc.dart';
 import '../features/review/data/api_quick_review_repository.dart';
 import '../features/review/presentation/screens/quick_review_screen.dart';
 import '../features/review/presentation/screens/grammar_review_screen.dart';
-import '../features/speaking/presentation/jam_screen.dart';
 import '../features/words/domain/notebook_review.dart';
 import '../features/words/presentation/my_words_screen.dart';
 import '../features/words/presentation/notebooks_screen.dart';
@@ -46,7 +45,6 @@ abstract final class AppRoutes {
   static const notebooks = '/words/lists';
   static const wordSets = '/words/sets';
   static const examplePractice = '/words/:conceptId/practice';
-  static const speakingJam = '/speaking/jam';
   static const agent = '/agent';
   static const privacy = '/privacy';
   static const profile = '/profile';
@@ -140,10 +138,6 @@ GoRouter buildRouter(
         initialMode: WatchMode.parse(state.uri.queryParameters['mode']),
         contextMs: _contextStart(state.uri.queryParameters['at']),
       ),
-    ),
-    GoRoute(
-      path: AppRoutes.speakingJam,
-      builder: (context, state) => const JamScreen(),
     ),
     GoRoute(
       path: AppRoutes.privacy,

@@ -687,7 +687,7 @@ class RealtimeCompanionService:
                 response = {"started": False}
         elif call.name == "offer_activity":
             kind = args.get("kind")
-            if kind in ("review", "grammar", "jam", "notebook"):
+            if kind in ("review", "grammar", "notebook"):
                 await channel.send_json({"type": "offer", "kind": kind})
                 response = {"shown": True}
         elif call.name == "lookup_word":

@@ -1,15 +1,12 @@
-import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:deeplingo_app/core/audio/speech_recorder.dart';
 import 'package:deeplingo_app/core/errors/app_failure.dart';
 import 'package:deeplingo_app/design_system/theme/app_theme.dart';
-import 'package:deeplingo_app/features/speaking/application/jam_cubit.dart';
 import 'package:deeplingo_app/features/speaking/application/shadowing_cubit.dart';
 import 'package:deeplingo_app/features/speaking/application/speaking_messages.dart';
 import 'package:deeplingo_app/features/speaking/domain/speaking_models.dart';
 import 'package:deeplingo_app/features/speaking/domain/speaking_repository.dart';
-import 'package:deeplingo_app/features/speaking/presentation/jam_screen.dart';
 import 'package:deeplingo_app/features/speaking/presentation/shadowing_panel.dart';
 import 'package:deeplingo_app/features/video/domain/video_repository.dart';
 import 'package:flutter/material.dart';
@@ -77,50 +74,6 @@ void main() {
         );
       },
     );
-
-    test('JAM live results must match the chunk and offered hints', () {
-      final json = {
-        'sequence': 2,
-        'text': 'I usually walk',
-        'used_hint_ids': ['h-usually'],
-        'suggested_hint_ids': <Object>[],
-      };
-      final hints = {'h-prefer', 'h-usually'};
-      expect(
-        JamLiveResult.fromJson(
-          json,
-          expectedSequence: 2,
-          hintIds: hints,
-        ).usedHintIds,
-        ['h-usually'],
-      );
-      expect(
-        () => JamLiveResult.fromJson(json, expectedSequence: 3, hintIds: hints),
-        throwsFormatException,
-      );
-      expect(
-        () => JamLiveResult.fromJson(
-          {
-            ...json,
-            'suggested_hint_ids': ['invented'],
-          },
-          expectedSequence: 2,
-          hintIds: hints,
-        ),
-        throwsFormatException,
-      );
-    });
-
-    test('sessions and reports decode with bounded timing', () {
-      expect(JamSession.fromJson(sessionJson).hints, hasLength(2));
-      expect(
-        () => JamSession.fromJson({...sessionJson, 'chunk_seconds': 60}),
-        throwsFormatException,
-      );
-      final report = JamReport.fromJson(reportJson);
-      expect(report.corrections.single.better, 'they turn');
-      expect(report.pronunciationBand, FeedbackBand.excellent);
-    });
 
     test('failure messages use server codes, never raw details', () {
       const failure = ValidationFailure(
@@ -226,54 +179,6 @@ void main() {
     );
   });
 
-  group('JamCubit microphone lifecycle', () {
-    test(
-      'a permission granted after close releases the recorder without emitting',
-      () async {
-        final gate = Completer<bool>();
-        final recorder = FakeRecorder(permissionGate: gate);
-        final cubit = JamCubit(
-          repository: FakeSpeakingRepository(),
-          recorders: () => recorder,
-        );
-        await cubit.start(topicId: 'nature-season');
-        expect(cubit.state.phase, JamPhase.ready);
-
-        final begun = cubit.begin();
-        await cubit.close();
-        gate.complete(true);
-        await begun;
-
-        expect(recorder.disposed, isTrue);
-        expect(recorder.started, isFalse);
-      },
-    );
-
-    test(
-      'a second begin during the prompt does not start another capture',
-      () async {
-        final gate = Completer<bool>();
-        final recorders = <FakeRecorder>[];
-        final cubit = JamCubit(
-          repository: FakeSpeakingRepository(),
-          recorders: () =>
-              (recorders..add(FakeRecorder(permissionGate: gate))).last,
-        );
-        await cubit.start(topicId: 'nature-season');
-
-        final first = cubit.begin();
-        final second = cubit.begin();
-        gate.complete(true);
-        await Future.wait([first, second]);
-
-        expect(cubit.state.phase, JamPhase.countdown);
-        expect(recorders, hasLength(2));
-        expect(recorders.where((recorder) => recorder.disposed), hasLength(1));
-        await cubit.close();
-      },
-    );
-  });
-
   Widget harness(
     Widget child, {
     required FakeSpeakingRepository speaking,
@@ -327,68 +232,5 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('word-1')));
     await tester.pump();
     expect(find.textContaining('Mispronounced'), findsOneWidget);
-  });
-
-  testWidgets('JAM runs a minute with live hints and shows the report', (
-    tester,
-  ) async {
-    final speaking = FakeSpeakingRepository();
-    final recorder = FakeRecorder();
-    await tester.pumpWidget(
-      harness(JamScreen(recorders: () => recorder), speaking: speaking),
-    );
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Mùa bạn thích nhất'));
-    await tester.pumpAndSettle();
-    expect(find.text('What is your favourite season?'), findsOneWidget);
-    expect(find.text('golden leaves — lá vàng'), findsOneWidget);
-
-    await tester.tap(find.text('Start speaking (60s)'));
-    await tester.pump();
-    expect(find.byKey(const ValueKey('jam-countdown')), findsOneWidget);
-    await tester.pump(const Duration(seconds: 3));
-    await tester.pump();
-    expect(recorder.started, isTrue);
-    expect(find.text('60s'), findsOneWidget);
-
-    await tester.pump(const Duration(seconds: 6));
-    await tester.pump();
-    expect(speaking.liveSequences, [0]);
-    expect(find.text('My favourite season is autumn'), findsOneWidget);
-    expect(find.byKey(const ValueKey('popup-h-prefer')), findsOneWidget);
-    await tester.pump(JamCubit.popupDuration);
-    expect(find.byKey(const ValueKey('popup-h-prefer')), findsNothing);
-
-    await tester.tap(find.text('Finish'));
-    await tester.pumpAndSettle();
-    expect(speaking.finishes, 1);
-    expect(find.text('Bạn nói rất tự nhiên.'), findsOneWidget);
-    expect(
-      find.text('they turn'),
-      findsNothing,
-    ); // Rendered inside a rich text span.
-    expect(
-      find.textContaining('they turn', findRichText: true),
-      findsOneWidget,
-    );
-    expect(find.text('1/2'), findsOneWidget);
-    expect(recorder.disposed, isTrue);
-  });
-
-  testWidgets('JAM never starts recording without microphone permission', (
-    tester,
-  ) async {
-    final speaking = FakeSpeakingRepository();
-    final recorder = FakeRecorder(permission: false);
-    await tester.pumpWidget(
-      harness(JamScreen(recorders: () => recorder), speaking: speaking),
-    );
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Surprise me'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Start speaking (60s)'));
-    await tester.pumpAndSettle();
-    expect(recorder.started, isFalse);
-    expect(find.textContaining('Microphone access is off'), findsOneWidget);
   });
 }

@@ -59,19 +59,6 @@
 .agent-feedback summary { color:var(--label-3); font:400 13px/18px var(--font-sans); cursor:pointer; }
 .agent-voice[data-phase="ended"] { min-height:min-content; }
 .agent-voice[data-phase="ended"] .agent-stage { flex:none; }
-.agent-focus .agent-jam { flex:1; min-height:0; gap:var(--space-2); }
-.agent-jam .agent-jam-context { display:flex; flex:none; align-items:center; justify-content:space-between; gap:var(--space-1); }
-.agent-jam .agent-jam-context h2 { margin:0; font:600 17px/22px var(--font-sans); }
-.agent-jam .jam-pick { display:flex; flex:1; flex-direction:column; flex-wrap:nowrap; align-items:center; justify-content:center; min-height:0; gap:var(--space-3); }
-.agent-jam .agent-jam-mascot { width:var(--mascot-stage); height:var(--mascot-stage); object-fit:contain; }
-.agent-jam .jam-pick > .jam-topics { flex:none; width:100%; min-width:0; }
-.agent-jam .topic-grid { display:flex; gap:var(--space-1); overflow-x:auto; padding:var(--space-half) 0; }
-.agent-jam .topic-card { flex:none; width:auto; max-width:100%; min-height:var(--touch-min); padding:var(--space-1) var(--space-2); border:0; border-radius:var(--radius-pill); background:var(--fill); box-shadow:none; color:var(--label); }
-.agent-jam .topic-card strong { font:400 15px/20px var(--font-sans); }
-.agent-jam .jam-howto { order:1; flex:none; align-self:stretch; margin:0; padding:0; background:transparent; box-shadow:none; }
-.agent-jam .jam-howto > button { width:100%; min-height:50px; border-radius:var(--radius-pill); }
-.agent-jam .jam-prep, .agent-jam .jam-live { display:flex; flex-direction:column; gap:var(--space-2); }
-.agent-jam .jam-prep > .jam-start { flex:none; min-height:50px; border-radius:var(--radius-pill); }
 @media (max-width:1199px) {
   .dl-app.agent-page .content { padding-top:100px; }
   .agent-voice .agent-stage-mascot.session { width:var(--mascot-stage); height:var(--mascot-stage); }
@@ -82,10 +69,7 @@
   .agent-voice .agent-stage-mascot { width:var(--mascot-empty); height:var(--mascot-empty); }
   .agent-voice .agent-stage-mascot.session { width:var(--mascot-stage); height:var(--mascot-stage); }
   .agent-extra-tools > div { left:-72px; }
-  .agent-jam .agent-jam-mascot { width:var(--mascot-empty); height:var(--mascot-empty); }
-  .agent-jam .agent-jam-context { align-items:flex-start; }
 }
-.agent-jam .topic-grid { justify-content:safe center; } /* centred like the rest of the stage; scrolls when it overflows */
 
 /* Help stays on screen during the conversation. */
 .agent-live-tools { display:flex; flex:none; flex-wrap:wrap; align-items:center; justify-content:center; gap:var(--space-1); }

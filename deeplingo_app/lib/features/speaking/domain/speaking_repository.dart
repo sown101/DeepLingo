@@ -10,16 +10,4 @@ abstract interface class SpeakingRepository {
     required String segmentId,
     required Uint8List pcm16,
   });
-
-  Future<List<JamTopic>> loadJamTopics();
-
-  Future<JamSession> startJam({String? topicId});
-
-  Future<JamLiveResult> sendJamChunk(
-    JamSession session,
-    int sequence,
-    Uint8List pcm16,
-  );
-
-  Future<JamReport> finishJam(JamSession session, Uint8List pcm16);
 }

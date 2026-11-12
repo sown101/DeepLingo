@@ -147,7 +147,6 @@ function AppRoutesWithContainer() {
                 <Route path="/review/quick" element={<QuickReviewScreen />} />
                 <Route path="/library/videos/:libraryItemId/shadowing" element={<ShadowingScreen />} />
                 <Route path="/agent" element={<AgentScreen />} />
-                <Route path="/speaking/jam" element={<AgentRedirect mode="voice" practice="jam" />} />
                 <Route path="/speaking" element={<AgentRedirect mode="conversation" />} />
                 <Route path="/companion" element={<AgentRedirect mode="conversation" />} />
                 <Route path="/companion/realtime" element={<AgentRedirect mode="voice" />} />

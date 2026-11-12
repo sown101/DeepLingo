@@ -36,8 +36,6 @@ export function speakingErrorMessage(error: ApiError | null): string {
       return tr("You're practising fast! Wait a few seconds and try again.");
     case "speech_service_busy":
       return tr("The speech service is busy. Try again in a moment.");
-    case "jam_ticket_invalid":
-      return tr("This session expired. Start a new one.");
     default:
       if (error?.kind === "network" || error?.kind === "timeout") return tr("Connection problem. Check your network and retry.");
       return tr("Speaking practice is temporarily unavailable. Please try again.");
