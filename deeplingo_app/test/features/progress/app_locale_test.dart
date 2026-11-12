@@ -16,11 +16,16 @@ void main() {
       f.router.go('/home');
       await tester.pumpAndSettle();
       for (final key in ['Home', 'Notebook', 'Tata', 'Progress']) {
-        expect(find.text(s.t(key)), findsWidgets);
+        expect(find.byTooltip(s.t(key)), findsOneWidget);
       }
       expect(find.text(s.t('Resume this video')), findsOneWidget);
       expect(find.text(s.t('Words to review')), findsOneWidget);
-      expect(find.text(s.t('{n}-day streak', {'n': 3})), findsOneWidget);
+      expect(
+        find.textContaining(
+          "${s.t('Current streak')} ${s.t('{n} days', {'n': 3})}",
+        ),
+        findsOneWidget,
+      );
       expect(find.byKey(const Key('home-heading')), findsOneWidget);
       expect(find.text('Ôn những từ đã đến hạn.'), findsNothing);
       // The old link opens the same Progress tab as the current address.
@@ -72,14 +77,14 @@ void main() {
     addTearDown(() => f.dispose(tester));
     f.router.go('/home');
     await tester.pumpAndSettle();
-    expect(find.text('Trang chủ'), findsWidgets);
+    expect(find.byTooltip('Trang chủ'), findsWidgets);
     f.session.changePrincipal(null);
     await tester.pumpAndSettle();
     f.support = 'en';
     f.session.changePrincipal(reviewId(998));
     await tester.pumpAndSettle();
-    expect(find.text('Home'), findsWidgets);
+    expect(find.byTooltip('Home'), findsWidgets);
     expect(find.byTooltip('Profile'), findsOneWidget);
-    expect(find.text('Trang chủ'), findsNothing);
+    expect(find.byTooltip('Trang chủ'), findsNothing);
   });
 }

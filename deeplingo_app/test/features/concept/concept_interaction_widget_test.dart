@@ -180,11 +180,15 @@ void main() {
       expect(media.plays, 0);
       expect(media.closes, 0);
       expect(find.text('Context translation'), findsOneWidget);
-      await tester.tap(find.text('Translation'));
-      await tester.pump();
+      await tester.tap(find.byKey(const Key('segment-menu-0')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('transcript-translation')));
+      await tester.pumpAndSettle();
       expect(find.text('Context translation'), findsNothing);
-      await tester.tap(find.text('Romanization'));
-      await tester.pump();
+      await tester.tap(find.byKey(const Key('segment-menu-0')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('transcript-romanization')));
+      await tester.pumpAndSettle();
       expect(find.text('Context reading'), findsOneWidget);
     },
   );

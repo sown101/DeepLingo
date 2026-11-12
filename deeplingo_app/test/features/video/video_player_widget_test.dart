@@ -76,11 +76,15 @@ void main() {
       // Words are tappable for lookups; the row's timestamp seeks the video.
       await tester.tap(find.text('0:02'));
       expect(media.sought, const Duration(seconds: 2));
-      await tester.tap(find.text('Translation'));
-      await tester.pump();
+      await tester.tap(find.byKey(const Key('segment-menu-0')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('transcript-translation')));
+      await tester.pumpAndSettle();
       expect(find.text('Translation 0'), findsNothing);
-      await tester.tap(find.text('Romanization'));
-      await tester.pump();
+      await tester.tap(find.byKey(const Key('segment-menu-0')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('transcript-romanization')));
+      await tester.pumpAndSettle();
       expect(find.text('Reading 0'), findsOneWidget);
       expect(tester.takeException(), isNull);
     },
@@ -103,6 +107,8 @@ void main() {
             )
             .first,
       );
+      await tester.ensureVisible(find.byKey(const Key('dictation-start')));
+      await tester.pump();
       await tester.tap(find.byKey(const Key('dictation-start')));
       await tester.pump();
       expect(media.rate, .75);
@@ -126,6 +132,8 @@ void main() {
         );
         await tester.pump();
       }
+      await tester.ensureVisible(find.byKey(const Key('dictation-check')));
+      await tester.pump();
       await tester.tap(find.byKey(const Key('dictation-check')));
       await tester.pump();
       expect(find.text('Perfect!'), findsOneWidget);
@@ -181,10 +189,12 @@ void main() {
     expect(cubit.state.activeIndex, 0);
     expect(find.byType(OccurrenceText), findsOneWidget);
     expect(find.text('Translation 0'), findsOneWidget);
-    await tester.tap(find.text('Romanization'));
-    await tester.pump();
+    await tester.tap(find.byKey(const Key('segment-menu-0')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('transcript-romanization')));
+    await tester.pumpAndSettle();
     expect(find.text('Reading 0'), findsOneWidget);
-    await tester.tap(find.byType(OccurrenceText));
+    await tester.tap(find.text('0:00'));
     expect(media.sought, Duration.zero);
     expect(tester.takeException(), isNull);
   });
@@ -200,6 +210,20 @@ void main() {
     media.update(40000);
     await tester.pumpAndSettle();
     expect(find.text('Original sentence 20'), findsNothing);
+    await tester.tap(
+      find
+          .byWidgetPredicate(
+            (widget) =>
+                widget is IconButton &&
+                widget.tooltip ==
+                    MaterialLocalizations.of(
+                      tester.element(find.byType(VideoPlayerView)),
+                    ).moreButtonTooltip,
+          )
+          .hitTestable()
+          .first,
+    );
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('transcript-follow')));
     await tester.pumpAndSettle();
     expect(find.text('Original sentence 20'), findsOneWidget);

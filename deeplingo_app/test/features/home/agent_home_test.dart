@@ -190,7 +190,7 @@ void main() {
       final calendar = _Calendar()..pending = Completer<ActivityCalendar>();
       await _pump(tester, _Plan(), calendar: calendar);
       expect(find.text('Video video'), findsOneWidget);
-      expect(find.textContaining('day streak'), findsNothing);
+      expect(find.textContaining('Current streak'), findsNothing);
       calendar.pending!.completeError(const NetworkFailure());
       await tester.pumpAndSettle();
       expect(tester.takeException(), isNull);
@@ -201,7 +201,7 @@ void main() {
   testWidgets('shows the server streak as secondary text', (tester) async {
     final calendar = _Calendar();
     await _pump(tester, _Plan(), calendar: calendar);
-    expect(find.text('4-day streak'), findsOneWidget);
+    expect(find.textContaining('Current streak 4 days'), findsOneWidget);
     expect(calendar.calls, 1);
     expect(find.text('Resume this video'), findsOneWidget);
   });
@@ -320,7 +320,7 @@ void main() {
     session.switchTo('learner-b');
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('home-heading')), findsOneWidget);
-    expect(find.text('2-day streak'), findsOneWidget);
+    expect(find.textContaining('Current streak 2 days'), findsOneWidget);
 
     oldPlan.complete(
       StudyPlan(
@@ -337,9 +337,9 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Private greeting for learner A'), findsNothing);
     expect(find.text('Video learner-a'), findsNothing);
-    expect(find.text('99-day streak'), findsNothing);
+    expect(find.textContaining('Current streak 99 days'), findsNothing);
     expect(find.text('Video learner-b'), findsOneWidget);
-    expect(find.text('2-day streak'), findsOneWidget);
+    expect(find.textContaining('Current streak 2 days'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 

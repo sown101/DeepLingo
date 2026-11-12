@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../../../../core/l10n/review_strings.dart';
+
 import '../../../../design_system/components/app_buttons.dart';
 import '../../../../design_system/components/app_text_field.dart';
 import '../../../../design_system/theme/app_theme_extension.dart';
@@ -47,6 +49,7 @@ class _ForgotPasswordViewState extends State<ForgotPasswordView> {
   @override
   Widget build(BuildContext context) {
     final theme = context.appTheme;
+    final s = ReviewStrings.of(context);
     final isSubmitting = widget.state.stage == AuthUiStage.submitting;
     final isSuccess =
         widget.state.stage == AuthUiStage.success &&
@@ -73,7 +76,7 @@ class _ForgotPasswordViewState extends State<ForgotPasswordView> {
                 ),
                 const SizedBox(height: AppSpacing.md),
                 Text(
-                  'Check your inbox',
+                  s.t('Check your inbox'),
                   style: AppTypography.titleMedium.copyWith(
                     color: theme.textPrimary,
                   ),
@@ -81,7 +84,9 @@ class _ForgotPasswordViewState extends State<ForgotPasswordView> {
                 ),
                 const SizedBox(height: AppSpacing.xs),
                 Text(
-                  'We sent password recovery instructions to:\n${_emailController.text}',
+                  s.t('We sent password recovery instructions to:\n{email}', {
+                    'email': _emailController.text,
+                  }),
                   style: AppTypography.bodySmall.copyWith(
                     color: theme.textSecondary,
                   ),
@@ -92,7 +97,7 @@ class _ForgotPasswordViewState extends State<ForgotPasswordView> {
           ),
           const SizedBox(height: AppSpacing.xl),
           AppPrimaryButton(
-            label: 'Back to Sign In',
+            label: s.t('Back to Sign In'),
             onPressed: () {
               widget.bloc.add(const AuthResetRequested());
               widget.onNavigateToSignIn();
@@ -100,7 +105,7 @@ class _ForgotPasswordViewState extends State<ForgotPasswordView> {
           ),
           const SizedBox(height: AppSpacing.md),
           AppTextButton(
-            label: 'Resend recovery link',
+            label: s.t('Resend recovery link'),
             onPressed: () => widget.bloc.add(
               AuthPasswordRecoveryRequested(_emailController.text),
             ),
@@ -116,13 +121,15 @@ class _ForgotPasswordViewState extends State<ForgotPasswordView> {
         mainAxisSize: MainAxisSize.min,
         children: [
           Text(
-            'Reset Password',
+            s.t('Reset Password'),
             style: AppTypography.titleLarge.copyWith(color: theme.textPrimary),
             textAlign: TextAlign.center,
           ),
           const SizedBox(height: AppSpacing.xs),
           Text(
-            'Enter your registered email address and we will send you a link to reset your password.',
+            s.t(
+              'Enter your registered email address and we will send you a link to reset your password.',
+            ),
             style: AppTypography.bodyMedium.copyWith(
               color: theme.textSecondary,
             ),
@@ -138,7 +145,7 @@ class _ForgotPasswordViewState extends State<ForgotPasswordView> {
           ],
           AppTextField(
             controller: _emailController,
-            label: 'Email Address',
+            label: s.t('Email Address'),
             hintText: 'name@example.com',
             keyboardType: TextInputType.emailAddress,
             textInputAction: TextInputAction.done,
@@ -151,9 +158,9 @@ class _ForgotPasswordViewState extends State<ForgotPasswordView> {
             ),
             validator: (value) {
               final trimmed = value?.trim() ?? '';
-              if (trimmed.isEmpty) return 'Please enter your email';
+              if (trimmed.isEmpty) return s.t('Please enter your email');
               if (!trimmed.contains('@') || !trimmed.contains('.')) {
-                return 'Please enter a valid email address';
+                return s.t('Please enter a valid email address');
               }
               return null;
             },
@@ -161,13 +168,13 @@ class _ForgotPasswordViewState extends State<ForgotPasswordView> {
           ),
           const SizedBox(height: AppSpacing.lg),
           AppPrimaryButton(
-            label: 'Send Recovery Link',
+            label: s.t('Send Recovery Link'),
             isLoading: isSubmitting,
             onPressed: _submit,
           ),
           const SizedBox(height: AppSpacing.base),
           AppSecondaryButton(
-            label: 'Back to Sign In',
+            label: s.t('Back to Sign In'),
             onPressed: isSubmitting ? null : widget.onNavigateToSignIn,
           ),
         ],

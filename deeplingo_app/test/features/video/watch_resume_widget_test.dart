@@ -163,6 +163,8 @@ void main() {
           )
           .first,
     );
+    await tester.ensureVisible(find.byKey(const Key('dictation-start')));
+    await tester.pump();
     await tester.tap(find.byKey(const Key('dictation-start')));
     await tester.pump();
     media.update(1900);
@@ -176,6 +178,8 @@ void main() {
       );
       await tester.pump();
     }
+    await tester.ensureVisible(find.byKey(const Key('dictation-check')));
+    await tester.pump();
     await tester.tap(find.byKey(const Key('dictation-check')));
     await tester.pump();
 
@@ -202,6 +206,8 @@ void main() {
           )
           .first,
     );
+    await tester.ensureVisible(find.byKey(const Key('dictation-start')));
+    await tester.pump();
     await tester.tap(find.byKey(const Key('dictation-start')));
     await tester.pump();
     media.update(1900);
@@ -215,6 +221,8 @@ void main() {
       );
       await tester.pump();
     }
+    await tester.ensureVisible(find.byKey(const Key('dictation-check')));
+    await tester.pump();
     await tester.tap(find.byKey(const Key('dictation-check')));
     await tester.pump();
     expect(find.text('Perfect!'), findsOneWidget);

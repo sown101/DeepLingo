@@ -104,7 +104,12 @@ class LibraryVideoCard extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(video.title, style: AppTypography.headlineSmall),
+                Text(
+                  video.title,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: AppTypography.headlineSmall,
+                ),
                 if (coverage case final estimate? when ready) ...[
                   const SizedBox(height: 8),
                   _CoverageBar(coverage: estimate),
@@ -112,6 +117,8 @@ class LibraryVideoCard extends StatelessWidget {
                 const SizedBox(height: 8),
                 Wrap(
                   spacing: 8,
+                  runSpacing: 4,
+                  alignment: WrapAlignment.spaceBetween,
                   children: [
                     Text(
                       s.t(status),

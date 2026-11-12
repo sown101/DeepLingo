@@ -35,66 +35,98 @@ class HomeEvidence extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final s = ReviewStrings.of(context);
-    return AppCard(
-      variant: AppCardVariant.elevated,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          if (showActivity)
-            if (calendarFailed)
-              _Failed(
-                message: s.t('Your activity could not be loaded.'),
-                retry: retryActivity,
-              )
-            else if (calendar case final loaded?)
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  ActivityHeatmap(calendar: loaded, onTap: openProgress),
-                  Text(s.t('{n}-day streak', {'n': loaded.currentStreakDays})),
-                ],
-              )
-            else
-              Text(s.t('Loading activity…')),
-          if (showActivity && showWords) const Divider(height: 24),
-          if (showWords) ...[
-            Wrap(
-              alignment: WrapAlignment.spaceBetween,
-              crossAxisAlignment: WrapCrossAlignment.center,
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (showActivity)
+          AppCard(
+            variant: AppCardVariant.elevated,
+            child: calendarFailed
+                ? _Failed(
+                    message: s.t('Your activity could not be loaded.'),
+                    retry: retryActivity,
+                  )
+                : calendar == null
+                ? Text(s.t('Loading activity…'))
+                : Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      ActivityHeatmap(
+                        calendar: calendar!,
+                        onTap: openProgress,
+                        maxWeeks: 13,
+                      ),
+                      const SizedBox(height: 8),
+                      _ActivityFacts(calendar: calendar!),
+                    ],
+                  ),
+          ),
+        if (showActivity && showWords) const SizedBox(height: 12),
+        if (showWords)
+          AppCard(
+            variant: AppCardVariant.elevated,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
+                Wrap(
+                  alignment: WrapAlignment.spaceBetween,
+                  crossAxisAlignment: WrapCrossAlignment.center,
                   children: [
-                    Text(
-                      s.t('Words to review'),
-                      style: Theme.of(context).textTheme.titleMedium,
+                    Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          s.t('Words to review'),
+                          style: Theme.of(context).textTheme.titleMedium,
+                        ),
+                        Text(
+                          s.t('Next 7 days'),
+                          style: Theme.of(context).textTheme.bodySmall,
+                        ),
+                      ],
                     ),
-                    Text(
-                      s.t('Next 7 days'),
-                      style: Theme.of(context).textTheme.bodySmall,
+                    AppPrimaryButton(
+                      label: s.t('Review now'),
+                      onPressed: openReview,
+                      fullWidth: false,
+                      compact: true,
                     ),
                   ],
                 ),
-                AppPrimaryButton(
-                  label: s.t('Review now'),
-                  onPressed: openReview,
-                  fullWidth: false,
-                  compact: true,
-                ),
+                if (wordsFailed)
+                  _Failed(
+                    message: s.t('Your words could not be loaded.'),
+                    retry: retryWords,
+                  )
+                else if (dueCounts case final counts?)
+                  DueWordsChart(counts: counts)
+                else
+                  Text(s.t('Loading words…')),
               ],
             ),
-            if (wordsFailed)
-              _Failed(
-                message: s.t('Your words could not be loaded.'),
-                retry: retryWords,
-              )
-            else if (dueCounts case final counts?)
-              DueWordsChart(counts: counts)
-            else
-              Text(s.t('Loading words…')),
-          ],
-        ],
-      ),
+          ),
+      ],
+    );
+  }
+}
+
+class _ActivityFacts extends StatelessWidget {
+  const _ActivityFacts({required this.calendar});
+
+  final ActivityCalendar calendar;
+
+  @override
+  Widget build(BuildContext context) {
+    final s = ReviewStrings.of(context);
+    final facts = activityFacts(calendar, DateTime.now(), 365);
+    return Text(
+      [
+        "${s.t('Current streak')} ${s.t('{n} days', {'n': calendar.currentStreakDays})}",
+        "${s.t('Longest')} ${s.t('{n} days', {'n': facts.longest})}",
+        "${s.t('Practised on')} ${facts.share}% ${s.t('of days')}",
+        "${s.t('Average')} ${facts.average}${s.t('/day')}",
+      ].join(' · '),
+      style: Theme.of(context).textTheme.labelSmall,
     );
   }
 }

@@ -78,6 +78,7 @@ void main() {
           home: Scaffold(
             body: WordActions(
               notebookLanguage: 'en',
+              notebookPicker: true,
               request: SaveFromLookup(
                 libraryItemId: _selected,
                 segmentId: _unselected,
@@ -91,9 +92,11 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
+    await tester.tap(find.text('Save word to notebook'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Travel'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Save to 2 places'));
+    await tester.tap(find.text('Done'));
     await tester.pumpAndSettle();
     expect(writes, [
       ('POST', '/learner/me/words'),

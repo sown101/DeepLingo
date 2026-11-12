@@ -250,7 +250,7 @@ class _HomeScreenState extends State<HomeScreen> with RevalidateWhenVisible {
                 physics: const AlwaysScrollableScrollPhysics(),
                 padding: tabBarScrollPadding(
                   context,
-                  const EdgeInsets.fromLTRB(20, 16, 20, 24),
+                  const EdgeInsets.fromLTRB(12, 12, 12, 24),
                 ),
                 children: [
                   Row(
@@ -271,6 +271,9 @@ class _HomeScreenState extends State<HomeScreen> with RevalidateWhenVisible {
                       ),
                       IconButton(
                         tooltip: s.t('Profile'),
+                        style: IconButton.styleFrom(
+                          backgroundColor: theme.primaryContainer,
+                        ),
                         onPressed: () => context.go(AppRoutes.profile),
                         icon: const AppIcon(Icons.person_rounded),
                       ),
@@ -376,13 +379,13 @@ class _ResumeVideo extends StatelessWidget {
     return AppCard(
       key: const Key('home-resume-card'),
       variant: AppCardVariant.elevated,
+      padding: const EdgeInsets.all(12),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const AppMascot(size: 56),
+              const AppMascot(size: 48),
               const SizedBox(width: AppSpacing.sm),
               Expanded(
                 child: Column(
@@ -391,6 +394,8 @@ class _ResumeVideo extends StatelessWidget {
                     Text(s.t('Resume watching'), style: AppTypography.caption),
                     Text(
                       item.videoTitle ?? s.t('Watch a video'),
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
                       style: AppTypography.titleMedium,
                     ),
                   ],

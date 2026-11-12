@@ -4,6 +4,9 @@ import 'package:go_router/go_router.dart';
 import '../../../app/router.dart';
 import '../../../core/l10n/review_strings.dart';
 import '../../../design_system/components/app_icon.dart';
+import '../../../design_system/components/app_mascot.dart';
+import '../../../design_system/components/app_tab_bar.dart';
+import '../../../design_system/tokens/app_typography.dart';
 import '../../../design_system/components/app_buttons.dart';
 import '../../../design_system/theme/app_theme_extension.dart';
 import '../../../design_system/tokens/app_spacing.dart';
@@ -28,63 +31,88 @@ final _videoPath = RegExp(
   );
 }
 
-/// The agent button on every main screen. It opens a small conversation panel
-/// over the lower part of the screen; the full conversation is one tap away.
-class AgentDock extends StatefulWidget {
-  const AgentDock({required this.path, super.key});
+class AgentDock extends StatelessWidget {
+  const AgentDock({required this.onOpen, required this.compact, super.key});
 
-  /// The current location, which decides what the agent talks about.
-  final String path;
-
-  @override
-  State<AgentDock> createState() => _AgentDockState();
-}
-
-class _AgentDockState extends State<AgentDock> {
-  bool _open = false;
-
-  @override
-  void didUpdateWidget(AgentDock old) {
-    super.didUpdateWidget(old);
-    // A conversation belongs to the screen it was opened on.
-    if (old.path != widget.path) _open = false;
-  }
+  final VoidCallback onOpen;
+  final bool compact;
 
   @override
   Widget build(BuildContext context) {
     final s = ReviewStrings.of(context);
-    final target = agentEntryFor(widget.path);
-    return LayoutBuilder(
-      builder: (context, box) => Align(
-        alignment: Alignment.bottomRight,
-        child: Padding(
-          // Clear of the tab bar that floats at the bottom.
-          padding: const EdgeInsets.only(bottom: 96),
-          child: _open
-              ? _Panel(
-                  // A new screen or video is a new conversation.
-                  key: ValueKey('${target.entry.name}/${target.libraryItemId}'),
-                  entry: target,
-                  height: box.maxHeight * 0.5,
-                  onClose: () => setState(() => _open = false),
-                )
-              : Padding(
-                  padding: const EdgeInsets.only(right: AppSpacing.base),
-                  child: FloatingActionButton.small(
+    final theme = context.appTheme;
+    return NavigationGlass(
+      tinted: true,
+      child: SizedBox(
+        height: compact ? 56 : 54,
+        child: Material(
+          color: Colors.transparent,
+          child: InkWell(
+            borderRadius: BorderRadius.circular(32),
+            onTap: onOpen,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 8),
+              child: Row(
+                children: [
+                  const AppMascot(size: 40),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: MediaQuery.withClampedTextScaling(
+                      maxScaleFactor: 1.3,
+                      child: Column(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            s.t('Talk with Tata'),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: AppTypography.labelLarge,
+                          ),
+                          if (!compact)
+                            Text(
+                              s.t('Tap to talk with your agent'),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: AppTypography.bodySmall.copyWith(
+                                color: theme.textSecondary,
+                              ),
+                            ),
+                        ],
+                      ),
+                    ),
+                  ),
+                  IconButton(
                     key: const Key('agent-launcher'),
                     tooltip: s.t('Open agent'),
-                    onPressed: () => setState(() => _open = true),
-                    child: const Icon(Icons.record_voice_over_rounded),
+                    onPressed: onOpen,
+                    icon: DecoratedBox(
+                      decoration: BoxDecoration(
+                        color: theme.primary,
+                        shape: BoxShape.circle,
+                      ),
+                      child: Padding(
+                        padding: const EdgeInsets.all(8),
+                        child: AppIcon(
+                          Icons.keyboard_arrow_up_rounded,
+                          size: 20,
+                          color: theme.onPrimary,
+                        ),
+                      ),
+                    ),
                   ),
-                ),
+                ],
+              ),
+            ),
+          ),
         ),
       ),
     );
   }
 }
 
-class _Panel extends StatelessWidget {
-  const _Panel({
+class AgentDockPanel extends StatelessWidget {
+  const AgentDockPanel({
     required this.entry,
     required this.height,
     required this.onClose,

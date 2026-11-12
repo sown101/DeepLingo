@@ -120,6 +120,12 @@ class ApiNotebooksRepository {
     );
   }
 
+  Future<Uint8List> wordAudio(String language, String text) => api.getBytes(
+    '/learner/me/dictionary/audio',
+    contentType: 'audio/mpeg',
+    query: {'language_code': language, 'text': text},
+  );
+
   Future<({double score, bool passed})> assessWord(
     String language,
     String text,

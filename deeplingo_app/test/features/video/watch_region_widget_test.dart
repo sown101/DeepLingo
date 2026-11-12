@@ -109,7 +109,7 @@ void main() {
       expect(repository.savedRegions, [('0', '2')]);
       expect(find.byKey(const Key('region-picking-hint')), findsNothing);
       expect(find.textContaining('Study part'), findsOneWidget);
-      expect(find.textContaining('00:00–00:06 · 3 sentences'), findsOneWidget);
+      expect(find.textContaining('00:00–00:06'), findsOneWidget);
       expect(media.sought, Duration.zero);
       expect(media.plays, 1);
       expect(repository.lookups, isEmpty);

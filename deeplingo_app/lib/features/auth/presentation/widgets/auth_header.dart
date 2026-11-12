@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../../../../core/l10n/review_strings.dart';
+
 import '../../../../design_system/components/app_entrance.dart';
 import '../../../../design_system/theme/app_theme_extension.dart';
 import '../../../../design_system/tokens/app_spacing.dart';
@@ -87,7 +89,7 @@ class AuthHeader extends StatelessWidget {
                 ),
                 const SizedBox(height: AppSpacing.xl),
                 Text(
-                  subtitle,
+                  ReviewStrings.of(context).t(subtitle),
                   style: AppTypography.displayMedium.copyWith(
                     color: theme.onPrimary,
                     fontWeight: FontWeight.w800,

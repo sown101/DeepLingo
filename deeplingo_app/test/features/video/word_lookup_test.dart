@@ -58,7 +58,14 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      expect(find.text('give up + verb-ing'), findsOneWidget);
+      final card = find.byKey(const Key('lookup-grammar-pattern'));
+      expect(card, findsOneWidget);
+      for (final part in ['give up', 'verb-ing']) {
+        expect(
+          find.descendant(of: card, matching: find.text(part)),
+          findsOneWidget,
+        );
+      }
       expect(find.text('Use a gerund.'), findsOneWidget);
       expect(find.text('Give up worrying.'), findsOneWidget);
       expect(
