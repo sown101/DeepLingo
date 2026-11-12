@@ -1,4 +1,4 @@
-"""FR-4.2: every speaking session counts towards the streak: a conversation, Shadowing and JAM.
+"""FR-4.2: every speaking session counts towards the streak: a conversation and Shadowing.
 
 Only that a session happened is recorded (when, language, which kind, how long): no content."""
 import asyncio
@@ -18,7 +18,7 @@ from tests.learning.test_realtime_companion import (
     FakeChannel, FakeVoice, TranscriptPiece, TurnComplete, auth, service as relay_service, start,
 )
 from tests.learning.test_speaking_services_and_api import (  # noqa: F401  (fixtures and builders)
-    FakeAssessor, OWNER as SPEAKER, jam_service, shadowing, speech,
+    OWNER as SPEAKER, shadowing, speech,
 )
 
 NOW = datetime(2026, 10, 29, 10, 0, tzinfo=UTC)
@@ -44,7 +44,7 @@ def test_the_repository_lists_the_learners_own_session_times_since_a_date():
     query.eq.assert_called_once_with("user_id", str(OWNER))
 
 
-# --- Shadowing and JAM --------------------------------------------------------------------------
+# --- Shadowing --------------------------------------------------------------------------
 
 def test_a_scored_shadowing_attempt_counts_and_a_failed_one_does_not(shadowing):
     shadowing.service.activity = Mock()
@@ -64,20 +64,6 @@ def test_a_failing_activity_record_never_breaks_shadowing(shadowing):
     shadowing.service.activity.record.side_effect = RuntimeError("database down")
     view = shadowing.service.assess(CurrentUser(id=SPEAKER), shadowing.item, shadowing.segment_id, speech())
     assert view.band
-
-
-def test_a_jam_report_counts_and_a_failing_record_does_not_break_it():
-    service = jam_service(texts=["I like autumn"], assessor=FakeAssessor())
-    service.activity = Mock()
-    session = service.start(CurrentUser(id=SPEAKER), "nature-season")
-    service.report(CurrentUser(id=SPEAKER), session.ticket, speech(5000))
-    call = service.activity.record.call_args
-    assert call.kwargs["source"] == "jam" and call.kwargs["language_code"] == "en" and call.kwargs["seconds"] == 5
-    service.activity.record.side_effect = RuntimeError("down")
-    again = jam_service(texts=["I like autumn"], assessor=FakeAssessor())
-    again.activity = service.activity
-    session = again.start(CurrentUser(id=SPEAKER), "nature-season")
-    assert again.report(CurrentUser(id=SPEAKER), session.ticket, speech(5000)).transcript == "I like autumn"
 
 
 # --- The conversation ----------------------------------------------------------------------------

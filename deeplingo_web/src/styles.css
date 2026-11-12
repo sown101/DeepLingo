@@ -720,7 +720,7 @@ label {
   to { transform: scaleX(1); }
 }
 
-/* Speaking practice: shadowing and JAM. */
+/* Speaking practice: shadowing. */
 .eyebrow {
   margin: 0 0 4px;
   color: var(--blue-text);
@@ -859,17 +859,7 @@ label {
   box-shadow: var(--shadow-float);
 }
 
-.jam-prompt {
-  margin: 0;
-  font-size: 1.4rem;
-  font-weight: 700;
-  line-height: 1.4;
-}
 
-.jam-prompt.small-prompt {
-  font-size: 1rem;
-  color: var(--label-3);
-}
 
 .strength-list,
 .correction-list {
@@ -880,11 +870,6 @@ label {
   gap: 6px;
 }
 
-.jam-start {
-  align-self: flex-start;
-  font-size: 1.05rem;
-  padding: 14px 28px;
-}
 
 .countdown {
   font-size: 4rem;
@@ -893,22 +878,8 @@ label {
   color: var(--blue-strong);
 }
 
-.jam-live {
-  position: relative;
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
-}
 
-.jam-timer {
-  font-weight: 800;
-  font-variant-numeric: tabular-nums;
-  color: var(--blue-strong);
-}
 
-.jam-timer.ending {
-  color: var(--danger);
-}
 
 @keyframes hint-in {
   from { transform: translateY(16px) scale(0.92); opacity: 0; }
@@ -1435,62 +1406,16 @@ label {
   to { opacity: 0; transform: scale(1.25); }
 }
 
-/* Speaking (JAM): topics beside the how-to card; a ring countdown. */
-.jam-pick {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 20px;
-  align-items: flex-start;
-}
 
-.jam-pick > .topic-grid,
-.jam-pick > .error-card {
-  flex: 999 1 420px;
-  min-width: 0;
-}
 
-.jam-howto {
-  flex: 1 1 300px;
-  order: 2;
-  background: var(--card);
-  color: var(--label);
-}
 
-.jam-howto .dl-btn.dl-btn--primary {
-  background: var(--blue-strong);
-  color: var(--on-blue);
-  align-self: flex-start;
-}
 
 .topic-card strong {
   font-size: 1.05rem;
 }
 
-.jam-timer {
-  --left: 1;
-  width: 92px;
-  height: 92px;
-  flex: none;
-  border-radius: 50%;
-  display: grid;
-  place-items: center;
-  font-size: 1.5rem;
-  background:
-    radial-gradient(closest-side, var(--card) 80%, transparent 81%),
-    conic-gradient(var(--blue) calc(var(--left) * 100%), var(--fill) 0);
-  transition: color var(--dur) ease;
-}
 
-.jam-timer.ending {
-  background:
-    radial-gradient(closest-side, var(--card) 80%, transparent 81%),
-    conic-gradient(var(--danger) calc(var(--left) * 100%), var(--fill) 0);
-  animation: pop 1s ease-in-out infinite;
-}
 
-.jam-stage {
-  border-radius: 26px;
-}
 
 .metric {
   animation: rise var(--dur-slow) var(--ease-out) both;
@@ -1611,9 +1536,6 @@ input[type="radio"] {
   margin: 0;
 }
 
-.jam-pick > .error-card {
-  align-self: stretch;
-}
 
 .page-head h1 {
   margin: 0;
@@ -1867,40 +1789,9 @@ input[type="radio"] {
 }
 
 /* Speaking: topics column, companion entry pill, visible preparing state. */
-.jam-pick > .jam-topics {
-  flex: 999 1 420px;
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
-}
 
-.jam-preparing {
-  display: flex;
-  align-items: center;
-  gap: 14px;
-  padding: 16px 18px;
-  border-radius: 18px;
-  background: var(--blue-tint);
-  border: 1px solid #cfe2d9;
-  animation: rise var(--dur) var(--ease-out) both;
-}
 
-.jam-preparing > span:last-child {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
 
-.jam-preparing-spinner {
-  width: 28px;
-  height: 28px;
-  flex: none;
-  border-radius: 50%;
-  border: 3px solid #cfe2d9;
-  border-top-color: var(--blue-strong);
-  animation: spin 0.8s linear infinite;
-}
 
 @keyframes spin {
   to { transform: rotate(360deg); }

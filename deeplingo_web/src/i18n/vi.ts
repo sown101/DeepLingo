@@ -655,7 +655,6 @@ export const VI: Record<string, string> = {
   "Sound natural": "Nói tự nhiên",
   "Source sentence": "Câu nguồn",
   "Source:": "Nguồn:",
-  "Speak for one minute": "JAM 1 phút",
   "Speak freely and the agent answers right away. Saved words you use correctly can update your word progress; nothing else here changes your scores. Use headphones so the agent does not hear itself.": "Cứ nói tự nhiên, trợ lý sẽ trả lời ngay. Các từ đã lưu mà bạn dùng đúng có thể cập nhật tiến độ học từ; ngoài ra không có gì ở đây thay đổi điểm của bạn. Hãy dùng tai nghe để trợ lý không nghe thấy chính nó.",
   "Speak with your agent": "Nói chuyện với trợ lý",
   "Speaking practice": "Luyện nói",

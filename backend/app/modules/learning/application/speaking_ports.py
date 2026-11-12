@@ -8,7 +8,7 @@ from uuid import UUID
 
 from pydantic import BaseModel
 
-from app.modules.learning.domain.speaking import JamHintMatcher, PronunciationResult
+from app.modules.learning.domain.speaking import PronunciationResult
 from app.modules.learning.domain.speech_audio import SpeechAudio
 
 TModel = TypeVar("TModel", bound=BaseModel)
@@ -61,30 +61,3 @@ class StructuredTextModel(Protocol):
         self, prompt: str, response_model: type[TModel], *,
         system_prompt: str | None = None, temperature: float = 0.2, max_tokens: int = 2000,
     ) -> TModel: ...
-
-
-@dataclass(frozen=True)
-class JamTicket:
-    """Signed JAM context round-tripped through the client instead of storage."""
-
-    user_id: UUID
-    language_code: str
-    support_language_code: str
-    topic_id: str
-    hints: tuple[JamHintMatcher, ...]
-
-
-class InvalidJamTicket(Exception):
-    pass
-
-
-class JamTicketTooLarge(Exception):
-    """The encoded ticket would exceed the size the codec accepts on read."""
-
-
-class JamTicketCodec(Protocol):
-    def issue(self, ticket: JamTicket) -> tuple[str, datetime]:
-        """Raises JamTicketTooLarge instead of issuing a token ``read`` would reject."""
-        ...
-
-    def read(self, token: str) -> JamTicket: ...

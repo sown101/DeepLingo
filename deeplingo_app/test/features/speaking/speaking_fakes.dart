@@ -45,91 +45,6 @@ Map<String, Object?> shadowingJson(String segmentId) => {
   'spoken_duration_ms': 740,
 };
 
-const sessionJson = <String, Object?>{
-  'ticket': 'header.payload.signature',
-  'expires_at': '2026-10-05T10:00:00Z',
-  'language_code': 'en',
-  'support_language_code': 'vi',
-  'topic': {
-    'id': 'nature-season',
-    'title': 'Mùa bạn thích nhất',
-    'prompt': 'What is your favourite season?',
-    'idea_starters': ['Name it.'],
-  },
-  'hints': [
-    {
-      'id': 'h-prefer',
-      'text': 'prefer',
-      'kind': 'vocabulary',
-      'meaning': 'thích hơn',
-      'tip': 'Dùng khi so sánh.',
-      'example': 'I prefer autumn.',
-      'source': 'practiced',
-    },
-    {
-      'id': 'h-usually',
-      'text': 'usually',
-      'kind': 'vocabulary',
-      'meaning': null,
-      'tip': null,
-      'example': null,
-      'source': 'from_video',
-    },
-  ],
-  'extra_phrases': [
-    {'text': 'golden leaves', 'meaning': 'lá vàng'},
-  ],
-  'duration_seconds': 60,
-  'chunk_seconds': 6,
-  'hint_source': 'coach',
-};
-
-const reportJson = <String, Object?>{
-  'topic': {
-    'id': 'nature-season',
-    'title': 'Mùa bạn thích nhất',
-    'prompt': 'Describe your favourite season.',
-  },
-  'transcript': 'In autumn they turns red and I usually walk',
-  'metrics': {
-    'duration_ms': 60000,
-    'speech_ms': 52000,
-    'word_count': 110,
-    'words_per_minute': 120,
-    'filler_count': 2,
-    'long_pause_count': 1,
-    'longest_pause_ms': 2400,
-  },
-  'used_hint_ids': ['h-usually'],
-  'hint_count': 2,
-  'feedback_status': 'ready',
-  'summary': 'Bạn nói rất tự nhiên.',
-  'strengths': ['Ý rõ ràng'],
-  'corrections': [
-    {
-      'quote': 'they turns',
-      'better': 'they turn',
-      'explanation': 'Chủ ngữ số nhiều.',
-      'kind': 'grammar',
-    },
-  ],
-  'missed_opportunities': [
-    {'hint_id': 'h-prefer', 'text': 'prefer', 'example': 'I prefer autumn.'},
-  ],
-  'on_topic': true,
-  'pronunciation': {
-    'band': 'excellent',
-    'scores': {
-      'pronunciation': 91,
-      'accuracy': 90,
-      'fluency': 92,
-      'completeness': 100,
-      'prosody': 88,
-    },
-    'weak_words': <Object>[],
-  },
-};
-
 class FakeRecorder implements SpeechRecorder {
   FakeRecorder({
     this.permission = true,
@@ -179,11 +94,7 @@ class FakeRecorder implements SpeechRecorder {
 
 class FakeSpeakingRepository implements SpeakingRepository {
   Object? assessError;
-  Object? startError;
   final List<String> assessedSegments = [];
-  final List<int> liveSequences = [];
-  int finishes = 0;
-  List<String> suggested = const ['h-prefer'];
 
   @override
   Future<ShadowingAssessment> assessShadowing({
@@ -194,42 +105,6 @@ class FakeSpeakingRepository implements SpeakingRepository {
     if (assessError != null) throw assessError!;
     assessedSegments.add(segmentId);
     return ShadowingAssessment.fromJson(shadowingJson(segmentId));
-  }
-
-  @override
-  Future<List<JamTopic>> loadJamTopics() async => const [
-    JamTopic(
-      id: 'nature-season',
-      category: 'nature',
-      title: 'Mùa bạn thích nhất',
-    ),
-  ];
-
-  @override
-  Future<JamSession> startJam({String? topicId}) async {
-    if (startError != null) throw startError!;
-    return JamSession.fromJson(sessionJson);
-  }
-
-  @override
-  Future<JamLiveResult> sendJamChunk(
-    JamSession session,
-    int sequence,
-    Uint8List pcm16,
-  ) async {
-    liveSequences.add(sequence);
-    return JamLiveResult(
-      sequence: sequence,
-      text: 'My favourite season is autumn',
-      usedHintIds: const [],
-      suggestedHintIds: suggested,
-    );
-  }
-
-  @override
-  Future<JamReport> finishJam(JamSession session, Uint8List pcm16) async {
-    finishes++;
-    return JamReport.fromJson(reportJson);
   }
 }
 

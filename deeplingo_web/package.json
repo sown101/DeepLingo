@@ -14,6 +14,8 @@
     "test:watch": "vitest",
     "typecheck": "tsc -b --pretty false",
     "test:e2e:deterministic": "playwright test",
+    "test:e2e:responsive": "playwright test -c playwright.responsive.config.ts",
+    "report:responsive": "node scripts/responsive_report.mjs",
     "audit:build": "node scripts/audit-build.mjs",
     "audit:release": "node scripts/audit-build.mjs --strict-release",
     "build:release": "node scripts/build-release.mjs",

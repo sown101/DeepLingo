@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { parseJamLive, parseJamReport, parseJamSession, parseShadowingAssessment } from "./speakingModels";
-import { reportPayload, sessionPayload, shadowingPayload } from "../../test/speakingFixtures";
+import { parseShadowingAssessment } from "./speakingModels";
+import { shadowingPayload } from "../../test/speakingFixtures";
 
 const SEGMENT = "11111111-2222-3333-4444-555555555555";
 
@@ -18,27 +18,6 @@ describe("speaking decoders", () => {
     expect(() =>
       parseShadowingAssessment({ ...shadowingPayload, words: [{ ...shadowingPayload.words[0], error_type: "rude" }] }, SEGMENT),
     ).toThrow();
-  });
-
-  it("decodes JAM sessions and bounds their timing", () => {
-    expect(parseJamSession(sessionPayload).hints).toHaveLength(2);
-    expect(() => parseJamSession({ ...sessionPayload, chunk_seconds: 60 })).toThrow();
-    expect(() => parseJamSession({ ...sessionPayload, hints: [{ ...sessionPayload.hints[0], source: "server" }] })).toThrow();
-  });
-
-  it("accepts live results only for the expected chunk and known hints", () => {
-    const hints = new Set(["h-prefer", "h-usually"]);
-    const live = { sequence: 2, text: "I usually walk", used_hint_ids: ["h-usually"], suggested_hint_ids: [] };
-    expect(parseJamLive(live, 2, hints).used_hint_ids).toEqual(["h-usually"]);
-    expect(() => parseJamLive(live, 3, hints)).toThrow();
-    expect(() => parseJamLive({ ...live, suggested_hint_ids: ["invented"] }, 2, hints)).toThrow();
-  });
-
-  it("decodes reports with optional feedback sections", () => {
-    expect(parseJamReport(reportPayload).corrections[0].better).toBe("they turn");
-    const minimal = parseJamReport({ ...reportPayload, feedback_status: "unavailable", summary: null, corrections: [], missed_opportunities: [], on_topic: null, pronunciation: null });
-    expect(minimal.pronunciation).toBeNull();
-    expect(() => parseJamReport({ ...reportPayload, corrections: [{ ...reportPayload.corrections[0], kind: "style" }] })).toThrow();
   });
 });
 
