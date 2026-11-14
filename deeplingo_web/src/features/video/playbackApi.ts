@@ -9,7 +9,7 @@ import {
   parseWordLookupView,
 } from "./videoModels";
 import { parseVideoWorkspace, type VideoWorkspaceView } from "./workspace/workspaceModels";
-import { parseSessionSummary, type SessionSummary } from "./workspace/sessionSummary";
+import { parseRegionResult, type RegionResult } from "./workspace/regionResult";
 import { parseVideoParts, type VideoParts } from "./workspace/videoParts";
 import {
   parseQuestionAnswer,
@@ -90,7 +90,7 @@ export class PlaybackApi {
   // its transcript and keeps a summary. Never a score, Attempt or Evidence. `id` makes a retry safe.
   async recordDictation(
     libraryItemId: string,
-    event: { id: string; segment_id: string; level: "easy" | "hard"; answer: string; hint_shown: boolean },
+    event: { id: string; segment_id: string; level: "easy" | "hard"; answer: string; hint_shown: boolean; region_id?: string },
   ): Promise<void> {
     await this.client.post<unknown>(`/learner/me/library/videos/${libraryItemId}/practice-events/dictation`, {
       ...event,
@@ -98,12 +98,13 @@ export class PlaybackApi {
     });
   }
 
-  async recordLookup(libraryItemId: string, event: { id: string; segment_id: string; span: { start: number; end: number } }): Promise<void> {
+  async recordLookup(libraryItemId: string, event: { id: string; segment_id: string; span: { start: number; end: number }; region_id?: string }): Promise<void> {
     await this.client.post<unknown>(`/learner/me/library/videos/${libraryItemId}/practice-events/lookup`, {
       id: event.id,
       segment_id: event.segment_id,
       start_codepoint: event.span.start,
       end_codepoint: event.span.end,
+      region_id: event.region_id,
     });
   }
 
@@ -129,18 +130,23 @@ export class PlaybackApi {
     );
   }
 
-  // M1 S7: the learner finished; the server summarizes the session from its own log. Only an ID
-  // is sent, so retrying with the same ID returns the same summary.
   // Study parts cut by AI on the server, once per transcript (the first call may take a few seconds).
   async getParts(libraryItemId: string): Promise<VideoParts> {
     return parseVideoParts(await this.client.get<unknown>(`/learner/me/library/videos/${libraryItemId}/parts`));
   }
 
-  async summarizeSession(libraryItemId: string, id: string): Promise<SessionSummary> {
-    return parseSessionSummary(
-      await this.client.post<unknown>(`/learner/me/library/videos/${libraryItemId}/session-summary`, { id }),
-      id,
+  // What the learner did in one study part, summed by the server from their learning log.
+  async getRegionResult(libraryItemId: string, regionId: string): Promise<RegionResult> {
+    return parseRegionResult(
+      await this.client.get<unknown>(`/learner/me/library/videos/${libraryItemId}/regions/${regionId}/result`),
+      regionId,
     );
+  }
+
+  // Bilingual subtitles: the server translates the sentences once per language pair. Returns how many were added.
+  async ensureTranslations(libraryItemId: string): Promise<number> {
+    const raw = await this.client.post<{ translated?: unknown }>(`/learner/me/library/videos/${libraryItemId}/translations`, {});
+    return typeof raw?.translated === "number" ? raw.translated : 0;
   }
 
   async getConcept(libraryItemId: string, learningObjectId: string): Promise<ConceptInteractionView> {

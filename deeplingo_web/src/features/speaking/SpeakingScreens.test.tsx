@@ -87,7 +87,7 @@ describe("Shadowing on the watch page", () => {
 
     expect(await screen.findByText("Good job")).toBeInTheDocument();
     const speaking = deps.speaking as unknown as { assessShadowing: ReturnType<typeof vi.fn> };
-    expect(speaking.assessShadowing).toHaveBeenCalledWith(LIB, SEGMENT, expect.any(Int16Array));
+    expect(speaking.assessShadowing).toHaveBeenCalledWith(LIB, SEGMENT, expect.any(Int16Array), undefined);
     expect(screen.getByRole("img", { name: "Pronunciation 82 out of 100" })).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "leaves" }));
     expect(screen.getAllByRole("status").some(status => status.textContent?.includes("Mispronounced"))).toBe(true);

@@ -86,6 +86,7 @@ def _call(operation):
 def assess_shadowing_attempt(
     library_item_id: UUID,
     segment_id: UUID = Form(...),
+    region_id: str | None = Form(default=None, max_length=80),
     audio: UploadFile = File(...),
     user: CurrentUser = Depends(require_authenticated_user),
     service: ShadowingPracticeService = Depends(get_shadowing_practice_service),
@@ -93,7 +94,7 @@ def assess_shadowing_attempt(
 ):
     _limit(limiter, user, "shadowing")
     parsed = _read_audio(audio, max_duration_ms=SHADOWING_MAX_MS)
-    return _call(lambda: service.assess(user, library_item_id, segment_id, parsed))
+    return _call(lambda: service.assess(user, library_item_id, segment_id, parsed, region_id))
 
 
 @router.get("/learner/me/dictionary/audio")

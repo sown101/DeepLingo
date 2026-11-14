@@ -11,10 +11,12 @@ import { T, useT } from "../../i18n/i18n";
 // server-graded check and "Add to my words" is only a practice-priority request.
 export function ConceptSheet({
   libraryItemId,
+  regionId,
   learningObjectId,
   onClose,
 }: {
   libraryItemId: string;
+  regionId?: string;
   learningObjectId: string;
   onClose: () => void;
 }) {
@@ -108,7 +110,7 @@ export function ConceptSheet({
         ) : null}
         {conceptQuery.data ? (
           <WordActions
-            save={{ source: "occurrence", library_item_id: libraryItemId, learning_object_id: learningObjectId }}
+            save={{ source: "occurrence", library_item_id: libraryItemId, learning_object_id: learningObjectId, region_id: regionId }}
             knownCheckPath={`/library/videos/${libraryItemId}/known-check/${learningObjectId}`}
           />
         ) : null}

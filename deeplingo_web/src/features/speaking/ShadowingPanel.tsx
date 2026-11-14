@@ -26,12 +26,14 @@ export function shadowingSegments(segments: TranscriptSegmentView[]): Transcript
 // page's player, record yourself, and read the server's pronunciation feedback.
 export function ShadowingPanel({
   libraryItemId,
+  regionId,
   segments,
   languageCode,
   startIndex,
   player,
 }: {
   libraryItemId: string;
+  regionId?: string;
   segments: TranscriptSegmentView[];
   languageCode: string;
   startIndex: number;
@@ -134,7 +136,7 @@ export function ShadowingPanel({
     const generation = ++generationRef.current;
     const segmentId = segment.segment_id;
     try {
-      const assessment = await speaking.assessShadowing(libraryItemId, segmentId, samples);
+      const assessment = await speaking.assessShadowing(libraryItemId, segmentId, samples, regionId);
       if (generation !== generationRef.current) return;
       setResults((previous) => ({ ...previous, [segmentId]: assessment }));
     } catch (cause) {

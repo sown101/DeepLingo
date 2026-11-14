@@ -154,7 +154,7 @@ Flutter tới khi app đổi.
 không lẫn ngôn ngữ; yêu cầu `grammar_redo` đóng khi làm đúng. E2E: một phiên ôn từ đầu đến cuối
 cho `en` và `zh`.
 
-## 6. Giai đoạn 3 — Video và vùng học
+## 6. Giai đoạn 3 — Video và vùng học (XONG 2026-11-14, nhánh `feat/video-region`)
 
 **Luồng.** Import YouTube → transcript (AI qua Gemini, vì VM bị chặn yt-dlp; giữ phương án phụ đề
 YouTube khi chạy được) → dịch từng câu sang ngôn ngữ người học chọn → xem với phụ đề song ngữ →
@@ -174,6 +174,7 @@ khung Luyện vùng, thẻ kết quả.
 
 **Xóa trong GĐ3.** Ghi `learner_practice_events` (đã chuyển sang nhật ký), endpoint
 `practice-events/*` sau khi Flutter đổi, `session-summary` cũ (thay bằng thẻ kết quả vùng).
+*Đã làm:* web không còn gọi `session-summary` (thẻ kết quả vùng thay); `SessionSummaryCard` và bộ giải mã tóm tắt phiên trên web đã xóa cùng test của chúng. *Còn lại:* ba endpoint chuyển tiếp cho Flutter và việc ghi `learner_practice_events` (agent hiện đọc "việc gần đây" từ bảng này; GĐ4 chuyển sang nhật ký rồi mới xóa). Mã vùng = `<id câu đầu>_<id câu cuối>` (`app/kernel/region_ids.py`), không cần bảng hay migration.
 
 **Xong khi.** Phụ đề song ngữ đúng ngôn ngữ chọn; tra cụm từ bằng bôi đen; mỗi bài trong vùng có
 kết quả lưu và hiện trên thẻ kết quả; E2E một vùng học trọn vẹn.

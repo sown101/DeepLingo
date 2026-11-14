@@ -9,6 +9,7 @@ from __future__ import annotations
 from uuid import UUID, uuid4
 
 from app.modules.activity.contracts import log_activity, outcome_from_band
+from app.modules.learning.application.region_source import region_source
 from app.modules.learning.application.speaking_activity import record_activity, record_pronunciation
 from app.modules.learning.application.speaking_ports import (
     NoSpeechDetected,
@@ -83,7 +84,8 @@ class ShadowingPracticeService:
         self.activity = activity
         self.scores = scores
 
-    def assess(self, user, library_item_id: UUID, segment_id: UUID, audio: SpeechAudio) -> ShadowingAssessmentView:
+    def assess(self, user, library_item_id: UUID, segment_id: UUID, audio: SpeechAudio,
+               region_id: str | None = None) -> ShadowingAssessmentView:
         require_voice_consent(self.consent, user.id)
         association = self.library.get_for_user(library_item_id=library_item_id, user_id=user.id)
         video = self.videos.get_by_id(association.video_id) if association is not None else None
@@ -131,7 +133,8 @@ class ShadowingPracticeService:
         log_activity(
             self.learning_log, user_id=user.id, language_code=track.language_code,
             client_event_id=f"shadowing:{uuid4()}", kind="shadowing", outcome=outcome_from_band(band),
-            item_type="segment", item_id=str(segment.id), source_type="video_region", source_id=str(library_item_id),
+            item_type="segment", item_id=str(segment.id), source_type="video_region",
+            source_id=region_source(self.segments, segment, library_item_id, region_id),
             score=result.scores.pronunciation,
             detail={"accuracy": result.scores.accuracy, "fluency": result.scores.fluency})
         record_activity(self.activity, user.id, language_code=track.language_code, source="shadowing",

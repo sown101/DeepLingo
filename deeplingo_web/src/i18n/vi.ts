@@ -1,12 +1,14 @@
 import { VI_NOTEBOOK } from "./vi.notebook";
 import { VI_SHELF } from "./vi.shelf";
 import { VI_STUDY } from "./vi.study";
+import { VI_VIDEO } from "./vi.video";
 
 // Vietnamese text keyed by the English source text. Placeholders such as {n} must match the key.
 export const VI: Record<string, string> = {
   ...VI_SHELF,
   ...VI_NOTEBOOK,
   ...VI_STUDY,
+  ...VI_VIDEO,
   "Free conversation": "Nói tự do",
   "Words in your notebook": "Từ trong sổ tay",
   "Audio recordings are not stored.": "Không lưu bản ghi âm",
@@ -521,7 +523,6 @@ export const VI: Record<string, string> = {
   "Notebooks": "Sổ tay",
   "Notebooks could not be loaded.": "Không tải được các sổ tay.",
   "Nothing new to add.": "Không có gì mới để thêm.",
-  "Nothing practised in this session yet.": "Phiên này chưa luyện gì.",
   "Now say it in your own words.": "Giờ hãy nói lại bằng lời của bạn.",
   "One setting for every conversation with the agent. It lets the agent process your speech briefly, including sending audio to a speech service to score pronunciation. Audio is not stored.": "Một cài đặt cho mọi cuộc trò chuyện với trợ lý. Nó cho phép trợ lý xử lý giọng nói của bạn trong thời gian ngắn, kể cả gửi âm thanh đến dịch vụ giọng nói để chấm phát âm. Âm thanh không được lưu.",
   "Open": "Mở",
@@ -542,7 +543,6 @@ export const VI: Record<string, string> = {
   "Playing…": "Đang phát…",
   "Please wait…": "Vui lòng chờ…",
   "Polish these": "Trau chuốt những câu này",
-  "Practice only: this does not change your scores or reviews.": "Chỉ để luyện tập: việc này không thay đổi điểm hay lịch ôn của bạn.",
   "Practice preparation failed": "Chuẩn bị luyện tập không thành công",
   "Practice progress": "Tiến độ luyện tập",
   "Practice suggestion": "Gợi ý luyện tập",
@@ -678,7 +678,6 @@ export const VI: Record<string, string> = {
   "Submitting your answer…": "Đang gửi câu trả lời của bạn…",
   "Submitting…": "Đang gửi…",
   "Suggestions for today": "Gợi ý cho hôm nay",
-  "Summarizing…": "Đang tóm tắt…",
   "Support language": "Ngôn ngữ hỗ trợ",
   "Surprise me": "Làm tôi bất ngờ",
   "Talk about a topic": "Nói về một chủ đề",
@@ -772,7 +771,6 @@ export const VI: Record<string, string> = {
   "You": "Bạn",
   "You are all set for today.": "Hôm nay bạn đã xong hết rồi.",
   "You have not decided yet.": "Bạn chưa quyết định.",
-  "You practised {v1}–{v2}": "Bạn đã luyện {v1}–{v2}",
   "You reached the end of the video.": "Bạn đã xem đến cuối video.",
   "You said:": "Bạn đã nói:",
   "You spoke {v1}.": "Bạn đã nói {v1}.",
@@ -1061,12 +1059,8 @@ export const VI: Record<string, string> = {
   "Practise a video": "Luyện tập một video",
   "Listen to the greeting": "Nghe lời chào",
   "Progress": "Tiến bộ",
-  "{n} hint": "{n} gợi ý",
-  "{n} hints": "{n} gợi ý",
   "{n} turn": "{n} lượt",
   "{n} turns": "{n} lượt",
-  "{right} of {total} word right": "đúng {right}/{total} từ",
-  "{right} of {total} words right": "đúng {right}/{total} từ",
   "{right} of {answered} right": "đúng {right}/{answered}",
   "Looked up": "Đã tra",
   "{done} of {total}": "{done}/{total}",

@@ -17,7 +17,7 @@ async function fixture(page: Page) {
     const url = new URL(route.request().url()), path = url.pathname;
     const json = (body: unknown) => route.fulfill({ contentType: "application/json", body: JSON.stringify(body) });
     if (path.startsWith("/api/")) {
-      if (route.request().method() !== "GET") writes.push({ path, body: route.request().postDataJSON() });
+      if (route.request().method() !== "GET" && !path.endsWith("/translations")) writes.push({ path, body: route.request().postDataJSON() });
       if (path === `${API}/language-profile`) return json({ learning_language: "en", support_language: "vi", declared_level: null, is_complete: true });
       if (path === `${API}/words`) return json({ words: [{ concept_id: WORD, language_code: "en", text: "reservation", gloss: "a booking", kind: "word",
         saved: true, explicit: true, list: "saved", status: "active", rung: 0, save_source: "manual", next_review_at: null }], summary: null });
@@ -31,6 +31,8 @@ async function fixture(page: Page) {
       if (path === `${API}/grammar-review`) return json({ language: "en", support_language: "vi", levels: ["A1"], bank_hash: "a".repeat(64),
         topics: [{ key: "be", title: "To be" }], points: [{ key: "be.present", title: "Present tense", topic_key: "be", correct_count: 1, incorrect_count: 0 }], questions: [] });
       if (path.endsWith("/examples")) return json({ examples: [] });
+      // Subtitle translations are shared content, not learner state; the study region spec covers them.
+      if (path === `${API}/library/videos/${VIDEO}/translations`) return json({ status: "not_needed", language_code: null, translated: 0 });
       if (path === `${API}/library/videos/${VIDEO}/playback`) return json({ library_item_id: VIDEO, video_id: VIDEO, provider: "youtube", external_video_id: "jNQXAC9IVRw", title: "Video title", language_code: "en", duration_ms: 30000 });
       if (path === `${API}/library/videos/${VIDEO}/transcript`) return json({ library_item_id: VIDEO, language_code: "en", translation_language_code: "vi", segments: [{
         segment_id: SEGMENT, sequence: 1, text: "I need a reservation.", start_ms: 0, end_ms: 5000, translation: null, romanizations: [], learning_objects: [],

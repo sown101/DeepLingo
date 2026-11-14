@@ -36,6 +36,8 @@ for (const scenario of [
             translation: null, romanizations: [], learning_objects: [{ learning_object_id: OCC,
               start_codepoint: scenario.start, end_codepoint: scenario.end, grammar_key: `${scenario.language}.example` }],
           }] };
+        } else if (path.endsWith("/translations")) {
+          body = { status: "not_needed", language_code: null, translated: 0 };
         } else if (path.endsWith("/learner/me/agent/consent")) {
           body = { status: "granted", decided_at: "2026-10-29T10:00:00Z" };
         } else if (path.endsWith("/parts")) {

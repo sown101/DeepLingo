@@ -326,19 +326,20 @@ export async function workspace(page, videoUrl, { tool = process.env.E2E_PRACTIC
     }
   }
   await page.getByRole("tab", { name: "Transcript", exact: true }).click();
-  const summaryResponse = page.waitForResponse((r) => r.request().method() === "POST" && new URL(r.url()).pathname.endsWith("/session-summary"));
+  // The part result is read back by the server from the learning log (GET .../regions/{region}/result).
+  const summaryResponse = page.waitForResponse((r) => r.request().method() === "GET" && /\/regions\/[^/]+\/result$/.test(new URL(r.url()).pathname));
   await page.locator(".region-bar").getByRole("button", { name: "Finish", exact: true }).click();
   const response = await summaryResponse;
-  if (!response.ok()) throw new Error("Session summary failed");
+  if (!response.ok()) throw new Error("Region result failed");
   const summary = await response.json();
   const dictationSentences = summary.dictation_sentences ?? 0;
-  const companionTurns = summary.companion_turns ?? 0;
+  const companionTurns = 0; // a talk with Tata is not part of the part result; its finish is confirmed above
   // The tool that was driven must be what the server counted; the other tool cannot stand in for it.
-  const counts = { companion: companionTurns, dictation: dictationSentences,
-    shadowing: summary.shadowing_sentences ?? 0, questions: summary.questions_answered ?? 0 };
-  if (summary.completed !== true || tools.some((kind) => counts[kind] < 1))
+  const counts = { dictation: dictationSentences, shadowing: summary.shadowing_sentences ?? 0,
+    questions: summary.questions_answered ?? 0 };
+  if (summary.practised !== true && !tools.every((kind) => kind === "companion") || tools.some((kind) => kind !== "companion" && counts[kind] < 1))
     throw new Error("Server did not confirm a completed practice session");
-  await page.locator(".session-summary").waitFor();
+  await page.locator(".region-result").waitFor();
   return {
     server_completed: true,
     dictation_sentences: dictationSentences,

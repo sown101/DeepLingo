@@ -21,7 +21,7 @@ import {
   type RegionPreparationView,
   type VideoWorkspaceView,
 } from "./workspaceModels";
-import { parseSessionSummary, summaryLines } from "./sessionSummary";
+import { parseRegionResult, resultLines } from "./regionResult";
 import { parseVideoParts, partAfter, partAt } from "./videoParts";
 
 const LIB = "aaaaaaaa-2222-3333-4444-555555555555";
@@ -59,21 +59,12 @@ function fakeServer(initial: Partial<VideoWorkspaceView> = {}, preparation: Regi
     recordDictation: vi.fn(async () => undefined),
     recordLookup: vi.fn(async () => undefined),
     getRegionQuestions: vi.fn(async () => ({ status: "no_region", questions: [] })),
-    // M1 S7: the summary of the part saved last, with the next three sentences as the next part.
-    summarizeSession: vi.fn(async (_id: string, requestId: string) => {
-      const start = segments.findIndex((s) => s.segment_id === state.region?.start_segment_id);
-      const end = segments.findIndex((s) => s.segment_id === state.region?.end_segment_id);
-      const part = (from: number, to: number) => ({
-        start_segment_id: segments[from].segment_id, end_segment_id: segments[to].segment_id,
-        start_ms: segments[from].start_ms, end_ms: segments[to].end_ms, segment_count: to - from + 1,
-      });
-      return parseSessionSummary({
-        id: requestId, status: "created", part: part(start, end), dictation_sentences: 2, dictation_words_right: 7,
-        dictation_words_total: 9, dictation_hints: 1, shadowing_sentences: 0, questions_answered: 0,
-        questions_right: 0, lookups: 1, looked_up: ["ended up"], companion_turns: 3, completed: true,
-        next_part: end + 3 < segments.length ? part(end + 1, end + 3) : null,
-      }, requestId);
-    }),
+    // What the learner did in the part saved last, as the server sums it from the learning log.
+    getRegionResult: vi.fn(async (_id: string, regionId: string) => parseRegionResult({
+      region_id: regionId, dictation_attempts: 3, dictation_sentences: 2, dictation_accuracy: 78.4,
+      shadowing_attempts: 0, shadowing_sentences: 0, shadowing_average: null, questions_answered: 2,
+      questions_correct: 1, lookups: 1, words_saved: 1, practised: true,
+    }, regionId)),
     saveStudyRegion: vi.fn(async (_id: string, start: string, end: string) => {
       const first = segments.findIndex((s) => s.segment_id === start);
       const last = segments.findIndex((s) => s.segment_id === end);
@@ -475,55 +466,56 @@ describe("workspace decoder", () => {
   });
 });
 
-describe("end of session (M1 S7)", () => {
-  it("Finish shows the server summary and Next studies the following sentences", async () => {
+describe("part result", () => {
+  it("Finish shows the server result of this part and Next studies the following part", async () => {
     const server = fakeServer();
-    await seedPart(server);
-    renderWorkspace(server.playback);
+    await server.playback.saveStudyRegion(LIB, segments[0].segment_id, segments[9].segment_id);  // the first AI part
+    renderWorkspace({ ...server.playback, getParts: vi.fn(async () => parseVideoParts(STUDY_PARTS)) });
     fireEvent.click(await screen.findByRole("button", { name: "Finish" }));
-    await screen.findByRole("heading", { name: "You practised 00:08–00:20" });
-    const [item, id] = server.playback.summarizeSession.mock.calls[0] as unknown as [string, string];
+    await screen.findByRole("heading", { name: /^Result for / });
+    const [item, regionId] = server.playback.getRegionResult.mock.calls[0] as unknown as [string, string];
     expect(item).toBe(LIB);
-    expect(id).toMatch(/^[0-9a-f-]{36}$/);
-    expect(screen.getByText("Dictation: 2 sentences, 7 of 9 words right, 1 hint")).toBeInTheDocument();
-    expect(screen.getByText("Looked up: ended up")).toBeInTheDocument();
-    expect(screen.getByText("Companion: 3 turns")).toBeInTheDocument();
-    expect(screen.queryByText(/Shadowing:/)).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: "Next: 00:20–00:32" }));
-    await waitFor(() =>
-      expect(server.playback.saveStudyRegion).toHaveBeenLastCalledWith(LIB, segments[5].segment_id, segments[7].segment_id),
-    );
-    await waitFor(() => expect(screen.queryByRole("heading", { name: /You practised/ })).toBeNull());
+    expect(regionId).toBe(`${server.state.region?.start_segment_id}_${server.state.region?.end_segment_id}`);
+    expect(await screen.findByText("78% of words right, 3 attempts")).toBeInTheDocument();
+    expect(screen.getByText("1 of 2 right")).toBeInTheDocument();
+    expect(screen.getByText("New words saved")).toBeInTheDocument();
+    expect(within(screen.getByRole("heading", { name: /^Result for / }).closest("section")!).queryByText("Shadowing")).toBeNull();
+    expect(screen.getByRole("link", { name: "Talk about this part with Tata" }).getAttribute("href"))
+      .toContain(`/agent?mode=voice&entry=video&item=${LIB}&segment=${server.state.region?.start_segment_id}`);
+    fireEvent.click(screen.getByRole("button", { name: /^Next: / }));
+    await waitFor(() => expect(server.playback.saveStudyRegion).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(screen.queryByRole("heading", { name: /^Result for / })).toBeNull());
   });
 
-  it("a failed Finish is retried with the same ID, and a new Finish gets a new one", async () => {
+  it("a failed result can be read again, and an untouched part says so", async () => {
     const server = fakeServer();
-    server.playback.summarizeSession.mockRejectedValueOnce(new ApiError("server", 503, {}));
+    server.playback.getRegionResult.mockRejectedValueOnce(new ApiError("server", 503, {}));
     await seedPart(server);
     renderWorkspace(server.playback);
     fireEvent.click(await screen.findByRole("button", { name: "Finish" }));
-    await screen.findByText("We could not make your summary. Please try again.");
-    fireEvent.click(screen.getByRole("button", { name: "Finish" }));
-    await screen.findByRole("heading", { name: /You practised/ });
-    fireEvent.click(screen.getByRole("button", { name: "Close" }));
-    fireEvent.click(screen.getByRole("button", { name: "Finish" }));
-    await waitFor(() => expect(server.playback.summarizeSession).toHaveBeenCalledTimes(3));
-    const ids = server.playback.summarizeSession.mock.calls.map((call) => (call as unknown as [string, string])[1]);
-    expect(ids[1]).toBe(ids[0]);
-    expect(ids[2]).not.toBe(ids[0]);
+    await screen.findByText("We could not load the result. Please try again.");
+    server.playback.getRegionResult.mockImplementationOnce(async (_id: string, regionId: string) => parseRegionResult({
+      region_id: regionId, practised: false, dictation_attempts: 0, dictation_sentences: 0, dictation_accuracy: null,
+      shadowing_attempts: 0, shadowing_sentences: 0, shadowing_average: null, questions_answered: 0,
+      questions_correct: 0, lookups: 0, words_saved: 0,
+    }, regionId));
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    await screen.findByText("Nothing practised in this part yet.");
   });
 
-  it("the decoder rejects another request's summary and the lines skip what was not practised", () => {
-    const part = { start_segment_id: segments[0].segment_id, end_segment_id: segments[1].segment_id, start_ms: 0,
-                   end_ms: 8000, segment_count: 2 };
-    const id = "cccccccc-2222-3333-4444-555555555555";
-    expect(() => parseSessionSummary({ id, part }, LIB)).toThrow(ApiError);
-    expect(() => parseSessionSummary({ id, part: { ...part, end_ms: 0 } }, id)).toThrow(ApiError);
-    const empty = parseSessionSummary({ id, part, next_part: null }, id);
-    expect(summaryLines(empty)).toEqual([]);
-    expect(summaryLines({ ...empty, questions_answered: 3, questions_right: 2, shadowing_sentences: 1 })).toEqual([
-      "Shadowing: 1 sentence",
-      "Questions: 2 of 3 right",
+  it("the decoder rejects another part's result and the lines skip what was not practised", () => {
+    const id = "cccccccc-2222-3333-4444-555555555555_dddddddd-2222-3333-4444-555555555555";
+    const empty = { region_id: id, practised: false, dictation_attempts: 0, dictation_sentences: 0, dictation_accuracy: null,
+      shadowing_attempts: 0, shadowing_sentences: 0, shadowing_average: null, questions_answered: 0, questions_correct: 0,
+      lookups: 0, words_saved: 0 };
+    expect(() => parseRegionResult({ ...empty, region_id: LIB }, id)).toThrow(ApiError);
+    expect(() => parseRegionResult({ ...empty, shadowing_average: 120 }, id)).toThrow(ApiError);
+    expect(() => parseRegionResult({ ...empty, words_saved: -1 }, id)).toThrow(ApiError);
+    expect(resultLines(parseRegionResult(empty, id), (text) => text)).toEqual([]);
+    expect(resultLines(parseRegionResult({ ...empty, shadowing_attempts: 2, shadowing_average: 71.6, questions_answered: 3,
+      questions_correct: 2 }, id), (text, params) => text.replace(/\{(\w+)\}/g, (m, name: string) => String(params?.[name] ?? m)))).toEqual([
+      { label: "Shadowing", value: "Average score 72, 2 attempts" },
+      { label: "Questions", value: "2 of 3 right" },
     ]);
   });
 });

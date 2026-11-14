@@ -29,6 +29,14 @@ class MemoryLog:
             include={"language_code", "kind", "item_type", "item_id", "source_type", "source_id", "outcome", "score",
                      "detail"})) for when, entry in rows[:limit]]
 
+    def for_source(self, *, user_id, source_type, source_id, limit):
+        rows = [(when, entry) for when, entry in zip(self.times, self.entries)
+                if (entry.user_id, entry.source_type, entry.source_id) == (user_id, source_type, source_id)]
+        rows.sort(key=lambda pair: pair[0], reverse=True)
+        return [ActivityRecord(id=uuid4(), occurred_at=when, **entry.model_dump(
+            include={"language_code", "kind", "item_type", "item_id", "source_type", "source_id", "outcome", "score",
+                     "detail"})) for when, entry in rows[:limit]]
+
     def of(self, kind: str | None = None) -> list[ActivityEntry]:
         return [entry for entry in self.entries if kind is None or entry.kind == kind]
 

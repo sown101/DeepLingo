@@ -9,3 +9,4 @@ from app.modules.activity.domain.models import (
     log_activity,
     outcome_from_band,
 )
+from app.modules.activity.domain.region_result import RegionResult, region_result

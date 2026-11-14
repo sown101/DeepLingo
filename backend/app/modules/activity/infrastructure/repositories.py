@@ -38,6 +38,11 @@ class ActivityLogRepository(V3Repository):
         rows = query.order("occurred_at", desc=True).limit(limit).execute().data or []
         return [ActivityRecord(**row) for row in rows]
 
+    def for_source(self, *, user_id: UUID, source_type: str, source_id: str, limit: int) -> list[ActivityRecord]:
+        rows = (self.table().select(_LOG_COLUMNS).eq("user_id", str(user_id)).eq("source_type", source_type)
+                .eq("source_id", source_id).order("occurred_at", desc=True).limit(limit).execute().data or [])
+        return [ActivityRecord(**row) for row in rows]
+
 
 class StudyRequestRepository(V3Repository):
     table_name = "learner_study_requests"

@@ -223,6 +223,8 @@ Trạng thái: *Đã chốt, chưa làm* = chủ dự án đã quyết định h
 
 **Bạn duyệt (2026-10-29):** ☑ Giữ
 
+**Cập nhật giai đoạn 3 (2026-11-14, theo 8.10).** Phụ đề song ngữ và luyện theo vùng học: xem mục 8.10. Màn xem có khung "Luyện vùng" (Dictation, Shadowing, Câu hỏi trên các câu của vùng đang chọn), nút "Kết quả đoạn"/"Hoàn tất" hiện thẻ kết quả vùng, và "Nói về đoạn này với Tata". Nút Finish không còn gọi `session-summary` trên web.
+
 #### FR-1.3 Tra nghĩa từ/cụm từ trong transcript
 **Mục đích.** Là người học, tôi muốn chạm vào một từ hoặc cụm từ trong câu và hiểu nghĩa của nó *trong câu đó*.
 
@@ -231,6 +233,7 @@ Trạng thái: *Đã chốt, chưa làm* = chủ dự án đã quyết định h
 2. Server nhận vị trí chọn theo **số ký tự Unicode (code point)** trong câu, mở rộng vùng chọn ra đơn vị từ điển dài nhất chứa nó (từ hoặc cụm).
 3. Giao diện hiện: từ gốc, cách đọc, từ loại, nghĩa trong ngôn ngữ hỗ trợ, ghi chú ngắn, cấp độ, nguồn từ điển kèm giấy phép, và nút lưu từ (FR-2.1).
 4. Với từ đã được chuẩn bị sẵn trong nội dung, người học mở "Concept sheet" của đúng lần xuất hiện đó.
+5. Từ hoặc cụm từ vừa tra lưu được vào sổ tay (cả từ lẻ lẫn cụm bôi đen); lượt tra và lượt lưu gắn với vùng học đang luyện để vào thẻ kết quả vùng (giai đoạn 3).
 
 **Quy tắc.**
 - **Nghĩa lấy từ từ điển.** Mô hình chỉ chọn một nghĩa (`sense_id`) trong số nghĩa được đưa ra rồi diễn đạt sang ngôn ngữ hỗ trợ. Nhãn nguồn nghĩa: `translated_from_sense` (từ điển + dịch), `ai_unverified` (không có mục từ điển, AI tự giải thích, chưa kiểm chứng), `dictionary_only` (mô hình không khả dụng, chỉ có chú giải từ điển), `unavailable`.
@@ -948,6 +951,8 @@ Chủ dự án chốt hướng ngày 2026-11-14. Khi một quy tắc cũ trong m
 **Thiết kế kỹ thuật** của cả năm giai đoạn: `docs/architecture/TARGET_DESIGN.md`.
 
 **Giai đoạn 1 (2026-11-14): code written, tested locally; migration đã áp lên dev.** Module `activity` ghi nhật ký học tập và yêu cầu học từ mọi luồng bài tập hiện có; endpoint `GET /learner/me/activity`, `GET /learner/me/study-requests`, `POST .../dismiss`; tool agent `get_recent_activity` và `create_study_request`; nhật ký luyện cũ không còn hết hạn 90 ngày. Chưa có màn hình nào đọc nhật ký.
+
+**Giai đoạn 3 (2026-11-14): code written, tested locally.** Video và vùng học. Phụ đề song ngữ: lần đầu người học mở video, server dịch từng câu sang ngôn ngữ hỗ trợ bằng AI (`POST /learner/me/library/videos/{id}/translations`), lưu vào `segment_translations` dùng chung theo cặp ngôn ngữ nên người học sau không tốn lượt gọi mô hình; câu gốc ở trên, nghĩa ở dưới, bật/tắt nghĩa, câu đang phát được làm nổi. Vùng học là đơn vị luyện: mã vùng là cặp câu đầu và câu cuối (`<id câu đầu>_<id câu cuối>`); Dictation, Shadowing, câu hỏi, tra từ và lưu từ gửi kèm mã vùng và ghi nhật ký với `source_type=video_region`, `source_id=<mã vùng>`; thẻ kết quả vùng đọc lại từ nhật ký của chính người học (`GET /learner/me/library/videos/{id}/regions/{region}/result`: độ chính xác dictation, điểm shadowing trung bình, câu hỏi đúng, từ mới đã lưu) thay `session-summary` trên web; nút "Nói về đoạn này với Tata" mở agent ở ngữ cảnh vùng. Flutter vẫn gọi `practice-events/*` và `session-summary`: hai nhóm endpoint này giữ nguyên hình dạng cũ (thêm trường `region_id` tùy chọn) và vẫn ghi cả `learner_practice_events` lẫn nhật ký, vì agent hiện đọc "việc gần đây" từ bảng cũ cho tới giai đoạn 4. Không có migration. Chưa gọi AI thật cho bản dịch câu; chưa chạy với người học thật.
 
 **Thứ tự làm.** (1) Nhật ký học tập và yêu cầu học; (2) Sổ tay: một engine ôn FSRS theo ngôn ngữ, nhiều cách luyện, ngữ pháp riêng; (3) Video: phụ đề song ngữ, luyện theo vùng học và thẻ kết quả vùng; (4) Agent: một lõi dùng chung cho giọng nói và chữ, tool đọc nhật ký, tự gợi mở, ba chế độ (vùng học, chủ đề, đóng vai); (5) Tiến bộ.
 

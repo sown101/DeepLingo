@@ -138,7 +138,7 @@ class _RegionQuestions:
         except LearnerLibraryError as exc:
             raise PracticeLogError(exc.status_code, exc.code, str(exc)) from exc
         return CurrentRegionQuestionSet(
-            status=current.status, transcript_id=current.transcript_id,
+            status=current.status, transcript_id=current.transcript_id, region_id=current.region_id,
             questions=tuple(RegionQuestionItem(
                 id=row.id, position=row.position, question=row.question, options=tuple(row.options),
                 correct_index=row.correct_index, evidence_segment_id=row.evidence_segment_id,
@@ -165,6 +165,13 @@ def get_session_summary_service():
         segments=TranscriptSegmentRepository(client), regions=_study_regions(client),
         events=PracticeEventRepository(client),
     )
+
+
+def get_region_result_service():
+    """The result card of a study region, read back from the learning log."""
+    from app.modules.learning.application.region_result import RegionResultService
+    client = _require_database()
+    return RegionResultService(library=LearnerVideoRepository(client), activity=build_activity_service(client))
 
 
 def get_region_question_service():
