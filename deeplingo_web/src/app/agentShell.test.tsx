@@ -2,7 +2,9 @@ import { fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { useContext, useEffect } from "react";
 import { AppShell } from "./AppShell";
+import { AgentPanelContext } from "./AgentPanelContext";
 
 vi.mock("./AuthProvider", () => ({ useAuth: () => ({ signOut: vi.fn() }) }));
 vi.mock("../features/companion/AgentConversation", () => ({
@@ -18,7 +20,34 @@ function mount(path = "/words") {
   </Routes></MemoryRouter>);
 }
 
+const ITEM = "aaaaaaaa-2222-3333-4444-555555555555";
+const SEGMENT = "00000000-0000-4000-8000-000000000004";
+
+// Stands in for the watch page, which names its study part on the launcher.
+function PartScreen({ on }: { on: boolean }) {
+  const onLauncherChange = useContext(AgentPanelContext)?.onLauncherChange;
+  useEffect(() => {
+    onLauncherChange?.(on ? { title: "Talk about part 4", subtitle: "Tata knows what you are practising", segmentId: SEGMENT } : null);
+  }, [on, onLauncherChange]);
+  return <h1>Watching</h1>;
+}
+
 describe("Agent in the app shell", () => {
+  it("a screen with a study part turns the launcher into a talk about that part", () => {
+    const path = `/library/videos/${ITEM}/watch`;
+    const view = render(<MemoryRouter initialEntries={[path]}><Routes>
+      <Route element={<AppShell />}><Route path={path} element={<PartScreen on />} /></Route>
+    </Routes></MemoryRouter>);
+    expect(screen.getByRole("link", { name: "Talk about part 4" }))
+      .toHaveAttribute("href", `/agent?mode=voice&entry=video&item=${ITEM}&segment=${SEGMENT}`);
+    expect(screen.getByText("Tata knows what you are practising")).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Talk with Tata" })).toBeNull();
+    view.rerender(<MemoryRouter initialEntries={[path]}><Routes>
+      <Route element={<AppShell />}><Route path={path} element={<PartScreen on={false} />} /></Route>
+    </Routes></MemoryRouter>);
+    expect(screen.getByRole("link", { name: "Talk with Tata" })).toBeInTheDocument();
+  });
+
   it("opens the shared conversation over the current screen and restores focus on close", async () => {
     mount();
     const launcher = screen.getByRole("button", { name: "Open agent" });

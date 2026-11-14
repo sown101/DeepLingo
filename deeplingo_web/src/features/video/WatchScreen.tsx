@@ -123,6 +123,8 @@ function VideoWorkspace({ libraryItemId }: { libraryItemId: string }) {
     libraryItemId, workspaceQuery, parts: partsQuery.data?.parts, region, seek, play: player.play,
   });
   const { currentPart, nextPart } = studyParts;
+  const partNumber = currentPart
+    ? (partsQuery.data?.parts ?? []).findIndex((part) => partKey(part) === partKey(currentPart)) + 1 : 0;
   // The result belongs to one part: choosing another closes it.
   useEffect(() => setResultOpen(false), [regionId]);
 
@@ -171,6 +173,7 @@ function VideoWorkspace({ libraryItemId }: { libraryItemId: string }) {
   // Changing tabs never reloads the player. Opening a tool remembers the video position;
   // closing it returns the player there, paused.
   function selectTab(next: Tab) {
+    setResultOpen(false);
     if (!isTool(next)) setPracticeFrom(null);
     if (next === tab) return;
     if (isTool(next)) {
@@ -188,6 +191,18 @@ function VideoWorkspace({ libraryItemId }: { libraryItemId: string }) {
     () => new Set(transcript ? regionSegments(transcript.segments, region).map((segment) => segment.segment_id) : []),
     [transcript, region],
   );
+  // On this page the persistent Tata launcher talks about the study part (no separate buttons).
+  const onLauncherChange = agentPanel?.onLauncherChange;
+  const launcherSegmentId = region
+    ? activeSegment && inRegion.has(activeSegment.segment_id) ? activeSegment.segment_id : region.start_segment_id
+    : null;
+  const launcherTitle = partNumber > 0 ? t("Talk about part {n}", { n: partNumber }) : t("Talk about this part");
+  const launcherSubtitle = t("Tata knows what you are practising");
+  useEffect(() => {
+    onLauncherChange?.(launcherSegmentId
+      ? { title: launcherTitle, subtitle: launcherSubtitle, segmentId: launcherSegmentId } : null);
+  }, [onLauncherChange, launcherSegmentId, launcherTitle, launcherSubtitle]);
+  useEffect(() => () => onLauncherChange?.(null), [onLauncherChange]);
   // Tools practise the study region when one is chosen, otherwise the whole transcript.
   const toolSource = useMemo(() => {
     if (!transcript) return [];
@@ -223,6 +238,9 @@ function VideoWorkspace({ libraryItemId }: { libraryItemId: string }) {
   function recordDictation(check: DictationCheck) {
     record(() => playback.recordDictation(libraryItemId, { id: crypto.randomUUID(), ...check, region_id: regionId }));
   }
+
+  // The part result opens in the right panel, in place of the transcript or the tool.
+  const showResult = resultOpen && region !== null && regionId !== undefined;
 
   return (
     <section className="stack watch-screen">
@@ -303,11 +321,6 @@ function VideoWorkspace({ libraryItemId }: { libraryItemId: string }) {
               ) : null}
             </div>
             {studyParts.error ? <p className="region-error" role="alert">{studyParts.error}</p> : null}
-            {resultOpen && region && regionId ? (
-              <RegionResultCard libraryItemId={libraryItemId} regionId={regionId} region={region} nextPart={nextPart}
-                busy={studyParts.saving} onClose={() => setResultOpen(false)}
-                onStudyNext={(part) => void studyParts.studyNext(part)} />
-            ) : null}
           </> : null}
 
           {agentHold && !player.playing ? <button type="button" className="dl-btn dl-btn--secondary" onClick={() => { player.play(); setAgentHold(false); }}><T>Resume video</T></button> : null}
@@ -317,7 +330,13 @@ function VideoWorkspace({ libraryItemId }: { libraryItemId: string }) {
             panelId={value => value === "watch" ? "transcript-panel" : "mode-panel"}
             items={TABS.map(item => ({ value: item.id, label: t(item.label),
               icon: <Icon name={item.id === "watch" ? "subtitles" : item.id === "dictation" ? "dictation" : item.id === "shadowing" ? "mic" : "questions"} /> }))} />
-          {tab !== "watch" ? (
+          {showResult ? (
+            <div className="mode-panel region-result-panel">
+              <RegionResultCard libraryItemId={libraryItemId} regionId={regionId} region={region} nextPart={nextPart}
+                busy={studyParts.saving} onClose={() => setResultOpen(false)}
+                onStudyNext={(part) => void studyParts.studyNext(part)} />
+            </div>
+          ) : tab !== "watch" ? (
             <RegionPracticePanel tab={tab as PracticeTab} libraryItemId={libraryItemId} regionId={regionId} region={region}
               transcript={transcript} practiceSegments={practiceSegments} shadowable={shadowable} toolSource={toolSource}
               toolKey={toolKey} startAt={startAt} player={player} onDictationChecked={recordDictation}
@@ -326,7 +345,7 @@ function VideoWorkspace({ libraryItemId }: { libraryItemId: string }) {
           <TranscriptPanel
             transcript={transcript} loading={transcriptQuery.isLoading} failed={transcriptQuery.isError}
             onRetry={() => void transcriptQuery.refetch()} activeSegmentId={activeSegment?.segment_id ?? null}
-            inRegion={inRegion} visible={tab === "watch"} translating={translating} onSeek={seek}
+            inRegion={inRegion} visible={tab === "watch" && !showResult} translating={translating} onSeek={seek}
             onOccurrenceTap={lookup.onOccurrenceTap} onLookup={lookup.onLookup} onGrammar={lookup.onGrammar} />
         </div>
       </div>

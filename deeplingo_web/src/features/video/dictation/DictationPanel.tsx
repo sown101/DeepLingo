@@ -269,7 +269,8 @@ export function DictationPanel({
               value={typed}
               onChange={(event) => setTyped(event.target.value)}
               onKeyDown={(event) => {
-                if (event.key === "Enter" && !event.shiftKey && typed.trim()) {
+                // Enter that ends an IME composition (pinyin, Vietnamese Telex) only commits the text.
+                if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing && typed.trim()) {
                   event.preventDefault();
                   check();
                 }
@@ -291,7 +292,7 @@ export function DictationPanel({
       ) : (
         <div className="stack" aria-live="polite">
           <p className={isPerfect(diff) ? "feedback correct" : "feedback incorrect"}>
-            {isPerfect(diff) ? <T>Perfect!</T> : `${correctCount(diff)} of ${tokens.length} ${unspaced ? "characters" : "words"} right`}
+            {isPerfect(diff) ? <T>Perfect!</T> : t(unspaced ? "{n} of {total} characters right" : "{n} of {total} words right", { n: correctCount(diff), total: tokens.length })}
           </p>
           <p className="dictation-diff" lang={languageCode}>
             {diff.map((item, i) => (

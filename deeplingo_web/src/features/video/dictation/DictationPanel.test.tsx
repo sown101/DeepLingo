@@ -129,3 +129,38 @@ describe("DictationPanel", () => {
     expect(player.pause).toHaveBeenCalled();
   });
 });
+
+describe("DictationPanel typed answers", () => {
+  function typeAndCheck(text: string, sentence: string, unspaced: boolean, enter: { isComposing?: boolean } = {}) {
+    const player = fakePlayer();
+    render(<DictationPanel segments={[segment(1, sentence)]} languageCode={unspaced ? "zh" : "en"} unspaced={unspaced}
+      startIndex={0} player={player} />);
+    fireEvent.click(screen.getByRole("button", { name: "Hard · type it" }));
+    fireEvent.click(screen.getByRole("button", { name: "Start dictation" }));
+    player.finish();
+    const box = screen.getByLabelText("Type what you hear");
+    fireEvent.change(box, { target: { value: text } });
+    fireEvent.keyDown(box, { key: "Enter", ...enter });
+  }
+
+  it("marks the owner's exact answer perfect", () => {
+    typeAndCheck("I was taking it too personally", "I was taking it too personally.", false);
+    expect(screen.getByText("Perfect!")).toBeInTheDocument();
+  });
+
+  it("counts right words in the score line", () => {
+    typeAndCheck("I was making it so personal", "I was taking it too personally.", false);
+    expect(screen.getByText("3 of 6 words right")).toBeInTheDocument();
+  });
+
+  it("does not check on the Enter that ends an IME composition", () => {
+    typeAndCheck("wo tai", "我太把它当回事了。", true, { isComposing: true });
+    expect(screen.queryByRole("button", { name: "Check" })).toBeInTheDocument();
+    expect(screen.queryByText(/characters right/)).not.toBeInTheDocument();
+  });
+
+  it("grades a Chinese answer per character", () => {
+    typeAndCheck("我太把他当回事了", "我太把它当回事了。", true);
+    expect(screen.getByText("7 of 8 characters right")).toBeInTheDocument();
+  });
+});

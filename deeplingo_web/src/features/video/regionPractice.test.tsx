@@ -2,6 +2,7 @@ import { fireEvent, render, screen, waitFor, within } from "@testing-library/rea
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { AgentPanelContext, type AgentLauncherContext } from "../../app/AgentPanelContext";
 import { ContainerProvider, type AppContainer } from "../../app/container";
 import type { TranscriptSegmentView } from "../../lib/api/dto";
 import { WatchScreen } from "./WatchScreen";
@@ -41,14 +42,18 @@ function playbackWith(overrides: Record<string, unknown> = {}) {
   return playback;
 }
 
-function renderWatch(playback: object, words: object = {}, path = `/library/videos/${LIB}/watch`) {
+function renderWatch(playback: object, words: object = {}, path = `/library/videos/${LIB}/watch`,
+  onLauncherChange?: (launcher: AgentLauncherContext | null) => void) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const watch = <WatchScreen />;
   return render(
     <QueryClientProvider client={client}>
       <ContainerProvider container={{ playback, words, onboarding: { loadProfile: vi.fn(async () => ({ learning_language: "en" })) },
         lists: { list: vi.fn(async () => []) } } as unknown as AppContainer}>
         <MemoryRouter initialEntries={[path]}>
-          <Routes><Route path="/library/videos/:libraryItemId/watch" element={<WatchScreen />} /></Routes>
+          <Routes><Route path="/library/videos/:libraryItemId/watch" element={onLauncherChange
+            ? <AgentPanelContext.Provider value={{ host: null, onPhaseChange: vi.fn(), onLauncherChange }}>{watch}</AgentPanelContext.Provider>
+            : watch} /></Routes>
         </MemoryRouter>
       </ContainerProvider>
     </QueryClientProvider>,
@@ -123,11 +128,30 @@ describe("practice in a study part", () => {
     expect(playback.recordDictation).toHaveBeenCalledWith(LIB, expect.objectContaining({ segment_id: seg(1), region_id: REGION_ID }));
   });
 
-  it("the practice panel offers the part result and a way to talk about the part with Tata", async () => {
-    renderWatch(playbackWith());
+  it("the page's Tata launcher talks about the part; the panel has no second Tata button", async () => {
+    const onLauncherChange = vi.fn();
+    const view = renderWatch(playbackWith(), {}, undefined, onLauncherChange);
     fireEvent.click(await screen.findByRole("tab", { name: "Questions" }));
-    const talk = await screen.findByRole("link", { name: "Talk about this part with Tata" });
-    expect(talk.getAttribute("href")).toBe(`/agent?mode=voice&entry=video&item=${LIB}&segment=${seg(1)}`);
+    await waitFor(() => expect(onLauncherChange).toHaveBeenLastCalledWith({
+      title: "Talk about part 1", subtitle: "Tata knows what you are practising", segmentId: seg(1) }));
+    expect(screen.queryByRole("link", { name: /Tata/ })).toBeNull();
     expect(screen.getByRole("button", { name: "Part result" })).toBeInTheDocument();
+    view.unmount();
+    expect(onLauncherChange).toHaveBeenLastCalledWith(null);
+  });
+
+  it("the part result opens in the practice panel and a tab closes it", async () => {
+    const playback = playbackWith({ getRegionResult: vi.fn(async () => ({ region_id: REGION_ID, practised: false,
+      dictation_attempts: 0, dictation_sentences: 0, dictation_accuracy: null, shadowing_attempts: 0, shadowing_sentences: 0,
+      shadowing_average: null, questions_answered: 0, questions_correct: 0, lookups: 0, words_saved: 0 })) });
+    renderWatch(playback);
+    fireEvent.click(await screen.findByRole("tab", { name: "Questions" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Part result" }));
+    const result = await screen.findByRole("region", { name: "Result for 00:00–00:08" });
+    expect(result.closest(".watch-right")).not.toBeNull();
+    expect(await within(result).findByText("Nothing practised in this part yet.")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("tab", { name: "Transcript" }));
+    expect(screen.queryByRole("region", { name: "Result for 00:00–00:08" })).toBeNull();
+    expect(screen.getByRole("region", { name: "Transcript" })).toBeVisible();
   });
 });

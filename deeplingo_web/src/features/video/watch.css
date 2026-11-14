@@ -53,3 +53,21 @@
   .parts-bar__actions { margin-left:auto; }
 }
 @media (prefers-reduced-motion:reduce) { .parts-strip__part { transition:none; } }
+
+/* Right panel: never scrolls sideways (fieldsets default to their content width). */
+.watch-screen .watch-right > .mode-panel { overflow-x:hidden; }
+.watch-screen .mode-panel fieldset { min-width:0; }
+.watch-screen .mode-panel .dictation-diff, .watch-screen .mode-panel .chip-pool, .watch-screen .mode-panel .chip-answer { overflow-wrap:anywhere; }
+.region-practice__head { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:var(--space-1); min-width:0; padding:0 var(--space-half); }
+
+/* Part result: opens in the right panel in place of the transcript or tool. */
+.region-result { display:flex; flex-direction:column; gap:var(--space-2); min-width:0; padding:var(--space-3); border-radius:var(--radius-lg); background:var(--card); box-shadow:var(--shadow-card); }
+.region-result__head { display:flex; align-items:center; justify-content:space-between; gap:var(--space-1); }
+.region-result__head h2 { margin:0; font:600 17px/22px var(--font-sans); }
+.region-result__close { flex:none; color:var(--label-3); }
+.region-result__lines { display:grid; grid-template-columns:repeat(auto-fit, minmax(min(100%, 150px), 1fr)); gap:var(--space-1); margin:0; }
+.region-result__lines > div { display:flex; flex-direction:column; gap:2px; min-width:0; padding:12px 14px; border-radius:var(--radius-md); background:var(--fill); }
+.region-result__lines dt { font:400 13px/18px var(--font-sans); color:var(--label-3); }
+.region-result__lines dd { margin:0; font:600 15px/20px var(--font-sans); overflow-wrap:anywhere; }
+.region-result__actions { display:flex; flex-wrap:wrap; align-items:center; gap:var(--space-1); }
+.region-result__actions .dl-btn { flex:1 1 auto; }
