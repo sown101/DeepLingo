@@ -6,7 +6,6 @@ import { describe, expect, it, vi } from "vitest";
 import { ContainerProvider, type AppContainer } from "../../app/container";
 import { ApiError } from "../../lib/api/errors";
 import { LookupSheet } from "../concept/LookupSheet";
-import { LearningSessionScreen } from "../learningSession/LearningSessionScreen";
 import { parseVideoSessionNext } from "../learningSession/learningSessionModels";
 import { ids } from "../../contracts/backendV1Fixtures";
 import { MyWordsScreen } from "./MyWordsScreen";
@@ -146,13 +145,13 @@ describe("My words screen", () => {
     expect(screen.getByText("give up")).toBeInTheDocument();
     expect(screen.getByText("rely on")).toBeInTheDocument();
     expect(screen.queryByText("look up")).not.toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Flashcards" })).toHaveAttribute("href", "/notebook/level-4/flashcards");
+    expect(screen.getByRole("link", { name: "Flashcards" }).getAttribute("href")).toMatch(/^\/review\/en\?mode=flashcard&concepts=[^&]+&back=%2Fwords%3Flevel%3D4$/);
   });
 
   it("ignores a level outside the chart", async () => {
     mount(<MyWordsScreen />, { words: words(), onboarding }, "/words?level=9", "/words");
     expect(await screen.findByRole("heading", { name: "All words" })).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Flashcards" })).toHaveAttribute("href", "/notebook/all/flashcards");
+    expect(screen.getByRole("link", { name: "Flashcards" })).toHaveAttribute("href", "/review/en?mode=flashcard&back=%2Fwords");
   });
 
   it("offers no delete-notebook or paste tools on All words", async () => {
@@ -345,29 +344,7 @@ describe("A phrase explained in its context", () => {
   });
 });
 
-describe("I know this", () => {
-  it("runs the server's known check and shows its decision", async () => {
-    const api = {
-      startOrResume: vi.fn(),
-      startKnownCheck: vi.fn(async () => ({
-        session_id: ids.session, session_type: "practice", status: "completed", activity_count: 1, created: false,
-        next_session_activity_id: null,
-      })),
-      next: vi.fn(async () => ({
-        state: parseVideoSessionNext({ session_id: ids.session, status: "completed", activity_count: 1, completed_count: 1,
-                                       current_activity: null, known: true }),
-        activity: null,
-      })),
-      attempts: { submitAnswer: vi.fn() },
-    };
-    mount(<LearningSessionScreen />, { learningSession: api },
-          `/library/videos/${LIB}/known-check/${LO}`, "/library/videos/:libraryItemId/known-check/:learningObjectId");
-    expect(await screen.findByText("Marked as known")).toBeInTheDocument();
-    expect(api.startKnownCheck).toHaveBeenCalledWith(LIB, LO);
-    expect(api.startOrResume).not.toHaveBeenCalled();
-    expect(screen.getByRole("heading", { name: "Quick check" })).toBeInTheDocument();
-  });
-
+describe("The stored known check (Flutter)", () => {
   it("rejects a non-boolean known flag from the server", () => {
     expect(() => parseVideoSessionNext({ session_id: ids.session, status: "completed", activity_count: 1,
                                          completed_count: 1, current_activity: null, known: "yes" })).toThrow(ApiError);

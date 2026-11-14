@@ -176,8 +176,9 @@ describe("One list screen", () => {
     expect(await screen.findByText("Where money is kept.")).toBeInTheDocument();
     expect(screen.getByText(/Not found in the dictionary/)).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "Close" }));
-    expect(screen.getByRole("link", { name: "Flashcards" })).toHaveAttribute("href", `/notebook/${LIST}/flashcards`);
-    expect(screen.queryByRole("link", { name: "Writing" })).not.toBeInTheDocument(); // English notebook
+    expect(screen.getByRole("link", { name: "Flashcards" })).toHaveAttribute("href", `/review/en?mode=flashcard&concepts=c1&back=%2Fwords%2Flists%2F${LIST}`);
+    // Writing is for every language: an English word is written after hearing it.
+    expect(screen.getByRole("link", { name: "Writing" })).toHaveAttribute("href", `/review/en?mode=writing&concepts=c1&back=%2Fwords%2Flists%2F${LIST}`);
     expect(screen.getByRole("link", { name: /Practise with Tata/ })).toHaveAttribute("href", `/agent?mode=voice&practice=roleplay&entry=home&topic=${LIST}`);
     expect(screen.getByRole("link", { name: "Back" })).toHaveAttribute("href", "/words/lists");
     // Opening the notebook writes nothing and asks for no pictures in list view.
@@ -405,7 +406,7 @@ describe("One list screen", () => {
       characters: [{ character: "妈", reading: "mā", meaning: "mẹ" }], compounds: [{ text: "妈妈们", reading: null, meaning: "các mẹ" }] });
     open(c);
     expect(await screen.findByText("【媽媽】")).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Writing" })).toHaveAttribute("href", `/notebook/${LIST}/writing`);
+    expect(screen.getByRole("link", { name: "Writing" })).toHaveAttribute("href", `/review/zh?mode=writing&concepts=z1&back=%2Fwords%2Flists%2F${LIST}`);
     await userEvent.click(screen.getByRole("button", { name: "Open 妈妈" }));
     const sheet = await screen.findByRole("dialog", { name: "妈妈" });
     expect(within(sheet).getAllByRole("tab").map(tab => tab.textContent)).toEqual(["Vocabulary", "Characters", "Examples", "Compounds"]);

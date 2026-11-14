@@ -57,6 +57,7 @@ containers =
     app.modules.learner
     app.modules.learning
     app.modules.review
+    app.modules.practice
 layers =
     (api) | (worker) | (infrastructure)
     (application)
@@ -228,8 +229,20 @@ allowed_importers =
     app.modules.review
     app.bootstrap
 
+[importlinter:contract:practice-private]
+name = practice internals are private (public: contracts)
+type = protected
+protected_modules =
+    app.modules.practice.domain
+    app.modules.practice.application
+    app.modules.practice.infrastructure
+    app.modules.practice.api
+allowed_importers =
+    app.modules.practice
+    app.bootstrap
+
 ; --- Module DAG for published values ------------------------------
-; identity, kernel -> activity -> content -> learner -> assessment -> learning -> review.
+; identity, kernel -> activity -> content -> learner -> assessment -> learning -> review -> practice.
 ; A module's domain and contracts never import (directly or transitively, at
 ; runtime) a module above it.
 
@@ -245,6 +258,7 @@ forbidden_modules =
     app.modules.assessment
     app.modules.learning
     app.modules.review
+    app.modules.practice
 
 [importlinter:contract:dag-activity]
 name = DAG: activity values depend on no business module
@@ -258,6 +272,7 @@ forbidden_modules =
     app.modules.assessment
     app.modules.learning
     app.modules.review
+    app.modules.practice
 
 [importlinter:contract:dag-content]
 name = DAG: content values never depend on learner/assessment/learning/review
@@ -270,6 +285,7 @@ forbidden_modules =
     app.modules.assessment
     app.modules.learning
     app.modules.review
+    app.modules.practice
 
 [importlinter:contract:dag-learner]
 name = DAG: learner values never depend on assessment/learning/review
@@ -281,6 +297,7 @@ forbidden_modules =
     app.modules.assessment
     app.modules.learning
     app.modules.review
+    app.modules.practice
 
 [importlinter:contract:dag-assessment]
 name = DAG: assessment values never depend on learning/review
@@ -291,6 +308,7 @@ source_modules =
 forbidden_modules =
     app.modules.learning
     app.modules.review
+    app.modules.practice
 
 [importlinter:contract:dag-learning]
 name = DAG: learning values never depend on review
@@ -300,3 +318,13 @@ source_modules =
     app.modules.learning.contracts
 forbidden_modules =
     app.modules.review
+    app.modules.practice
+
+[importlinter:contract:dag-review]
+name = DAG: review values never depend on practice
+type = forbidden
+source_modules =
+    app.modules.review.domain
+    app.modules.review.contracts
+forbidden_modules =
+    app.modules.practice

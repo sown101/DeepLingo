@@ -14,10 +14,11 @@ function mount(container: object, children: React.ReactNode) {
 
 describe("Vietnamese interface on the newest screens (FR-6.1)", () => {
   it("shows the notebook's Grammar tab in Vietnamese", async () => {
-    const catalog = { language: "en", support_language: "vi", levels: ["A1"], bank_hash: "a".repeat(64),
+    const overview = { languageCode: "en", levels: ["A1"], level: "A1", redo: [],
       topics: [{ key: "t", title: "Chủ đề" }],
-      points: [{ key: "en.a1.t", title: "Điểm", topic_key: "t", correct_count: 2, incorrect_count: 1 }], questions: [] };
-    mount({ client: { get: async () => catalog } }, <GrammarShelf toggle={null} />);
+      points: [{ key: "en.a1.t", title: "Điểm", topicKey: "t", lesson: null, exerciseCount: 4, attempts: 3, correctCount: 2,
+        incorrectCount: 1, lessonLearnedAt: null }] };
+    mount({ review: { grammar: async () => overview } }, <GrammarShelf toggle={null} language="en" />);
     expect(await screen.findByRole("button", { name: "Luyện ngay" })).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "Chủ đề" })).toBeInTheDocument();
     expect(screen.getByText("2 đúng, 1 sai")).toBeInTheDocument();

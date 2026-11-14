@@ -225,11 +225,13 @@ def get_learner_data_export_service():
     from app.modules.learner.application.data_export import LearnerDataExportService
     from app.modules.learner.infrastructure.data_export import LearnerOwnDataSection
     from app.modules.learning.infrastructure.data_export import LearningDataSection
+    from app.modules.practice.infrastructure.data_export import PracticeDataSection
     from app.modules.review.infrastructure.data_export import ReviewDataSection
     client = service_client()
     return LearnerDataExportService(
         sections=[LearnerOwnDataSection(client), LibraryDataSection(client), LearningDataSection(client),
-                  AssessmentDataSection(client), ReviewDataSection(client), ActivityDataSection(client)],
+                  AssessmentDataSection(client), ReviewDataSection(client), ActivityDataSection(client),
+                  PracticeDataSection(client)],
         concept_labels=ConceptLabels(client),
     )
 

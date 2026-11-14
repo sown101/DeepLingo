@@ -132,9 +132,18 @@ LEARNER_ROUTE_ALLOWLIST = {
     ("POST", "/learner/me/library/videos/{library_item_id}/known-checks"),
     ("GET", "/learner/me/words/{concept_id}/examples"),
     ("POST", "/learner/me/words/{concept_id}/examples"),
-    ("POST", "/learner/me/words/{concept_id}/practice"),
+    # Restructure phase 2: review decks per language and grammar in the notebook (selectors and learner input only;
+    # the server grades, schedules and logs).
+    ("GET", "/learner/me/review/decks"),
+    ("GET", "/learner/me/review/{language}/due"),
+    ("POST", "/learner/me/review/answers"),
+    ("POST", "/learner/me/review/answers/pronunciation"),
+    ("GET", "/learner/me/review/cards/{concept_id}/audio"),
+    ("GET", "/learner/me/grammar/{language}"),
+    ("GET", "/learner/me/grammar/{language}/exercises"),
+    ("POST", "/learner/me/grammar/answers"),
+    ("POST", "/learner/me/grammar/lessons"),
 }
-
 # Backend calls made by the active clients' API adapters
 # (deeplingo_web/src/features/**/*Api.ts, deeplingo_app/lib/features/**/data/api_*.dart).
 CLIENT_CONTRACT = {
@@ -223,11 +232,22 @@ CLIENT_CONTRACT = {
     ("POST", "/learner/me/library/videos/{library_item_id}/known-checks"),
     ("GET", "/learner/me/words/{concept_id}/examples"),
     ("POST", "/learner/me/words/{concept_id}/examples"),
-    ("POST", "/learner/me/words/{concept_id}/practice"),
+    # Restructure phase 2: review decks per language and grammar in the notebook (selectors and learner input only;
+    # the server grades, schedules and logs).
+    ("GET", "/learner/me/review/decks"),
+    ("GET", "/learner/me/review/{language}/due"),
+    ("POST", "/learner/me/review/answers"),
+    ("POST", "/learner/me/review/answers/pronunciation"),
+    ("GET", "/learner/me/review/cards/{concept_id}/audio"),
+    ("GET", "/learner/me/grammar/{language}"),
+    ("GET", "/learner/me/grammar/{language}/exercises"),
+    ("POST", "/learner/me/grammar/answers"),
+    ("POST", "/learner/me/grammar/lessons"),
 }
-
 _ID = "00000000-0000-0000-0000-000000000001"
 REMOVED_ROUTES = [
+    # Restructure phase 2: example practice, replaced by the review engine (no client called it).
+    ("POST", f"/learner/me/words/{_ID}/practice"),
     ("GET", f"/learner/me/relevance/learning-objects/{_ID}"),
     ("GET", "/learner/me/planner/context"),
     ("GET", f"/learner/me/planner/candidates/{_ID}"),

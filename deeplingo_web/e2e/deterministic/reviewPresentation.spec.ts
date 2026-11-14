@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
 
 for (const width of [390, 1440]) {
-  test(`clean word screens and real card motion, ${width}px`, async ({ page }, info) => {
+  test(`clean word screens and a review graded in place, ${width}px`, async ({ page }, info) => {
     await page.setViewportSize({ width, height: width === 390 ? 844 : 900 });
     await page.emulateMedia({ reducedMotion: "no-preference" });
     const writes: string[] = [], unexpected: string[] = [];
@@ -38,85 +38,44 @@ for (const width of [390, 1440]) {
       await expect(main.getByRole("link", { name, exact: true })).toHaveCount(0);
     }
     await expect(page.getByText("Saved words are ready for review right away.", { exact: false })).toHaveCount(0);
-    await page.goto("/review/quick?mode=familiarize");
-    await expect(page.getByRole("link", { name: "Leave practice" })).toHaveCount(0);
-    const card = page.getByRole("button", { name: "Flip card" });
-    const inner = page.locator(".review-flip-inner");
-    await expect(card.locator('[aria-hidden="false"]')).toContainText("reservation");
-    await inner.evaluate(element => element.addEventListener("transitionrun", () => {
-      for (const animation of element.getAnimations()) { animation.pause(); animation.currentTime = 100; }
-    }, { once: true }));
-    await card.click();
-    await expect(card).toHaveAttribute("aria-pressed", "true");
-    await expect.poll(() => inner.evaluate(element => element.getAnimations().some(animation => animation.playState === "paused"))).toBe(true);
-    expect(await inner.evaluate(element => element.getAnimations()[0].effect!.getTiming().duration)).toBe(420);
-    expect(await inner.evaluate(element => getComputedStyle(element).transform)).toContain("matrix3d");
-    await page.screenshot({ path: info.outputPath("flip-in-motion.png") });
-    await inner.evaluate(element => element.getAnimations().forEach(animation => animation.finish()));
-    await expect(card.locator('[aria-hidden="false"]')).toContainText("An arrangement to keep a place.");
-    expect(await page.getByRole("button", { name: "Next card" }).evaluate(element => {
-      const r = element.getBoundingClientRect();
-      return element.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2));
-    })).toBe(true);
-    await page.getByRole("button", { name: "Next card" }).click();
-    await expect(card.locator('[aria-hidden="false"]')).toContainText("itinerary");
-    await expect(card).toHaveAttribute("aria-pressed", "false");
-    await page.emulateMedia({ reducedMotion: "reduce" });
-    await card.click();
-    await expect(card.locator('[aria-hidden="false"]')).toContainText("A plan for a journey.");
-    expect(await inner.evaluate(element => element.getAnimations().length)).toBe(0);
-    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
-    expect(writes).toEqual([]); expect(unexpected).toEqual([]);
-    await page.screenshot({ path: info.outputPath("meaning-face.png") });
-    const session = "11111111-2222-3333-4444-555555555555", activity = "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee";
-    let graded = false, answers = 0;
-    await page.route("**/learner/me/quick-review/sessions", route => {
-      return graded ? route.fulfill({ status: 409, contentType: "application/json", body: JSON.stringify({ detail: { code: "quick_review_empty" } }) })
-        : route.fulfill({ contentType: "application/json", body: JSON.stringify({ session_id: session, session_type: "practice", status: "active",
-          created: true, activity_count: 1, next_session_activity_id: activity }) });
-    });
-    await page.route(`**/learner/me/quick-review/sessions/${session}/next`, route => route.fulfill({ contentType: "application/json", body: JSON.stringify({
-      session_id: session, status: graded ? "completed" : "active", activity_count: 1, completed_count: graded ? 1 : 0,
-      current_activity: graded ? null : { status: "ready", reason: null, metadata: {}, activity: {
-        session_activity_id: activity, activity_type: "mcq", learning_object_id: null, language_code: "en",
-        execution: { question: "What does reservation mean?", options: ["A booking", "A journey", "A ticket", "I do not know"] },
-      } },
-    }) }));
-    await page.route(`**/learner/me/session-activities/${activity}/answer`, route => {
+    // The one review session grades in place: the question stays, the chosen option and the right one are marked,
+    // and Next sits above the Tata bar.
+    let answers = 0;
+    await page.route("**/learner/me/review/en/due**", route => route.fulfill({ contentType: "application/json", body: JSON.stringify({
+      language_code: "en", due_count: 1, new_count: 0, cards: [{ concept_id: "33333333-3333-4333-8333-000000000001", text: "reservation",
+        reading: null, is_new: false, due_at: "2026-11-01T00:00:00Z", exercise: { type: "choice", prompt: { text: "reservation", reading: null,
+          sentence: null, options: ["A booking", "A journey", "A ticket"] } } }] }) }));
+    await page.route("**/learner/me/review/answers", route => {
       const body = route.request().postDataJSON();
-      expect(Object.keys(body).sort()).toEqual(["raw_response", "submission_id"]);
-      expect(body.raw_response).toEqual({ selected_option: 1 });
-      answers++; graded = true;
-      return route.fulfill({ contentType: "application/json", body: JSON.stringify({ outcome: "incorrect", correct: false, score: 0, feedback_text: "Try this word again." }) });
+      expect(Object.keys(body).sort()).toEqual(["answer", "client_event_id", "concept_id", "exercise_type", "hint_used", "language_code", "pass_id", "response_ms"]);
+      expect(body.answer).toEqual({ option: "A journey" });
+      answers++;
+      return route.fulfill({ contentType: "application/json", body: JSON.stringify({ client_event_id: body.client_event_id, concept_id: body.concept_id,
+        exercise_type: "choice", outcome: "incorrect", correct: false, grade: "again", scheduled: true, next_review_at: "2026-11-15T00:00:00Z",
+        expected: "A booking", duplicate: false }) });
     });
-    await page.goto("/review/quick?mode=review");
-    const question = page.getByRole("heading", { name: "What does reservation mean?" });
-    await expect(question).toBeVisible();
-    await page.getByRole("radio", { name: "A journey", exact: true }).click();
-    await page.getByRole("button", { name: "Check", exact: true }).click();
-    await expect(page.getByRole("heading", { name: "Not quite.", exact: true })).toBeVisible();
-    await expect(question).toBeVisible();
-    const selected = page.locator('[role="radio"][data-result="incorrect"]');
-    await expect(selected).toContainText("A journey");
-    await expect(selected).toBeDisabled();
-    await expect(page.locator('[role="radio"][data-result="correct"]')).toHaveCount(0);
-    await expect(page.getByRole("button", { name: "Check", exact: true })).toHaveCount(0);
+    await page.goto("/review/en?mode=choice");
+    await expect(page.getByText("reservation", { exact: true })).toBeVisible();
+    await page.getByRole("button", { name: "A journey", exact: true }).click();
+    await expect(page.getByText("Not quite", { exact: true })).toBeVisible();
+    await expect(page.getByText("reservation", { exact: true })).toBeVisible();
+    await expect(page.locator('.rv-option[data-result="incorrect"]')).toHaveText("A journey");
+    await expect(page.locator('.rv-option[data-result="correct"]')).toHaveText("A booking");
+    await expect(page.getByRole("button", { name: "A journey", exact: true })).toBeDisabled();
     expect(answers).toBe(1);
-    const continueButton = page.getByRole("button", { name: "Continue", exact: true });
-    const primaryColor = await continueButton.evaluate(element => {
+    const next = page.getByRole("button", { name: "Next", exact: true });
+    const primaryColor = await next.evaluate(element => {
       const probe = document.createElement("span"); probe.style.color = "var(--blue-strong)"; element.append(probe);
       const color = getComputedStyle(probe).color; probe.remove(); return color;
     });
-    await expect(continueButton).toHaveCSS("background-color", primaryColor);
-    const explanation = await page.getByText("Try this word again.", { exact: true }).boundingBox();
-    const continueBox = await continueButton.boundingBox();
-    expect(explanation!.y + explanation!.height).toBeLessThanOrEqual(continueBox!.y);
+    await expect(next).toHaveCSS("background-color", primaryColor);
+    const nextBox = await next.boundingBox();
     const dock = await page.locator(".agent-launcher").boundingBox();
-    expect(continueBox!.y + continueBox!.height).toBeLessThanOrEqual(dock!.y);
+    if (dock) expect(nextBox!.y + nextBox!.height).toBeLessThanOrEqual(dock.y);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
     await page.screenshot({ path: info.outputPath("graded-in-place.png") });
-    await page.getByRole("button", { name: "Continue", exact: true }).click();
-    await expect(page.getByRole("heading", { name: "Quick review done" })).toBeVisible();
+    await next.click();
+    await expect(page.getByRole("heading", { name: "Review complete" })).toBeVisible();
     await expect(main.getByRole("link", { name: "Home", exact: true })).toHaveCount(0);
-    expect(writes).toEqual([]); expect(unexpected).toEqual([]);
-  });
+    expect(writes).toEqual([]); expect(unexpected).toEqual([]);  });
 }

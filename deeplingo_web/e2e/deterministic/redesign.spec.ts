@@ -39,6 +39,19 @@ async function fixture(page: Page, signedIn: boolean) {
       ]);
       if (url.pathname === `${API}/words`) return json({ words, summary: null });
       if (url.pathname === `${API}/quick-review/skips`) return json({ concept_ids: [], words: [] });
+      if (url.pathname === `${API}/review/decks`) return json({ decks: [{ language_code: "en", due_count: 2, new_count: 1, total_count: 3 }] });
+      if (url.pathname === `${API}/review/en/due`) {
+        const mode = url.searchParams.get("mode");
+        const exercise = mode === "flashcard" ? { type: "flashcard", prompt: { text: "reservation", reading: null, meaning: "đặt chỗ", sentence: null } }
+          : mode === "cloze" ? { type: "cloze", prompt: { sentence: "I would like to make a ____.", meaning: "đặt chỗ",
+            source: { text: "I would like to make a ____.", origin: "video", library_item_id: VIDEO, start_ms: 0 } } }
+          : { type: "choice", prompt: { text: "reservation", reading: null, sentence: "I would like to make a reservation.", options: ["đặt chỗ", "hành trình", "hành lý"] } };
+        return json({ language_code: "en", due_count: 1, new_count: 0, cards: [{ concept_id: "c0000000-0000-4000-8000-000000000001", text: "reservation",
+          reading: null, is_new: false, due_at: "2026-10-31T00:00:00Z", exercise }] });
+      }
+      if (url.pathname === `${API}/grammar/en`) return json({ language_code: "en", support_language: "vi", levels: ["A1"], level: "A1",
+        topics: [{ key: "verbs", title: "Động từ" }], points: [{ key: "en.a1.be", title: "Động từ be", topic_key: "verbs", lesson: null,
+          exercise_count: 4, attempts: 2, correct_count: 1, incorrect_count: 1, lesson_learned_at: null, last_correct_at: null }], redo: [] });
       if (url.pathname === `${API}/lists`) return json(groups);
       if (url.pathname === `${API}/lists/${GROUP}`) return json({ ...groups[0], words, waiting: [] });
       if (url.pathname.endsWith("/examples")) return json({ examples: [] });
@@ -81,9 +94,9 @@ const screens = [
   { name: "notebooks", path: "/words/lists", heading: "Notebooks", signedIn: true },
   { name: "notebook", path: `/words/lists/${GROUP}`, heading: "Du lịch", signedIn: true },
   { name: "words", path: "/words", heading: "All words", signedIn: true },
-  { name: "review", path: "/review/quick?mode=familiarize", heading: "Flashcards", signedIn: true },
-  { name: "learn", path: `/review/quick?mode=review&group_id=${GROUP}`, heading: "Learn", signedIn: true },
-  { name: "fill", path: `/review/quick?mode=review&question_type=cloze&group_id=${GROUP}`, heading: "Fill in the blank", signedIn: true },
+  { name: "review", path: "/review/en?mode=mixed", heading: "Review", signedIn: true },
+  { name: "flashcards", path: "/review/en?mode=flashcard", heading: "Review", signedIn: true },
+  { name: "fill", path: "/review/en?mode=cloze", heading: "Review", signedIn: true },
   { name: "grammar", path: "/words/lists?tab=grammar", heading: "Notebooks", signedIn: true },
   { name: "progress", path: "/progress", heading: "Progress", signedIn: true },
   { name: "profile", path: "/account", heading: "Profile", signedIn: true },
@@ -101,7 +114,7 @@ for (const screen of screens) for (const width of [390, 1180, 1440, 2000]) for (
     page.on("pageerror", error => errors.push(error.message));
     await page.goto(screen.path);
     await expect(page.getByRole("heading", { name: VI[screen.heading] ?? screen.heading, level: 1 }).first()).toBeVisible();
-    if (screen.name === "review") await expect(page.getByRole("button", { name: VI["Flip card"] })).toBeVisible();
+    if (["review", "flashcards", "fill"].includes(screen.name)) await expect(page.locator(".rv-card")).toBeVisible();
     if (screen.name === "notebooks") await expect(page.locator(".notebook-tile")).toHaveCount(4);
     if (screen.name === "profile") await expect(page.getByRole("button", { name: VI["Save profile"] })).toBeVisible();
     if (screen.name === "video") await expect(page.getByText("I would like to make a reservation.", { exact: true })).toBeVisible();

@@ -28,8 +28,10 @@ async function fixture(page: Page) {
       if (path === `${API}/agent/consent`) return json({ status: "granted", decided_at: "2026-10-31T01:00:00Z" });
       if (path === `${API}/agent/transcripts/consent`) return json({ status: "revoked", decided_at: "2026-11-07T01:00:00Z", active: false });
       if (path === `${API}/agent/transcripts`) return json({ transcripts: [], next_before: null });
-      if (path === `${API}/grammar-review`) return json({ language: "en", support_language: "vi", levels: ["A1"], bank_hash: "a".repeat(64),
-        topics: [{ key: "be", title: "To be" }], points: [{ key: "be.present", title: "Present tense", topic_key: "be", correct_count: 1, incorrect_count: 0 }], questions: [] });
+      if (path === `${API}/review/decks`) return json({ decks: [] });
+      if (path === `${API}/grammar/en`) return json({ language_code: "en", support_language: "vi", levels: ["A1"], level: "A1",
+        topics: [{ key: "be", title: "To be" }], points: [{ key: "be.present", title: "Present tense", topic_key: "be", lesson: null, exercise_count: 2,
+          attempts: 1, correct_count: 1, incorrect_count: 0, lesson_learned_at: null, last_correct_at: null }], redo: [] });
       if (path.endsWith("/examples")) return json({ examples: [] });
       if (path === `${API}/library/videos/${VIDEO}/playback`) return json({ library_item_id: VIDEO, video_id: VIDEO, provider: "youtube", external_video_id: "jNQXAC9IVRw", title: "Video title", language_code: "en", duration_ms: 30000 });
       if (path === `${API}/library/videos/${VIDEO}/transcript`) return json({ library_item_id: VIDEO, language_code: "en", translation_language_code: "vi", segments: [{

@@ -100,9 +100,7 @@ test("W01 same SPA A -> logout -> B isolates dashboard/library/progress/review/p
   await nav(page,"Home").click(); // the Library was folded into Home
   await expect(page.getByRole("link",{name:"A private video",exact:true})).toBeVisible();
   await page.getByRole("link",{name:"A private video",exact:true}).click();
-  await expect(page.getByRole("link",{name:"Practice",exact:true})).toHaveCount(0); await spaGo(page,"/library/videos/"+ITEM+"/known-check/"+LO);
-  await expect(page.getByText("A private",{exact:false}).first()).toBeVisible();
-  await page.getByLabel("Your answer for the blank").fill("A private answer");
+  await expect(page.getByRole("link",{name:"Practice",exact:true})).toHaveCount(0);
   await spaGo(page,"/progress");
   await expect(page.getByRole("heading",{name:"Progress",exact:true})).toBeVisible();
   await expect(page.getByLabel("80 percent")).toHaveCount(0);
@@ -118,9 +116,7 @@ test("W01 same SPA A -> logout -> B isolates dashboard/library/progress/review/p
   await page.getByRole("link",{name:"DeepLingo",exact:true}).click();
   await nav(page,"Home").click(); // the Library was folded into Home
   await page.getByRole("link",{name:"B private video",exact:true}).click();
-  await expect(page.getByRole("link",{name:"Practice",exact:true})).toHaveCount(0); await spaGo(page,"/library/videos/"+ITEM+"/known-check/"+LO);
-  await expect(page.getByText("B private",{exact:false}).first()).toBeVisible();
-  await expect(page.getByLabel("Your answer for the blank")).toHaveValue("");
+  await expect(page.getByRole("link",{name:"Practice",exact:true})).toHaveCount(0);
   await expect(page.getByText("A private",{exact:false})).toHaveCount(0);
   expect(f.calls.filter((c) => c.owner==="B"&&c.path==="/learner/me/language-profile").length).toBeGreaterThan(0);
 });
@@ -139,60 +135,5 @@ test("W01 B onboarding is rechecked rather than inheriting A's complete profile"
   await expect(page.getByRole("heading",{name:"Home",exact:true})).toHaveCount(0);
 });
 
-test("W02 materialization/error/loading never complete; only explicit /next completes", async ({page}) => {
-  const f = await fixture(page);
-  f.setNext("materialization_failed");
-  await page.goto("/signin");
-  await login(page,"A");
-  await nav(page,"Home").click(); // the Library was folded into Home
-  await page.getByRole("link",{name:"A private video",exact:true}).click();
-  await expect(page.getByRole("link",{name:"Practice",exact:true})).toHaveCount(0); await spaGo(page,"/library/videos/"+ITEM+"/known-check/"+LO);
-  await expect(page.getByRole("alert")).toContainText("could not be prepared");
-  const startCount = f.calls.filter((c) => c.path.endsWith("/known-checks")).length;
-  await expect(page.getByText("Keep practising this word")).toHaveCount(0);
-  f.setNext("materialization_failed");
-  await page.getByRole("button",{name:"Retry",exact:true}).click();
-  await expect(page.getByRole("alert")).toContainText("could not be prepared");
-  f.setNext("failure");
-  await page.getByRole("button",{name:"Retry",exact:true}).click();
-  await expect(page.getByRole("alert")).toContainText("failed");
-  await expect(page.getByText("Keep practising this word")).toHaveCount(0);
-  f.setNext("active");
-  f.holdNext();
-  await page.getByRole("button",{name:"Retry",exact:true}).click();
-  await expect(page.getByRole("status")).toContainText("Loading");
-  await expect(page.getByText("Keep practising this word")).toHaveCount(0);
-  f.releaseNext();
-  await page.getByLabel("Your answer for the blank").fill("learner answer");
-  await page.getByRole("button",{name:"Check",exact:true}).click();
-  await expect(page.getByRole("heading",{name:"Not quite."})).toBeVisible();
-  await expect(page.getByText("0 of 2")).toBeVisible();
-  await expect(page.getByText("Keep practising this word")).toHaveCount(0);
-  f.setNext("completed");
-  await page.getByRole("button",{name:"Continue",exact:true}).click();
-  await expect(page.getByRole("heading",{name:"Keep practising this word"})).toBeVisible();
-  expect(f.calls.filter((c) => c.path.endsWith("/known-checks")).length).toBe(startCount);
-  expect(f.calls.filter((c) => c.path.endsWith("/answer")&&c.method==="POST")).toHaveLength(1);
-});
-
-for (const flow of ["Practice"] as const) {
- test("6B-1C "+flow+" browser reload reconciles durable original UUID (synthetic backend)",async({page})=>{
-  const f=await fixture(page);
-  await page.goto("/signin");await login(page,"A");
-  await nav(page,"Home").click(); // the Library was folded into Home
-  await page.getByRole("link",{name:"A private video",exact:true}).click();
-  await expect(page.getByRole("link",{name:"Practice",exact:true})).toHaveCount(0); await spaGo(page,"/library/videos/"+ITEM+"/known-check/"+LO);
-  f.loseNextReceipt();
-  await page.getByLabel("Your answer for the blank").fill("learner answer");
-  await page.getByRole("button",{name:"Check",exact:true}).click();
-  await expect(page.getByRole("button",{name:"Retry submission",exact:true})).toBeVisible();
-  const first=f.calls.filter(c=>c.path.endsWith("/answer")&&c.method==="POST");
-  expect(first).toHaveLength(1);
-  await page.reload();
-  await expect(page.getByRole("heading",{name:"Not quite."})).toBeVisible();
-  const attempts=f.calls.filter(c=>c.path.endsWith("/answer")&&c.method==="POST");
-  expect(attempts).toHaveLength(2);expect(attempts[1].body).toEqual(attempts[0].body);
-  expect(f.fakeAttemptCount()).toBe(1);
-  expect(await page.evaluate(()=>localStorage.getItem("deeplingo.pending-submissions.v1"))).toBeNull();
- });
-}
+// The known-check session screen left the web in restructure phase 2; its server-authority proofs (materialization
+// failures, a lost receipt replayed after reload) stay with the backend tests of the stored-session endpoints Flutter uses.

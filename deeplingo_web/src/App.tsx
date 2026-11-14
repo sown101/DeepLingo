@@ -1,4 +1,4 @@
-﻿import { lazy, useCallback, useMemo } from "react";
+import { lazy, useCallback, useMemo } from "react";
 import { Routes, Route, Navigate } from "react-router-dom";
 import { AuthProvider, useAuth } from "./app/AuthProvider";
 import { RequireAuth } from "./app/RequireAuth";
@@ -27,9 +27,10 @@ const WatchScreen = lazy(() =>
   import("./features/video/WatchScreen").then((m) => ({ default: m.WatchScreen })),
 );
 const ProgressScreen = lazy(() => import("./features/progress/ProgressScreen").then((m) => ({ default: m.ProgressScreen })));
-const QuickReviewScreen = lazy(() =>
-  import("./features/learningSession/ReviewScreen").then((m) => ({ default: m.ReviewScreen })),
+const ReviewSessionScreen = lazy(() =>
+  import("./features/review/ReviewSessionScreen").then((m) => ({ default: m.ReviewSessionScreen })),
 );
+const ReviewRedirect = lazy(() => import("./features/review/ReviewDecks").then((m) => ({ default: m.ReviewRedirect })));
 const WordListsScreen = lazy(() =>
   import("./features/words/WordListsScreen").then((m) => ({ default: m.WordListsScreen })),
 );
@@ -37,7 +38,6 @@ const WordListScreen = lazy(() =>
   import("./features/words/WordListScreen").then((m) => ({ default: m.WordListScreen })),
 );
 const WordSetScreen = lazy(() => import("./features/words/WordSetScreen").then((m) => ({ default: m.WordSetScreen })));
-const StudyRoute = lazy(() => import("./features/notebookStudy/StudyRoute").then((m) => ({ default: m.StudyRoute })));
 const MyWordsScreen = lazy(() =>
   import("./features/words/MyWordsScreen").then((m) => ({ default: m.MyWordsScreen })),
 );
@@ -46,10 +46,6 @@ const PrivacyScreen = lazy(() =>
 );
 const AccountScreen = lazy(() =>
   import("./features/account/AccountScreen").then((m) => ({ default: m.AccountScreen })),
-);
-
-const LearningSessionScreen = lazy(() =>
-  import("./features/learningSession/LearningSessionScreen").then((m) => ({ default: m.LearningSessionScreen })),
 );
 const AgentScreen = lazy(() => import("./features/companion/AgentScreen").then(module => ({ default: module.AgentScreen })));
 const LandingScreen = lazy(() => import("./features/landing/LandingScreen").then(module => ({ default: module.LandingScreen })));
@@ -111,16 +107,13 @@ function AppRoutesWithContainer() {
               <Route element={<AppShell />}>
                 <Route path="/home" element={<HomeScreen />} />
                 <Route path="/library/videos/:libraryItemId/watch" element={<WatchScreen />} />
-                <Route
-                  path="/library/videos/:libraryItemId/known-check/:learningObjectId"
-                  element={<LearningSessionScreen />}
-                />
                 <Route path="/words" element={<MyWordsScreen />} />
                 <Route path="/words/lists" element={<WordListsScreen />} />
                 <Route path="/words/lists/:listId" element={<WordListScreen />} />
                 <Route path="/words/sets/:setKey" element={<WordSetScreen />} />
-                <Route path="/notebook/:scope/:mode" element={<StudyRoute />} />
-                <Route path="/review/quick" element={<QuickReviewScreen />} />
+                <Route path="/review" element={<ReviewRedirect />} />
+                <Route path="/review/quick" element={<ReviewRedirect />} />
+                <Route path="/review/:language" element={<ReviewSessionScreen />} />
                 <Route path="/agent" element={<AgentScreen />} />
                 <Route path="/progress" element={<ProgressScreen />} />
                 <Route path="/account" element={<AccountScreen />} />

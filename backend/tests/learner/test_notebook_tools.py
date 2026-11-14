@@ -1,5 +1,4 @@
-"""The notebook's learner marks, flashcard memory rating, reference data and word speech."""
-from datetime import UTC, datetime, timedelta
+"""The notebook's learner marks, reference data and word speech (the memory rating is in tests/practice)."""
 from types import SimpleNamespace
 from uuid import uuid4
 
@@ -9,8 +8,6 @@ from app.modules.content.application.word_reference import WordReferenceError, W
 from app.modules.content.domain.pinyin import readable_pinyin
 from app.modules.learning.application.speaking_ports import SpeakingPracticeError
 from app.modules.learning.application.word_speech import WordSpeechService
-from app.modules.review.application.flashcard_rating import FlashcardRatingError, FlashcardRatingService
-from app.modules.review.domain.models import ReviewGrade
 
 
 @pytest.mark.parametrize("numbered,expected", [
@@ -19,54 +16,6 @@ from app.modules.review.domain.models import ReviewGrade
 ])
 def test_readable_pinyin(numbered, expected):
     assert readable_pinyin(numbered) == expected
-
-
-class FakeAdapter:
-    def __init__(self):
-        self.grades = []
-
-    def apply(self, *, review_state, grade, reviewed_at):
-        self.grades.append(grade)
-        updated = review_state.model_copy(update={
-            "version": review_state.version + 1, "due_at": reviewed_at + timedelta(days=3), "last_reviewed_at": reviewed_at,
-        })
-        return SimpleNamespace(review_state=updated)
-
-
-class FakeStore:
-    def __init__(self, *, eligible=True, statuses=("applied",)):
-        self.eligible, self.statuses, self.commits = eligible, list(statuses), []
-
-    def context(self, user_id, concept_id):
-        return {"eligible": self.eligible, "review_state": None}
-
-    def commit(self, user_id, concept_id, transition):
-        self.commits.append(transition)
-        return self.statuses.pop(0)
-
-
-@pytest.mark.parametrize("rating,grade", [
-    ("not_yet", ReviewGrade.AGAIN), ("unsure", ReviewGrade.HARD), ("remembered", ReviewGrade.GOOD),
-])
-def test_memory_rating_moves_the_schedule_with_its_own_provenance(rating, grade):
-    store, adapter = FakeStore(), FakeAdapter()
-    due = FlashcardRatingService(store=store, adapter=adapter).rate(uuid4(), uuid4(), rating)
-    assert adapter.grades == [grade]
-    assert store.commits[0]["event"]["provenance"] == "flashcard_memory"
-    assert store.commits[0]["create"] is True
-    assert due > datetime.now(UTC)
-
-
-def test_memory_rating_recomputes_after_a_conflict():
-    store = FakeStore(statuses=("conflict", "applied"))
-    FlashcardRatingService(store=store, adapter=FakeAdapter()).rate(uuid4(), uuid4(), "remembered")
-    assert len(store.commits) == 2
-
-
-def test_memory_rating_refuses_a_word_out_of_review():
-    with pytest.raises(FlashcardRatingError) as error:
-        FlashcardRatingService(store=FakeStore(eligible=False), adapter=FakeAdapter()).rate(uuid4(), uuid4(), "unsure")
-    assert error.value.status_code == 409
 
 
 class FakeDictionary:

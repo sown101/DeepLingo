@@ -70,15 +70,18 @@ def test_the_declared_level_is_read_for_the_asked_language():
 
 
 class _Catalog:
+    """The practice module's grammar overview: banks exist for one language only."""
+
     def __init__(self, language="en"):
         self.language = language
 
-    def catalog(self, user, level=None):
+    def overview(self, user_id, language, level=None):
+        if language != self.language:
+            return {"levels": [], "points": []}
         if level is None:
-            return {"language": self.language, "levels": ["A1", "A2"]}
-        points = {"A1": [{"correct_count": 2, "incorrect_count": 0}, {"correct_count": 0, "incorrect_count": 0}],
-                  "A2": [{"correct_count": 0, "incorrect_count": 1}]}[level]
-        return {"points": points}
+            return {"levels": ["A1", "A2"], "points": []}
+        points = {"A1": [{"attempts": 2}, {"attempts": 0}], "A2": [{"attempts": 1}]}[level]
+        return {"levels": ["A1", "A2"], "points": points}
 
 
 def test_grammar_counts_points_practised_at_least_once_across_levels():
@@ -86,5 +89,5 @@ def test_grammar_counts_points_practised_at_least_once_across_levels():
     assert (section.practised_points, section.total_points, section.practised_by_level) == (2, 3, {"A1": 1, "A2": 1})
 
 
-def test_grammar_of_a_language_the_learner_is_not_learning_is_unavailable():
+def test_grammar_of_a_language_without_approved_banks_is_unavailable():
     assert Grammar(_Catalog(language="zh")).grammar_summary(USER, "en") is None

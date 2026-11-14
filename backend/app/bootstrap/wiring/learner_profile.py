@@ -76,14 +76,14 @@ class Grammar:
         self.service = service
 
     def grammar_summary(self, user, language_code):
-        overview = self.service.catalog(user)
-        if overview["language"] != language_code:
+        overview = self.service.overview(user.id, language_code)
+        if not overview["levels"]:
             return None
         total = practised = 0
         by_level: dict[str, int] = {}
         for level in overview["levels"]:
-            points = self.service.catalog(user, level=level)["points"]
-            done = sum(1 for point in points if point["correct_count"] + point["incorrect_count"] > 0)
+            points = self.service.overview(user.id, language_code, level=level)["points"]
+            done = sum(1 for point in points if point["attempts"] > 0)
             by_level[level] = done
             practised += done
             total += len(points)
@@ -91,7 +91,7 @@ class Grammar:
 
 
 def get_learner_profile_snapshot_service() -> LearnerProfileSnapshotService:
-    from app.bootstrap.wiring.grammar_review import get_grammar_review_service
+    from app.bootstrap.wiring.practice import get_grammar_service
     from app.bootstrap.wiring.learner import get_agent_signals_service, get_video_coverage_service
     from app.modules.content.infrastructure.repositories.saved_concepts import SavedConceptRepository
     from app.modules.learner.infrastructure.user_language_preferences import UserLanguagePreferenceRepository
@@ -100,6 +100,6 @@ def get_learner_profile_snapshot_service() -> LearnerProfileSnapshotService:
         declared_level=DeclaredLevel(UserLanguagePreferenceRepository(client)),
         vocabulary=Vocabulary(get_video_coverage_service()),
         usage=Usage(SavedConceptRepository(client)),
-        grammar=Grammar(get_grammar_review_service()),
+        grammar=Grammar(get_grammar_service()),
         signals=Signals(get_agent_signals_service()),
     )

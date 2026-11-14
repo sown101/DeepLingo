@@ -18,8 +18,9 @@ contract is a failing test. Paths are relative to `backend/app`.
 | `modules/activity` | learning log (append-only, idempotent by client_event_id) and study requests; every flow records through `activity.contracts` |
 | `modules/learner` | profiles/preferences, targets (saved concepts, daily gate, usage ladder), word lists and bulk import, video coverage, companion memory |
 | `modules/assessment` | Attempts, deterministic grading, activity evidence policy, atomic application of the graded answer |
-| `modules/learning` | sessions/activities, activity generation/validation/persistence/execution, video learning (known check, example practice), speaking practice |
-| `modules/review` | review states/events, eligibility/scoring/selection, context/mapping/materialization, FSRS scheduling |
+| `modules/learning` | sessions/activities, activity generation/validation/persistence/execution, Quick review and the known check (stored sessions kept for the Flutter app), speaking practice |
+| `modules/review` | review states/events, the one FSRS grade mapping (`domain/grades.py`), FSRS scheduling, the due forecast |
+| `modules/practice` | the exercise engine (restructure phase 2): one generator and one grader per exercise type, review decks per language, grammar lessons/exercises/progress, and the thin Flutter adapters for memory-rating and grammar-review |
 
 Each module: `contracts.py` (public surface), `domain/`, `application/` (use cases,
 `ports.py`), `infrastructure/`, `api/`, optional `worker/`. Tests live in
@@ -44,7 +45,7 @@ Each module: `contracts.py` (public surface), `domain/`, `application/` (use cas
    composition; collaborators and configuration values arrive through constructors.
 7. **Value DAG.** `domain` and `contracts` import only modules below them:
    `identity`/`kernel` -> `activity` -> `content` -> `learner` -> `assessment` -> `learning` ->
-   `review`. Back-edges are `TYPE_CHECKING` annotations or ports.
+   `review` -> `practice`. Back-edges are `TYPE_CHECKING` annotations or ports.
 8. **Persistence.** Each repository lives in the module that owns its table. SQL RPCs
    are the authoritative boundary for atomicity, uniqueness, CAS, idempotency,
    fencing and multi-table commits. Grading, Evidence and FSRS math never move into SQL.
@@ -63,9 +64,10 @@ Each module: `contracts.py` (public surface), `domain/`, `application/` (use cas
 | content | reference catalog, Concept semantic identity, exact occurrences, Library, preparation, playback | `ContentIngestionService`, `CandidateResolutionService`, `LearningObjectEnrichmentService`, `LearningContentPreparationService`, `LearnerLibraryService`, `LibraryOccurrenceService` (trusted Library sentences for Quick review), `VideoPlaybackService`, `VideoWorkspaceService`, `ConceptInteractionService`, `LanguageCatalogService` | languages, channels, videos, video_transcripts, transcript_segments, segment_translations, romanization_systems, segment_romanizations, dictionary_entries, concepts, concept_dictionary_links, learning_objects, learner_videos, learner_video_workspaces, saved_concepts, learner_new_video_imports, example_sentences, corpus_sentences, video_work_intents (+ playback/claim views) |
 | learner | language profile/preferences, saved words and known marks, companion memory | `LearnerModelService`, `MyWordsService` | profiles, user_language_preferences, learner_companion_*, learner_known_concepts |
 | assessment | Attempts, deterministic grading (no AI), activity evidence policy, application coordination | `ActivityAnswerService` | attempts (with the grading columns; the assessments chain was dropped in B4.3) |
-| learning | sessions/activities, activity pipeline, known check, example practice, speaking practice | `ActivityContextService` (owner-checked trusted context; no generator), `ActivityGenerationService`, `ActivityValidationService`, `ActivityPersistenceService`, `ExecutionDeliveryService`, `VideoLearningSessionService`, `QuickReviewService`, `ShadowingPracticeService` | learning_sessions, session_activities |
+| learning | sessions/activities, activity pipeline, known check, speaking practice | `ActivityContextService` (owner-checked trusted context; no generator), `ActivityGenerationService`, `ActivityValidationService`, `ActivityPersistenceService`, `ExecutionDeliveryService`, `VideoLearningSessionService`, `QuickReviewService`, `ShadowingPracticeService` | learning_sessions, session_activities |
 | activity | learning log and study requests; bounded reads by language | `ActivityService` (`record` never raises) | learner_activity_log, learner_study_requests |
-| review | scheduling (FSRS) and the due forecast | `ReviewScheduler`, `ReviewForecastService` | review_states, review_events |
+| review | scheduling (FSRS), the one grade mapping, the due forecast | `ReviewScheduler`, `ReviewForecastService` | review_states (`language_code` = the deck), review_events |
+| practice | exercise generation and grading for words (flashcard, choice, listening, cloze, pronunciation, writing), decks per language, grammar from the approved banks (no FSRS) | `ReviewService` (due, answer: grade + FSRS at most once per card per pass + one log row in `v3.submit_review_answer`), `GrammarService` (overview, exercises, answer, lesson; redo list from `grammar_redo` requests; legacy grammar-review shapes) | learner_grammar_progress |
 
 Do not split Library, LLM or FSRS into standalone business modules.
 
@@ -84,6 +86,9 @@ Do not split Library, LLM or FSRS into standalone business modules.
 | Review -> Assessment | Attempt/Assessment/application reader ports to establish completion |
 | All API layers -> Identity | `identity.api.dependencies`; principal value via `identity.contracts` |
 | Graded answer -> many tables | one service-role atomic RPC (`submit_graded_attempt`), owned by assessment |
+| Practice -> Review | review values and the grade mapping via `review.contracts`; the FSRS adapter is passed in by `bootstrap/wiring/practice.py` |
+| Practice -> Content/Learner/Learning | word cards built from content repositories passed in by wiring; meaning-option helpers and speech parsing via `learning.contracts`; study requests through the activity service |
+| Review answer / grammar answer -> many tables | `v3.submit_review_answer` (state + event + log row + closing word requests) and `v3.record_grammar_answer` (log row + progress + closing `grammar_redo`), owned by practice |
 
 Assessment and Review interact both ways at the use-case level (Assessment needs
 review proposals; Review needs assessment completion); ports wired in bootstrap keep
@@ -108,7 +113,10 @@ S = server-authoritative values; L = learner-controlled inputs; F = forbidden cl
 | `POST .../{id}/lookup` | content (`api/playback.py`) | JWT + association; segment must belong to the video; 120 lookups/hour per learner | server-derived text of the selected span, longest dictionary unit, `word_lookup_sense_v1` choice among offered `sense_id`s, read-only | segment selector + code-point span | free text, invented senses, writes of any kind |
 | `GET/POST /me/words`, `DELETE /me/words/{concept_id}` | learner (`api/routes.py`), Concept resolution in content (`WordConceptService`) | JWT; lookup re-grounded in an owned segment, occurrence must be in an owned video, dictionary language must be learned | Concept (dictionary sense or the video's prepared Concept), saved/known list, mastery and next review (read) | source + selectors (span and offered `sense_id`, entry + sense, or occurrence) | `concept_id`, `list`/`known`, user IDs, mastery or review values |
 | `GET /me/dictionary/search` | content (`api/playback.py`) | JWT; shares the lookup rate limit | dictionary entries and senses, read-only | language + query text | writes of any kind |
-| `POST /learner/me/words/{concept_id}/practice` | learning (`api/routes.py`) | JWT + the learner saved the word; the example belongs to it | one deterministic "choose the meaning" activity on an ExampleSentence; answer key is the dictionary sense | none | options, answer, example choice |
+| `GET /learner/me/review/decks`, `GET /learner/me/review/{language}/due` | practice (`api/routes.py`) | JWT; saved, not known words of the caller in that language | due and new counts per language; the pass's cards with exercises built on the server, no answer keys | language, mode, optional chosen words | answer keys, schedule values |
+| `POST /learner/me/review/answers`, `POST /learner/me/review/answers/pronunciation`, `GET /learner/me/review/cards/{concept_id}/audio` | practice (`api/routes.py`) | JWT; the word must be the caller's saved word in that language | grade, FSRS grade and transition (once per card per pass), one log row; a retried `client_event_id` returns the stored result; audio chosen by concept id | `client_event_id`, `pass_id`, the shown option / typed text / own rating / WAV, hint flag, response time | correctness, grade, score, schedule values |
+| `GET /learner/me/grammar/{language}`, `GET .../exercises`, `POST /learner/me/grammar/answers`, `POST /learner/me/grammar/lessons` | practice (`api/routes.py`) | JWT; approved banks of the language and the profile's support language | lessons, exercises without keys, grading, progress per point, the redo list | exercise id, option id, `client_event_id` | correctness, explanations before answering |
+| `POST /learner/me/words/{concept_id}/memory-rating`, `GET /learner/me/grammar-review`, `POST /learner/me/grammar-review/answers` | practice (`api/routes.py`), thin adapters for the Flutter app | as above | the old response shapes, through the engine | rating / attempt id, option, bank hash | as above |
 | `POST .../{id}/known-checks` | learning (`api/routes.py`) | JWT + association; prepared, executable occurrence of that video | cloze (+ dictation) known-check session; `known` decided by `v3.mark_concept_known` from graded Attempts | `learning_object_id` | known claims, scores, activity choice |
 | `GET /learner/me/video-learning-sessions/{id}/next` (known checks, example practice; not Quick review) | learning (`api/routes.py`) | JWT + resource chain | selection, expected answers, progression | owned selectors | score, type/Concept selection, completion |
 | `GET /learner/me/session-activities/{id}/execute` | learning | JWT | owned server-materialized payload | selector | hidden expected answers |
@@ -127,6 +135,7 @@ S = server-authoritative values; L = learner-controlled inputs; F = forbidden cl
 Retired and not mounted (404): `/learner/me/planner/*`, `/learner/me/relevance/*`,
 `/learner/me/review-candidates/*`, `/learner/me/skills`, `/learner/me/review-queue`, `/learner/me/review-sessions*`, `POST .../{id}/learning-sessions` (B3, 2026-10-26), activity generate/validate/persist proof routes,
 `POST /learner/me/session-activities/{id}/attempts` and `POST /learner/me/attempts/{id}/assess` (B4.2, 2026-10-26), numbered `/learner/me/attempts` create, and all non-V3 legacy routes.
+Removed in restructure phase 2 (2026-11-14; no client called it): `POST /learner/me/words/{concept_id}/practice` (example practice).
 Removed in the M1 lean pass (D3, 2026-10-20; no client, script, runbook or CI caller): `/me`,
 `/profile`, `/language-preferences`, `GET /learner/me`, `GET /learner/me/preferences`,
 `PUT /learner/me/preferences/{code}`, `/learner/me/concepts/{id}/mastery`, `/learner/me/review-states/{id}`,

@@ -8,8 +8,7 @@ import { Mascot } from "../../design/Mascot";
 import { T, useT, tr } from "../../i18n/i18n";
 import { useModalDialog } from "../../lib/modalA11y";
 import { dueWords } from "../home/HomeEvidence";
-import { ReviewSetupSheet } from "../notebookStudy/ReviewSetupSheet";
-import type { StudyWord } from "../notebookStudy/studyTypes";
+import { ReviewDecks } from "../review/ReviewDecks";
 import { listErrorCode, type ListSummary } from "./listsModels";
 import type { WordSet } from "./notebookApi";
 import type { MyWord } from "./wordsModels";
@@ -57,11 +56,12 @@ export function WordListsScreen() {
   return (
     <section className="shelf-page">
       <h1 className="sr-only"><T>Notebooks</T></h1>
-      {tab === "grammar" ? <GrammarShelf toggle={toggle} /> : (
+      {tab === "grammar" ? <GrammarShelf toggle={toggle} language={language} /> : (
         <div className="shelf-grid">
           <div className="shelf-col">
             {toggle}
-            <WordChart words={wordsQuery.data?.words ?? null} failed={wordsQuery.isError} onRetry={() => void wordsQuery.refetch()} />
+            <WordChart words={wordsQuery.data?.words ?? null} language={language} failed={wordsQuery.isError} onRetry={() => void wordsQuery.refetch()} />
+            <ReviewDecks />
             <Link className="shelf-banner" to="/agent?mode=voice&entry=home">
               <Mascot state="listen" />
               <strong><T>Practise with Tata</T></strong>
@@ -90,13 +90,6 @@ export function WordListsScreen() {
   );
 }
 
-function toStudyWord(word: MyWord): StudyWord {
-  return {
-    conceptId: word.conceptId, languageCode: word.languageCode, text: word.text, traditional: word.traditional,
-    reading: word.reading, gloss: word.gloss, note: word.note, favorite: word.favorite,
-  };
-}
-
 function statusCounts(words: MyWord[]) {
   const count = (test: (word: MyWord) => boolean) => words.filter(test).length;
   return [
@@ -120,11 +113,10 @@ function ringBackground(parts: { tone: string; n: number }[], total: number): st
   return `conic-gradient(${stops.join(",")})`;
 }
 
-function WordChart({ words, failed, onRetry }: { words: MyWord[] | null; failed: boolean; onRetry: () => void }) {
+function WordChart({ words, language, failed, onRetry }: { words: MyWord[] | null; language: string | null; failed: boolean; onRetry: () => void }) {
   const t = useT();
   const navigate = useNavigate();
   const [view, setView] = useState<"bar" | "donut">("bar");
-  const [reviewing, setReviewing] = useState(false);
 
   if (failed) {
     return <section className="shelf-card" role="alert">
@@ -171,11 +163,10 @@ function WordChart({ words, failed, onRetry }: { words: MyWord[] | null; failed:
         </div>
       </div>
     )}
-    <button type="button" className="shelf-due" disabled={due.length === 0} onClick={() => setReviewing(true)}>
+    <button type="button" className="shelf-due" disabled={due.length === 0 || !language} onClick={() => navigate(`/review/${encodeURIComponent(language ?? "")}`)}>
       <T>Review now</T>{" "}<b>{due.length}</b>{" "}<T>words</T>
       <Mascot state="happy" />
     </button>
-    {reviewing ? <ReviewSetupSheet scope="all" words={due.map(toStudyWord)} preselected={due.map(word => word.conceptId)} onClose={() => setReviewing(false)} /> : null}
   </section>;
 }
 

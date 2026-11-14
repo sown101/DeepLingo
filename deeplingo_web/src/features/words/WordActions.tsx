@@ -7,18 +7,15 @@ import type { SaveWordRequest } from "./wordsApi";
 import { aboveLevelNotice, type AboveLevelNotice } from "./wordsModels";
 import { T, tr, useT } from "../../i18n/i18n";
 
-// "Add to my words" and, for a prepared occurrence, "I know this". Saving sends
-// selectors only; "I know this" opens a short check that the server grades. A word above the
+// "Add to my words". Saving sends selectors only. A word above the
 // learner's declared level asks for one confirmation before it is added (L1a).
 // With `notebookLanguage`, the learner also picks notebooks of that language: All words is always
 // included, and the saved word is then added to each chosen notebook.
 export function WordActions({
   save,
-  knownCheckPath,
   notebookLanguage,
 }: {
   save: SaveWordRequest;
-  knownCheckPath?: string;
   notebookLanguage?: string;
 }) {
   const t = useT();
@@ -74,11 +71,6 @@ export function WordActions({
         >
           {saved ? (saved.list === "known" ? <T>Already known</T> : <T>Saved to my words</T>) : mutation.isPending ? <T>Saving…</T> : addLabel}
         </button>
-        {knownCheckPath ? (
-          <Link className="dl-btn dl-btn--plain" to={knownCheckPath}>
-            <T>I know this</T>
-          </Link>
-        ) : null}
       </div>
       {saved && chosen.length && !notebookFailed ? <p className="small muted" role="status"><T n={chosen.length}>{"Also added to {n} notebooks."}</T></p> : null}
       {saved && notebookFailed ? <p className="error" role="alert"><T>Saved to my words, but not to every notebook. Add it from the notebook.</T></p> : null}

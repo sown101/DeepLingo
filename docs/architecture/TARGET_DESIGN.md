@@ -118,6 +118,14 @@ người khác không đọc được; tool agent trả đúng ngôn ngữ và c
 
 ## 5. Giai đoạn 2 — Sổ tay và một engine ôn tập
 
+**Trạng thái (2026-11-14): code written, tested locally; migration đã áp lên dev.** Đã làm: module `practice`
+(sinh/chấm sáu loại bài, bộ thẻ theo ngôn ngữ, `v3.submit_review_answer`, ngữ pháp với `learner_grammar_progress`
+và "Cần làm lại"), quy đổi điểm một chỗ (`review/domain/grades.py`), các màn web mới, xóa các màn web liệt kê
+dưới đây. **Còn lại:** backend `quick_review`, `execution`, `generation`, `activity_builders`, `activity_checks`,
+`video_learning` (known-check), `assessment` và các hàm SQL phiên **chưa xóa** vì app Flutter còn gọi các endpoint
+phiên lưu; chỉ `example_practice` (không client nào gọi) và dịch vụ đánh giá flashcard/ôn ngữ pháp cũ đã bỏ. Bảng
+`learning_sessions`, `session_activities`, `attempts` giữ tới khi Flutter đổi.
+
 **Mục tiêu.** Thay bốn đường ôn (Quick review, notebook study, grammar review, known-check) bằng
 một engine; sổ tay có hai phần Từ vựng và Ngữ pháp.
 

@@ -11,21 +11,17 @@ from app.modules.activity.contracts import ActivityEntry
 from app.modules.assessment.domain.attempt_submission import AttemptSubmission
 from app.modules.identity.contracts import CurrentUser
 from app.modules.learning.application import realtime as realtime_module
-from app.modules.learning.application.grammar_review import GrammarAnswerRequest
 from app.modules.learning.application.practice_log import LookupEventRequest
 from app.modules.learning.application.region_questions import RegionQuestionAnswerRequest
 from app.modules.learning.application.word_speech import WordSpeechService
 from app.modules.learning.domain.companion import CompanionEntry
-from app.modules.review.application.flashcard_rating import FlashcardRatingService
 from app.modules.review.domain.models import ReviewMode
 from tests.activity.fakes import BrokenLog, make_activity
 from tests.assessment.answer_fakes import ACTIVITY_ID, CONCEPT_ID, USER_A, current_user, make_answer_service, mcq_activity
 from tests.assessment.test_answer_service import QUICK_GOAL, quick_activity, submit
 from tests.learner.test_my_words import concept, me, service as my_words_service
-from tests.learner.test_notebook_tools import FakeAdapter, FakeStore
 from tests.learning.test_companion import ITEM_ID, USER, make_service as make_companion
 from tests.learning.test_companion import speech as companion_speech
-from tests.learning.test_grammar_review import request as grammar_request, setup as grammar_setup  # noqa: F401
 from tests.learning.test_practice_log import ITEM_ID as LOG_ITEM, OWNER, SENTENCE, dictation, log_service
 from tests.learning.test_realtime_companion import FakeChannel, auth, run, service as live_service, start
 from tests.learning.test_region_questions import ITEM as REGION_ITEM, OWNER as REGION_OWNER, QUESTION, SEGMENT, TRACK, make as make_region
@@ -108,25 +104,24 @@ def test_saving_a_word_logs_one_row_however_often_it_is_saved():
 
 @pytest.mark.parametrize("rating,outcome", [("remembered", "correct"), ("unsure", "partial"), ("not_yet", "incorrect")])
 def test_a_flashcard_rating_logs_one_row_and_a_retried_event_id_adds_none(rating, outcome):
-    activity, log, _, _ = make_activity()
-    word, event = uuid4(), uuid4()
-    service = FlashcardRatingService(store=FakeStore(statuses=("applied", "applied")), adapter=FakeAdapter(),
-                                     learning_log=activity, concept_language=lambda concept_id: "zh")
-    service.rate(OWNER, word, rating, event)
-    service.rate(OWNER, word, rating, event)
-    row = only(log, "flashcard")
-    assert (row.outcome, row.language_code, row.item_id, row.source_type) == (outcome, "zh", str(word), "review_deck")
+    from tests.practice.fakes import USER as REVIEWER, make_review, word
+    card = word("你好", "zh", meaning="xin chào")
+    env = make_review([card])
+    env.service.rate_memory(REVIEWER, card.concept_id, rating, "event-1")
+    env.service.rate_memory(REVIEWER, card.concept_id, rating, "event-1")
+    row = only(env.log, "flashcard")
+    assert (row.outcome, row.language_code, row.item_id, row.source_type) == (outcome, "zh", str(card.concept_id),
+                                                                              "review_deck")
 
 
 def test_a_flashcard_rating_that_is_refused_logs_nothing():
-    from app.modules.review.application.flashcard_rating import FlashcardRatingError
-    activity, log, _, _ = make_activity()
-    service = FlashcardRatingService(store=FakeStore(eligible=False), adapter=FakeAdapter(), learning_log=activity,
-                                     concept_language=lambda concept_id: "en")
-    with pytest.raises(FlashcardRatingError):
-        service.rate(OWNER, uuid4(), "unsure")
-    assert log.entries == []
-
+    from app.modules.practice.application.review import PracticeError
+    from tests.practice.fakes import USER as REVIEWER, make_review, word
+    card = word("leave", meaning="rời đi")
+    env = make_review([card], save=False)
+    with pytest.raises(PracticeError):
+        env.service.rate_memory(REVIEWER, card.concept_id, "unsure", "event-2")
+    assert env.log.entries == []
 
 def test_a_dictionary_pronunciation_attempt_logs_its_band(shadowing):  # noqa: F811
     from tests.learning.test_speaking_services_and_api import speech as audio
@@ -166,18 +161,19 @@ def test_a_wrong_cloze_answer_logs_an_incorrect_cloze_row():
     assert (row.outcome, row.score) == ("incorrect", 0.0) and ACTIVITY_ID and current_user()
 
 
-def test_a_grammar_answer_logs_the_point_once_per_attempt(grammar_setup):  # noqa: F811
-    user, bank, store, service = grammar_setup
-    activity, log, _, _ = make_activity()
-    service.learning_log = activity
-    body = grammar_request(bank)
-    service.answer(user, body)
-    service.answer(user, body)  # the same attempt id again
-    row = only(log, "grammar_exercise")
+def test_a_grammar_answer_logs_the_point_once_per_attempt():
+    from app.modules.content.domain.grammar_bank import GrammarBank
+    from tests.content.test_grammar_bank import approved
+    from tests.practice.fakes import USER as STUDENT, make_grammar
+    bank = GrammarBank.model_validate(approved())
+    env = make_grammar([bank])
+    question = bank.points[0].questions[0]
+    for _ in range(2):  # the same attempt id again
+        env.service.answer(STUDENT, "en", exercise_id=question.id, option_id="a", client_event_id="attempt-1")
+    row = only(env.log, "grammar_exercise")
     assert (row.item_type, row.item_id, row.language_code, row.user_id) == (
-        "grammar_point", bank.points[0].key, "en", user.id)
+        "grammar_point", bank.points[0].key, "en", STUDENT)
     assert row.outcome in ("correct", "incorrect")
-
 
 # --- Speaking -------------------------------------------------------------------------------------------------
 

@@ -36,3 +36,11 @@ from app.modules.learning.application.persistence import (
 )
 from app.modules.learning.application.validation import ActivityValidationError
 from app.modules.learning.domain.audio_context import resolve_source_audio_context
+from app.modules.learning.domain.quick_review import (
+    QuickReviewQuestionUnavailable,
+    pick_meaning_distractors,
+    plain_dictionary_example,
+    usable_distractor_meaning,
+)
+from app.modules.learning.application.speaking_ports import SpeakingPracticeError
+from app.modules.learning.domain.speech_audio import SpeechAudioError, parse_wav
