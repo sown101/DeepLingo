@@ -6,7 +6,7 @@ from datetime import UTC, datetime, timedelta
 from typing import Protocol
 from uuid import UUID
 
-from app.modules.progress.domain.models import WINDOW_DAYS, CardRow, LogRow, ProgressView, as_utc, build_progress
+from app.modules.progress.domain.models import WINDOW_DAYS, CardRow, LogRow, ProgressView, PronunciationRow, as_utc, build_progress
 
 MAX_UTC_OFFSET_MINUTES = 14 * 60
 
@@ -21,6 +21,10 @@ class ProgressStore(Protocol):
         ...
 
     def card_rows(self, *, user_id: UUID, language_code: str | None) -> list[CardRow]: ...
+
+    def pronunciation_rows(self, *, user_id: UUID, language_code: str | None, since: datetime) -> list[PronunciationRow]:
+        """The learner's own scored practices since `since`, oldest first, capped."""
+        ...
 
     def languages(self, *, user_id: UUID) -> list[str]:
         """The languages the learner studies."""
@@ -40,7 +44,8 @@ class ProgressService:
         languages = self.store.languages(user_id=user_id)
         rows = self.store.log_rows(user_id=user_id, language_code=language, since=since)
         cards = self.store.card_rows(user_id=user_id, language_code=language)
+        scores = self.store.pronunciation_rows(user_id=user_id, language_code=language, since=since)
         # A language the learner has data in but no preference row for still appears in the filter.
         extra = sorted({row.language_code for row in rows} | {card.language_code for card in cards})
         return build_progress(rows, cards, languages + [code for code in extra if code not in languages],
-                              language=language, now=now, utc_offset_minutes=utc_offset_minutes)
+                              language=language, now=now, utc_offset_minutes=utc_offset_minutes, pronunciation=scores)

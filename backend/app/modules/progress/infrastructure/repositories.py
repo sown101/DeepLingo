@@ -4,13 +4,13 @@ from __future__ import annotations
 from datetime import datetime
 from uuid import UUID
 
-from app.modules.progress.domain.models import CardRow, LogRow
+from app.modules.progress.domain.models import CardRow, LogRow, PronunciationRow
 from app.platform.persistence import V3Repository
 
 PAGE = 1000  # the most rows one request returns
 MAX_LOG_ROWS = 20000
 MAX_CARD_ROWS = 20000
-_COLUMNS = ("language_code,kind,outcome,score,occurred_at,item_type,item_id,source_type,source_id,"
+_COLUMNS = ("language_code,kind,outcome,occurred_at,item_type,item_id,source_type,source_id,"
             "seconds:detail->>seconds")
 
 
@@ -21,6 +21,13 @@ def _time(value) -> datetime:
 def _seconds(value) -> int | None:
     try:
         return max(0, int(float(value))) if value is not None else None
+    except (TypeError, ValueError):
+        return None
+
+
+def _score(value) -> float | None:
+    try:
+        return float(value) if value is not None else None
     except (TypeError, ValueError):
         return None
 
@@ -44,7 +51,7 @@ class ProgressRepository(V3Repository):
                 query = query.eq("language_code", language_code)
             return query.order("occurred_at", desc=True).order("id")
         return [LogRow(language_code=row["language_code"], kind=row["kind"], outcome=row["outcome"],
-                       occurred_at=_time(row["occurred_at"]), score=row.get("score"), item_type=row.get("item_type"),
+                       occurred_at=_time(row["occurred_at"]), item_type=row.get("item_type"),
                        item_id=row.get("item_id"), source_type=row.get("source_type"),
                        source_id=row.get("source_id"), seconds=_seconds(row.get("seconds")))
                 for row in self._pages(build, MAX_LOG_ROWS)]
@@ -66,6 +73,21 @@ class ProgressRepository(V3Repository):
         return [CardRow(language_code=row["language_code"], state=row["fsrs_state"],
                         due_at=_time(row["due_at"]) if row.get("due_at") else None)
                 for row in self._pages(build, MAX_CARD_ROWS)]
+
+    def pronunciation_rows(self, *, user_id: UUID, language_code: str | None, since: datetime) -> list[PronunciationRow]:
+        """Average scores and weak words per practice; never audio or what was said."""
+        def build():
+            query = (self.client.schema(self.schema).table("learner_pronunciation_scores")
+                     .select("occurred_at,pronunciation,accuracy,fluency,completeness,prosody,weak_words")
+                     .eq("user_id", str(user_id)).gte("occurred_at", since.isoformat()))
+            if language_code is not None:
+                query = query.eq("language_code", language_code)
+            return query.order("occurred_at").order("id")
+        return [PronunciationRow(occurred_at=_time(row["occurred_at"]), pronunciation=_score(row.get("pronunciation")),
+                                 accuracy=_score(row.get("accuracy")), fluency=_score(row.get("fluency")),
+                                 completeness=_score(row.get("completeness")), prosody=_score(row.get("prosody")),
+                                 weak_words=tuple(str(word) for word in row.get("weak_words") or ()))
+                for row in self._pages(build, MAX_LOG_ROWS)]
 
     def languages(self, *, user_id: UUID) -> list[str]:
         rows = (self.client.schema(self.schema).table("user_language_preferences").select("language_code")

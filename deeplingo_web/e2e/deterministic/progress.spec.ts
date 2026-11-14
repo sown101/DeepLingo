@@ -13,8 +13,11 @@ const ALL = progressBody({
     { language_code: "zh", total: 3, due: 1, new: 1, learning: 0, review: 2, relearning: 0 },
   ],
   accuracy: [{ kind: "choice", attempts: 4, correct: 3, accuracy: 75 }, { kind: "cloze", attempts: 2, correct: 1, accuracy: 50 }],
-  pronunciation: [{ date: "2026-11-12", score: 70, attempts: 2 }, { date: "2026-11-13", score: 82.4, attempts: 1 }],
-  grammar: { learned: 4, done_correctly: 3 }, regions_completed: 5, speaking: { sessions: 2, minutes: 12.5 },
+  pronunciation: [
+    { date: "2026-11-12", pronunciation: 70, accuracy: 66, fluency: 74, completeness: 90, prosody: null, sessions: 2 },
+    { date: "2026-11-13", pronunciation: 82.4, accuracy: 80, fluency: 85, completeness: 95, prosody: 70, sessions: 1 }],
+  weak_words: ["water", "three"],
+  grammar: { learned: 4, done_correctly: 3 }, regions_completed: 5, speaking: { sessions: 2, minutes: 12.5, weeks: [{ week_start: "2026-11-09", minutes: 12.5 }] },
 });
 const CHINESE = progressBody({
   language: "zh", languages: ["en", "zh"],
@@ -57,6 +60,10 @@ test("Progress shows the learner's numbers and filters them by language", async 
   await expect(page.getByRole("region", { name: "Grammar" })).toContainText("4");
   await expect(page.getByRole("region", { name: "Video" })).toContainText("5");
   await expect(page.getByRole("table", { name: "Pronunciation scores by day" })).toContainText("2026-11-13");
+  await expect(page.getByRole("region", { name: "Pronunciation" }).locator(".progress-metric")).toHaveCount(6); // five scores and sessions
+  await expect(page.getByRole("region", { name: "Pronunciation" })).toContainText("water");
+  await expect(page.getByRole("region", { name: "Speaking per week" }).locator(".progress-bars i")).toHaveCount(12);
+  await expect(page.getByRole("region", { name: "Activity over time" }).locator(".progress-bars i")).toHaveCount(30);
   expect(asked).toEqual([null]);
 
   const filter = page.getByRole("group", { name: "Language" });

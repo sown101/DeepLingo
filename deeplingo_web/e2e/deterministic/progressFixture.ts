@@ -7,8 +7,8 @@ export function progressBody(overrides: Record<string, unknown> = {}) {
     language: null, languages: ["en"], utc_offset_minutes: 0, window_days: 365,
     streak: { current: heatmap.length ? 3 : 0, longest: heatmap.length ? 3 : 0, active_days: heatmap.length },
     heatmap,
-    cards: [], accuracy: [], pronunciation: [], grammar: { learned: 0, done_correctly: 0 },
-    regions_completed: 0, speaking: { sessions: 0, minutes: 0 },
+    cards: [], accuracy: [], pronunciation: [], weak_words: [], grammar: { learned: 0, done_correctly: 0 },
+    regions_completed: 0, speaking: { sessions: 0, minutes: 0, weeks: [] },
     ...overrides,
   };
 }

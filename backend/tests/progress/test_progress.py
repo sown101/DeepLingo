@@ -13,7 +13,7 @@ from app.modules.assessment.application.activity_calendar import ActivityCalenda
 from app.modules.identity.api.dependencies import require_authenticated_user
 from app.modules.identity.contracts import CurrentUser
 from app.modules.progress.application.service import ProgressError, ProgressService
-from app.modules.progress.domain.models import CardRow, LogRow
+from app.modules.progress.domain.models import CardRow, LogRow, PronunciationRow
 from app.modules.progress.infrastructure.repositories import PAGE, ProgressRepository
 
 PREFIX = "/api/v1/v3"
@@ -34,8 +34,11 @@ class Store:
     """The log and the cards of two learners; reads filter by learner and language like the real queries."""
 
     def __init__(self, rows: dict[UUID, list[LogRow]], cards: dict[UUID, list[CardRow]] | None = None,
-                 languages: dict[UUID, list[str]] | None = None):
-        self.rows, self.cards, self.langs = rows, cards or {}, languages or {}
+                 languages: dict[UUID, list[str]] | None = None, scores: dict[UUID, list[tuple[str, PronunciationRow]]] | None = None):
+        self.rows, self.cards, self.langs, self.scores = rows, cards or {}, languages or {}, scores or {}
+
+    def pronunciation_rows(self, *, user_id, language_code, since):
+        return [r for code, r in self.scores.get(user_id, []) if language_code in (None, code) and r.occurred_at >= since]
 
     def log_rows(self, *, user_id, language_code, since):
         return [r for r in self.rows.get(user_id, []) if language_code in (None, r.language_code) and r.occurred_at >= since]
@@ -107,9 +110,8 @@ def test_cards_by_fsrs_state_per_deck_with_the_due_ones():
 
 
 def test_pronunciation_per_day_grammar_regions_and_speaking_minutes():
-    rows = [row(0, "pronunciation", "correct", score=80), row(0, "shadowing", "partial", score=60,
-                                                              source_type="video_region", source_id="r1"),
-            row(1, "pronunciation", "correct", score=90),
+    rows = [row(0, "pronunciation", "correct"), row(0, "shadowing", "partial", source_type="video_region", source_id="r1"),
+            row(1, "pronunciation", "correct"),
             row(2, "grammar_lesson", "done", item_type="grammar_point", item_id="g1"),
             row(2, "grammar_lesson", "done", item_type="grammar_point", item_id="g2"),
             row(2, "grammar_exercise", "incorrect", item_type="grammar_point", item_id="g1"),
@@ -120,11 +122,28 @@ def test_pronunciation_per_day_grammar_regions_and_speaking_minutes():
             row(4, "speaking_session", "done", seconds=150), row(5, "speaking_session", "done", seconds=90),
             row(5, "speaking_session", "done")]
     view = service(Store({USER: rows})).progress(USER, language=None)
-    assert [(p.date, p.score, p.attempts) for p in view.pronunciation] == [
-        (date(2026, 11, 13), 90.0, 1), (date(2026, 11, 14), 70.0, 2)]
     assert (view.grammar.learned, view.grammar.done_correctly) == (2, 1)
     assert view.regions_completed == 2
     assert (view.speaking.sessions, view.speaking.minutes) == (3, 4.0)
+    assert [(w.week_start, w.minutes) for w in view.speaking.weeks] == [(date(2026, 11, 9), 4.0)]
+
+
+def score(days_ago: int, pronunciation: float, accuracy: float, fluency: float, completeness=None, prosody=None,
+          weak=()) -> PronunciationRow:
+    return PronunciationRow(at(days_ago), pronunciation, accuracy, fluency, completeness, prosody, tuple(weak))
+
+
+def test_pronunciation_is_averaged_per_day_with_every_metric_and_the_weakest_words_are_ranked():
+    scores = [("en", score(0, 80, 70, 90, 100, 60, ["water", "three"])), ("en", score(0, 60, 50, 70, None, None, ["water"])),
+              ("zh", score(1, 90, 85, 95, 100, None, ["shui", "san"])), ("en", score(500, 10, 10, 10))]
+    store = Store({USER: []}, scores={USER: scores, OTHER: [("en", score(0, 1, 1, 1, weak=["secret"]))]})
+    view = service(store).progress(USER, language=None)
+    assert [d.model_dump(mode="json") for d in view.pronunciation] == [
+        {"date": "2026-11-13", "pronunciation": 90.0, "accuracy": 85.0, "fluency": 95.0, "completeness": 100.0, "prosody": None, "sessions": 1},
+        {"date": "2026-11-14", "pronunciation": 70.0, "accuracy": 60.0, "fluency": 80.0, "completeness": 100.0, "prosody": 60.0, "sessions": 2}]
+    assert view.weak_words == ["water", "san", "shui", "three"]
+    english = service(store).progress(USER, language="en")
+    assert [d.sessions for d in english.pronunciation] == [2] and english.weak_words == ["water", "three"]
 
 
 def test_only_the_callers_rows_are_read():
@@ -209,13 +228,19 @@ def test_the_repository_names_the_learner_on_every_query_and_pages_past_one_thou
             "seconds": "90"} for _ in range(PAGE + 5)]
     cards = [{"language_code": "en", "fsrs_state": "review", "due_at": stamp}]
     prefs = [{"language_code": "zh"}, {"language_code": "en"}, {"language_code": "zh"}]
-    client = Client({"learner_activity_log": log, "review_states": cards, "user_language_preferences": prefs})
+    scores = [{"occurred_at": stamp, "pronunciation": "81.5", "accuracy": 70, "fluency": 90, "completeness": None,
+               "prosody": None, "weak_words": ["water"]}]
+    client = Client({"learner_activity_log": log, "review_states": cards, "user_language_preferences": prefs,
+                     "learner_pronunciation_scores": scores})
     repo = ProgressRepository(client)
     rows = repo.log_rows(user_id=USER, language_code="en", since=NOW - timedelta(days=366))
     assert len(rows) == PAGE + 5 and rows[0].seconds == 90
     assert repo.card_rows(user_id=USER, language_code=None)[0].state == "review"
     assert repo.languages(user_id=USER) == ["zh", "en"]
     assert client.calls.count(("eq", ("user_id", str(USER)))) == 4  # two log pages, cards, languages
+    found = repo.pronunciation_rows(user_id=USER, language_code="en", since=NOW - timedelta(days=366))
+    assert found[0].pronunciation == 81.5 and found[0].prosody is None and found[0].weak_words == ("water",)
+    assert client.calls.count(("eq", ("user_id", str(USER)))) == 5
     assert ("eq", ("language_code", "en")) in client.calls
 
 
