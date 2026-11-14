@@ -10,10 +10,12 @@ import { T, useT } from "../../i18n/i18n";
 // element that opened it. The sheet never mutates learner state; "Add to my words" is only a practice-priority request.
 export function ConceptSheet({
   libraryItemId,
+  regionId,
   learningObjectId,
   onClose,
 }: {
   libraryItemId: string;
+  regionId?: string;
   learningObjectId: string;
   onClose: () => void;
 }) {
@@ -106,7 +108,7 @@ export function ConceptSheet({
           </dl>
         ) : null}
         {conceptQuery.data ? (
-          <WordActions save={{ source: "occurrence", library_item_id: libraryItemId, learning_object_id: learningObjectId }} />
+          <WordActions save={{ source: "occurrence", library_item_id: libraryItemId, learning_object_id: learningObjectId, region_id: regionId }} />
         ) : null}
       </div>
     </div>

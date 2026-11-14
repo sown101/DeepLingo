@@ -40,6 +40,11 @@ export interface StudyRegionView {
   preparation: RegionPreparationView | null;
 }
 
+// The id the server logs a study part under: its first and last sentence (same text on both sides).
+export function regionIdOf(region: { start_segment_id: string; end_segment_id: string }): string {
+  return `${region.start_segment_id.toLowerCase()}_${region.end_segment_id.toLowerCase()}`;
+}
+
 // Still being prepared on the server: worth reading again shortly.
 export function preparationInProgress(preparation: RegionPreparationView | null | undefined): boolean {
   return preparation?.status === "pending" || preparation?.status === "processing";

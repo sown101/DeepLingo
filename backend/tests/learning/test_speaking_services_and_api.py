@@ -209,7 +209,7 @@ class FakeShadowing:
     def __init__(self):
         self.calls = []
 
-    def assess(self, user, library_item_id, segment_id, audio):
+    def assess(self, user, library_item_id, segment_id, audio, region_id=None):
         self.calls.append((user.id, library_item_id, segment_id, audio.duration_ms))
         if segment_id.int == 0:
             raise SpeakingPracticeError("not_found", "segment_not_found", "Sentence not found.")

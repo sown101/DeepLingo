@@ -47,6 +47,7 @@ def v3_routers() -> list[tuple[APIRouter, str]]:
     from app.modules.learning.api.speaking import router as v3_speaking_router
     from app.modules.learning.api.practice_log import router as v3_practice_log_router
     from app.modules.learning.api.region_questions import router as v3_region_questions_router
+    from app.modules.learning.api.region_result import router as v3_region_result_router
     from app.modules.learning.api.study_plan import router as v3_study_plan_router
     from app.modules.learning.api.realtime import router as v3_realtime_router
     from app.modules.review.api.routes import router as review_router
@@ -64,6 +65,7 @@ def v3_routers() -> list[tuple[APIRouter, str]]:
         (v3_speaking_router, "v3 Speaking Practice"),
         (v3_practice_log_router, "v3 Practice Log"),
         (v3_region_questions_router, "v3 Region Questions"),
+        (v3_region_result_router, "v3 Region Result"),
         (v3_study_plan_router, "v3 Study Plan"),
         (v3_realtime_router, "v3 Realtime Companion"),
         (activity_router, "v3 Activity"),

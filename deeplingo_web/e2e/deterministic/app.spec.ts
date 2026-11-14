@@ -454,7 +454,8 @@ test.describe("deterministic browser gate — signed in", () => {
       return json(route, { library_item_id: LIB_ID, position_ms: null, region: selected ? region : null, updated_at: null });
     });
     await page.route("**" + API + "/learner/me/words", (route) => {
-      expect(route.request().postDataJSON()).toEqual({ source: "occurrence", library_item_id: LIB_ID, learning_object_id: LO_ID });
+      expect(route.request().postDataJSON()).toEqual({ source: "occurrence", library_item_id: LIB_ID, learning_object_id: LO_ID,
+        region_id: `${SEG_ID}_${SEG_ID}` });
       return json(route, { concept_id: CONCEPT_ID, language_code: "en", text: "elephant", kind: "word",
         gloss: "con voi", list: "saved", saved: true, save_source: "occurrence" });
     });
@@ -464,12 +465,12 @@ test.describe("deterministic browser gate — signed in", () => {
       practised = true;
       return json(route, { status: "created" });
     });
-    await page.route("**/session-summary", (route) => {
+    await page.route(/\/regions\/[^/]+\/result$/, (route) => {
       expect(practised).toBe(true);
-      return json(route, { id: route.request().postDataJSON().id, status: "created", part: region,
-        completed: true, dictation_sentences: 1, dictation_words_right: 0, dictation_words_total: 10,
-        dictation_hints: 0, shadowing_sentences: 0, questions_answered: 0, questions_right: 0,
-        lookups: 0, looked_up: [], companion_turns: 0, next_part: null });
+      return json(route, { region_id: route.request().url().split("/regions/")[1].split("/")[0], practised: true,
+        dictation_attempts: 1, dictation_sentences: 1, dictation_accuracy: 0, shadowing_attempts: 0,
+        shadowing_sentences: 0, shadowing_average: null, questions_answered: 0, questions_correct: 0,
+        lookups: 0, words_saved: 0 });
     });
     await page.goto("/home");
     await mockStudyParts(page);
@@ -585,54 +586,40 @@ test.describe("deterministic browser gate — signed in", () => {
     await expect(page.locator(".player-frame iframe")).toBeVisible();
   });
 
-  // HTTP 200 with completed=false is a valid answer ("nothing practised yet"): the card says so and no
-  // error is shown. HTTP 500 is a refusal: no card, an error. The next test covers the 500 case.
-  test("session summary answered 200 with completed=false shows nothing practised, not a failure", async ({ page }) => {
+  // A part nothing was practised in is a valid answer: the card says so and shows no error.
+  test("part result of an untouched part says nothing was practised, not a failure", async ({ page }) => {
     const region = { transcript_id: SEG_ID, start_segment_id: SEG_ID, end_segment_id: SEG_ID,
       start_ms: 1200, end_ms: 7974, segment_count: 1, preparation: null };
     await page.route("**" + API + "/learner/me/library/videos/" + LIB_ID + "/workspace**", (route) =>
       json(route, { library_item_id: LIB_ID, position_ms: null, region, updated_at: null }));
-    await page.route("**/session-summary", (route) =>
-      json(route, { id: route.request().postDataJSON().id, status: "created", part: region, completed: false,
-        dictation_sentences: 0, dictation_words_right: 0, dictation_words_total: 0, dictation_hints: 0,
-        shadowing_sentences: 0, questions_answered: 0, questions_right: 0, lookups: 0, looked_up: [],
-        companion_turns: 0, next_part: null }, 200));
+    await page.route(/\/regions\/[^/]+\/result$/, (route) =>
+      json(route, { region_id: `${SEG_ID}_${SEG_ID}`, practised: false, dictation_attempts: 0, dictation_sentences: 0,
+        dictation_accuracy: null, shadowing_attempts: 0, shadowing_sentences: 0, shadowing_average: null,
+        questions_answered: 0, questions_correct: 0, lookups: 0, words_saved: 0 }));
     await page.goto(`/library/videos/${LIB_ID}/watch`);
     await expect(page.locator(".region-bar")).toBeVisible({ timeout: 15_000 });
     await page.locator(".region-bar").getByRole("button", { name: "Finish" }).click();
-    await expect(page.locator(".session-summary")).toContainText("Nothing practised in this session yet.");
-    await expect(page.getByText("We could not make your summary. Please try again.")).toHaveCount(0);
+    await expect(page.locator(".region-result")).toContainText("Nothing practised in this part yet.");
+    await expect(page.getByText("We could not load the result. Please try again.")).toHaveCount(0);
   });
 
-  test("HTTP 500 on session summary shows an error and no summary card", async ({ page }) => {
+  test("HTTP 500 on the part result shows an error and no result lines", async ({ page }) => {
     test.setTimeout(45_000);
     await page.route("**" + API + "/learner/me/library/videos/" + LIB_ID + "/workspace**", (route) => {
       return json(route, {
-        library_item_id: LIB_ID,
-        position_ms: null,
-        region: {
-          transcript_id: SEG_ID,
-          start_segment_id: SEG_ID,
-          end_segment_id: SEG_ID,
-          start_ms: 1200,
-          end_ms: 7974,
-          segment_count: 1,
-          preparation: null,
-        },
-        updated_at: null,
+        library_item_id: LIB_ID, position_ms: null, updated_at: null,
+        region: { transcript_id: SEG_ID, start_segment_id: SEG_ID, end_segment_id: SEG_ID, start_ms: 1200,
+          end_ms: 7974, segment_count: 1, preparation: null },
       });
     });
-    await page.route("**/session-summary", (route) => {
-      return json(route, { completed: false, error: "summary_refused" }, 500);
-    });
+    await page.route(/\/regions\/[^/]+\/result$/, (route) => json(route, { detail: { code: "result_refused" } }, 500));
 
     await page.goto(`/library/videos/${LIB_ID}/watch`);
     await expect(page.locator(".region-bar")).toBeVisible({ timeout: 15_000 });
     await page.locator(".region-bar").getByRole("button", { name: "Finish" }).click();
 
-    // Completed summary card is NOT rendered, error is displayed
-    await expect(page.locator(".session-summary")).toHaveCount(0);
-    await expect(page.getByText("We could not make your summary. Please try again.")).toBeVisible();
+    await expect(page.locator(".region-result__lines")).toHaveCount(0);
+    await expect(page.getByText("We could not load the result. Please try again.")).toBeVisible();
   });
 
   test("Home lists the videos, opens a ready one in Watch and retries only retryable failures", async ({ page }) => {
@@ -707,31 +694,24 @@ test.describe("deterministic browser gate — signed in", () => {
     await expect(page.locator(".player-frame iframe")).toHaveCount(1);
   });
 
-  test("Finish shows the server's session summary and the next part (M1 S7)", async ({ page }) => {
+  test("Finish shows the part result read from the learning log", async ({ page }) => {
     await page.setViewportSize({ width: 1440, height: 900 });
     const region = { transcript_id: SEG_ID, start_segment_id: SEG_ID, end_segment_id: SEG_ID, start_ms: 1200,
                      end_ms: 7974, segment_count: 1, preparation: null };
     // Registered after the shared mocks, so these answer first.
     await page.route(`**${API}/learner/me/library/videos/${LIB_ID}/workspace`, (route) =>
       json(route, { library_item_id: LIB_ID, position_ms: null, region, updated_at: null }));
-    await page.route(`**${API}/learner/me/library/videos/${LIB_ID}/session-summary`, (route) => {
-      const body = route.request().postDataJSON() as { id: string };
-      if (Object.keys(body).join() !== "id") return json(route, { detail: { code: "invalid" } }, 422);
-      return json(route, { id: body.id, status: "created",
-        part: { start_segment_id: SEG_ID, end_segment_id: SEG_ID, start_ms: 1200, end_ms: 7974, segment_count: 1 },
-        dictation_sentences: 1, dictation_words_right: 9, dictation_words_total: 10, dictation_hints: 0,
-        shadowing_sentences: 1, questions_answered: 2, questions_right: 2, lookups: 1, looked_up: ["Elephants"],
-        companion_turns: 3, completed: true,
-        next_part: { start_segment_id: "44444444-5555-6666-7777-888888888888",
-                     end_segment_id: "44444444-5555-6666-7777-888888888888", start_ms: 7974, end_ms: 18881,
-                     segment_count: 1 } });
-    });
+    await page.route(`**${API}/learner/me/library/videos/${LIB_ID}/regions/${SEG_ID}_${SEG_ID}/result`, (route) =>
+      json(route, { region_id: `${SEG_ID}_${SEG_ID}`, practised: true, dictation_attempts: 2, dictation_sentences: 1,
+        dictation_accuracy: 90, shadowing_attempts: 1, shadowing_sentences: 1, shadowing_average: 82,
+        questions_answered: 2, questions_correct: 2, lookups: 1, words_saved: 1 }));
     await page.goto(`/library/videos/${LIB_ID}/watch`);
     await page.getByRole("button", { name: "Finish" }).click();
-    await expect(page.getByRole("heading", { name: "You practised 00:01–00:07" })).toBeVisible();
-    await expect(page.getByText("Questions: 2 of 2 right")).toBeVisible();
-    await expect(page.getByRole("button", { name: "Next: 00:07–00:18" })).toBeVisible();
-    await page.screenshot({ path: "test-results/watch-session-summary.png" });
+    await expect(page.getByRole("heading", { name: "Result for 00:01–00:07" })).toBeVisible();
+    await expect(page.getByText("2 of 2 right")).toBeVisible();
+    await expect(page.getByText("Average score 82, 1 attempts")).toBeVisible();
+    await expect(page.getByRole("link", { name: "Talk about this part with Tata" })).toBeVisible();
+    await page.screenshot({ path: "test-results/watch-region-result.png" });
   });
 
   for (const width of [390, 1180, 1440]) {
@@ -1014,13 +994,13 @@ test.describe("extra-narrow viewport (320px, long localized text)", () => {
 
 
 // The live harness helper itself, Companion branch, against the product's real client routes:
-// POST /learner/me/companion/sessions, POST /learner/me/companion/turns, then the server summary.
+// POST /learner/me/companion/sessions, POST /learner/me/companion/turns, then the part result.
 test.describe("live harness Companion helper (fake microphone)", () => {
   // test.use(launchOptions) cannot be scoped to a describe, so the same options the live runner uses launch here.
   const region = { transcript_id: SEG_ID, start_segment_id: SEG_ID, end_segment_id: SEG_ID,
     start_ms: 1200, end_ms: 7974, segment_count: 1, preparation: null };
 
-  async function mockCompanionRun(page: Page, summaryFor: (turns: number) => Record<string, unknown>) {
+  async function mockCompanionRun(page: Page, resultFor: (turns: number) => Record<string, unknown>) {
     const log: string[] = [];
     let turns = 0;
     let selected = false;
@@ -1057,11 +1037,11 @@ test.describe("live harness Companion helper (fake microphone)", () => {
       return json(route, turnBody(turns, "I see elephants"));
     });
     await page.route("**" + API + "/learner/me/companion/finish", (route) => json(route, {}));
-    await page.route("**/session-summary", (route) => {
-      log.push("summary");
-      return json(route, { id: route.request().postDataJSON().id, status: "created", part: region,
-        dictation_words_right: 0, dictation_words_total: 0, dictation_hints: 0, shadowing_sentences: 0,
-        questions_answered: 0, questions_right: 0, lookups: 0, looked_up: [], next_part: null, ...summaryFor(turns) });
+    await page.route(/\/regions\/[^/]+\/result$/, (route) => {
+      log.push("result");
+      return json(route, { region_id: `${SEG_ID}_${SEG_ID}`, practised: false, dictation_attempts: 0, dictation_sentences: 0,
+        dictation_accuracy: null, shadowing_attempts: 0, shadowing_sentences: 0, shadowing_average: null,
+        questions_answered: 0, questions_correct: 0, lookups: 0, words_saved: 0, ...resultFor(turns) });
     });
     return log;
   }
@@ -1077,37 +1057,22 @@ test.describe("live harness Companion helper (fake microphone)", () => {
   });
   test.afterEach(async () => { await browser.close(); });
 
-  test("opens the conversation, sends a learner turn, and only then accepts the server summary", async () => {
+  test("opens the conversation, sends a learner turn, and then reads the part result", async () => {
     test.setTimeout(60_000);
-    const log = await mockCompanionRun(page, (turns) => ({
-      completed: turns > 0, dictation_sentences: 0, companion_turns: turns }));
+    const log = await mockCompanionRun(page, () => ({}));
     await page.goto("/home");
     const result = await workspace(page, "https://youtu.be/jNQXAC9IVRw", { tool: "companion" });
-    expect(log).toEqual(["sessions", "turns", "summary"]);
-    expect(result).toMatchObject({ server_completed: true, practice_tool: "companion", companion_turns: 1, dictation_sentences: 0 });
-    await expect(page.locator(".session-summary")).toContainText("Companion: 1 turn");
+    expect(log).toEqual(["sessions", "turns", "result"]);
+    expect(result).toMatchObject({ server_completed: true, practice_tool: "companion", companion_finish_confirmed: true,
+      dictation_sentences: 0 });
+    await expect(page.locator(".region-result")).toContainText("Nothing practised in this part yet.");
   });
 
-  test("rejects a summary that does not count the companion turn", async () => {
-    test.setTimeout(60_000);
-    await mockCompanionRun(page, () => ({ completed: true, dictation_sentences: 1, companion_turns: 0 }));
-    await page.goto("/home");
-    // Dictation counts cannot stand in for the Companion turn that was driven.
-    await expect(workspace(page, "https://youtu.be/jNQXAC9IVRw", { tool: "companion" }))
-      .rejects.toThrow("Server did not confirm a completed practice session");
-  });
-
-  test("rejects HTTP 200 completed=false even after a recorded turn", async () => {
-    test.setTimeout(60_000);
-    await mockCompanionRun(page, (turns) => ({ completed: false, dictation_sentences: 0, companion_turns: turns }));
-    await page.goto("/home");
-    await expect(workspace(page, "https://youtu.be/jNQXAC9IVRw", { tool: "companion" }))
-      .rejects.toThrow("Server did not confirm a completed practice session");
-  });
   test("all-tools helper counts every practice tool and a real Companion turn", async () => {
     test.setTimeout(60_000);
-    const log = await mockCompanionRun(page, (turns) => ({
-      completed: true, dictation_sentences: 1, shadowing_sentences: 1, questions_answered: 1, companion_turns: turns,
+    const log = await mockCompanionRun(page, () => ({
+      practised: true, dictation_attempts: 1, dictation_sentences: 1, shadowing_attempts: 1, shadowing_sentences: 1,
+      questions_answered: 1,
     }));
     await page.route("**/practice-events/dictation", (route) => {
       log.push("dictation");
@@ -1127,9 +1092,9 @@ test.describe("live harness Companion helper (fake microphone)", () => {
     });
     await page.goto("/home");
     const result = await workspace(page, "https://youtu.be/jNQXAC9IVRw", { tool: "all" });
-    expect(log).toEqual(["dictation", "shadowing", "question", "sessions", "turns", "summary"]);
+    expect(log).toEqual(["dictation", "shadowing", "question", "sessions", "turns", "result"]);
     expect(result).toMatchObject({ server_completed: true, practice_tool: "all", dictation_sentences: 1,
-      shadowing_sentences: 1, questions_answered: 1, companion_turns: 1 });
+      shadowing_sentences: 1, questions_answered: 1, companion_finish_confirmed: true });
   });
 
 });

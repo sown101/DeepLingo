@@ -12,9 +12,10 @@ const AUDIO_TIMEOUT_MS = 45_000;
 export class SpeakingApi {
   constructor(private readonly client: ApiClient) {}
 
-  async assessShadowing(libraryItemId: string, segmentId: string, samples: Int16Array): Promise<ShadowingAssessment> {
+  async assessShadowing(libraryItemId: string, segmentId: string, samples: Int16Array, regionId?: string): Promise<ShadowingAssessment> {
     const form = new FormData();
     form.append("segment_id", segmentId);
+    if (regionId) form.append("region_id", regionId);
     form.append("audio", encodeWav(samples), "attempt.wav");
     return parseShadowingAssessment(
       await this.client.postForm<unknown>(

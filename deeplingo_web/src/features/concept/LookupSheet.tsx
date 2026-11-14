@@ -14,11 +14,14 @@ export function LookupSheet({
   libraryItemId,
   segment,
   span,
+  regionId,
   onClose,
 }: {
   libraryItemId: string;
   segment: TranscriptSegmentView;
   span: { start: number; end: number };
+  // The study part the word was looked up in: a word saved from here counts for that part's result.
+  regionId?: string;
   onClose: () => void;
 }) {
   const t = useT();
@@ -152,6 +155,7 @@ export function LookupSheet({
                   start_codepoint: data.selection_start,
                   end_codepoint: data.selection_end,
                   sense_id: data.sense_id,
+                  region_id: regionId,
                 }}
               />
             ) : null}

@@ -17,6 +17,7 @@ from app.modules.content.application.transcript_grammar import (
     TranscriptGrammarRequest, TranscriptGrammarService, TranscriptGrammarView,
 )
 from app.modules.content.application.transcript_parts import TranscriptPartsService, TranscriptPartsView
+from app.modules.content.application.segment_translation import SegmentTranslationService, SegmentTranslationsView
 from app.modules.content.application.example_sentences import ExampleSentenceService, ExampleSentencesView
 from app.modules.content.application.word_concepts import (
     DictionarySearchEntryView,
@@ -45,6 +46,7 @@ from app.platform.rate_limit import SlidingWindowLimiter
 from app.bootstrap.wiring.content import (
     get_transcript_grammar_service,
     get_transcript_parts_service,
+    get_segment_translation_service,
     get_concept_interaction_service,
     get_example_sentence_service,
     get_video_playback_service,
@@ -101,6 +103,25 @@ def explain_transcript_grammar(
     except Exception:
         raise HTTPException(503, {"code": "grammar_explanation_unavailable",
                                   "message": "Grammar explanation is temporarily unavailable."}) from None
+
+
+@router.post("/learner/me/library/videos/{library_item_id}/translations", response_model=SegmentTranslationsView)
+def translate_transcript(
+    library_item_id: UUID,
+    user: CurrentUser = Depends(require_authenticated_user),
+    service: SegmentTranslationService = Depends(get_segment_translation_service),
+    limiter: SlidingWindowLimiter = Depends(get_word_lookup_limiter),
+):
+    """Translates the video's sentences into the learner's support language once; shared by language pair."""
+    if not limiter.allow(str(user.id), "lookup"):
+        raise HTTPException(429, {"code": "translation_rate_limited", "message": "Please wait before requesting again."})
+    try:
+        return service.ensure(user, library_item_id)
+    except LearnerLibraryError as exc:
+        raise HTTPException(exc.status_code, {"code": exc.code, "message": str(exc)}) from exc
+    except Exception:
+        raise HTTPException(503, {"code": "translation_unavailable",
+                                  "message": "Translations are temporarily unavailable."}) from None
 
 
 @router.get("/learner/me/library/videos/{library_item_id}/parts", response_model=TranscriptPartsView)

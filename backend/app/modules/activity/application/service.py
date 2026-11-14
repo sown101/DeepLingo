@@ -25,6 +25,7 @@ logger = logging.getLogger(__name__)
 
 MAX_READ_ROWS = 200
 MAX_REQUEST_ROWS = 100
+MAX_SOURCE_ROWS = 1000
 
 
 class ActivityLogStore(Protocol):
@@ -35,6 +36,10 @@ class ActivityLogStore(Protocol):
     def recent(self, *, user_id: UUID, language_code: str, since: datetime | None, kinds: list[str] | None,
                limit: int) -> list[ActivityRecord]:
         """Newest first."""
+        ...
+
+    def for_source(self, *, user_id: UUID, source_type: str, source_id: str, limit: int) -> list[ActivityRecord]:
+        """The learner's own rows of one source (a study region), newest first."""
         ...
 
 
@@ -80,6 +85,11 @@ class ActivityService:
                kinds: list[str] | None = None, limit: int = 50) -> list[ActivityRecord]:
         return self.log.recent(user_id=user_id, language_code=language_code, since=since,
                                kinds=sorted(set(kinds)) if kinds else None, limit=max(1, min(limit, MAX_READ_ROWS)))
+
+    def for_source(self, user_id: UUID, *, source_type: str, source_id: str,
+                   limit: int = MAX_SOURCE_ROWS) -> list[ActivityRecord]:
+        return self.log.for_source(user_id=user_id, source_type=source_type, source_id=source_id,
+                                   limit=max(1, min(limit, MAX_SOURCE_ROWS)))
 
     def study_requests(self, user_id: UUID, *, language_code: str, status: str | None = None,
                        limit: int = MAX_REQUEST_ROWS) -> list[StudyRequest]:

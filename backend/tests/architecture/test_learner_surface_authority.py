@@ -48,6 +48,9 @@ LEARNER_ROUTE_ALLOWLIST = {
     ("GET", "/learner/me/library/videos/{library_item_id}/region-questions"),
     ("POST", "/learner/me/library/videos/{library_item_id}/region-questions/{question_id}/answer"),
     ("POST", "/learner/me/library/videos/{library_item_id}/session-summary"),
+    # Phase 3 (2026-11-14): bilingual subtitles and the result card of a study region.
+    ("POST", "/learner/me/library/videos/{library_item_id}/translations"),
+    ("GET", "/learner/me/library/videos/{library_item_id}/regions/{region}/result"),
     # M1 S5: Quick review (counts; server-built batch; answers use the attempt pipeline).
     ("GET", "/learner/me/grammar-review"),
     ("POST", "/learner/me/grammar-review/answers"),
@@ -170,6 +173,9 @@ CLIENT_CONTRACT = {
     ("GET", "/learner/me/library/videos/{library_item_id}/region-questions"),
     ("POST", "/learner/me/library/videos/{library_item_id}/region-questions/{question_id}/answer"),
     ("POST", "/learner/me/library/videos/{library_item_id}/session-summary"),
+    # Phase 3 (2026-11-14): bilingual subtitles and the result card of a study region.
+    ("POST", "/learner/me/library/videos/{library_item_id}/translations"),
+    ("GET", "/learner/me/library/videos/{library_item_id}/regions/{region}/result"),
     # M1 S5: Quick review (counts; server-built batch; answers use the attempt pipeline).
     ("GET", "/learner/me/grammar-review"),
     ("POST", "/learner/me/grammar-review/answers"),

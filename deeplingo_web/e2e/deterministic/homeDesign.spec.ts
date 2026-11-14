@@ -63,7 +63,8 @@ for (const width of [390, 1180, 1440]) {
       expect(await page.locator(".home-design").evaluate(el => getComputedStyle(el).backgroundColor)).toBe(colorScheme === "dark" ? "rgb(0, 0, 0)" : "rgb(242, 242, 247)");
       await page.screenshot({ path: info.outputPath(`home-${width}-${colorScheme}.png`), fullPage: true });
       await page.getByRole("link", { name: "Ôn ngay" }).click();
-      await expect(page).toHaveURL(/\/review\/quick$/);
+      // "Ôn ngay" lands on the learner's language deck (/review/quick redirects there).
+      await expect(page).toHaveURL(/\/review\/en$/);
       await expect(page.locator(".home-design")).toHaveCount(0);
     });
   }

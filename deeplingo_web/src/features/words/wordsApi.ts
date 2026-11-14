@@ -14,9 +14,9 @@ import {
 // `acknowledge_above_level` answers the one confirmation the server asks for a word above the
 // learner's declared level; it never changes anything else.
 export type SaveWordRequest =
-  | { source: "lookup"; library_item_id: string; segment_id: string; start_codepoint: number; end_codepoint: number; sense_id: string | null; acknowledge_above_level?: boolean }
+  | { source: "lookup"; library_item_id: string; segment_id: string; start_codepoint: number; end_codepoint: number; sense_id: string | null; acknowledge_above_level?: boolean; region_id?: string }
   | { source: "dictionary"; language_code: string; entry_id: string; sense_id: string; acknowledge_above_level?: boolean }
-  | { source: "occurrence"; library_item_id: string; learning_object_id: string; acknowledge_above_level?: boolean };
+  | { source: "occurrence"; library_item_id: string; learning_object_id: string; acknowledge_above_level?: boolean; region_id?: string };
 
 // Learners send selectors only (a lookup span, a dictionary sense or an occurrence);
 // the server resolves the Concept. Nothing here can mark a word known.
