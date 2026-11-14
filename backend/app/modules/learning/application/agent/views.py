@@ -87,6 +87,13 @@ class CompanionScenarioView(_View):
     goals: list[str] = Field(min_length=2, max_length=2)
 
 
+class CompanionChoiceView(_View):
+    """One thing the agent offers when the learner opened it without a topic (the client words the label)."""
+
+    id: Literal["video", "words", "roleplay", "free"]
+    count: int | None = Field(default=None, ge=1)
+
+
 class CompanionTurnView(_View):
     session_ticket: str | None = Field(description="Send back with the next turn; null when the session ended.")
     expires_at: datetime | None
@@ -119,6 +126,8 @@ class CompanionTurnView(_View):
         default=None, ge=1, le=3, description="The learner hesitated: open the hints at this step without a tap.")
     study_request: CompanionStudyRequestView | None = Field(
         default=None, description="Practice this turn added to the learner's notebook.")
+    choices: list[CompanionChoiceView] = Field(
+        default_factory=list, description="Opening choices when no topic was chosen; the agent picks no topic.")
 
 
 class CompanionFinishView(_View):

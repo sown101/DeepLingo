@@ -23,8 +23,10 @@ from uuid import UUID
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from app.modules.activity.contracts import log_activity
+from app.modules.learning.application.agent.choices import opening_choices, starts_open
 from app.modules.learning.application.agent.context import ContextBuilder
 from app.modules.learning.application.agent.prompts import (
+    CHOICE_CUES,
     EXPLAIN_CUE,
     HELP_CUES,
     NATURAL_CUE,
@@ -35,7 +37,7 @@ from app.modules.learning.application.agent.prompts import (
     grammar_points_block,
     selected_word_hint,
 )
-from app.modules.learning.application.agent.session import AgentSession
+from app.modules.learning.application.agent.session import AgentSession, Phase
 from app.modules.learning.application.agent.setup import ConversationSetup
 from app.modules.learning.application.agent.tools import ToolRegistry
 from app.modules.learning.application.conversation_pronunciation import (
@@ -54,6 +56,7 @@ from app.modules.learning.domain.realtime import (
     RealtimeLimits,
     asks_to_explain,
     clean_transcript,
+    hold_open_marker,
     transcript_breach,
     valid_audio_frame,
 )
@@ -247,6 +250,8 @@ class VoiceSession(AgentSession):
     pending_corrections: list[dict] = field(default_factory=list)
     # FR-3.11 memory: the learner's own earlier turns read back for this conversation (both consents granted).
     past_turns: list[dict] = field(default_factory=list)
+    # A provider marker ("<no speech>") can arrive in pieces: the unfinished start of one, per speaker.
+    marker_carry: dict = field(default_factory=dict)
 
 
 @dataclass(frozen=True)
@@ -263,6 +268,15 @@ def _client_action(data) -> str | None:
     except ValueError:
         return None
     return message.get("type") if isinstance(message, dict) and isinstance(message.get("type"), str) else None
+
+
+def _client_field(data, name: str) -> str | None:
+    try:
+        message = json.loads(data or "")
+    except ValueError:
+        return None
+    value = message.get(name) if isinstance(message, dict) else None
+    return value if isinstance(value, str) else None
 
 
 class VoiceChannel:
@@ -334,6 +348,9 @@ class VoiceChannel:
                 return
             session = VoiceSession(user=user, prepared=prepared, day=start.day, started=time.monotonic(),
                                    transient=prepared.focused,
+                                   mode="open" if starts_open(
+                                       start.entry, library_item_id=start.library_item_id, segment_id=start.segment_id,
+                                       topic_id=start.topic_id, scenario_id=start.scenario_id) else None,
                                    score_speech=bool(self.pronunciation is not None
                                                      and self.pronunciation.supports(prepared.ticket.language_code)))
             session.scaffolding.clock = self.monotonic
@@ -394,11 +411,15 @@ class VoiceChannel:
 
     async def _converse(self, channel: ClientChannel, session: VoiceSession, budget: int) -> None:
         ticket = session.ticket
+        if session.mode == "open":
+            session.choices = opening_choices(words=len(ticket.items) if session.transient else 0,
+                                              context=session.context)
         instruction = build_voice_instruction(
             mode=session.mode, learning_language=ticket.language_code, topic=ticket.topic, items=list(ticket.items),
             excerpt=ticket.excerpt, support_language=ticket.support_language_code,
             recurring_errors=session.recurring_errors, past_turns=session.past_turns,
-            offer_tasks=self.tasks is not None and ticket.entry == CompanionEntry.HOME and not session.transient,
+            offer_tasks=self.tasks is not None and ticket.entry == CompanionEntry.HOME and not session.transient
+            and session.mode != "open",
             learner_context=session.context.render() if session.context else "",
             grammar_points=grammar_points_block(session.lesson_menu or None))
         instruction += roleplay_instruction(ticket.scenario_id, ticket.swap_roles)
@@ -414,6 +435,8 @@ class VoiceChannel:
             return
         await channel.send_json({"type": "ready", "max_seconds": budget, "input_sample_rate": INPUT_SAMPLE_RATE,
                                  "language_code": ticket.language_code, "topic": ticket.topic, "mode": session.mode})
+        if session.choices:
+            await channel.send_json({"type": "choices", "items": list(session.choices)})
         tasks = [asyncio.create_task(self._from_learner(channel, connection, session)),
                  asyncio.create_task(self._from_provider(channel, connection, session)),
                  asyncio.create_task(self._watch_consent(session)),
@@ -451,6 +474,9 @@ class VoiceChannel:
         """Proactive hints: five seconds of silence after a question raises the hint without a button press."""
         while True:
             await asyncio.sleep(SCAFFOLD_TICK_S)
+            if session.mode == "open" and session.phase == Phase.GREETING:
+                session.scaffolding.pause()  # nothing was chosen yet: there is no answer to hint at
+                continue
             level = session.scaffolding.tick()
             if level is not None:
                 await self._cue_hint(connection, session, level, auto=True)
@@ -480,6 +506,11 @@ class VoiceChannel:
                     else:
                         session.natural_pending = True
                     await connection.send_text(self._explain_cue(session) if action == "explain" else NATURAL_CUE)
+                if action == "choose":
+                    cue = self._choice_cue(session, _client_field(data, "id"))
+                    if cue:
+                        session.learner_spoke()
+                        await connection.send_text(cue)
                 if action == "suggest" and session.help_requests < 20:
                     session.help_requests += 1
                     session.suggest_pending = True
@@ -515,12 +546,12 @@ class VoiceChannel:
                     await self._tool_call(channel, connection, session, event)
                 elif isinstance(event, Interrupted):
                     if session.tracks:
-                        self._flush_turn(session)
+                        self._flush_turn(session, channel)
                     await channel.send_json({"type": "interrupted"})
                 elif isinstance(event, TurnComplete):
                     reply = "".join(session.companion_turn)
                     breach = transcript_breach(reply, language)
-                    stalled = self._flush_turn(session)
+                    stalled = self._flush_turn(session, channel)
                     await channel.send_json({"type": "turn_complete"})
                     if breach is not None:
                         session.breach, session.end_reason = breach, "policy"
@@ -535,7 +566,13 @@ class VoiceChannel:
 
     async def _transcript(self, channel: ClientChannel, connection: RealtimeConnection, session: VoiceSession,
                           event: TranscriptPiece, language: str) -> None:
-        text = clean_transcript(event.text) if event.role == "companion" else event.text
+        joined = session.marker_carry.pop(event.role, "") + event.text
+        usable, held = hold_open_marker(joined)
+        if held:
+            session.marker_carry[event.role] = held
+        text = clean_transcript(usable)
+        if not text.strip() and (held or text != usable or usable != event.text):
+            return  # a provider marker or silence is not speech: no line, no turn
         session.scaffolding.pause()
         if event.role == "learner" and not session.learner_turn:
             # Barge-in can arrive before the agent's turn-complete event.
@@ -562,6 +599,15 @@ class VoiceChannel:
             await connection.send_text(self._explain_cue(session))
         if text:
             await channel.send_json({"type": "transcript", "role": event.role, "text": text})
+
+    @staticmethod
+    def _choice_cue(session: VoiceSession, choice: str | None) -> str | None:
+        """The cue for a tapped opening choice; only a choice that was offered counts, and only once."""
+        if choice is None or choice not in {offered["id"] for offered in session.choices}:
+            return None
+        if choice == "words":
+            session.mode = "topic"
+        return CHOICE_CUES[choice]
 
     def _explain_cue(self, session: VoiceSession) -> str:
         """The Explain cue; the approved points the agent may name are in its instruction."""
@@ -590,7 +636,7 @@ class VoiceChannel:
                 **({"weak_words": weak} if (weak := weak_words(session.pron_results)) else {}),
                 **({"study_requests": session.study_requests} if session.study_requests else {})}
 
-    def _flush_turn(self, session: VoiceSession) -> int | None:
+    def _flush_turn(self, session: VoiceSession, channel: ClientChannel | None = None) -> int | None:
         """Close the turn; returns a hint step when the learner's utterance was a stall (fillers, "I can't")."""
         said = " ".join("".join(session.learner_turn).split())
         reply = " ".join("".join(session.companion_turn).split())
@@ -600,7 +646,7 @@ class VoiceChannel:
         if said:
             stalled = session.scaffolding.learner_said(said, session.ticket.language_code)
             kept = self._keep_turn(session, said)
-            self._observe_turn(session, audio, said, kept)
+            self._observe_turn(session, audio, said, kept, channel)
             session.learner_turns += 1
             if session.tracks and len(session.analysis_turns) < 40:
                 session.analysis_turns.append(LearnerTurn(
@@ -622,6 +668,7 @@ class VoiceChannel:
             session.turns += 1
         session.history = session.history[-MAX_HISTORY_MESSAGES:]
         session.learner_turn, session.companion_turn = [], []
+        session.marker_carry.clear()
         return stalled
 
     @staticmethod
@@ -646,7 +693,7 @@ class VoiceChannel:
             session.kept_turns[-1].grammar_errors.append(correction)
 
     def _observe_turn(self, session: VoiceSession, audio: tuple[bytes, bool], said: str,
-                      kept: KeptTurn | None = None) -> None:
+                      kept: KeptTurn | None = None, channel: ClientChannel | None = None) -> None:
         """What one turn tells about how the learner speaks (counts only), and, when Azure can score the
         language, start scoring it in the background; the conversation never waits for it."""
         pcm, truncated = audio
@@ -661,10 +708,10 @@ class VoiceChannel:
         session.speech_units += units
         if session.score_speech and len(session.pron_tasks) < MAX_SCORED_TURNS and len(said) <= MAX_TURN_TEXT_CHARS:
             session.pron_tasks.append(asyncio.get_running_loop().create_task(
-                self._assess(session, clip, said, language, kept)))
+                self._assess(session, clip, said, language, kept, channel, session.learner_turns + 1)))
 
     async def _assess(self, session: VoiceSession, clip: SpeechAudio, said: str, language: str,
-                      kept: KeptTurn | None = None) -> None:
+                      kept: KeptTurn | None = None, channel: ClientChannel | None = None, turn: int = 0) -> None:
         try:
             result = await asyncio.to_thread(self.pronunciation.assess, clip, reference_text=said,
                                              language_code=language)
@@ -676,6 +723,11 @@ class VoiceChannel:
         session.pron_results.append(result)
         if kept is not None:
             kept.pronunciation = result
+        if channel is not None and session.score_speech:
+            # This turn's score for the learner's screen: one overall number and the words that sounded wrong.
+            await self._safe(channel.send_json({
+                "type": "pronunciation", "turn": turn, "overall": round(result.scores.pronunciation),
+                "weak_words": weak_words([result])[:3]}))
 
     async def _has_consent(self, user) -> bool:
         if self.consent is None:

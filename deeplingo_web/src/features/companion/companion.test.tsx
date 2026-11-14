@@ -176,6 +176,21 @@ describe("the text conversation", () => {
     expect(screen.queryByRole("button", { name: "Another hint" })).toBeNull();
   });
 
+  it("offers the opening choices when no topic was chosen and sends the tapped one as the learner's answer", async () => {
+    const user = userEvent.setup();
+    const opening = parseCompanionTurn({ ...companionTurn, reply: "Hi! What would you like to do today?",
+      choices: [{ id: "words", count: 3 }, { id: "free" }] });
+    const reply = parseCompanionTurn({ ...companionTurn, turn: 1, reply: "Let's start.", session_ticket: "next.ticket.value" });
+    const turnText = vi.fn().mockResolvedValue(reply);
+    renderAt("/companion?entry=home", { start: vi.fn().mockResolvedValue(opening), turn: vi.fn(), turnText,
+      finish: vi.fn().mockResolvedValue(undefined) });
+    await screen.findByText("Hi! What would you like to do today?");
+    await user.click(screen.getByRole("button", { name: "Practise 3 words due today" }));
+    expect(turnText).toHaveBeenCalledWith("signed.ticket.value", "Practise 3 words due today");
+    expect(await screen.findByText("Let's start.")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Chat about a topic I choose" })).toBeNull();
+  });
+
   it("explains why a conversation cannot start and offers a new one", async () => {
     const start = vi.fn().mockRejectedValue(new ApiError("conflict", 409, { code: "companion_no_items" }));
     renderAt("/companion?entry=review", { start, turn: vi.fn() });

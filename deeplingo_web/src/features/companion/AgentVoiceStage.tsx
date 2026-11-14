@@ -7,13 +7,13 @@ export type AgentVoicePhase = "idle" | "connecting" | "live" | "ended" | "failed
 
 export function AgentVoiceStage({ phase, paused, remaining, words, wordsLoading, wordsFailed,
   permissions, actions, feedback, error, canStart, helpLabel, onStart, onPause, onEnd, onHelp, onRetryWords,
-  tools, utterance, hint, hintWord, helping, helpCard, errorActions }: {
+  tools, utterance, hintWord, helping, helpCard, errorActions, choices, pronunciation }: {
   phase: AgentVoicePhase; paused: boolean; remaining: number | null;
   words: MyWord[]; wordsLoading: boolean; wordsFailed: boolean;
   permissions: ReactNode; actions?: ReactNode; feedback: ReactNode; error: string | null; canStart: boolean;
   helpLabel: string; tools: ReactNode;
-  utterance: string | null; hint: string | null;
-  hintWord: string | null; helping: boolean; helpCard?: ReactNode;
+  utterance: string | null;
+  hintWord: string | null; helping: boolean; helpCard?: ReactNode; choices?: ReactNode; pronunciation?: ReactNode;
   errorActions?: ReactNode;
   onStart: () => void; onPause: () => void; onEnd: () => void; onHelp: () => void; onRetryWords: () => void;
 }) {
@@ -32,7 +32,8 @@ export function AgentVoiceStage({ phase, paused, remaining, words, wordsLoading,
         {!paused && !helping ? <span className="dl-wave" aria-hidden="true"><i /><i /><i /><i /></span> : null}
       </div> : null}
       {live && utterance ? <p className="agent-say" aria-live="polite">{utterance}</p> : null}
-      {live && hint ? <p className="agent-hint-line">{hint}</p> : null}
+      {live ? pronunciation : null}
+      {live ? choices : null}
       {live && helpCard ? <div className="agent-live-help">{helpCard}</div> : null}
       {error ? <section className="dl-card dl-state agent-stage-error" role="alert">
         <div className="dl-state__icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path fillRule="evenodd" d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm-1 5h2v7h-2zm0 9h2v2h-2z" /></svg></div>

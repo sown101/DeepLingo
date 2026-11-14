@@ -34,9 +34,27 @@ _GRADING = re.compile(
 _MARKUP = re.compile(r"\*+|`+|^#+\s*", re.MULTILINE)
 
 
+# Provider and system markers that are not speech: "<no speech>", "<noise>", "{pause}", "[silence]".
+_MARKERS = re.compile(r"<[A-Za-z_][^<>\n]{0,39}>|\{[A-Za-z_][^{}\n]{0,39}\}"
+                      r"|\[(?:no speech|noise|silence|pause|music|applause|laughter|inaudible)\]", re.IGNORECASE)
+_OPEN_MARKER = re.compile(r"[<{](?:[A-Za-z_][^<>{}\n]{0,39})?$")
+
+
+def strip_markers(text: str) -> str:
+    """The text without provider markers; empty when nothing but markers (and spaces) was there."""
+    cleaned = _MARKERS.sub("", text)
+    return cleaned if cleaned == text or cleaned.strip() else ""
+
+
+def hold_open_marker(text: str) -> tuple[str, str]:
+    """Split off a marker still arriving in pieces ("<no sp"): (text to use now, text to keep for the next piece)."""
+    found = _OPEN_MARKER.search(text)
+    return (text[:found.start()], text[found.start():]) if found else (text, "")
+
+
 def clean_transcript(text: str) -> str:
-    """Spoken text only: the model's transcript can carry markdown emphasis ("**went**")."""
-    return _MARKUP.sub("", text)
+    """Spoken text only: no provider markers and no markdown emphasis ("**went**")."""
+    return _MARKUP.sub("", strip_markers(text))
 
 
 # --- Hints and corrections arrive as functions; their arguments are validated like the

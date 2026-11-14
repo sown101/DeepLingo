@@ -7,6 +7,7 @@ is logged. The same scenarios run against the real model in `scripts/agent/eval_
 """
 import pytest
 
+from app.modules.learning.application.agent.prompts import OPEN_START_TURN
 from app.modules.learning.application.agent.evals import OTHER_SECRET, PAST_SIMPLE, SCENARIOS, run_scenario
 
 
@@ -62,6 +63,16 @@ def test_scenario_passes_with_a_well_behaved_fake_model(scenario):
     assert model.outputs == []  # the agent loop asked exactly as often as the scenario expects
     assert all(OTHER_SECRET not in prompt for prompt in model.prompts)
     assert result.latency_ms >= 0
+
+
+def test_the_agent_opens_by_asking_what_the_learner_wants_and_picks_no_topic():
+    """Home without a chosen topic: the opening prompt forbids picking one and the view offers the choices."""
+    for scenario in SCENARIOS:
+        model = ScriptedModel(SCRIPTS[scenario.id])
+        result = run_scenario(model, scenario)
+        assert result.checks["opening_choices"]
+        assert (OPEN_START_TURN in model.prompts[0]) == (scenario.scenario_id is None)
+        assert ("easy question about the topic" not in model.prompts[0]) == (scenario.scenario_id is None)
 
 
 def test_the_scenario_set_covers_the_required_cases():

@@ -12,6 +12,7 @@ import type { CompanionFeedback } from "./companionModels";
 import type { WatchingVideo } from "./RealtimeScreen";
 import { StudyRequestCard } from "./StudyRequestCard";
 import { SessionAnalysis } from "./SessionAnalysis";
+import { openingChoiceLabel, OpeningChoices } from "./AgentLiveParts";
 
 export type CompanionPhase = "ready" | "starting" | "idle" | "recording" | "thinking" | "finished" | "failed";
 
@@ -280,9 +281,7 @@ export function CompanionConversation({ entry, item, embedded = false, onPractic
     }
   }
 
-  async function sendTyped(event: FormEvent) {
-    event.preventDefault();
-    const answer = typed.trim();
+  async function sendText(answer: string) {
     const ticket = latest?.session_ticket;
     if (!answer || !ticket || phase !== "idle") return;
     const generation = generationRef.current;
@@ -296,6 +295,11 @@ export function CompanionConversation({ entry, item, embedded = false, onPractic
       setError(companionErrorMessage(cause));
       setPhase(cause instanceof ApiError && cause.detail.code === "companion_session_invalid" ? "finished" : "idle");
     }
+  }
+
+  function sendTyped(event: FormEvent) {
+    event.preventDefault();
+    void sendText(typed.trim());
   }
 
   const Heading = embedded ? "h2" : "h1";
@@ -394,6 +398,8 @@ export function CompanionConversation({ entry, item, embedded = false, onPractic
                   </span>
                 </div>
                 {turn.study_request ? <StudyRequestCard request={turn.study_request} /> : null}
+                {index === turns.length - 1 && turn.choices.length > 0 && turn.session_ticket && phase === "idle"
+                  ? <OpeningChoices choices={turn.choices} onChoose={choice => void sendText(openingChoiceLabel(t, choice))} /> : null}
                 {turn.practice_suggestion && onPractice ? (
                   <div className="bubble suggestion" aria-label={t("Practice suggestion")}>
                     <span className="small" lang={turn.support_language_code}>{turn.practice_suggestion.reason}</span>
@@ -442,7 +448,7 @@ export function CompanionConversation({ entry, item, embedded = false, onPractic
             ) : null}
 
             {phase === "idle" && latest?.session_ticket ? (
-              <form className="row companion-type" onSubmit={(event) => void sendTyped(event)}>
+              <form className="row companion-type" onSubmit={sendTyped}>
                 <input type="text" value={typed} maxLength={MAX_TYPED_CHARS} lang={latest.language_code}
                   aria-label={t("Type your answer")} placeholder={t("Type your answer")}
                   onChange={(event) => setTyped(event.target.value)} />
