@@ -19,7 +19,6 @@ from app.modules.learning.application.region_source import region_source
 from app.modules.learning.domain.practice_log import (
     MAX_ANSWER_CHARS,
     MAX_LOOKUP_CHARS,
-    RECENT_EVENTS,
     PracticeEvent,
     PracticeKind,
     PracticeOrigin,
@@ -45,8 +44,6 @@ class PracticeEventStore(Protocol):
     def record(self, event: PracticeEvent) -> tuple[PracticeEvent, bool]:
         """Insert once by ID; (stored event, created). Raises PracticeEventConflict on ID reuse."""
         ...
-
-    def recent(self, *, user_id: UUID, library_item_id: UUID, limit: int) -> list[PracticeEvent]: ...
 
     def since(self, *, user_id: UUID, library_item_id: UUID, after: datetime, limit: int) -> list[PracticeEvent]:
         """M1 S7: events after `after`, newest first."""
@@ -176,9 +173,6 @@ class PracticeLogService:
             self.events.record(event)
         except Exception as exc:
             logger.warning("practice log %s not recorded error=%s", event.kind.value, type(exc).__name__)
-
-    def recent(self, *, user_id: UUID, library_item_id: UUID, limit: int = RECENT_EVENTS) -> list[PracticeEvent]:
-        return self.events.recent(user_id=user_id, library_item_id=library_item_id, limit=min(limit, RECENT_EVENTS))
 
     def _record(self, event: PracticeEvent) -> tuple[PracticeEvent, bool]:
         try:

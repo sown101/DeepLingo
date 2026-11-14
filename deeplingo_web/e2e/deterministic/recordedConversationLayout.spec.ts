@@ -49,6 +49,9 @@ for (const [width, height] of [[390, 844], [1280, 900], [1920, 1080]]) {
       const json = (body: unknown) => route.fulfill({ contentType: "application/json", body: JSON.stringify(body) });
       if (url.pathname.endsWith("/learner/me/language-profile")) return json({ learning_language: "en", support_language: "vi", is_complete: true });
       if (url.pathname.endsWith("/learner/me/agent/consent")) return json({ status: "granted", decided_at: "2026-11-06T00:00:00Z" });
+      if (url.pathname.endsWith("/learner/me/agent/transcripts/consent")) return json({ status: "revoked", decided_at: "2026-11-07T00:00:00Z", active: false });
+      if (url.pathname.endsWith("/learner/me/words")) return json({ words: [], summary: null });
+      if (url.pathname.endsWith("/learner/me/lists")) return json([]);
       if (url.pathname.endsWith("/learner/me/companion/sessions")) return json(turn());
       if (url.pathname.endsWith("/learner/me/companion/turns")) {
         expect(route.request().headers()["content-type"]).toContain("multipart/form-data");
@@ -58,7 +61,15 @@ for (const [width, height] of [[390, 844], [1280, 900], [1920, 1080]]) {
       if (url.origin === "http://localhost:5173" && !url.pathname.startsWith("/api/")) return route.continue();
       unexpected.push(url.pathname); return route.abort();
     });
-    await page.goto("/agent?mode=conversation&entry=home");
+    // Live voice is unavailable: the same agent screen continues as recorded or typed turns.
+    await page.routeWebSocket("**/learner/me/companion/realtime", socket => socket.onMessage(raw => {
+      if (typeof raw === "string" && JSON.parse(raw).type === "start") {
+        socket.send(JSON.stringify({ type: "error", code: "realtime_unavailable", message: "unavailable" }));
+        void socket.close({ code: 1011 });
+      }
+    }));
+    await page.goto("/agent?entry=home");
+    await page.getByRole("button", { name: "Gõ chữ hoặc ghi âm từng lượt", exact: true }).click();
     const speak = page.getByRole("button", { name: "Chạm để nói", exact: true });
     await expect(speak).toBeVisible();
     const thread = page.locator(".companion-thread"), stage = page.locator(".companion-stage");

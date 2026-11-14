@@ -10,6 +10,8 @@ import { tr } from "../../i18n/i18n";
 export interface RealtimeHint {
   /** The server's help step: 1 question and words, 2 adds a frame, 3 adds a model answer. */
   level: 1 | 2 | 3;
+  /** Shown because the learner hesitated (silence, fillers, "I can't say it"), not because they tapped Hint. */
+  auto: boolean;
   question: string | null;
   frame: string | null;
   frame_reason: string | null;
@@ -60,6 +62,23 @@ export interface RealtimeLookup {
   }[];
 }
 
+/** Practice the agent put in the learner's notebook (a corrected grammar point to redo). */
+export interface StudyRequestNotice {
+  kind: "grammar_redo" | "word_review";
+  item: string;
+  title: string | null;
+}
+
+/** A word the agent looked up that the learner may save; nothing is saved until they tap Save. */
+export interface SaveWordOffer {
+  word: string;
+  headword: string;
+  language_code: string;
+  entry_id: string;
+  sense_id: string;
+  meaning: string | null;
+}
+
 export const OFFER_PATHS = {
   review: "/review/quick",
   grammar: "/words/lists?tab=grammar",
@@ -82,6 +101,8 @@ export type RealtimeEvent =
   | { type: "grammar"; grammar: GrammarExplanation }
   | { type: "correction"; correction: RealtimeCorrection }
   | { type: "looked_up"; lookup: RealtimeLookup }
+  | { type: "study_request"; request: StudyRequestNotice }
+  | { type: "save_word"; offer: SaveWordOffer }
   | { type: "ended"; reason: string; follow_ups: PlanItem[]; analysis?: AnalysisReference;
       summary?: SessionSummary }
   | { type: "error"; code: string; message: string };
@@ -132,6 +153,7 @@ export function parseRealtimeEvent(raw: string): RealtimeEvent | null {
         type: "hint",
         hint: {
           level: message.level === 2 || message.level === 3 ? message.level : 1,
+          auto: message.auto === true,
           question: str(message.question), frame: str(message.frame), frame_reason: str(message.frame_reason),
           model_sentence: str(message.model_sentence),
           items: items.flatMap((item) => {
@@ -183,6 +205,18 @@ export function parseRealtimeEvent(raw: string): RealtimeEvent | null {
         }] : [];
       });
       return entries.length > 0 ? { type: "looked_up", lookup: { word, entries } } : null;
+    }
+    case "study_request": {
+      const item = str(message.item);
+      return (message.kind === "grammar_redo" || message.kind === "word_review") && item && item.length <= 200
+        ? { type: "study_request", request: { kind: message.kind, item, title: str(message.title) } } : null;
+    }
+    case "save_word": {
+      const [word, headword, language, entry, sense] = [message.word, message.headword, message.language_code,
+        message.entry_id, message.sense_id].map(str);
+      return word && headword && language && entry && sense
+        ? { type: "save_word", offer: { word, headword, language_code: language, entry_id: entry, sense_id: sense,
+            meaning: str(message.meaning) } } : null;
     }
     case "ended": {
       let followUps: PlanItem[] = [];

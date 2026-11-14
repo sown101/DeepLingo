@@ -1,9 +1,10 @@
-from app.modules.learning.application.realtime_prompts import build_realtime_instruction
+from app.modules.learning.application.agent.prompts import build_voice_instruction
 from app.modules.learning.domain.companion import CompanionItem
 
 
 def test_instruction_uses_selected_languages_without_inventing_a_learner_level():
-    instruction = build_realtime_instruction(
+    instruction = build_voice_instruction(
+        mode="topic",
         learning_language="zh", support_language="en", topic="At the airport",
         items=[CompanionItem("c1", "机场", "airport", ("机场",), False)],
         excerpt="我们到机场了。",
@@ -15,7 +16,8 @@ def test_instruction_uses_selected_languages_without_inventing_a_learner_level()
 
 
 def test_selected_words_are_practised_through_conversation_not_a_list_recitation():
-    instruction = build_realtime_instruction(
+    instruction = build_voice_instruction(
+        mode="topic",
         learning_language="en", support_language="vi", topic="Travel",
         items=[CompanionItem("c1", "airport", "sân bay", ("airport",), False)],
         excerpt=None,

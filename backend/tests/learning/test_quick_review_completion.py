@@ -281,21 +281,23 @@ def test_only_a_lookup_resolved_to_one_sense_is_recorded():
 
 
 def test_the_companion_records_only_an_unambiguous_lookup():
-    from app.modules.learning.application.companion import _Lookup
-    from app.modules.learning.application.companion_ports import DictionarySense, DictionaryWord
-    from tests.learning.test_companion import make_service as companion_service
-    service = companion_service()
-    service.lookups = Mock()
-    ticket = SimpleNamespace(user_id=USER.id, language_code="en")
+    from app.modules.learning.application.agent.ports import DictionarySense, DictionaryWord
+    from app.modules.learning.application.agent.session import AgentSession
+    from app.modules.learning.application.agent.tools import ToolRegistry
+    lookups, log = Mock(), Mock()
+    tools = ToolRegistry(lookups=lookups, learning_log=log)
+    ticket = SimpleNamespace(user_id=USER.id, language_code="en", items=[], scenario_id=None, region_lines=())
+    session = AgentSession(user=USER, prepared=SimpleNamespace(ticket=ticket))
     one = DictionaryWord(headword="nap", senses=(DictionarySense("A short sleep.", "noun", "s:nap"),), entry_id=uuid4())
     two = DictionaryWord(headword="run", senses=(DictionarySense("To move.", "verb", "s:r1"),
                                                  DictionarySense("To manage.", "verb", "s:r2")), entry_id=uuid4())
-    service._record_lookup(ticket, _Lookup(word="run", entries=(two,)))
-    service._record_lookup(ticket, _Lookup(word="nap", entries=(one, one)))
-    service.lookups.record.assert_not_called()
-    service._record_lookup(ticket, _Lookup(word="nap", entries=(one,)))
-    service.lookups.record.assert_called_once_with(USER.id, language_code="en", entry_id=one.entry_id,
-                                                   sense_id="s:nap")
+    tools.record_lookup(session, "run", [two])
+    tools.record_lookup(session, "nap", [one, one])
+    lookups.record.assert_not_called()
+    tools.record_lookup(session, "nap", [one])
+    lookups.record.assert_called_once_with(USER.id, language_code="en", entry_id=one.entry_id, sense_id="s:nap")
+    # Every lookup is a learning fact the agent can read back later (one log row per word and conversation).
+    assert [call.args[0].kind for call in log.record.call_args_list] == ["lookup", "lookup", "lookup"]
 
 
 def test_a_lookup_stores_its_vietnamese_sense_once():

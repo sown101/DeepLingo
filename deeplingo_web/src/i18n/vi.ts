@@ -1116,4 +1116,13 @@ export const VI: Record<string, string> = {
   "Show older transcripts": "Xem bản ghi cũ hơn",
   "Delete transcript from {when}": "Xóa bản ghi lúc {when}",
   "Words to practise:": "Từ nên luyện:",
+  "Type or record instead": "Gõ chữ hoặc ghi âm từng lượt",
+  "Saved to your notebook.": "Đã lưu vào Sổ tay.",
+  "Save to notebook": "Lưu vào Sổ tay",
+  "Added to your notebook": "Đã thêm vào Sổ tay",
+  "Open notebook": "Mở Sổ tay",
+  "A little help": "Gợi ý nhỏ",
+  "Type your answer": "Gõ câu trả lời",
+  "Send": "Gửi",
+  "Type a short answer (up to 300 characters).": "Gõ câu trả lời ngắn (tối đa 300 ký tự).",
 };

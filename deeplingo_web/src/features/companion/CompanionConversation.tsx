@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 import { useContainer } from "../../app/container";
 import { ApiError } from "../../lib/api/errors";
@@ -10,11 +10,13 @@ import { Mascot } from "../../design/Mascot";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { CompanionFeedback } from "./companionModels";
 import type { WatchingVideo } from "./RealtimeScreen";
+import { StudyRequestCard } from "./StudyRequestCard";
 import { SessionAnalysis } from "./SessionAnalysis";
 
 export type CompanionPhase = "ready" | "starting" | "idle" | "recording" | "thinking" | "finished" | "failed";
 
 const MAX_UTTERANCE_MS = 15_000;
+const MAX_TYPED_CHARS = 300;
 const MIN_UTTERANCE_MS = 400;
 
 export function companionErrorMessage(error: unknown): string {
@@ -34,6 +36,8 @@ export function companionErrorMessage(error: unknown): string {
       return tr("Choose your learning language first.");
     case "speaking_rate_limited":
       return tr("You're talking fast! Wait a few seconds and try again.");
+    case "companion_text_invalid":
+      return tr("Type a short answer (up to 300 characters).");
     case "companion_turn_unavailable":
       return tr("The companion could not answer. Please say it again.");
     default:
@@ -103,6 +107,7 @@ export function CompanionConversation({ entry, item, embedded = false, onPractic
   const [hintLevel, setHintLevel] = useState(0);
   const [showSupport, setShowSupport] = useState<Record<number, boolean>>({});
   const [elapsedMs, setElapsedMs] = useState(0);
+  const [typed, setTyped] = useState("");
   const threadRef = useRef<HTMLDivElement | null>(null);
   useEffect(() => {
     const thread = threadRef.current;
@@ -124,7 +129,8 @@ export function CompanionConversation({ entry, item, embedded = false, onPractic
   const accept = (turn: CompanionTurn) => {
     openTicketRef.current = turn.session_ticket ? { ticket: turn.session_ticket, spoke: turn.turn > 0 } : null;
     setTurns((previous) => [...previous, turn]);
-    setHintLevel(0);
+    // The learner hesitated: the server's hint step opens without a tap (1 question and words, 2 frame, 3 example).
+    setHintLevel(turn.auto_hint_level ? turn.auto_hint_level + 1 : 0);
     setPhase(turn.finished ? "finished" : "idle");
     if (turn.finished) setFeedback(turn);
     playAudio(turn, playerRef.current);
@@ -155,6 +161,8 @@ export function CompanionConversation({ entry, item, embedded = false, onPractic
     return () => {
       finishOpenSession();
       generationRef.current += 1;
+      // A remount (React StrictMode, or the agent screen falling back here) starts the conversation again.
+      autoStarted.current = false;
       if (timerRef.current !== null) window.clearInterval(timerRef.current);
       recorderRef.current?.dispose();
       player.audio?.pause();
@@ -272,6 +280,24 @@ export function CompanionConversation({ entry, item, embedded = false, onPractic
     }
   }
 
+  async function sendTyped(event: FormEvent) {
+    event.preventDefault();
+    const answer = typed.trim();
+    const ticket = latest?.session_ticket;
+    if (!answer || !ticket || phase !== "idle") return;
+    const generation = generationRef.current;
+    setError(null);
+    setPhase("thinking");
+    try {
+      const turn = await companion.turnText(ticket, answer.slice(0, MAX_TYPED_CHARS));
+      if (generation === generationRef.current) { setTyped(""); accept(turn); }
+    } catch (cause) {
+      if (generation !== generationRef.current) return;
+      setError(companionErrorMessage(cause));
+      setPhase(cause instanceof ApiError && cause.detail.code === "companion_session_invalid" ? "finished" : "idle");
+    }
+  }
+
   const Heading = embedded ? "h2" : "h1";
   return (
     <div className={embedded ? "companion-conversation embedded" : "companion-conversation"} data-phase={phase}>
@@ -367,6 +393,7 @@ export function CompanionConversation({ entry, item, embedded = false, onPractic
                     </button>
                   </span>
                 </div>
+                {turn.study_request ? <StudyRequestCard request={turn.study_request} /> : null}
                 {turn.practice_suggestion && onPractice ? (
                   <div className="bubble suggestion" aria-label={t("Practice suggestion")}>
                     <span className="small" lang={turn.support_language_code}>{turn.practice_suggestion.reason}</span>
@@ -414,6 +441,14 @@ export function CompanionConversation({ entry, item, embedded = false, onPractic
               </section>
             ) : null}
 
+            {phase === "idle" && latest?.session_ticket ? (
+              <form className="row companion-type" onSubmit={(event) => void sendTyped(event)}>
+                <input type="text" value={typed} maxLength={MAX_TYPED_CHARS} lang={latest.language_code}
+                  aria-label={t("Type your answer")} placeholder={t("Type your answer")}
+                  onChange={(event) => setTyped(event.target.value)} />
+                <button type="submit" className="dl-btn dl-btn--secondary" disabled={!typed.trim()}><T>Send</T></button>
+              </form>
+            ) : null}
             <div className="row companion-controls">
               {phase === "idle" ? (
                 <button type="button" className="dl-btn dl-btn--primary" onClick={() => void startRecording()}>

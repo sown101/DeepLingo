@@ -10,7 +10,7 @@ import pytest
 from app.modules.activity.contracts import ActivityEntry
 from app.modules.assessment.domain.attempt_submission import AttemptSubmission
 from app.modules.identity.contracts import CurrentUser
-from app.modules.learning.application import realtime as realtime_module
+from app.modules.learning.application.agent import voice as realtime_module
 from app.modules.learning.application.practice_log import LookupEventRequest
 from app.modules.learning.application.region_questions import RegionQuestionAnswerRequest
 from app.modules.learning.application.word_speech import WordSpeechService
@@ -182,7 +182,7 @@ def test_the_end_of_a_live_conversation_logs_one_speaking_session():
     relay = live_service()
     relay.learning_log = activity
     ticket = SimpleNamespace(language_code="en", scenario_id=None, swap_roles=False)
-    session = realtime_module._Session(user=LEARNER, prepared=SimpleNamespace(ticket=ticket, focused=True), day=None,
+    session = realtime_module.VoiceSession(user=LEARNER, prepared=SimpleNamespace(ticket=ticket, focused=True), day=None,
                                        started=time.monotonic(), transient=True)
     session.learner_turns, session.corrections = 4, 1
     run(relay._finish(session))
@@ -197,7 +197,7 @@ def test_a_conversation_with_no_learner_turn_logs_no_session():
     relay = live_service()
     relay.learning_log = activity
     ticket = SimpleNamespace(language_code="en", scenario_id=None, swap_roles=False)
-    session = realtime_module._Session(user=LEARNER, prepared=SimpleNamespace(ticket=ticket, focused=True), day=None,
+    session = realtime_module.VoiceSession(user=LEARNER, prepared=SimpleNamespace(ticket=ticket, focused=True), day=None,
                                        started=time.monotonic(), transient=True)
     run(relay._finish(session))
     assert log.entries == []

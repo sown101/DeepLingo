@@ -21,7 +21,6 @@ UNSPACED_LANGUAGES = frozenset({"zh", "ja", "th"})
 MAX_ANSWER_CHARS = 600
 MAX_MISSED_WORDS = 5
 MAX_LOOKUP_CHARS = 40
-RECENT_EVENTS = 5
 # M1 S7: a session is a run of practice in one video with no pause longer than this.
 SESSION_GAP = timedelta(minutes=30)
 MAX_SUMMARY_LOOKUPS = 5
@@ -40,11 +39,6 @@ class PracticeKind(str, Enum):
     COMPANION_TURN = "companion_turn"  # no sentence when no part was chosen yet
 
 
-# What the companion reads back as "recent practice"; boundaries and its own turns are not practice.
-COMPANION_VISIBLE_KINDS = (
-    PracticeKind.DICTATION_CHECKED, PracticeKind.SHADOWING_ATTEMPTED, PracticeKind.WORD_LOOKUP,
-    PracticeKind.REGION_QUESTION_ANSWERED,
-)
 TOOL_KINDS = frozenset({
     PracticeKind.DICTATION_CHECKED, PracticeKind.SHADOWING_ATTEMPTED, PracticeKind.REGION_QUESTION_ANSWERED,
 })
@@ -122,26 +116,6 @@ def dictation_summary(reference: str, answer: str, *, unspaced: bool, level: str
         # Reported by the client, kept as such: the server cannot see whether a hint was open.
         "client_reported": {"hint_shown": hint_shown},
     }
-
-
-def practice_line(event: PracticeEvent, ref: str | None) -> str | None:
-    """One bounded, factual line for the companion prompt; None for events it should not see."""
-    if event.origin != PracticeOrigin.OBSERVED:
-        return None
-    where = ref or "another part of the video"
-    payload = event.payload
-    if event.kind == PracticeKind.DICTATION_CHECKED:
-        missed = ", ".join(str(word) for word in payload.get("missed", [])[:MAX_MISSED_WORDS])
-        line = f"dictation of {where}: {payload.get('correct', 0)} of {payload.get('total', 0)} right"
-        return f"{line}; missed: {missed}" if missed else line
-    if event.kind == PracticeKind.SHADOWING_ATTEMPTED:
-        return f"shadowing of {where}"
-    if event.kind == PracticeKind.WORD_LOOKUP and payload.get("text"):
-        return f'looked up "{str(payload["text"])[:MAX_LOOKUP_CHARS]}" in {where}'
-    if event.kind == PracticeKind.REGION_QUESTION_ANSWERED and isinstance(payload.get("correct"), bool):
-        result = "right" if payload["correct"] else "wrong"
-        return f"comprehension question answered from {where}: {result}"
-    return None
 
 
 def current_session(events: list[PracticeEvent], *, now: datetime) -> list[PracticeEvent]:

@@ -8,7 +8,6 @@ from uuid import UUID
 
 from app.modules.learning.application.practice_log import PracticeEventConflict
 from app.modules.learning.domain.practice_log import (
-    COMPANION_VISIBLE_KINDS,
     PracticeEvent,
     PracticeKind,
     PracticeOrigin,
@@ -55,16 +54,6 @@ class PracticeEventRepository(V3Repository):
                 raise PracticeEventConflict("Practice event ID reused") from exc
             return existing, False
         return _event(result.data[0]), True
-
-    def recent(self, *, user_id: UUID, library_item_id: UUID, limit: int) -> list[PracticeEvent]:
-        """Recent practice for the companion: session boundaries and companion turns are left out."""
-        rows = (
-            self.table().select("*")
-            .eq("user_id", str(user_id)).eq("library_item_id", str(library_item_id))
-            .in_("kind", [kind.value for kind in COMPANION_VISIBLE_KINDS])
-            .order("created_at", desc=True).limit(limit).execute().data or []
-        )
-        return [_event(row) for row in rows]
 
     def since(self, *, user_id: UUID, library_item_id: UUID, after: datetime, limit: int) -> list[PracticeEvent]:
         """M1 S7: the learner's events in this video after `after`, newest first (bounded)."""

@@ -15,7 +15,7 @@ from uuid import UUID, uuid4
 import jwt
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
-from app.modules.learning.application.companion_ports import CompanionTicket, InvalidCompanionTicket
+from app.modules.learning.application.agent.ports import CompanionTicket, InvalidCompanionTicket
 from app.modules.learning.application.session_events import LearnerTurn
 from app.modules.learning.domain.companion import (
     MAX_COMPANION_TICKET_CHARS,
@@ -91,6 +91,9 @@ class _Payload(BaseModel):
     began: int | None = None
     scenario: str | None = Field(default=None, max_length=40)
     swapped: bool = False
+    rid: str | None = Field(default=None, max_length=80)
+    hes: int = Field(default=0, ge=0, le=3)
+    redo: list[str] = Field(default_factory=list, max_length=3)
 
 
 class SignedCompanionTicketCodec:
@@ -125,6 +128,7 @@ class SignedCompanionTicketCodec:
             "speech_ms": ticket.speech_ms,
             "began": int(ticket.started_at.timestamp()),
             "scenario": ticket.scenario_id, "swapped": ticket.swap_roles,
+            "rid": ticket.region_id, "hes": ticket.hesitation, "redo": list(ticket.redo_points)[:3],
             "used": list(dict.fromkeys(ticket.used_item_ids))[:MAX_ITEMS],
             "ex": ticket.excerpt[:max(MAX_EXCERPT_CHARS, MAX_REGION_EXCERPT_CHARS)] if ticket.excerpt else None,
             "reg": [{"r": line.ref, "id": str(line.segment_id), "a": line.start_ms, "b": line.end_ms}
@@ -173,6 +177,7 @@ class SignedCompanionTicketCodec:
             speech_ms=payload.speech_ms,
             started_at=datetime.fromtimestamp(payload.began or payload.iat, UTC),
             scenario_id=payload.scenario, swap_roles=payload.swapped,
+            region_id=payload.rid, hesitation=payload.hes, redo_points=tuple(payload.redo),
             used_item_ids=tuple(payload.used),
             excerpt=payload.ex,
             region_lines=tuple(RegionLine(ref=line.r, segment_id=str(line.id), start_ms=line.a, end_ms=line.b)

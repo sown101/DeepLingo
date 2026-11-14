@@ -7,7 +7,7 @@ import pytest
 from pydantic import ValidationError
 
 from app.bootstrap.wiring.speaking import _StudyRegions
-from app.modules.learning.application.companion_prompts import (
+from app.modules.learning.application.agent.prompts import (
     COMPANION_AGENT_PROMPT_VERSION,
     COMPANION_SYSTEM_PROMPT,
     COMPANION_TURN_PROMPT_VERSION,
@@ -146,8 +146,8 @@ def test_home_and_review_conversations_never_read_a_region():
 # --- Contract ---------------------------------------------------------------------------
 
 def test_prompt_versions_and_data_markers():
-    assert COMPANION_TURN_PROMPT_VERSION == "companion-turn-v3"
-    assert COMPANION_AGENT_PROMPT_VERSION == "companion-agent-step-v3"
+    assert COMPANION_TURN_PROMPT_VERSION == "companion-turn-v4"
+    assert COMPANION_AGENT_PROMPT_VERSION == "companion-agent-step-v4"
     assert "<video_part>" in COMPANION_SYSTEM_PROMPT and "<excerpt>" in COMPANION_SYSTEM_PROMPT
 
 

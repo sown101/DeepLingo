@@ -33,9 +33,9 @@ def test_nonverbal_fix_keeps_language_and_grading_rejections(text, language, bre
 def test_chinese_hint_control_turn_does_not_end_selected_word_conversation():
     async def scenario():
         relay = service()
-        prepared = relay.companion.prepare(USER, CompanionEntry.VIDEO, ITEM_ID)
+        prepared = relay.setup.prepare(USER, CompanionEntry.VIDEO, ITEM_ID)
         prepared = replace(prepared, ticket=replace(prepared.ticket, language_code="zh"))
-        relay.companion.prepare = Mock(return_value=replace(prepared, focused=True))
+        relay.setup.prepare = Mock(return_value=replace(prepared, focused=True))
         channel = FakeChannel([auth(), start()])
         task = asyncio.create_task(relay.run(channel))
         try:

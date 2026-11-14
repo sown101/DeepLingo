@@ -1,4 +1,4 @@
-"""Learner-facing voice-companion projections. Practice only: no scores, no internals."""
+"""Learner-facing projections of the agent's text channel. Practice only: no scores, no internals."""
 from __future__ import annotations
 
 from datetime import datetime
@@ -66,6 +66,14 @@ class CompanionWordView(_View):
     source_url: str | None
 
 
+class CompanionStudyRequestView(_View):
+    """Practice the agent added to the learner's notebook (a corrected grammar point); the learner can dismiss it."""
+
+    kind: Literal["grammar_redo", "word_review"]
+    item: str
+    title: str | None = None
+
+
 class CompanionAudioView(_View):
     mime_type: str
     base64: str
@@ -107,6 +115,10 @@ class CompanionTurnView(_View):
         default=None, description="A practice tool on one line of the study region (M1 S3); opens only on request.")
     analysis: dict | None = None
     weak_words: list[str] = Field(default_factory=list, max_length=6)
+    auto_hint_level: int | None = Field(
+        default=None, ge=1, le=3, description="The learner hesitated: open the hints at this step without a tap.")
+    study_request: CompanionStudyRequestView | None = Field(
+        default=None, description="Practice this turn added to the learner's notebook.")
 
 
 class CompanionFinishView(_View):

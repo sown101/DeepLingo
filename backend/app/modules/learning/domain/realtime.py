@@ -171,6 +171,29 @@ def says_stuck(text: str, language_code: str) -> bool:
     return any(phrase in lowered for phrase in _STUCK.get(primary_language(language_code), ()))
 
 
+# --- Hesitation: an utterance of fillers only (TARGET_DESIGN §7, proactive scaffolding) ------------
+
+_FILLERS = {
+    "en": {"um", "uh", "uhm", "umm", "erm", "er", "ah", "eh", "hmm", "hm", "mm", "well", "so", "like", "oh"},
+    "zh": {"嗯", "呃", "额", "啊", "那个", "这个", "就是", "然后", "哦", "唔"},
+}
+_TOKENS = re.compile(r"[^\W_]+", re.UNICODE)
+
+
+def filler_only(text: str, language_code: str) -> bool:
+    """True when the learner said something, but only hesitation sounds ("um... uh", "嗯，那个")."""
+    fillers = _FILLERS.get(primary_language(language_code), _FILLERS["en"]) | _FILLERS["en"]
+    words = _TOKENS.findall(text.casefold())
+    if not words:
+        return False
+    if primary_language(language_code) == "zh":
+        rest = "".join(words)
+        for filler in sorted(fillers, key=len, reverse=True):
+            rest = rest.replace(filler, "")
+        return rest == ""
+    return all(word in fillers for word in words)
+
+
 # --- "Why?": the learner may ask for the rule in words (PRD FR-8.1) -----------------------------
 
 _ASKS_WHY = {

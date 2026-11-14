@@ -1,4 +1,4 @@
-"""Learner speaking practice: shadowing; voice companion.
+"""Learner speaking practice: shadowing; the agent's text channel (turn-based, used by the Flutter app).
 
 Learners submit only selectors and raw audio. The backend chooses references,
 calls speech providers and returns non-evidential practice feedback.
@@ -19,8 +19,8 @@ from app.bootstrap.wiring.speaking import (
 )
 from app.platform.rate_limit import SlidingWindowLimiter
 from app.modules.identity.contracts import CurrentUser
-from app.modules.learning.application.companion import CompanionService
-from app.modules.learning.application.companion_views import CompanionFinishView, CompanionTurnView, CompanionScenarioView
+from app.modules.learning.application.agent.text import TextChannel
+from app.modules.learning.application.agent.views import CompanionFinishView, CompanionTurnView, CompanionScenarioView
 from app.modules.learning.application.shadowing import ShadowingPracticeService
 from app.modules.learning.application.word_speech import WordPronunciationView, WordSpeechService
 from app.modules.learning.application.speaking_ports import SpeakingPracticeError
@@ -128,7 +128,7 @@ def assess_word_pronunciation(
 def start_companion_session(
     request: CompanionStartRequest,
     user: CurrentUser = Depends(require_authenticated_user),
-    service: CompanionService = Depends(get_companion_service),
+    service: TextChannel = Depends(get_companion_service),
     limiter: SlidingWindowLimiter = Depends(get_speaking_rate_limiter),
 ):
     _limit(limiter, user, "companion_start")
@@ -140,7 +140,7 @@ def start_companion_session(
 @router.get("/learner/me/companion/scenarios", response_model=list[CompanionScenarioView])
 def list_companion_scenarios(
     user: CurrentUser = Depends(require_authenticated_user),
-    service: CompanionService = Depends(get_companion_service),
+    service: TextChannel = Depends(get_companion_service),
 ):
     return _call(lambda: service.scenarios(user))
 
@@ -148,13 +148,18 @@ def list_companion_scenarios(
 @router.post("/learner/me/companion/turns", response_model=CompanionTurnView)
 def take_companion_turn(
     session_ticket: str = Form(..., min_length=1, max_length=MAX_COMPANION_TICKET_CHARS),
-    audio: UploadFile = File(...),
+    audio: UploadFile | None = File(None, description="The spoken turn (WAV); or send `text` instead"),
+    text: str | None = Form(None, max_length=300, description="A typed turn, when the microphone is unavailable"),
     day: date | None = Form(None, description="The learner's local date; names the plan for follow-ups"),
     user: CurrentUser = Depends(require_authenticated_user),
-    service: CompanionService = Depends(get_companion_service),
+    service: TextChannel = Depends(get_companion_service),
     limiter: SlidingWindowLimiter = Depends(get_speaking_rate_limiter),
 ):
     _limit(limiter, user, "companion_turn")
+    if (audio is None) == (text is None):
+        raise HTTPException(422, {"code": "companion_turn_input_invalid", "message": "Send either audio or text."})
+    if audio is None:
+        return _call(lambda: service.turn(user, session_ticket, text=text, day=day))
     parsed = _read_audio(audio, max_duration_ms=COMPANION_TURN_MAX_MS, min_duration_ms=300)
     return _call(lambda: service.turn(user, session_ticket, parsed, day=day))
 
@@ -164,7 +169,7 @@ def finish_companion_session(
     session_ticket: str = Form(..., min_length=1, max_length=MAX_COMPANION_TICKET_CHARS),
     day: date | None = Form(None, description="The learner's local date; names the plan for follow-ups"),
     user: CurrentUser = Depends(require_authenticated_user),
-    service: CompanionService = Depends(get_companion_service),
+    service: TextChannel = Depends(get_companion_service),
     limiter: SlidingWindowLimiter = Depends(get_speaking_rate_limiter),
 ):
     _limit(limiter, user, "companion_start")

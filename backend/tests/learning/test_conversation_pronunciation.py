@@ -8,7 +8,7 @@ import asyncio
 
 import pytest
 
-from app.modules.learning.application import realtime as realtime_module
+from app.modules.learning.application.agent import voice as realtime_module
 from app.modules.learning.application.conversation_pronunciation import (
     MAX_WEAK_WORDS,
     TurnAudioBuffer,
@@ -172,8 +172,8 @@ def test_nothing_of_the_audio_reaches_the_analysis_or_the_ended_message():
     relay.pronunciation = FakeAssessor()
     relay.session_events = Mock()
     relay.session_events.submit.return_value = {"session_id": "s", "status": "queued"}
-    relay.companion.target_catalog = Mock()
-    relay.companion.target_catalog.saved_items.return_value = []
+    relay.setup.target_catalog = Mock()
+    relay.setup.target_catalog.saved_items.return_value = []
     run = FakeChannel([auth(), start(), ("bytes", tone(1000))])
 
     async def scenario():

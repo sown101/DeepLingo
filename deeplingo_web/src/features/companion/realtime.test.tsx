@@ -80,6 +80,15 @@ describe("realtime event parsing", () => {
     expect(hint?.type === "hint" && hint.hint.items).toEqual([{ id: "c1", text: "tea", meaning: "trà" }]);
   });
 
+  it("reads notebook notices and save offers strictly", () => {
+    expect(parseRealtimeEvent(JSON.stringify({ type: "study_request", kind: "grammar_redo", item: "en.a1.x", title: null })))
+      .toEqual({ type: "study_request", request: { kind: "grammar_redo", item: "en.a1.x", title: null } });
+    expect(parseRealtimeEvent(JSON.stringify({ type: "study_request", kind: "delete_account", item: "x" }))).toBeNull();
+    expect(parseRealtimeEvent(JSON.stringify({ type: "save_word", word: "market", headword: "market" }))).toBeNull();
+    const hint = parseRealtimeEvent(JSON.stringify({ type: "hint", level: 2, auto: "yes", question: "Q?", items: [] }));
+    expect(hint?.type === "hint" && hint.hint.auto).toBe(false);
+  });
+
   it("drops malformed, unknown or unsafe events", () => {
     expect(parseRealtimeEvent("not json")).toBeNull();
     expect(parseRealtimeEvent(JSON.stringify({ type: "surprise" }))).toBeNull();
@@ -116,6 +125,8 @@ describe("realtime session", () => {
 
 const GRANTED = { status: "granted", decided_at: "2026-10-29T10:00:00Z" };
 
+const saveWord = vi.fn().mockResolvedValue({});
+
 function renderAt(path: string, companion: unknown = { getAgentConsent: vi.fn().mockResolvedValue(GRANTED) },
   lists: unknown[] = []) {
   const container = {
@@ -124,6 +135,7 @@ function renderAt(path: string, companion: unknown = { getAgentConsent: vi.fn().
     plan: {},
     companion,
     lists: { list: vi.fn().mockResolvedValue(lists) },
+    words: { save: saveWord },
   } as unknown as AppContainer;
   render(
     <QueryClientProvider client={new QueryClient()}>
@@ -318,6 +330,37 @@ describe("RealtimeScreen", () => {
     expect(screen.getByRole("button", { name: "Show a full example" })).toBeInTheDocument();
     act(() => socket.receive({ type: "transcript", role: "learner", text: "I worked on a farm." }));
     expect(screen.getByRole("button", { name: "Hint" })).toBeInTheDocument();
+  });
+
+  it("shows a hint the server opened because the learner hesitated, without a tap", async () => {
+    const socket = await startLive();
+    act(() => socket.receive({ type: "hint", level: 1, auto: true, question: "Bạn uống gì buổi sáng?", frame: null,
+      frame_reason: null, model_sentence: null, items: [{ id: "c1", text: "coffee", meaning: "cà phê" }] }));
+    expect(socket.json().filter((message) => (message as { type?: string }).type === "help")).toHaveLength(0);
+    expect(screen.getByText("A little help")).toBeInTheDocument();
+    expect(screen.getByText("Bạn uống gì buổi sáng?")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "More help" })).toBeInTheDocument();
+  });
+
+  it("says when a corrected grammar point was added to the notebook", async () => {
+    const socket = await startLive();
+    act(() => {
+      socket.receive({ type: "correction", quote: "I go", suggestion: "I went", note: "Dùng quá khứ." });
+      socket.receive({ type: "study_request", kind: "grammar_redo", item: "en.a1.past_simple", title: "Past simple" });
+    });
+    expect(screen.getByText("Added to your notebook")).toBeInTheDocument();
+    expect(screen.getByText("Past simple")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Open notebook" })).toHaveAttribute("href", "/words/lists?tab=grammar");
+  });
+
+  it("saves a looked-up word only when the learner taps Save", async () => {
+    const socket = await startLive();
+    act(() => socket.receive({ type: "save_word", word: "market", headword: "market", language_code: "en",
+      entry_id: "e1", sense_id: "s1", meaning: "chợ" }));
+    expect(saveWord).not.toHaveBeenCalled();
+    await userEvent.click(screen.getByRole("button", { name: "Save to notebook" }));
+    expect(saveWord).toHaveBeenCalledWith({ source: "dictionary", language_code: "en", entry_id: "e1", sense_id: "s1" });
+    expect(await screen.findByText("Saved to your notebook.")).toBeInTheDocument();
   });
 
   it("asks for ideas on request and shows the suggested sentences with their explanations", async () => {

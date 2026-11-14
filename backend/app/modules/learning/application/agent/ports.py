@@ -1,9 +1,9 @@
-"""Ports for the voice companion. Implementations are chosen in bootstrap."""
+"""Ports of the agent: the outside world it reads and speaks through. Implementations are chosen in bootstrap."""
 from __future__ import annotations
 
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
-from typing import Protocol
+from typing import Literal, Protocol
 from uuid import UUID, uuid4
 
 from app.modules.learning.application.session_events import LearnerTurn
@@ -120,6 +120,12 @@ class CompanionTicket:
     started_at: datetime = field(default_factory=lambda: datetime.now(UTC))
     scenario_id: str | None = None
     swap_roles: bool = False
+    # The study region in use (`<first segment>_<last segment>`), so the agent can read the learner's results in it.
+    region_id: str | None = None
+    # Proactive scaffolding on the text channel: the hint step reached for the current question (0-3).
+    hesitation: int = 0
+    # Grammar points already turned into study requests in this conversation (at most three).
+    redo_points: tuple[str, ...] = ()
 
 
 class InvalidCompanionTicket(Exception):
@@ -133,4 +139,47 @@ class CompanionTicketCodec(Protocol):
 
     def consume(self, ticket: CompanionTicket) -> bool:
         """Mark a ticket used; False when it was already used (replayed turn)."""
+        ...
+
+
+class AgentFacts(Protocol):
+    """Everything the agent may read about the learner who is talking, and the study requests it may create.
+
+    Every call names that learner and one language; every list is capped by the caller. Any failure is
+    the app's, never the learner's: the core treats it as "nothing found".
+    """
+
+    def profile_brief(self, user_id: UUID, language_code: str) -> str:
+        """Counts and closed codes only (declared level, words by usage rung, signals); empty when unknown."""
+        ...
+
+    def recent_activity(self, user_id: UUID, language_code: str, *, kind: str | None, since: datetime | None,
+                        limit: int) -> list[dict]:
+        """Newest first: {kind, outcome, score, item, when, source}; `item` names a word or grammar point."""
+        ...
+
+    def region_activity(self, user_id: UUID, region_id: str, *, limit: int) -> list[dict]:
+        """The learner's own rows of one study region, newest first, in the same short form."""
+        ...
+
+    def due_counts(self, user_id: UUID) -> dict[str, int]:
+        """Words due for review now, per language the learner studies."""
+        ...
+
+    def due_cards(self, user_id: UUID, language_code: str, *, limit: int) -> list[dict]:
+        """A few due words of one language: {text, meaning}."""
+        ...
+
+    def study_requests(self, user_id: UUID, language_code: str, *, limit: int) -> list[dict]:
+        """Open study requests: {kind, item, reason, created}."""
+        ...
+
+    def create_request(self, user_id: UUID, language_code: str, support_language_code: str | None, *, kind: str,
+                       item_id: str, reason: str | None) -> Literal["created", "exists", "invalid"]:
+        """Validates that the grammar point or word exists for this language before storing anything; the same open
+        request from the last seven days is not created twice."""
+        ...
+
+    def grammar_menu(self, user_id: UUID, language_code: str, support_language_code: str):
+        """The approved grammar lessons up to the learner's declared level (a LessonMenu), or None."""
         ...

@@ -169,10 +169,15 @@ def test_the_learner_can_say_plainly_that_they_do_not_know(text, language, stuck
     assert says_stuck(text, language) is stuck
 
 
-def test_a_learner_who_says_they_do_not_know_gets_the_full_example_without_pressing_help():
-    _, channel, _ = run_session([TranscriptPiece("learner", "I don't know what to say."), ToolCall("1", "show_hint", FULL)])
-    [hint] = hints(channel)
-    assert hint["level"] == 3 and hint["model_sentence"] == "I like flying."
+def test_a_learner_who_says_they_do_not_know_gets_the_next_hint_without_pressing_help():
+    # PRD 8.10 / TARGET_DESIGN §7: "I can't say it" is a stall like silence; each stall raises the hint one step.
+    voice, channel, _ = run_session([
+        TranscriptPiece("learner", "I don't know what to say."), TurnComplete(), ToolCall("1", "show_hint", FULL),
+        TranscriptPiece("learner", "Um... uh."), TurnComplete(), ToolCall("2", "show_hint", FULL)])
+    first, second = hints(channel)
+    assert (first["level"], first["auto"], first["frame"]) == (1, True, None)
+    assert (second["level"], second["auto"]) == (2, True) and second["frame"] and second["model_sentence"] is None
+    assert sum("hesitating" in text for text in voice.connection.texts) == 2
 
 
 def test_an_ordinary_answer_leaves_a_hint_the_model_offers_at_the_first_step():

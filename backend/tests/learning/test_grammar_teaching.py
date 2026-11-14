@@ -208,7 +208,7 @@ class _Signals:
 
 
 def adapter(granted=True, rows=()):
-    from app.bootstrap.wiring.realtime import PersonalizationSignals
+    from app.bootstrap.wiring.agent import PersonalizationSignals
     return PersonalizationSignals(AgentSignalsService(consents=_Consents(granted), signals=_Signals(rows)))
 
 

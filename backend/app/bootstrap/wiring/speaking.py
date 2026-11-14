@@ -21,13 +21,13 @@ from app.platform.rate_limit import SlidingWindowLimiter
 from app.platform.config import settings
 from app.platform.supabase import supabase_service
 from app.bootstrap.wiring.content import get_looked_up_word_recorder, get_word_concept_service
-from app.modules.learning.application.companion_ports import DictionarySense, DictionaryWord
+from app.modules.learning.application.agent.ports import DictionarySense, DictionaryWord
 from app.modules.learning.domain.companion import RegionLine, StudyRegionContext
 from app.modules.content.domain.workspace import MAX_REGION_SEGMENTS
 from app.modules.content.infrastructure.repositories.learner_video_workspaces import (
     LearnerVideoWorkspaceRepository,
 )
-from app.modules.learning.application.companion import CompanionService
+from app.modules.learning.application.agent.text import TextChannel
 from app.modules.learning.application.study_plan import ConversationFollowUpService
 from app.modules.learning.infrastructure.study_plans import StudyPlanRepository
 from app.modules.learning.application.learned_items import LearnedItemCatalog
@@ -236,37 +236,6 @@ def companion_ticket_secret() -> bytes | None:
     return hmac.new(base_secret, b"deeplingo/speaking-companion-ticket/v1", hashlib.sha256).digest()
 
 
-_BRIEF_SECONDS = 300
-_BRIEF_MAX_ENTRIES = 1000
-_brief_cache: dict[tuple, tuple[float, str]] = {}
-
-
-def _learner_profile_brief():
-    """(user_id, language_code) -> the learner profile brief for a prompt (counts and closed codes only).
-
-    Cached for a few minutes per learner and language so a conversation does not rebuild the picture on every turn.
-    """
-    import time
-
-    from app.bootstrap.wiring.learner_profile import get_learner_profile_snapshot_service
-    from app.modules.identity.contracts import CurrentUser
-
-    service = get_learner_profile_snapshot_service()
-
-    def brief(user_id, language_code):
-        key, now = (user_id, language_code), time.monotonic()
-        cached = _brief_cache.get(key)
-        if cached is not None and now - cached[0] < _BRIEF_SECONDS:
-            return cached[1]
-        text = service.snapshot(CurrentUser(id=user_id), language_code).brief()
-        if len(_brief_cache) >= _BRIEF_MAX_ENTRIES:
-            _brief_cache.clear()
-        _brief_cache[key] = (now, text)
-        return text
-
-    return brief
-
-
 @lru_cache(maxsize=1)
 def _companion_ticket_codec() -> SignedCompanionTicketCodec | None:
     secret = companion_ticket_secret()
@@ -299,7 +268,7 @@ class _DictionaryLookup:
         ) for entry in self.words.search(language_code=language_code, query=word)]
 
 
-class _CompanionLookups:
+class CompanionLookups:
     """M1 S7d: records an unambiguous companion lookup through the content module's recorder."""
 
     def __init__(self, recorder):
@@ -403,7 +372,7 @@ class _VideoTopics:
         return {key: title for key, (_, title) in found.items()}
 
 
-def get_companion_service() -> CompanionService:
+def get_companion_service() -> TextChannel:
     from app.bootstrap.wiring.learner import get_agent_signals_service
     from app.bootstrap.wiring.session_events import get_session_events_service
     from app.modules.learning.infrastructure.speaking_activity import SpeakingActivityRepository
@@ -425,7 +394,8 @@ def get_companion_service() -> CompanionService:
             segments=TranscriptSegmentRepository(client),
         ),
     )
-    return CompanionService(
+    from app.bootstrap.wiring.agent import agent_channels, get_context_builder, get_learner_facts
+    return TextChannel(
         consent=get_agent_signals_service(), session_events=get_session_events_service(),
         pronunciation=_pronunciation_assessor(), activity=SpeakingActivityRepository(client),
         preferences=UserLanguagePreferenceRepository(client),
@@ -452,9 +422,9 @@ def get_companion_service() -> CompanionService:
         transcriber=SpeechTranscriber(audio_model) if audio_model is not None else None,
         synthesizer=_speech_synthesizer(),
         tickets=_companion_ticket_codec(),
-        word_lookup=_DictionaryLookup(get_word_concept_service()) if settings.COMPANION_AGENT_TOOLS else None,
-        lookups=_CompanionLookups(get_looked_up_word_recorder()) if settings.COMPANION_AGENT_TOOLS else None,
-        profile_brief=_learner_profile_brief() if settings.COMPANION_PROFILE_BRIEF else None,
+        word_lookup=_DictionaryLookup(get_word_concept_service()),
+        lookups=CompanionLookups(get_looked_up_word_recorder()),
+        facts=get_learner_facts(), context_builder=get_context_builder(), enabled="text" in agent_channels(),
         follow_ups=ConversationFollowUpService(
             preferences=UserLanguagePreferenceRepository(client), library=LearnerVideoRepository(client),
             videos=VideoRepository(client),

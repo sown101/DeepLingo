@@ -97,6 +97,10 @@ export interface CompanionTurn extends CompanionFeedback {
   /** Next steps added to today's plan when the conversation ended. */
   follow_ups: PlanItem[];
   practice_suggestion: PracticeSuggestion | null;
+  /** The learner hesitated: the server opens its hint ladder at this step (1-3) without a tap. */
+  auto_hint_level: 1 | 2 | 3 | null;
+  /** Practice this turn added to the learner's notebook (a corrected grammar point). */
+  study_request: { kind: "grammar_redo" | "word_review"; item: string; title: string | null } | null;
 }
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -137,6 +141,17 @@ function items(value: unknown, what: string): CompanionItem[] {
     const r = obj(raw, what);
     return { id: text(r.id, "item id"), text: text(r.text, "item text"), meaning: nullableText(r.meaning, "item meaning") };
   });
+}
+
+function hintLevel(value: unknown): 1 | 2 | 3 {
+  if (value !== 1 && value !== 2 && value !== 3) fail("Invalid hint level");
+  return value;
+}
+
+function studyRequest(raw: unknown): CompanionTurn["study_request"] {
+  const r = obj(raw, "study request");
+  return { kind: oneOf(r.kind, ["grammar_redo", "word_review"] as const, "study request kind"),
+           item: text(r.item, "study request item"), title: nullableText(r.title, "study request title") };
 }
 
 export function parseCompanionTurn(raw: unknown): CompanionTurn {
@@ -194,6 +209,8 @@ export function parseCompanionTurn(raw: unknown): CompanionTurn {
     follow_ups: r.follow_ups == null ? [] : followUps(r.follow_ups),
     // Older backends omit it (before M1 S3): no suggestion.
     practice_suggestion: r.practice_suggestion == null ? null : practiceSuggestion(r.practice_suggestion),
+    auto_hint_level: r.auto_hint_level == null ? null : hintLevel(r.auto_hint_level),
+    study_request: r.study_request == null ? null : studyRequest(r.study_request),
   };
 }
 

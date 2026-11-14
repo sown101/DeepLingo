@@ -10,7 +10,7 @@ from uuid import uuid4
 from pydantic import BaseModel, ConfigDict
 
 from app.modules.activity.contracts import log_activity, outcome_from_band
-from app.modules.learning.application.companion_ports import SpeechSynthesisUnavailable, SpeechSynthesizer
+from app.modules.learning.application.agent.ports import SpeechSynthesisUnavailable, SpeechSynthesizer
 from app.modules.learning.application.shadowing import provider_failure_error, require_voice_consent
 from app.modules.learning.application.speaking_activity import record_activity, record_pronunciation
 from app.modules.learning.application.speaking_ports import (

@@ -35,7 +35,7 @@ def test_a_call_with_wrong_argument_types_gets_a_response_and_the_session_goes_o
 
 def test_an_argument_error_inside_any_tool_is_answered_with_an_error(monkeypatch):
     # The safety net for checks a tool does not make itself yet: the model still gets a response.
-    from app.modules.learning.application import realtime
+    from app.modules.learning.application.agent import tools as realtime
 
     def broken(*_args, **_kwargs):
         raise TypeError("synthetic bad argument")

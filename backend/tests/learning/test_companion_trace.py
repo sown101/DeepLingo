@@ -1,7 +1,7 @@
 """The companion trace records timings, counts and outcome codes, never content."""
 import logging
 
-from app.modules.learning.application.companion_trace import CompanionTrace
+from app.modules.learning.application.agent.trace import CompanionTrace
 from app.modules.learning.domain.companion import CompanionEntry
 from app.modules.learning.domain.speech_audio import SpeechAudio
 from tests.learning.speaking_fixtures import pcm_silence
@@ -18,7 +18,7 @@ from tests.learning.test_companion import (
     turn_output,
 )
 
-TRACE_LOGGER = "app.modules.learning.application.companion_trace"
+TRACE_LOGGER = "app.modules.learning.application.agent.trace"
 LEARNER_WORDS = "I like fly to the secretcode airport"
 CORRECTION = {"quote": "I like fly", "suggestion": "I like flying", "note_support": "Thử nói lại với flying nhé."}
 

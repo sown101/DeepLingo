@@ -1,12 +1,12 @@
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { MemoryRouter, Route, Routes } from "react-router-dom";
+import { MemoryRouter, Route, Routes, useNavigate, useSearchParams } from "react-router-dom";
 import { describe, expect, it, vi } from "vitest";
 import { ContainerProvider, type AppContainer } from "../../app/container";
 import { ApiError } from "../../lib/api/errors";
-import { CompanionScreen } from "./CompanionScreen";
-import { parseCompanionTurn } from "./companionModels";
+import { CompanionConversation } from "./CompanionConversation";
+import { parseCompanionTurn, type CompanionEntry } from "./companionModels";
 
 const ITEM = "11111111-1111-1111-1111-111111111111";
 
@@ -108,6 +108,14 @@ describe("companion turn parsing", () => {
   });
 });
 
+// The text channel as the agent screen shows it when live voice or the microphone is unavailable.
+function Conversation() {
+  const [params] = useSearchParams();
+  const navigate = useNavigate();
+  return <CompanionConversation entry={(params.get("entry") ?? "home") as CompanionEntry} item={params.get("item")}
+    onLeave={() => navigate("/home")} />;
+}
+
 function renderAt(path: string, companion: object, client: object = {}) {
   const container = { client, companion: { getAgentConsent: vi.fn().mockResolvedValue({ status: "granted" }), ...companion } } as unknown as AppContainer;
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -116,7 +124,7 @@ function renderAt(path: string, companion: object, client: object = {}) {
       <ContainerProvider container={container}>
         <MemoryRouter initialEntries={[path]}>
           <Routes>
-            <Route path="/companion" element={<CompanionScreen />} />
+            <Route path="/companion" element={<Conversation />} />
             <Route path="/home" element={<p>Home screen</p>} />
           </Routes>
         </MemoryRouter>
@@ -125,7 +133,7 @@ function renderAt(path: string, companion: object, client: object = {}) {
   );
 }
 
-describe("CompanionScreen", () => {
+describe("the text conversation", () => {
   it("starts a video conversation with only the entry and selected item", async () => {
     const start = vi.fn().mockResolvedValue(parseCompanionTurn(companionTurn));
     renderAt(`/companion?entry=video&item=${ITEM}`, { start, turn: vi.fn() });
@@ -175,11 +183,45 @@ describe("CompanionScreen", () => {
     expect(screen.getByRole("button", { name: "Start a new conversation" })).toBeInTheDocument();
   });
 
-  it("refuses an invalid link without calling the backend", () => {
-    const start = vi.fn();
-    renderAt("/companion?entry=video&item=../../admin", { start, turn: vi.fn() });
-    expect(screen.getByRole("alert")).toHaveTextContent("This conversation link is not valid.");
-    expect(start).not.toHaveBeenCalled();
+  it("takes a typed answer when the microphone is unavailable", async () => {
+    const user = userEvent.setup();
+    const reply = parseCompanionTurn({ ...companionTurn, turn: 1, learner_transcript: "I had a job at a farm",
+      reply: "A farm! Was it hard?", session_ticket: "next.ticket.value" });
+    const turnText = vi.fn().mockResolvedValue(reply);
+    renderAt("/companion?entry=home", { start: vi.fn().mockResolvedValue(parseCompanionTurn(companionTurn)),
+      turn: vi.fn(), turnText, finish: vi.fn().mockResolvedValue(undefined) });
+    await screen.findByText("Have you ever had a difficult job?");
+    await user.type(screen.getByRole("textbox", { name: "Type your answer" }), "I had a job at a farm");
+    await user.click(screen.getByRole("button", { name: "Send" }));
+    expect(turnText).toHaveBeenCalledWith("signed.ticket.value", "I had a job at a farm");
+    expect(await screen.findByText("A farm! Was it hard?")).toBeInTheDocument();
+    expect(screen.getByRole("textbox", { name: "Type your answer" })).toHaveValue("");
+  });
+
+  it("opens the hints without a tap when the learner hesitated, and shows practice added to the notebook", async () => {
+    const user = userEvent.setup();
+    const hesitated = parseCompanionTurn({ ...companionTurn, turn: 1, learner_transcript: "um... uh",
+      session_ticket: "next.ticket.value", auto_hint_level: 1,
+      study_request: { kind: "grammar_redo", item: "en.a1.past_simple", title: "Past simple" } });
+    renderAt("/companion?entry=home", { start: vi.fn().mockResolvedValue(parseCompanionTurn(companionTurn)),
+      turn: vi.fn(), turnText: vi.fn().mockResolvedValue(hesitated), finish: vi.fn().mockResolvedValue(undefined) });
+    await screen.findByText("Have you ever had a difficult job?");
+    await user.type(screen.getByRole("textbox", { name: "Type your answer" }), "um... uh");
+    await user.click(screen.getByRole("button", { name: "Send" }));
+    // Step 1 of the server's ladder: the guiding question and the words, without pressing "Need a hint?".
+    expect(await screen.findByText("Bạn có thể kể về một công việc khó.")).toBeInTheDocument();
+    expect(screen.getByText("difficult")).toBeInTheDocument();
+    expect(screen.queryByText("Yes, I had a ___ job.")).toBeNull();
+    expect(screen.getByText("Added to your notebook")).toBeInTheDocument();
+    expect(screen.getByText("Past simple")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Open notebook" })).toHaveAttribute("href", "/words/lists?tab=grammar");
+  });
+
+  it("parses the hint step and the notebook notice strictly", () => {
+    expect(parseCompanionTurn(companionTurn).auto_hint_level).toBeNull();
+    expect(parseCompanionTurn(companionTurn).study_request).toBeNull();
+    expect(() => parseCompanionTurn({ ...companionTurn, auto_hint_level: 4 })).toThrow(ApiError);
+    expect(() => parseCompanionTurn({ ...companionTurn, study_request: { kind: "delete", item: "x" } })).toThrow(ApiError);
   });
 });
 

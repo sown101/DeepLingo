@@ -6,7 +6,8 @@ from uuid import uuid4
 import pytest
 from fastapi.testclient import TestClient
 
-from app.bootstrap.wiring.activity import AgentActivityTools, get_activity_service
+from app.bootstrap.wiring.activity import get_activity_service
+from app.bootstrap.wiring.agent import LearnerFacts
 from app.bootstrap.wiring.identity import get_jwt_verifier
 from app.main import app
 from app.modules.activity.application.service import MAX_READ_ROWS
@@ -14,14 +15,15 @@ from app.modules.activity.contracts import ActivityEntry, ActivityError, log_act
 from app.modules.activity.infrastructure.data_export import ActivityDataSection
 from app.modules.activity.infrastructure.repositories import ActivityLogRepository
 from app.modules.identity.contracts import CurrentUser
-from app.modules.learning.application.realtime import (
+from app.modules.learning.application.agent.session import AgentSession
+from app.modules.learning.application.agent.tools import (
     MAX_ACTIVITY_ROWS,
     MAX_STUDY_REQUESTS_PER_SESSION,
-    ToolCall,
+    ToolRegistry,
 )
 from tests.activity.fakes import BrokenLog, make_activity
 from tests.learner.test_data_export import FakeClient
-from tests.learning.test_realtime_companion import FakeChannel, run, service as realtime_service
+from tests.learning.test_realtime_companion import run
 
 ANNA, BEN = uuid4(), uuid4()
 POINT = "en.past_simple.regular"
@@ -257,21 +259,39 @@ def test_the_learner_export_service_is_wired_with_the_activity_section(monkeypat
 
 # --- Agent tools ----------------------------------------------------------------------------------------------
 
-def make_tools(*, concept_language=lambda item: "en" if item == WORD else None):
+class FakeConcepts:
+    def __init__(self, languages):
+        self.languages = languages  # concept id -> language code
+
+    def get_by_id(self, concept_id):
+        language = self.languages.get(str(concept_id))
+        return SimpleNamespace(language_code=language) if language else None
+
+    def list_by_ids(self, ids):
+        return [SimpleNamespace(id=value, canonical_text=f"word-{str(value)[:4]}") for value in ids
+                if str(value) in self.languages]
+
+
+def make_facts(activity, *, points=frozenset({POINT}), words=None):
+    return LearnerFacts(activity=activity, decks=SimpleNamespace(deck_counts=lambda user: []),
+                        concepts=FakeConcepts({WORD: "en"} if words is None else words), brief=lambda *_: "",
+                        grammar_points=lambda language, support: set(points) if language == "en" else set(),
+                        grammar_menu=lambda *_: None)
+
+
+def make_tools(**kwargs):
     activity, log, requests, _ = make_activity()
-    tools = AgentActivityTools(activity, grammar_points=lambda language, support: {POINT} if language == "en" else set(),
-                               concept_language=concept_language)
-    return tools, activity, log, requests
+    return ToolRegistry(facts=make_facts(activity, **kwargs)), activity, log, requests
 
 
 def tool_session():
-    ticket = SimpleNamespace(items=[], language_code="en", support_language_code="vi")
-    return SimpleNamespace(user=CurrentUser(id=ANNA), day=None, tasks_shown=False, learner_turn=[], history=[],
-                           prepared=SimpleNamespace(ticket=ticket), study_requests=0, id=uuid4())
+    ticket = SimpleNamespace(items=[], language_code="en", support_language_code="vi", scenario_id=None,
+                             region_lines=(), excerpt=None, region_id=None)
+    return AgentSession(user=CurrentUser(id=ANNA), prepared=SimpleNamespace(ticket=ticket))
 
 
-def call(relay, session, name, args):
-    return run(relay._handle_tool(FakeChannel([]), session, ToolCall("1", name, args)))
+def call(tools, session, name, args):
+    return run(tools.call(session, name, args)).response
 
 
 def test_the_agent_reads_a_short_bounded_list_for_the_conversations_language_only():
@@ -280,50 +300,46 @@ def test_the_agent_reads_a_short_bounded_list_for_the_conversations_language_onl
         activity.record(entry(event=f"e{index}", item_type="segment", item_id=str(uuid4())))
     activity.record(entry(event="zh", language_code="zh"))
     activity.record(entry(event="ben", user=BEN))
-    relay = realtime_service()
-    relay.activity_tools = tools
+    activity.record(entry(event="word", kind="flashcard", item_type="concept", item_id=WORD))
     session = tool_session()
-    answer = call(relay, session, "get_recent_activity", {})
+    answer = call(tools, session, "get_recent_activity", {})
     assert answer["found"] and len(answer["activity"]) == MAX_ACTIVITY_ROWS
-    assert set(answer["activity"][0]) == {"kind", "outcome", "score", "item", "when"}
-    assert len(call(relay, session, "get_recent_activity", {"limit": 3})["activity"]) == 3
-    assert len(call(relay, session, "get_recent_activity", {"limit": 10_000})["activity"]) == MAX_ACTIVITY_ROWS
-    assert call(relay, session, "get_recent_activity", {"limit": "many", "kind": 7})["found"] is True  # bad types ignored
-    assert call(relay, session, "get_recent_activity", {"kind": "flashcard"}) == {"found": False, "activity": []}
-    relay.activity_tools = None
-    assert call(relay, session, "get_recent_activity", {}) == {"found": False}
+    assert {"kind", "outcome", "score", "item", "when"} <= set(answer["activity"][0])
+    # A word row names the word, never its id.
+    assert answer["activity"][0]["item"] == f"word-{WORD[:4]}"
+    assert len(call(tools, session, "get_recent_activity", {"limit": 3})["activity"]) == 3
+    assert len(call(tools, session, "get_recent_activity", {"limit": 10_000})["activity"]) == MAX_ACTIVITY_ROWS
+    assert call(tools, session, "get_recent_activity", {"limit": "many", "kind": 7})["found"] is True  # bad types ignored
+    assert call(tools, session, "get_recent_activity", {"kind": "cloze"}) == {"found": False, "activity": []}
+    assert call(ToolRegistry(), session, "get_recent_activity", {}) == {"found": False}
 
 
 def test_the_agent_can_create_a_request_only_for_a_point_or_word_that_exists_in_the_language():
     tools, _, _, requests = make_tools()
-    relay = realtime_service()
-    relay.activity_tools = tools
     session = tool_session()
-    assert call(relay, session, "create_study_request", {"kind": "grammar_redo", "item": "en.made.up"}) \
+    assert call(tools, session, "create_study_request", {"kind": "grammar_redo", "item": "en.made.up"}) \
         == {"created": False, "already_open": False}
-    assert call(relay, session, "create_study_request", {"kind": "word_review", "item": str(uuid4())})["created"] is False
-    assert call(relay, session, "create_study_request", {"kind": "delete_account", "item": POINT}) == {"created": False}
-    assert call(relay, session, "create_study_request", {"kind": "grammar_redo"}) == {"created": False}
-    assert call(relay, session, "create_study_request", {"kind": "grammar_redo", "item": ["x"]}) == {"created": False}
+    assert call(tools, session, "create_study_request", {"kind": "word_review", "item": str(uuid4())})["created"] is False
+    assert call(tools, session, "create_study_request", {"kind": "delete_account", "item": POINT}) == {"created": False}
+    assert call(tools, session, "create_study_request", {"kind": "grammar_redo"}) == {"created": False}
+    assert call(tools, session, "create_study_request", {"kind": "grammar_redo", "item": ["x"]}) == {"created": False}
     assert requests.rows == []
-    made = call(relay, session, "create_study_request",
-                {"kind": "grammar_redo", "item": POINT, "reason": "x" * 1000})
-    assert made == {"created": True, "already_open": False}
+    made = run(tools.call(session, "create_study_request", {"kind": "grammar_redo", "item": POINT, "reason": "x" * 1000}))
+    assert made.response == {"created": True, "already_open": False}
+    # The learner sees it on screen (and can dismiss it in the notebook).
+    assert made.events == [{"type": "study_request", "kind": "grammar_redo", "item": POINT, "title": None}]
     assert len(requests.rows[0].reason) == 300 and requests.rows[0].created_by == "agent"
     # An identical open request is not added again, even from a later conversation.
-    again = call(relay, tool_session(), "create_study_request", {"kind": "grammar_redo", "item": POINT})
+    again = call(tools, tool_session(), "create_study_request", {"kind": "grammar_redo", "item": POINT})
     assert again == {"created": False, "already_open": True} and len(requests.rows) == 1
-    assert call(relay, session, "create_study_request", {"kind": "word_review", "item": WORD})["created"] is True
+    assert call(tools, session, "create_study_request", {"kind": "word_review", "item": WORD})["created"] is True
 
 
 def test_a_conversation_can_create_only_a_few_requests():
     points = {f"en.p.k{index}" for index in range(10)}
-    activity, _, requests, _ = make_activity()
-    relay = realtime_service()
-    relay.activity_tools = AgentActivityTools(activity, grammar_points=lambda language, support: points,
-                                              concept_language=lambda item: None)
+    tools, _, _, requests = make_tools(points=points)
     session = tool_session()
-    results = [call(relay, session, "create_study_request", {"kind": "grammar_redo", "item": key})["created"]
+    results = [call(tools, session, "create_study_request", {"kind": "grammar_redo", "item": key})["created"]
                for key in sorted(points)[:MAX_STUDY_REQUESTS_PER_SESSION + 2]]
     assert results == [True] * MAX_STUDY_REQUESTS_PER_SESSION + [False] * 2
     assert len(requests.rows) == MAX_STUDY_REQUESTS_PER_SESSION
@@ -331,34 +347,36 @@ def test_a_conversation_can_create_only_a_few_requests():
 
 def test_a_slow_or_failing_store_gives_the_agent_a_plain_no():
     class Broken:
-        def recent(self, *args, **kwargs):
+        def recent_activity(self, *args, **kwargs):
             raise TimeoutError
 
         def create_request(self, *args, **kwargs):
             raise ConnectionError
 
-    relay = realtime_service()
-    relay.activity_tools = Broken()
+    tools = ToolRegistry(facts=Broken())
     session = tool_session()
-    assert call(relay, session, "get_recent_activity", {}) == {"found": False}
-    assert call(relay, session, "create_study_request", {"kind": "grammar_redo", "item": POINT}) == {"created": False}
+    assert call(tools, session, "get_recent_activity", {}) == {"found": False}
+    assert call(tools, session, "create_study_request", {"kind": "grammar_redo", "item": POINT}) == {"created": False}
 
 
 def test_the_tools_are_declared_to_the_provider_with_closed_kinds():
     from app.modules.learning.infrastructure.speech.gemini_live import TOOLS
     declared = {fn["name"]: fn for fn in TOOLS[0]["functionDeclarations"]}
-    assert {"get_recent_activity", "create_study_request"} <= set(declared)
+    assert {"get_recent_activity", "create_study_request", "get_region", "get_due_cards", "get_study_requests",
+            "get_grammar_lesson", "get_progress_summary", "save_word"} <= set(declared)
     assert declared["create_study_request"]["parameters"]["properties"]["kind"]["enum"] == ["grammar_redo",
                                                                                           "word_review"]
+    assert declared["create_study_request"]["parameters"]["type"] == "OBJECT"
     assert "dictation" in declared["get_recent_activity"]["parameters"]["properties"]["kind"]["enum"]
 
 
 def test_wiring_checks_words_and_grammar_points_against_the_real_sources(monkeypatch):
-    from app.bootstrap.wiring import activity as wiring
+    from app.bootstrap.wiring import agent as wiring
     monkeypatch.setattr("app.modules.content.infrastructure.repositories.concepts.ConceptRepository.get_by_id",
                         lambda self, concept_id: SimpleNamespace(language_code="zh"))
-    tools = wiring.agent_activity_tools(SimpleNamespace())
-    assert tools.concept_language("not-a-uuid") is None
-    assert tools.concept_language(str(uuid4())) == "zh"
-    english = tools.grammar_points("en", "vi")
-    assert english and "en.made.up" not in english and tools.grammar_points("xx", "vi") == set()
+    monkeypatch.setattr(wiring, "_profile_brief", lambda: (lambda *_: ""))
+    facts = wiring.build_learner_facts(SimpleNamespace())
+    assert facts._concept_language("not-a-uuid") is None
+    assert facts._concept_language(str(uuid4())) == "zh"
+    english = facts._grammar_points("en", "vi")
+    assert english and "en.made.up" not in english and facts._grammar_points("xx", "vi") == set()

@@ -14,7 +14,7 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from app.modules.learning.application.companion_ports import StudyRegionReader
+from app.modules.learning.application.agent.ports import StudyRegionReader
 from app.modules.learning.application.practice_log import (
     READY_VIDEO_STATES,
     PracticeEventConflict,

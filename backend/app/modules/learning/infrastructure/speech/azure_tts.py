@@ -11,7 +11,7 @@ from xml.sax.saxutils import escape, quoteattr
 
 import httpx
 
-from app.modules.learning.application.companion_ports import SpeechSynthesisUnavailable, SynthesizedSpeech
+from app.modules.learning.application.agent.ports import SpeechSynthesisUnavailable, SynthesizedSpeech
 from app.modules.learning.domain.speaking import primary_language
 
 logger = logging.getLogger(__name__)

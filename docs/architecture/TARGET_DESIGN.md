@@ -182,12 +182,26 @@ khung Luyện vùng, thẻ kết quả.
 
 **Xóa trong GĐ3.** Ghi `learner_practice_events` (đã chuyển sang nhật ký), endpoint
 `practice-events/*` sau khi Flutter đổi, `session-summary` cũ (thay bằng thẻ kết quả vùng).
-*Đã làm:* web không còn gọi `session-summary` (thẻ kết quả vùng thay); `SessionSummaryCard` và bộ giải mã tóm tắt phiên trên web đã xóa cùng test của chúng. *Còn lại:* ba endpoint chuyển tiếp cho Flutter và việc ghi `learner_practice_events` (agent hiện đọc "việc gần đây" từ bảng này; GĐ4 chuyển sang nhật ký rồi mới xóa). Mã vùng = `<id câu đầu>_<id câu cuối>` (`app/kernel/region_ids.py`), không cần bảng hay migration.
+*Đã làm:* web không còn gọi `session-summary` (thẻ kết quả vùng thay); `SessionSummaryCard` và bộ giải mã tóm tắt phiên trên web đã xóa cùng test của chúng. *Còn lại:* ba endpoint chuyển tiếp cho Flutter và việc ghi `learner_practice_events` (GĐ4 đã chuyển agent sang đọc nhật ký; việc ghi bảng cũ xóa khi Flutter đổi). Mã vùng = `<id câu đầu>_<id câu cuối>` (`app/kernel/region_ids.py`), không cần bảng hay migration.
 
 **Xong khi.** Phụ đề song ngữ đúng ngôn ngữ chọn; tra cụm từ bằng bôi đen; mỗi bài trong vùng có
 kết quả lưu và hiện trên thẻ kết quả; E2E một vùng học trọn vẹn.
 
-## 7. Giai đoạn 4 — Agent
+## 7. Giai đoạn 4 — Agent (XONG 2026-11-14, nhánh `feat/agent-core`)
+
+**Trạng thái: code written, tested locally; không có migration; chưa deploy.** Đã làm: gói
+`learning/application/agent/` gồm `session.py` (`AgentSession`: chào → luyện → tổng kết → kết thúc, chế độ
+`region`/`topic`/`roleplay`), `context.py` (`ContextBuilder`: hồ sơ, 20 dòng nhật ký gần nhất, vùng học, thẻ đến hạn
+theo ngôn ngữ, yêu cầu học đang mở; cache 60 giây), `tools.py` (`ToolRegistry`: 7 tool đọc, 6 tool hiển thị, 6 tool
+hành động; schema một chỗ, Gemini dùng bản chuyển đổi), `scaffolding.py` (đồng hồ giả được trong test), `prompts.py`
+(mọi prompt và cue, kể cả `HELP_CUES`), `setup.py` (ngữ cảnh cuộc nói), hai kênh `voice.py` (Gemini Live) và `text.py`
+(theo lượt, nhận cả chữ gõ), `evals.py` (7 kịch bản). Port `AgentFacts` nối trong `bootstrap/wiring/agent.py`.
+Agent đọc việc gần đây từ nhật ký (không còn đọc `learner_practice_events`; Flutter vẫn ghi bảng cũ qua lớp chuyển
+tiếp). Cờ `COMPANION_PROFILE_BRIEF`, `COMPANION_GRAMMAR_LESSONS`, `COMPANION_SESSION_EVENTS_ENABLED`,
+`COMPANION_AGENT_TOOLS`, `COMPANION_REALTIME_ENABLED` đã bỏ; kênh cấu hình bằng `AGENT_CHANNELS` (`text`, `voice`).
+Web: một màn Agent, dự phòng chữ/ghi âm nằm trong màn giọng nói, đã xóa `CompanionScreen`. Eval thật chạy bằng
+`scripts/agent/eval_live.py`. **Còn lại:** gợi mở 5 giây chỉ có ở kênh giọng nói (kênh chữ không đo được im lặng
+trên server, chỉ nhận từ đệm/"không biết nói"); Flutter chưa dùng hint tự động, `study_request` hay chữ gõ.
 
 ### Vai trò và chế độ
 1. **Đồng hành giao tiếp**: (a) *vùng học*: giảng ngữ pháp, cách dùng, nội dung của đoạn video;

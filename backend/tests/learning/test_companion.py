@@ -12,8 +12,8 @@ from app.bootstrap.wiring.identity import get_jwt_verifier
 from app.bootstrap.wiring.speaking import get_companion_service, get_speaking_rate_limiter
 from app.main import app
 from app.modules.identity.contracts import CurrentUser
-from app.modules.learning.application.companion import CompanionService
-from app.modules.learning.application.companion_ports import (
+from app.modules.learning.application.agent.text import TextChannel
+from app.modules.learning.application.agent.ports import (
     CompanionTicket,
     InvalidCompanionTicket,
     SpeechSynthesisUnavailable,
@@ -126,7 +126,7 @@ def make_service(*, outputs=(turn_output(),), texts=(), synthesizer=None, video_
                                                       SimpleNamespace(text="Airports are stressful.")]
     due_reader = Mock()
     due_reader.due_concept_ids.return_value = list(due)
-    service = CompanionService(
+    service = TextChannel(
         preferences=preferences, catalog=FakeCatalog(items), library=library, videos=videos,
         transcripts=transcripts, segments=segments, due=due_reader, model=FakeModel(outputs),
         transcriber=FakeTranscriber(texts), synthesizer=synthesizer or FakeSynthesizer(),
@@ -488,15 +488,50 @@ def test_items_with_the_same_text_are_offered_once():
 
 # --- Learner profile brief ---------------------------------------------------------------
 
+class FakeFacts:
+    """The learner's own data as the agent reads it (AgentFacts), all empty unless a test fills it."""
+
+    def __init__(self, *, brief="", recent=(), region=(), due=None, requests=(), menu=None, created="created"):
+        self.brief, self.recent, self.region, self.due = brief, list(recent), list(region), due or {}
+        self.requests, self.menu, self.created, self.calls = list(requests), menu, created, []
+
+    def profile_brief(self, user_id, language_code):
+        self.calls.append(("profile_brief", user_id, language_code))
+        return self.brief
+
+    def recent_activity(self, user_id, language_code, *, kind, since, limit):
+        self.calls.append(("recent_activity", user_id, language_code, kind, since))
+        return self.recent[:limit]
+
+    def region_activity(self, user_id, region_id, *, limit):
+        self.calls.append(("region_activity", user_id, region_id))
+        return self.region[:limit]
+
+    def due_counts(self, user_id):
+        return self.due
+
+    def due_cards(self, user_id, language_code, *, limit):
+        return []
+
+    def study_requests(self, user_id, language_code, *, limit):
+        return self.requests[:limit]
+
+    def create_request(self, user_id, language_code, support_language_code, *, kind, item_id, reason):
+        self.calls.append(("create_request", user_id, language_code, kind, item_id))
+        return self.created
+
+    def grammar_menu(self, user_id, language_code, support_language_code):
+        return self.menu
+
+
 def test_the_profile_brief_is_added_to_the_prompt_for_this_learner_and_language():
     service = make_service()
-    asked = []
-    service.profile_brief = lambda user_id, language: asked.append((user_id, language)) or "LEARNER PROFILE (test)"
+    service.facts = FakeFacts(brief="LEARNER PROFILE (test)")
 
     service.start(USER, CompanionEntry.VIDEO, ITEM_ID)
 
-    assert asked == [(OWNER, "en")]
-    assert "LEARNER PROFILE (test)" in service.model.prompts[0]
+    assert ("profile_brief", OWNER, "en") in service.facts.calls
+    assert "LEARNER PROFILE (test)" in service.model.prompts[0] and "<learner>" in service.model.prompts[0]
 
 
 def test_a_failing_profile_brief_never_fails_the_turn_or_changes_the_prompt():

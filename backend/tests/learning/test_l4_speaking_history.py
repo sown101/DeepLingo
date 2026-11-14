@@ -146,7 +146,7 @@ def test_repository_video_check_is_owned_and_bounded():
 
 
 def test_history_factory_is_available_with_extraction_disabled_and_needs_no_model_or_redis(monkeypatch):
-    monkeypatch.setattr(wiring.settings, "COMPANION_SESSION_EVENTS_ENABLED", False)
+    monkeypatch.setattr(wiring.settings, "COMPANION_SESSION_TEXT_REDIS_URL", "")
     monkeypatch.setattr(wiring, "service_client", lambda: Mock())
     monkeypatch.setattr(wiring, "Redis", Mock(side_effect=AssertionError("No Redis needed")))
     monkeypatch.setattr(wiring, "_language_model", Mock(side_effect=AssertionError("No AI needed")))

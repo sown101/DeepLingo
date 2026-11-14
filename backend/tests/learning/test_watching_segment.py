@@ -86,13 +86,13 @@ def test_a_segment_only_makes_sense_for_a_video_conversation():
 def run_start(extra):
     relay = relay_service(voice=FakeVoice())
     seen = {}
-    real = relay.companion.prepare
+    real = relay.setup.prepare
 
     def spy(user, entry, library_item_id, segment_id=None, topic_id=None):
         seen["segment_id"] = segment_id
         return real(user, entry, library_item_id)
 
-    relay.companion.prepare = spy
+    relay.setup.prepare = spy
     start = ("text", json.dumps({"type": "start", "entry": "video", "library_item_id": str(ITEM_ID), **extra}))
     channel = FakeChannel([auth(), start])
 
