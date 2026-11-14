@@ -925,6 +925,32 @@ Chủ dự án yêu cầu 2026-11-09: Thẻ ghi nhớ và Học là hai màn ri�
 - **Giấy phép:** chủ dự án quyết định bỏ qua khi còn là dự án cá nhân; phải rà lại trước khi ra mắt (Q8).
 - **Chưa làm:** Hán Việt, đổi tên sổ tay (chưa có API). Unihan `kVietnamese` đã thử ngày 2026-11-10 và không dùng: trên 148 chữ HSK 1 thiếu 21 chữ, khoảng 18 chữ có âm đầu là âm Nôm (猫 mèo, 你 nể). Cần chốt nguồn dữ liệu Hán Việt khác.
 
+### 8.10. Tái cấu trúc sau giai đoạn vibe code (Đã chốt 2026-11-14)
+
+Chủ dự án chốt hướng ngày 2026-11-14. Khi một quy tắc cũ trong mục 8 trái với mục này thì mục này thắng, và quy tắc cũ được sửa trong PR làm phần đó.
+
+**Quyết định.**
+- **Mọi bài tập đều lưu kết quả lâu dài:** dictation, shadowing, câu hỏi theo vùng học, flashcard, chọn đáp án, điền từ, phát âm, tập viết, ngữ pháp và các lượt nói với agent. Bỏ quy tắc nhật ký luyện tự xóa sau 90 ngày; thông báo quyền riêng tư được sửa trong PR đổi hành vi này. Người học vẫn xem, xuất và xóa được dữ liệu của mình.
+- **Hàng đợi ôn tách theo từng ngôn ngữ** (giống bộ thẻ của Anki).
+- **Ngữ pháp không dùng FSRS:** người học học bài và làm bài tập; kết quả được lưu. Khi người học nói hoặc viết sai một điểm ngữ pháp, agent sửa và **tạo một yêu cầu** đưa người học vào Sổ tay để làm lại bài tập của điểm đó.
+- **Tập viết cho mọi ngôn ngữ**, không chỉ tiếng Trung.
+- **Agent bao quát mọi việc người học làm trong ứng dụng:** video và vùng học, từ đã tra, sổ tay, kết quả ôn và bài tập, các lần nói. Đây là điểm mạnh chính của sản phẩm.
+- **Agent có hai vai trò:** (1) người đồng hành giao tiếp theo nội dung người học cần, gồm giảng ngữ pháp, cách dùng và nội dung trong một vùng học, hoặc thảo luận một chủ đề; (2) đóng vai trong tình huống. Agent **tự gợi mở** khi người học ngập ngừng, không chờ bấm nút; nút Gợi ý vẫn giữ.
+- **Học nhiều ngôn ngữ cùng lúc:** mọi dữ liệu của người học mang ngôn ngữ của nó.
+- Flutter tiếp tục; không bỏ endpoint mà app đang gọi cho đến khi app chuyển sang endpoint mới.
+
+**Mô hình chung (thiết kế, chưa làm).**
+- *Nhật ký học tập:* một bảng chỉ ghi thêm. Mỗi dòng là một việc người học đã làm: loại việc, ngôn ngữ, mục học liên quan (từ, cụm từ, điểm ngữ pháp), nguồn (video và vùng học, sổ tay, agent), kết quả (đúng/sai, điểm, điểm Azure) và thời điểm. Mỗi luồng ghi vào đây khi xong một việc. Các bảng riêng như lịch ôn FSRS vẫn giữ quy tắc của chúng.
+- *Yêu cầu học:* việc agent giao cho người học (ví dụ làm lại bài ngữ pháp), có trạng thái mở, xong hoặc bỏ qua, hiện trong Sổ tay và Home.
+- *Agent đọc được nhật ký và yêu cầu học* qua tool có giới hạn (theo ngôn ngữ, khoảng thời gian, số dòng).
+- *Trang Tiến bộ* tính từ nhật ký và lịch ôn, lọc theo ngôn ngữ.
+
+**Thiết kế kỹ thuật** của cả năm giai đoạn: `docs/architecture/TARGET_DESIGN.md`.
+
+**Thứ tự làm.** (1) Nhật ký học tập và yêu cầu học; (2) Sổ tay: một engine ôn FSRS theo ngôn ngữ, nhiều cách luyện, ngữ pháp riêng; (3) Video: phụ đề song ngữ, luyện theo vùng học và thẻ kết quả vùng; (4) Agent: một lõi dùng chung cho giọng nói và chữ, tool đọc nhật ký, tự gợi mở, ba chế độ (vùng học, chủ đề, đóng vai); (5) Tiến bộ.
+
+**Cần chốt.** Không.
+
 ## 9. Mô hình đánh giá tiến bộ
 
 Không gộp các khái niệm sau thành một điểm:
