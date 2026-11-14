@@ -14,6 +14,7 @@ from uuid import UUID, uuid4
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from app.modules.activity.contracts import log_activity
 from app.modules.learning.domain.practice_log import (
     MAX_ANSWER_CHARS,
     MAX_LOOKUP_CHARS,
@@ -80,7 +81,8 @@ class PracticeEventView(_Strict):
 
 
 class PracticeLogService:
-    def __init__(self, *, library, videos, transcripts, segments, events: PracticeEventStore):
+    def __init__(self, *, library, videos, transcripts, segments, events: PracticeEventStore, learning_log=None):
+        self.learning_log = learning_log  # the learning log (activity module); None = not recording
         self.library = library
         self.videos = videos
         self.transcripts = transcripts
@@ -95,6 +97,16 @@ class PracticeLogService:
             id=request.id, user_id=user.id, library_item_id=library_item_id, kind=PracticeKind.DICTATION_CHECKED,
             origin=PracticeOrigin.OBSERVED, transcript_id=track.id, segment_id=segment.id, payload=summary,
         ))
+        total, correct = stored.payload.get("total") or 0, stored.payload.get("correct") or 0
+        log_activity(
+            self.learning_log, user_id=user.id, language_code=track.language_code,
+            client_event_id=f"dictation:{request.id}", kind="dictation",
+            outcome="correct" if total and correct == total and not stored.payload.get("extra")
+            else "partial" if correct else "incorrect",
+            item_type="segment", item_id=str(segment.id), source_type="video_region", source_id=str(library_item_id),
+            score=round(100 * correct / total, 1) if total else None,
+            detail={"total": total, "correct": correct, "missed": list(stored.payload.get("missed", [])),
+                    "level": stored.payload.get("level")})
         return PracticeEventView(id=stored.id, kind=stored.kind.value, status="created" if created else "reused",
                                  total=stored.payload.get("total"), correct=stored.payload.get("correct"),
                                  missed=list(stored.payload.get("missed", [])))
@@ -112,6 +124,11 @@ class PracticeLogService:
             origin=PracticeOrigin.OBSERVED, transcript_id=track.id, segment_id=segment.id,
             payload={"text": text, "start_codepoint": request.start_codepoint, "end_codepoint": request.end_codepoint},
         ))
+        log_activity(
+            self.learning_log, user_id=user.id, language_code=track.language_code,
+            client_event_id=f"lookup:{request.id}", kind="lookup", outcome="done", item_type="segment",
+            item_id=str(segment.id), source_type="video_region", source_id=str(library_item_id),
+            detail={"text": text})
         return PracticeEventView(id=stored.id, kind=stored.kind.value, status="created" if created else "reused")
 
     def record_shadowing(self, *, user_id: UUID, library_item_id: UUID, transcript_id: UUID,

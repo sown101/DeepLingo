@@ -90,6 +90,10 @@ LEARNER_ROUTE_ALLOWLIST = {
     ("POST", "/learner/me/plan/items/{item_id}/dismiss"),
     # Read-only learner statistics (practice calendar, review forecast, mastery summary).
     ("GET", "/learner/me/activity-calendar"),
+    # Restructure phase 1: the learner's own learning log and study requests (filters and a dismiss only).
+    ("GET", "/learner/me/activity"),
+    ("GET", "/learner/me/study-requests"),
+    ("POST", "/learner/me/study-requests/{request_id}/dismiss"),
     ("GET", "/learner/me/review-forecast"),
     # Read-only meaning of any selected word or phrase in an owned transcript.
     ("POST", "/learner/me/library/videos/{library_item_id}/lookup"),

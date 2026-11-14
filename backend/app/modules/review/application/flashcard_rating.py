@@ -8,6 +8,7 @@ from datetime import UTC, datetime
 from typing import Protocol
 from uuid import UUID, uuid4
 
+from app.modules.activity.contracts import log_activity
 from app.modules.review.application.ports import SchedulingAlgorithm
 from app.modules.review.domain.models import (
     ReviewEvent,
@@ -34,11 +35,14 @@ class FlashcardRatingStore(Protocol):
 
 
 class FlashcardRatingService:
-    def __init__(self, *, store: FlashcardRatingStore, adapter: SchedulingAlgorithm):
+    def __init__(self, *, store: FlashcardRatingStore, adapter: SchedulingAlgorithm, learning_log=None,
+                 concept_language=None):
         self.store, self.adapter = store, adapter
+        # The learning log (activity module) and the language of a word: both None = not recording.
+        self.learning_log, self.concept_language = learning_log, concept_language
 
-    def rate(self, user_id: UUID, concept_id: UUID, rating: str) -> datetime:
-        """Returns the next review time."""
+    def rate(self, user_id: UUID, concept_id: UUID, rating: str, client_event_id: UUID | None = None) -> datetime:
+        """Returns the next review time. `client_event_id` makes a retried request log once."""
         grade = MEMORY_GRADES[rating]
         for _ in range(3):
             context = self.store.context(user_id, concept_id)
@@ -60,9 +64,25 @@ class FlashcardRatingService:
                 "event": serialize_review_event_for_insert(event), "create": state is None,
             })
             if status == "applied":
+                self._log(user_id, concept_id, rating, client_event_id)
                 return result.review_state.due_at
             if status == "skipped":
                 raise FlashcardRatingError("This word is not being reviewed.", status_code=409, code="word_not_in_review")
             if status != "conflict":
                 raise RuntimeError("Unconfirmed flashcard review commit")
         raise FlashcardRatingError("Please try again.", status_code=409, code="review_changed")
+
+    def _log(self, user_id: UUID, concept_id: UUID, rating: str, client_event_id: UUID | None) -> None:
+        if self.learning_log is None or self.concept_language is None:
+            return
+        try:
+            language = self.concept_language(concept_id)
+        except Exception:
+            return
+        if language is None:
+            return
+        log_activity(self.learning_log, user_id=user_id, language_code=language,
+                     client_event_id=f"flashcard:{client_event_id or uuid4()}", kind="flashcard",
+                     outcome={"remembered": "correct", "unsure": "partial"}.get(rating, "incorrect"),
+                     item_type="concept", item_id=str(concept_id), source_type="review_deck",
+                     detail={"rating": rating})

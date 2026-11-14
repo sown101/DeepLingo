@@ -947,6 +947,8 @@ Chủ dự án chốt hướng ngày 2026-11-14. Khi một quy tắc cũ trong m
 
 **Thiết kế kỹ thuật** của cả năm giai đoạn: `docs/architecture/TARGET_DESIGN.md`.
 
+**Giai đoạn 1 (2026-11-14): code written, tested locally; migration đã áp lên dev.** Module `activity` ghi nhật ký học tập và yêu cầu học từ mọi luồng bài tập hiện có; endpoint `GET /learner/me/activity`, `GET /learner/me/study-requests`, `POST .../dismiss`; tool agent `get_recent_activity` và `create_study_request`; nhật ký luyện cũ không còn hết hạn 90 ngày. Chưa có màn hình nào đọc nhật ký.
+
 **Thứ tự làm.** (1) Nhật ký học tập và yêu cầu học; (2) Sổ tay: một engine ôn FSRS theo ngôn ngữ, nhiều cách luyện, ngữ pháp riêng; (3) Video: phụ đề song ngữ, luyện theo vùng học và thẻ kết quả vùng; (4) Agent: một lõi dùng chung cho giọng nói và chữ, tool đọc nhật ký, tự gợi mở, ba chế độ (vùng học, chủ đề, đóng vai); (5) Tiến bộ.
 
 **Cần chốt.** Không.

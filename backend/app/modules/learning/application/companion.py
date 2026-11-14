@@ -63,6 +63,7 @@ from app.modules.learning.application.speech_transcription import SpeechTranscri
 from app.modules.learning.application.session_events import LearnerTurn, SelectedWord, SessionText
 from app.modules.learning.application.spoken_words import saved_word_targets, turns_with_server_support
 from app.modules.learning.application.conversation_pronunciation import MAX_SCORED_TURNS, MAX_TURN_AUDIO_MS, MAX_TURN_TEXT_CHARS, weak_words
+from app.modules.activity.contracts import log_activity
 from app.modules.learning.application.speaking_activity import record_activity
 from app.modules.learning.domain.roleplay import SCENARIOS, find_scenario, roleplay_instruction
 from app.modules.learning.domain.companion import (
@@ -142,7 +143,9 @@ class CompanionService:
         regions: StudyRegionReader | None = None, practice=None,
         target_catalog: SelectedTargetCatalog | None = None, focus=None,
         consent=None, session_events=None, pronunciation=None, activity=None, profile_brief=None,
+        learning_log=None,
     ):
+        self.learning_log = learning_log  # the learning log (activity module); None = not recording
         self.preferences = preferences
         self.catalog = catalog
         self.library = library
@@ -258,6 +261,11 @@ class CompanionService:
             trace.language = language
             output, _ = self._model_turn(ticket, learner_said=None, trace=trace)
             self._require_consent(user.id)
+            if ticket.scenario_id:
+                log_activity(self.learning_log, user_id=user.id, language_code=language,
+                             client_event_id=f"roleplay:{ticket.session_id}:{ticket.scenario_id}", kind="roleplay",
+                             outcome="done", source_type="agent_session", source_id=str(ticket.session_id),
+                             detail={"scenario": ticket.scenario_id, "swap_roles": ticket.swap_roles})
             view = self._respond(ticket, output, learner_said=None, trace=trace)
             _record(trace, view, language)
             return view
@@ -355,6 +363,11 @@ class CompanionService:
         record_activity(self.activity, ticket.user_id, language_code=ticket.language_code,
                         source="conversation", seconds=ticket.speech_ms // 1000,
                         turns=len(ticket.observations))
+        log_activity(self.learning_log, user_id=ticket.user_id, language_code=ticket.language_code,
+                     client_event_id=f"speaking_session:{ticket.session_id}", kind="speaking_session",
+                     outcome="done", source_type="agent_session", source_id=str(ticket.session_id),
+                     detail={"turns": len(ticket.observations), "seconds": ticket.speech_ms // 1000,
+                             "channel": "text"})
         unavailable = {"session_id": str(ticket.session_id), "status": "unavailable"}
         if ticket.analysis_incomplete or self.session_events is None or self.target_catalog is None:
             return {**feedback, "analysis": unavailable}

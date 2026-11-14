@@ -15,6 +15,7 @@ contract is a failing test. Paths are relative to `backend/app`.
 | `kernel/` | `ActivityType` only (shared vocabulary) |
 | `modules/identity` | principal, token verifier port, JWT verifier, auth dependencies, `/me` |
 | `modules/content` | catalog, Concepts/occurrences, ingestion, extraction/resolution/enrichment/preparation, Library, playback, transcript sources (YouTube captions or Gemini YouTube-URL transcription + YouTube Data API), dictionary provider, Celery tasks (`worker/`) |
+| `modules/activity` | learning log (append-only, idempotent by client_event_id) and study requests; every flow records through `activity.contracts` |
 | `modules/learner` | profiles/preferences, targets (saved concepts, daily gate, usage ladder), word lists and bulk import, video coverage, companion memory |
 | `modules/assessment` | Attempts, deterministic grading, activity evidence policy, atomic application of the graded answer |
 | `modules/learning` | sessions/activities, activity generation/validation/persistence/execution, video learning (known check, example practice), speaking practice |
@@ -42,7 +43,7 @@ Each module: `contracts.py` (public surface), `domain/`, `application/` (use cas
 6. **Application purity.** No frameworks, vendor SDKs, settings, Supabase client or
    composition; collaborators and configuration values arrive through constructors.
 7. **Value DAG.** `domain` and `contracts` import only modules below them:
-   `identity`/`kernel` -> `content` -> `learner` -> `assessment` -> `learning` ->
+   `identity`/`kernel` -> `activity` -> `content` -> `learner` -> `assessment` -> `learning` ->
    `review`. Back-edges are `TYPE_CHECKING` annotations or ports.
 8. **Persistence.** Each repository lives in the module that owns its table. SQL RPCs
    are the authoritative boundary for atomicity, uniqueness, CAS, idempotency,
@@ -63,6 +64,7 @@ Each module: `contracts.py` (public surface), `domain/`, `application/` (use cas
 | learner | language profile/preferences, saved words and known marks, companion memory | `LearnerModelService`, `MyWordsService` | profiles, user_language_preferences, learner_companion_*, learner_known_concepts |
 | assessment | Attempts, deterministic grading (no AI), activity evidence policy, application coordination | `ActivityAnswerService` | attempts (with the grading columns; the assessments chain was dropped in B4.3) |
 | learning | sessions/activities, activity pipeline, known check, example practice, speaking practice | `ActivityContextService` (owner-checked trusted context; no generator), `ActivityGenerationService`, `ActivityValidationService`, `ActivityPersistenceService`, `ExecutionDeliveryService`, `VideoLearningSessionService`, `QuickReviewService`, `ShadowingPracticeService` | learning_sessions, session_activities |
+| activity | learning log and study requests; bounded reads by language | `ActivityService` (`record` never raises) | learner_activity_log, learner_study_requests |
 | review | scheduling (FSRS) and the due forecast | `ReviewScheduler`, `ReviewForecastService` | review_states, review_events |
 
 Do not split Library, LLM or FSRS into standalone business modules.
@@ -117,6 +119,7 @@ S = server-authoritative values; L = learner-controlled inputs; F = forbidden cl
 | `POST .../{id}/practice-events/{dictation,lookup}` | learning (`api/practice_log.py`, M1 S4) | JWT + Library/video/current-original-segment chain; client UUID for idempotency | server re-check of the Dictation answer against the transcript, server text of a lookup span | selectors, raw Dictation answer, client-reported hint flag | scores, Evidence, mastery, review effects, stored raw answers |
 | `POST /learner/me/quick-review/sessions/{session_id}/activities/{activity_id}/skip`, `GET /learner/me/quick-review/skips`, `DELETE /learner/me/quick-review/skips/{concept_id}` | learning (`api/routes.py`, M1 S7d) | JWT; the skip RPC rechecks that the session is the learner's Quick review and the question is in it; a restore deletes only the learner's own row | the skipped word and whether the question closed; the learner's skipped words | selectors only | answers, scores, FSRS or known changes, other learners' rows |
 | `GET /learner/me/quick-review`, `POST /learner/me/quick-review/sessions`, `GET /learner/me/quick-review/sessions/{session_id}/next` | learning (`api/routes.py`, M1 S5; own `next` since the M1 lean pass) | JWT; due states, saved/known marks and versions rechecked in the start RPC; `next` serves only the learner's own `quick_review_v1` batch | server-built batch of deterministic MCQ (dictionary answer key, ExampleSentence), counts; `next` reads the batch, its applied answers and the open question's trusted chain in one RPC (`v3.quick_review_next_snapshot`, read only), checks them as before and never generates or calls a model; answers go through the existing attempt/assessment routes under policy `quick_review_v1` | nothing (start), the chosen option index (attempt) | scores, ratings, review targets, mastery, client-chosen words |
+| `GET /learner/me/activity`, `GET /learner/me/study-requests`, `POST .../study-requests/{id}/dismiss` | activity (`api/routes.py`) | JWT; every query names the caller and one language | the caller's log rows (capped at 200) and study requests | filters, a dismiss | writing log rows, other learners' rows |
 | `POST /learner/me/companion/{sessions,turns,finish}` | learning (`api/speaking.py`) | JWT + Library ownership rechecked per turn, signed learner-bound companion ticket | server-built context (video or the learner's study region, due Concepts or recent items), recent observed practice of the video, validated `companion-turn-v3` output (optional practice suggestion on an offered region line), synthesised reply audio | entry point + selectors, signed ticket, raw WAV | scores, Evidence, mastery, review effects, client text in prompts, provider keys |
 | `GET/DELETE /learner/me/companion/memory[/{id}]`, `PUT .../memory/settings` | learner (`api/routes.py`) | JWT; every query filtered by CurrentUser.id | the learner's own notes and consent | consent boolean, note ID selector | other learners' notes, scores, mastery, review effects |
 | `GET /`, `GET /health` | bootstrap | public | process facts | none | not a DB/broker/provider readiness check |

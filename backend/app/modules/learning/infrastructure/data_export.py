@@ -28,9 +28,9 @@ class LearningDataSection:
                                 "id,plan_id,position,kind,library_item_id,video_title,companion_entry,item_count,"
                                 "minutes,reason,status,decided_at,created_at",
                                 filters={"user_id": str(user_id)})
-        practice = unexpired(select_rows(self.client, "learner_practice_events",
-                                         "id,library_item_id,kind,origin,segment_id,payload,created_at,expires_at",
-                                         filters={"user_id": str(user_id)}))
+        practice = select_rows(self.client, "learner_practice_events",
+                               "id,library_item_id,kind,origin,segment_id,payload,created_at",
+                               filters={"user_id": str(user_id)})
         # M1 S7d: Quick review candidates from lookups (while kept) and words removed from Quick review.
         looked_up = unexpired(select_rows(self.client, "learner_looked_up_concepts",
                                           "concept_id,source,lookup_count,first_looked_up_at,last_looked_up_at,expires_at",

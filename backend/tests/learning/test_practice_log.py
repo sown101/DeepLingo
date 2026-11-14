@@ -256,17 +256,17 @@ def _row(**overrides):
     return row
 
 
-def test_the_repository_purges_expired_rows_and_reconciles_duplicate_ids():
+def test_the_repository_reconciles_duplicate_ids_and_never_purges():
     event = PracticeEvent(id=uuid4(), user_id=OWNER, library_item_id=ITEM_ID, kind=PracticeKind.DICTATION_CHECKED,
                           origin=PracticeOrigin.OBSERVED, transcript_id=TRACK_ID, segment_id=SENTENCE.id)
     duplicate = type("APIError", (Exception,), {"code": "23505"})("duplicate key value")
-    same = _Table(data=[[], [_row(id=str(event.id))]], fail_insert=duplicate)
+    same = _Table(data=[[_row(id=str(event.id))]], fail_insert=duplicate)
     repo = PracticeEventRepository(SimpleNamespace(table=lambda name: same))
     repo.table = lambda: same
     stored, created = repo.record(event)
     assert not created and stored.id == event.id
-    assert any(call[0] == "lte" and call[1][0] == "expires_at" for call in same.calls)  # lazy purge first
-    other = _Table(data=[[], [_row(id=str(event.id), user_id=str(OTHER))]], fail_insert=duplicate)
+    assert not any(call[0] in ("lte", "gt") and call[1][0] == "expires_at" for call in same.calls)  # kept, not purged
+    other = _Table(data=[[_row(id=str(event.id), user_id=str(OTHER))]], fail_insert=duplicate)
     repo.table = lambda: other
     with pytest.raises(PracticeEventConflict):
         repo.record(event)

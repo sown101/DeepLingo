@@ -206,7 +206,7 @@ def test_region_choices_and_companion_turns_are_recorded_as_facts_and_never_fail
 
 
 def test_the_repository_stores_a_turn_without_a_sentence_and_hides_boundaries_from_the_companion():
-    table = _Table(data=[[], [_row(kind="companion_turn", transcript_id=None, segment_id=None, payload={"turn": 1})],
+    table = _Table(data=[[_row(kind="companion_turn", transcript_id=None, segment_id=None, payload={"turn": 1})],
                          [_row()]])
     repo = PracticeEventRepository(SimpleNamespace(table=lambda name: table))
     repo.table = lambda: table

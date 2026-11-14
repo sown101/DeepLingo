@@ -13,6 +13,7 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, StrictInt
 
+from app.modules.activity.contracts import log_activity
 from app.modules.learning.application.practice_log import PracticeEventConflict, PracticeEventStore, PracticeLogError
 from app.modules.learning.domain.practice_log import PracticeEvent, PracticeKind, PracticeOrigin
 
@@ -78,9 +79,12 @@ class RegionQuestionAnswerView(_Strict):
 
 
 class RegionQuestionService:
-    def __init__(self, *, questions: RegionQuestionReader, events: PracticeEventStore):
+    def __init__(self, *, questions: RegionQuestionReader, events: PracticeEventStore, transcripts=None,
+                 learning_log=None):
         self.questions = questions
         self.events = events
+        self.transcripts = transcripts  # gives the language of the region's transcript for the learning log
+        self.learning_log = learning_log
 
     def list(self, user, library_item_id: UUID) -> RegionQuestionsView:
         current = self.questions.current(user, library_item_id)
@@ -111,9 +115,24 @@ class RegionQuestionService:
         if stored.payload.get("question_id") != str(item.id) \
                 or stored.payload.get("selected_option") != request.selected_option:
             raise PracticeLogError(409, "practice_event_conflict", "This practice record was already sent.")
+        self._log(user, library_item_id, current.transcript_id, item, request)
         return RegionQuestionAnswerView(
             id=stored.id, question_id=item.id, status="created" if created else "reused",
             selected_option=request.selected_option, correct=request.selected_option == item.correct_index,
             correct_index=item.correct_index, evidence_segment_id=item.evidence_segment_id,
             evidence_quote=item.evidence_quote, explanation=item.explanation,
         )
+
+    def _log(self, user, library_item_id: UUID, transcript_id: UUID, item: RegionQuestionItem,
+             request: RegionQuestionAnswerRequest) -> None:
+        if self.learning_log is None or self.transcripts is None:
+            return
+        try:
+            language = self.transcripts.get_by_id(transcript_id).language_code
+        except Exception:
+            return
+        log_activity(
+            self.learning_log, user_id=user.id, language_code=language, client_event_id=f"region_question:{request.id}",
+            kind="region_question", outcome="correct" if request.selected_option == item.correct_index else "incorrect",
+            item_type="segment", item_id=str(item.evidence_segment_id), source_type="video_region",
+            source_id=str(library_item_id), detail={"question_id": str(item.id)})

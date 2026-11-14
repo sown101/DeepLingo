@@ -5,8 +5,11 @@ from collections import OrderedDict
 from threading import Lock
 from typing import Protocol
 
+from uuid import uuid4
+
 from pydantic import BaseModel, ConfigDict
 
+from app.modules.activity.contracts import log_activity, outcome_from_band
 from app.modules.learning.application.companion_ports import SpeechSynthesisUnavailable, SpeechSynthesizer
 from app.modules.learning.application.shadowing import provider_failure_error, require_voice_consent
 from app.modules.learning.application.speaking_activity import record_activity, record_pronunciation
@@ -39,7 +42,8 @@ class HeadwordCheck(Protocol):
 
 class WordSpeechService:
     def __init__(self, *, dictionary: HeadwordCheck, synthesizer: SpeechSynthesizer | None,
-                 assessor: PronunciationAssessor | None, consent, activity, scores):
+                 assessor: PronunciationAssessor | None, consent, activity, scores, learning_log=None):
+        self.learning_log = learning_log  # the learning log (activity module); None = not recording
         self.dictionary, self.synthesizer, self.assessor = dictionary, synthesizer, assessor
         self.consent, self.activity, self.scores = consent, activity, scores
         self._cache: OrderedDict[tuple[str, str], bytes] = OrderedDict()
@@ -83,9 +87,15 @@ class WordSpeechService:
             raise SpeakingPracticeError("invalid_input", "no_speech_detected", "No speech was detected.") from exc
         except SpeechProviderFailure as exc:
             raise provider_failure_error(exc) from exc
+        band = feedback_band(result.scores.pronunciation)
+        # Every assessment is a new attempt: nothing the client sends identifies a retry of one.
+        log_activity(self.learning_log, user_id=user.id, language_code=language_code,
+                     client_event_id=f"pronunciation:{uuid4()}", kind="pronunciation",
+                     outcome=outcome_from_band(band), score=result.scores.pronunciation,
+                     detail={"text": cleaned, "accuracy": result.scores.accuracy, "fluency": result.scores.fluency})
         record_activity(self.activity, user.id, language_code=language_code, source="shadowing",
                         seconds=audio.duration_ms // 1000)
         record_pronunciation(self.scores, user.id, language_code=language_code, source="shadowing", results=[result])
-        return WordPronunciationView(text=cleaned, band=feedback_band(result.scores.pronunciation),
+        return WordPronunciationView(text=cleaned, band=band,
                                      pronunciation=result.scores.pronunciation, accuracy=result.scores.accuracy,
                                      fluency=result.scores.fluency)

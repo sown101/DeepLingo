@@ -1,4 +1,5 @@
 """Review module object graph and FastAPI dependency providers."""
+from app.bootstrap.wiring.activity import build_activity_service
 from app.bootstrap.wiring.clients import service_client
 from app.modules.review.application.scheduler import ReviewScheduler
 from app.modules.review.infrastructure.fsrs_adapter import FSRSAdapter
@@ -8,7 +9,16 @@ from app.modules.review.infrastructure.review_states import ReviewStateRepositor
 def get_flashcard_rating_service():
     from app.modules.review.application.flashcard_rating import FlashcardRatingService
     from app.modules.review.infrastructure.flashcard_reviews import FlashcardReviewRepository
-    return FlashcardRatingService(store=FlashcardReviewRepository(service_client()), adapter=FSRSAdapter())
+    from app.modules.content.infrastructure.repositories.concepts import ConceptRepository
+    client = service_client()
+    concepts = ConceptRepository(client)
+
+    def concept_language(concept_id):
+        concept = concepts.get_by_id(concept_id)
+        return concept.language_code if concept else None
+
+    return FlashcardRatingService(store=FlashcardReviewRepository(client), adapter=FSRSAdapter(),
+                                  learning_log=build_activity_service(client), concept_language=concept_language)
 
 
 def build_review_scheduler(client) -> ReviewScheduler:

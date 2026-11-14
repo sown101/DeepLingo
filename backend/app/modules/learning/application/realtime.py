@@ -23,6 +23,7 @@ from uuid import UUID, uuid4
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
+from app.modules.activity.contracts import log_activity
 from app.modules.learning.application.companion import CompanionService, PreparedConversation
 from app.modules.learning.application.companion_views import CompanionFinishView
 from app.modules.learning.application.learned_items import LearnedItem
@@ -82,6 +83,23 @@ NATURAL_CUE = ("(The learner asked to sound more natural. Call show_natural with
 SUGGEST_CUE = ("(The learner asked for ideas. Call show_suggestions with up to three different short things they "
                "could say next, each with a short explanation. Then wait for them to answer. "
                "Do not read them aloud.)")
+
+
+class ActivityTools(Protocol):
+    """The learner's learning log and study requests as the agent may use them; the composition root builds it."""
+
+    def recent(self, user_id: UUID, language_code: str, *, kind: str | None, limit: int) -> list[dict]:
+        """Newest first, at most `limit` short rows."""
+        ...
+
+    def create_request(self, user_id: UUID, language_code: str, support_language_code: str | None, *, kind: str,
+                       item_id: str, reason: str | None) -> Literal["created", "exists", "invalid"]:
+        """Validates that the grammar point or word exists for this language before storing anything."""
+        ...
+
+
+MAX_ACTIVITY_ROWS = 10
+MAX_STUDY_REQUESTS_PER_SESSION = 3
 
 
 # --- Provider port -------------------------------------------------------------------------
@@ -298,6 +316,7 @@ class _Session:
     # FR-3.11 memory: the learner's own earlier turns read back for this conversation (both consents granted).
     past_turns: list[dict] = field(default_factory=list)
     tasks_shown: bool = False
+    study_requests: int = 0
 
     @property
     def tracks(self) -> bool:
@@ -332,7 +351,10 @@ class RealtimeCompanionService:
     def __init__(self, *, companion: CompanionService, voice: RealtimeVoice | None, gate: RealtimeGate,
                  verifier: TokenVerifier, policy: RealtimePolicy,
                  session_events: SessionEventsService | None = None, pronunciation=None, signals=None,
-                 consent=None, activity=None, transcripts=None, lessons=None, tasks=None, scores=None):
+                 consent=None, activity=None, transcripts=None, lessons=None, tasks=None, scores=None,
+                 learning_log=None, activity_tools: ActivityTools | None = None):
+        self.learning_log = learning_log  # the learning log (activity module); None = not recording
+        self.activity_tools = activity_tools
         # (user, day) -> today's plan items as JSON-ready dicts; None when not wired.
         self.tasks = tasks
         self.scores = scores
@@ -383,6 +405,8 @@ class RealtimeCompanionService:
                                transient=prepared.focused,
                                score_speech=bool(self.pronunciation is not None
                                                  and self.pronunciation.supports(prepared.ticket.language_code)))
+            if prepared.ticket.scenario_id:
+                self._log_roleplay(session, prepared.ticket.scenario_id, prepared.ticket.swap_roles)
             session.recurring_errors = await self._recurring_errors(user, prepared.ticket.language_code)
             session.keep_transcripts = await self._may_keep_transcripts(user)
             if session.keep_transcripts:
@@ -683,6 +707,7 @@ class RealtimeCompanionService:
             if scenario is not None:
                 await channel.send_json({"type": "roleplay", "title": scenario.title[1 if session.prepared.ticket.support_language_code == "vi" else 2 if session.prepared.ticket.support_language_code == "zh" else 0]})
                 response = {"started": True, "instruction": roleplay_instruction(scenario.id, args.get("swap_roles") is True)}
+                self._log_roleplay(session, scenario.id, args.get("swap_roles") is True)
             else:
                 response = {"started": False}
         elif call.name == "offer_activity":
@@ -692,9 +717,59 @@ class RealtimeCompanionService:
                 response = {"shown": True}
         elif call.name == "lookup_word":
             response = await self._lookup(channel, session, _text(args.get("word")), learner_said)
+        elif call.name == "get_recent_activity":
+            response = await self._recent_activity(session, args)
+        elif call.name == "create_study_request":
+            response = await self._create_study_request(session, args)
         else:
             response = {"error": "unknown function"}
         return response
+
+    def _log_roleplay(self, session: _Session, scenario_id: str, swap_roles: bool) -> None:
+        if self.learning_log is None:
+            return
+        ticket = session.prepared.ticket
+        log_activity(self.learning_log, user_id=session.user.id, language_code=ticket.language_code,
+                     client_event_id=f"roleplay:{session.id}:{scenario_id}", kind="roleplay", outcome="done",
+                     source_type="agent_session", source_id=str(session.id),
+                     detail={"scenario": scenario_id, "swap_roles": swap_roles})
+
+    async def _recent_activity(self, session: _Session, args: dict) -> dict:
+        """Read: the learner's latest results in the language of this conversation, short and capped."""
+        if self.activity_tools is None:
+            return {"found": False}
+        limit = args.get("limit")
+        limit = min(max(limit, 1), MAX_ACTIVITY_ROWS) if isinstance(limit, int) and not isinstance(limit, bool) \
+            else MAX_ACTIVITY_ROWS
+        kind = args.get("kind") if isinstance(args.get("kind"), str) else None
+        try:
+            rows = await asyncio.wait_for(asyncio.to_thread(
+                self.activity_tools.recent, session.user.id, session.prepared.ticket.language_code,
+                kind=kind, limit=limit), LOOKUP_TIMEOUT_S)
+        except Exception as exc:
+            logger.warning("recent activity unavailable error=%s", type(exc).__name__)
+            return {"found": False}
+        return {"found": bool(rows), "activity": rows[:limit]}
+
+    async def _create_study_request(self, session: _Session, args: dict) -> dict:
+        """Action: ask the learner to practise one grammar point or word again. The server checks it exists."""
+        kind, item = args.get("kind"), _text(args.get("item"))
+        if (self.activity_tools is None or kind not in ("grammar_redo", "word_review") or item is None
+                or len(item) > 120 or session.study_requests >= MAX_STUDY_REQUESTS_PER_SESSION):
+            return {"created": False}
+        reason = _text(args.get("reason"))
+        ticket = session.prepared.ticket
+        try:
+            outcome = await asyncio.wait_for(asyncio.to_thread(
+                self.activity_tools.create_request, session.user.id, ticket.language_code,
+                ticket.support_language_code, kind=kind, item_id=item, reason=reason[:300] if reason else None),
+                LOOKUP_TIMEOUT_S)
+        except Exception as exc:
+            logger.warning("study request unavailable error=%s", type(exc).__name__)
+            return {"created": False}
+        if outcome == "created":
+            session.study_requests += 1
+        return {"created": outcome == "created", "already_open": outcome == "exists"}
 
     async def _show_tasks(self, channel: ClientChannel, session: _Session) -> dict:
         if self.tasks is None or session.tasks_shown:
@@ -922,6 +997,13 @@ class RealtimeCompanionService:
                 record_activity(self.activity, session.user.id, language_code=session.prepared.ticket.language_code,
                                 source="conversation", seconds=int(time.monotonic() - session.started),
                                 turns=session.learner_turns, reuse_words=session.reuse_words[:6])
+                log_activity(self.learning_log, user_id=session.user.id,
+                             language_code=session.prepared.ticket.language_code,
+                             client_event_id=f"speaking_session:{session.id}", kind="speaking_session",
+                             outcome="done", source_type="agent_session", source_id=str(session.id),
+                             detail={"turns": session.learner_turns, "channel": "voice",
+                                     "seconds": int(time.monotonic() - session.started),
+                                     "corrections": session.corrections})
         session.kept_turns = []  # without consent at the end nothing of them is kept
         if session.consented and self.session_events is not None and session.analysis_turns \
                 and session.end_reason not in {"policy", "invalid_audio"}:

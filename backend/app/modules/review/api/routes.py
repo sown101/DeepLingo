@@ -25,6 +25,7 @@ router = APIRouter()
 class MemoryRatingRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
     rating: Literal["not_yet", "unsure", "remembered"]
+    client_event_id: UUID | None = None  # a retry of the same rating is logged once
 
 
 @router.post("/learner/me/words/{concept_id}/memory-rating")
@@ -36,7 +37,8 @@ def rate_word_memory(
 ) -> dict:
     """The learner's own memory rating from a flashcard; it moves the review date only."""
     try:
-        return {"next_review_at": service.rate(current_user.id, concept_id, request.rating)}
+        return {"next_review_at": service.rate(current_user.id, concept_id, request.rating,
+                                                         request.client_event_id)}
     except FlashcardRatingError as exc:
         raise HTTPException(exc.status_code, {"code": exc.code, "message": str(exc)}) from exc
 

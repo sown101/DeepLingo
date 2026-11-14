@@ -10,7 +10,7 @@ import json
 from app.modules.learning.application.speaking_prompts import language_name
 from app.modules.learning.domain.companion import CompanionItem
 
-REALTIME_PROMPT_VERSION = "companion-realtime-v8"
+REALTIME_PROMPT_VERSION = "companion-realtime-v9"
 
 
 # FR-3.11 memory: at most this many earlier turns, each clipped, and the whole block capped, so the cost per
@@ -95,5 +95,10 @@ Functions (the app shows them on screen; never read them aloud):
 - note_interest, note_goal: quietly, when the learner says what they like or what they are learning for, with
   the closest listed code. Never about people, places, work, school or health. Never mention it.
 - lookup_word: when the learner asks what a word means, with that word exactly as they said it.
+- get_recent_activity: when the learner asks what they did or what to practise; it returns a few short results
+  to talk about. Never read it out as a list.
 - start_roleplay: when the learner asks to act out a situation; then follow the instruction it returns.
+- create_study_request: when a mistake or a hard word clearly deserves practice later, with grammar_redo and a key
+  from the reference grammar points, or word_review and a word id the app gave you. Then say in one short
+  {support} sentence that you added it to their app. Never invent a key or an id.
 - offer_activity: when the learner asks to review, practise grammar, speak for one minute or open the notebook.{tasks}"""

@@ -68,7 +68,7 @@ Việc các nhà cung cấp lưu giữ dữ liệu trong quá trình xử lý tu
 - Bản ghi lời nói: tự xoá sau **12 tháng** kể từ lượt nói, hoặc sớm hơn khi bạn xoá chúng hoặc xoá tài khoản. Tắt
   đồng ý thì không lưu bản ghi mới; bản ghi đã lưu vẫn giữ cho tới khi bạn xoá hoặc hết 12 tháng.
 - Bộ nhớ ghi chú dạng chữ của bạn đồng hành trước đây đã **ngừng dùng**; các ghi chú cũ sẽ bị xoá khi bảng cũ được gỡ.
-- Nhật ký luyện: tự xoá sau **90 ngày**, hoặc khi bạn xoá video khỏi thư viện.
+- Nhật ký luyện và nhật ký học tập (kết quả bài tập, từ đã lưu và tra, lượt nói, yêu cầu học agent giao): giữ đến khi bạn xoá chúng hoặc xoá tài khoản; nhật ký luyện theo video còn bị xoá khi bạn xoá video khỏi thư viện. Không có âm thanh trong đó.
 - Từ bạn đã tra (để đưa vào Ôn nhanh mà không cần lưu): tự xoá sau **90 ngày** kể từ lần tra gần nhất. Từ bạn bấm "Bỏ mục này" được giữ tới khi bạn thêm lại trong Từ của tôi.
 - Dữ liệu khác: giữ đến khi bạn yêu cầu xoá tài khoản.
 

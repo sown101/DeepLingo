@@ -1,9 +1,8 @@
 """M1 S4 practice-log persistence. Service-role writes with explicit learner filters on every query;
-RLS additionally limits direct reads to the owner. Expired rows are never read and are removed for the
-learner on the next write (the same lazy purge as companion memory)."""
+RLS additionally limits direct reads to the owner. Rows are kept until the learner deletes them or their account."""
 from __future__ import annotations
 
-from datetime import UTC, datetime
+from datetime import datetime
 from typing import Any
 from uuid import UUID
 
@@ -15,10 +14,6 @@ from app.modules.learning.domain.practice_log import (
     PracticeOrigin,
 )
 from app.platform.persistence import V3Repository
-
-
-def _now() -> str:
-    return datetime.now(UTC).isoformat()
 
 
 def _uuid(value: Any) -> UUID | None:
@@ -44,7 +39,6 @@ class PracticeEventRepository(V3Repository):
     table_name = "learner_practice_events"
 
     def record(self, event: PracticeEvent) -> tuple[PracticeEvent, bool]:
-        self.table().delete().eq("user_id", str(event.user_id)).lte("expires_at", _now()).execute()
         try:
             result = self.table().insert({
                 "id": str(event.id), "user_id": str(event.user_id), "library_item_id": str(event.library_item_id),
@@ -68,7 +62,6 @@ class PracticeEventRepository(V3Repository):
             self.table().select("*")
             .eq("user_id", str(user_id)).eq("library_item_id", str(library_item_id))
             .in_("kind", [kind.value for kind in COMPANION_VISIBLE_KINDS])
-            .gt("expires_at", _now())
             .order("created_at", desc=True).limit(limit).execute().data or []
         )
         return [_event(row) for row in rows]
@@ -78,7 +71,7 @@ class PracticeEventRepository(V3Repository):
         rows = (
             self.table().select("*")
             .eq("user_id", str(user_id)).eq("library_item_id", str(library_item_id))
-            .gt("created_at", after.isoformat()).gt("expires_at", _now())
+            .gt("created_at", after.isoformat())
             .order("created_at", desc=True).limit(limit).execute().data or []
         )
         return [_event(row) for row in rows]

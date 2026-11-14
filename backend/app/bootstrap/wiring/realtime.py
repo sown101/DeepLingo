@@ -9,6 +9,7 @@ import logging
 from functools import lru_cache
 from uuid import UUID
 
+from app.bootstrap.wiring.activity import agent_activity_tools, build_activity_service
 from app.bootstrap.wiring.identity import get_jwt_verifier
 from app.bootstrap.wiring.speaking import get_companion_service
 from app.modules.learning.application.realtime import (
@@ -180,4 +181,5 @@ def get_realtime_companion_service() -> RealtimeCompanionService:
         verifier=get_jwt_verifier(), policy=realtime_policy(),
         lessons=_grammar_lessons() if settings.COMPANION_GRAMMAR_LESSONS else None,
         tasks=_today_tasks(), scores=PronunciationScoreRepository(service_client()),
+        learning_log=build_activity_service(service_client()), activity_tools=agent_activity_tools(service_client()),
     )

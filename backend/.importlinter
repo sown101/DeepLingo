@@ -50,6 +50,7 @@ allow_indirect_imports = true
 name = Module layers: api | worker | infrastructure -> application -> domain
 type = layers
 containers =
+    app.modules.activity
     app.modules.assessment
     app.modules.content
     app.modules.identity
@@ -179,6 +180,18 @@ allowed_importers =
     app.modules.learner
     app.bootstrap
 
+[importlinter:contract:activity-private]
+name = activity internals are private (public: contracts)
+type = protected
+protected_modules =
+    app.modules.activity.domain
+    app.modules.activity.application
+    app.modules.activity.infrastructure
+    app.modules.activity.api
+allowed_importers =
+    app.modules.activity
+    app.bootstrap
+
 [importlinter:contract:assessment-private]
 name = assessment internals are private (public: contracts)
 type = protected
@@ -216,7 +229,7 @@ allowed_importers =
     app.bootstrap
 
 ; --- Module DAG for published values ------------------------------
-; identity, kernel -> content -> learner -> assessment -> learning -> review.
+; identity, kernel -> activity -> content -> learner -> assessment -> learning -> review.
 ; A module's domain and contracts never import (directly or transitively, at
 ; runtime) a module above it.
 
@@ -226,6 +239,19 @@ type = forbidden
 source_modules =
     app.modules.identity.domain
     app.modules.identity.contracts
+forbidden_modules =
+    app.modules.content
+    app.modules.learner
+    app.modules.assessment
+    app.modules.learning
+    app.modules.review
+
+[importlinter:contract:dag-activity]
+name = DAG: activity values depend on no business module
+type = forbidden
+source_modules =
+    app.modules.activity.domain
+    app.modules.activity.contracts
 forbidden_modules =
     app.modules.content
     app.modules.learner

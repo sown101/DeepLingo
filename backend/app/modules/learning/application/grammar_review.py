@@ -4,6 +4,7 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from app.modules.activity.contracts import log_activity
 from app.modules.content.contracts import GrammarBank
 from app.modules.identity.contracts import CurrentUser
 from app.modules.learner.contracts import UserLanguagePreference
@@ -37,8 +38,9 @@ class Results(Protocol):
 
 
 class GrammarReviewService:
-    def __init__(self, *, profiles: Profiles, banks: Banks, results: Results):
+    def __init__(self, *, profiles: Profiles, banks: Banks, results: Results, learning_log=None):
         self.profiles, self.banks, self.results = profiles, banks, results
+        self.learning_log = learning_log  # the learning log (activity module); None = not recording
 
     def _banks(self, user: CurrentUser):
         profile = self.profiles.get_profile_for_user(user.id)
@@ -100,6 +102,10 @@ class GrammarReviewService:
                     "is_correct": correct})
                 if stored.get("conflict"):
                     raise GrammarReviewError("attempt_conflict", 409)
+                log_activity(self.learning_log, user_id=user.id, language_code=bank.language,
+                             client_event_id=f"grammar_exercise:{request.attempt_id}", kind="grammar_exercise",
+                             outcome="correct" if correct else "incorrect", item_type="grammar_point",
+                             item_id=point.key, detail={"question_id": q.id, "level": bank.level})
                 return {"attempt_id": str(request.attempt_id), "question_id": q.id,
                         "is_correct": correct, "correct_option_id": q.correct_option_id, "explanation": q.explanation}
         raise GrammarReviewError("unknown_question")

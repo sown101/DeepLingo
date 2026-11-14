@@ -16,6 +16,7 @@ from uuid import UUID
 import httpx
 from fastapi import HTTPException, status
 
+from app.bootstrap.wiring.activity import build_activity_service
 from app.platform.rate_limit import SlidingWindowLimiter
 from app.platform.config import settings
 from app.platform.supabase import supabase_service
@@ -114,7 +115,7 @@ def _practice_log(client):
     return PracticeLogService(
         library=LearnerVideoRepository(client), videos=VideoRepository(client),
         transcripts=VideoTranscriptRepository(client), segments=TranscriptSegmentRepository(client),
-        events=PracticeEventRepository(client),
+        events=PracticeEventRepository(client), learning_log=build_activity_service(client),
     )
 
 
@@ -173,7 +174,9 @@ def get_region_question_service():
     from app.modules.learning.infrastructure.practice_events import PracticeEventRepository
     client = _require_database()
     return RegionQuestionService(questions=_RegionQuestions(get_video_workspace_service()),
-                                 events=PracticeEventRepository(client))
+                                 events=PracticeEventRepository(client),
+                                 transcripts=VideoTranscriptRepository(client),
+                                 learning_log=build_activity_service(client))
 
 
 # Dictation checks and lookups are small; bound runaway client loops only.
@@ -197,7 +200,7 @@ def get_shadowing_practice_service() -> ShadowingPracticeService:
         practice_log=_practice_log(client),
         activity=SpeakingActivityRepository(client),
         scores=PronunciationScoreRepository(client),
-        consent=get_agent_signals_service(),
+        consent=get_agent_signals_service(), learning_log=build_activity_service(client),
     )
 
 
@@ -214,7 +217,8 @@ def _word_speech_service():
     client = _require_database()
     return WordSpeechService(dictionary=DictionaryEntryRepository(client), synthesizer=_speech_synthesizer(),
                              assessor=_pronunciation_assessor(), consent=get_agent_signals_service(),
-                             activity=SpeakingActivityRepository(client), scores=PronunciationScoreRepository(client))
+                             activity=SpeakingActivityRepository(client), scores=PronunciationScoreRepository(client),
+                             learning_log=build_activity_service(client))
 
 
 def companion_ticket_secret() -> bytes | None:
@@ -452,4 +456,5 @@ def get_companion_service() -> CompanionService:
         ),
         regions=_study_regions(client),
         practice=_practice_log(client),
+        learning_log=build_activity_service(client),
     )

@@ -13,6 +13,7 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from app.modules.activity.contracts import log_activity
 from app.modules.content.contracts import Concept
 from app.modules.identity.contracts import CurrentUser
 from app.modules.learner.application.ports import ConceptListReader, LanguagePreferenceStore
@@ -133,7 +134,8 @@ class MyWordsService:
     def __init__(self, *, saved: SavedConceptStore, known: KnownConceptStore, resolver: WordConceptResolver,
                  concepts: ConceptListReader, reviews: NextReviewReader,
                  preferences: LanguagePreferenceStore, targets: WordTargetsService | None = None,
-                 video_words: VideoWordLinks | None = None, readings=None):
+                 video_words: VideoWordLinks | None = None, readings=None, learning_log=None):
+        self.learning_log = learning_log  # the learning log (activity module); None = not recording
         self.readings = readings
         self.video_words = video_words
         self.targets = targets
@@ -193,6 +195,10 @@ class MyWordsService:
         else:
             saved = SavedWord(**self.saved.save(user.id, concept_id=concept.id, save_source=source.value,
                                                 source_learning_object_id=occurrence))
+        # One fact per word however often it is saved again or the request is retried.
+        log_activity(self.learning_log, user_id=user.id, language_code=concept.language_code,
+                     client_event_id=f"word_saved:{concept.id}", kind="word_saved", outcome="done",
+                     item_type="concept", item_id=str(concept.id), detail={"save_source": source.value})
         known = self.known.concept_ids_for(user.id, [concept.id])
         return self._views([saved], [], {concept.id: concept}, user, known_ids=known)[0]
 

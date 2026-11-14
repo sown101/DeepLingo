@@ -24,6 +24,7 @@ from app.modules.learning.application.realtime import (
     TranscriptPiece,
     TurnComplete,
 )
+from app.modules.activity.contracts import ACTIVITY_KINDS
 from app.modules.learner.contracts import ERROR_TYPE_CODES, SIGNAL_CODES
 from app.modules.learning.domain.realtime import INPUT_SAMPLE_RATE
 from app.modules.learning.domain.roleplay import SCENARIOS
@@ -107,6 +108,20 @@ TOOLS = [{"functionDeclarations": [
     {"name": "offer_activity", "description": "Show a button to another screen, when the learner asks for that activity.",
      "parameters": {"type": "OBJECT", "properties": {
          "kind": {"type": "STRING", "enum": ["grammar", "notebook", "review"]}}, "required": ["kind"]}},
+    {"name": "get_recent_activity", "description": "Read what the learner recently did in this language "
+     "(results of exercises, lookups, speaking). Use it when they ask what they did or what to practise. "
+     "Short and capped.",
+     "parameters": {"type": "OBJECT", "properties": {
+         "kind": {"type": "STRING", "description": "Only this kind of activity. Leave out for all.",
+                  "enum": sorted(ACTIVITY_KINDS)},
+         "limit": {"type": "INTEGER", "description": "How many, at most 10."}}}},
+    {"name": "create_study_request", "description": "Ask the learner to practise one grammar point or word "
+     "again; it appears in their app. At most three per conversation; the server checks the item exists.",
+     "parameters": {"type": "OBJECT", "properties": {
+         "kind": {"type": "STRING", "enum": ["grammar_redo", "word_review"]},
+         "item": _string("For grammar_redo a key from the reference grammar points; for word_review the id of "
+                         "a word from the app's cue."),
+         "reason": _string("One short reason in the support language.")}, "required": ["kind", "item"]}},
     {"name": "lookup_word", "description": "Look up the dictionary meaning of a word the learner asked about.",
      "parameters": {"type": "OBJECT", "properties": {
          "word": _string("The word exactly as the learner said it.")}, "required": ["word"]}},
