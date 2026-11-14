@@ -20,14 +20,4 @@
 .act-facts b { color:var(--label); font-weight:600; }
 .act-facts b.hi { color:var(--blue-strong); }
 
-.due-chart { display:grid; grid-template-columns:repeat(7, minmax(0,1fr)); gap:6px; height:112px; align-items:end; }
-.due-chart > div { display:flex; flex-direction:column; align-items:center; justify-content:flex-end; gap:4px; height:100%; min-width:0; }
-.due-chart i { display:block; width:100%; max-width:26px; min-height:4px; border-radius:6px 6px 3px 3px; background:color-mix(in srgb, var(--blue-strong) 18%, var(--blue-tint)); transform-origin:bottom; animation:dl-grow-y var(--dur-nav) var(--spring-nav) backwards; }
-.due-chart b { font:600 12px/1 var(--font-sans); color:var(--label-3); font-variant-numeric:tabular-nums; }
-.due-chart small { font:400 11px/14px var(--font-sans); color:var(--label-3); white-space:nowrap; }
-.due-chart .today i { background:var(--blue-strong); }
-.due-chart .today b { font:700 20px/1 var(--font-display); color:var(--blue-strong); }
-.due-chart .today small { color:var(--blue-text); font-weight:600; }
-.due-chart__note { margin:0; font:400 13px/18px var(--font-sans); color:var(--label-3); }
 @keyframes dl-grow-y { from { transform:scaleY(0); } }
-@media (prefers-reduced-motion:reduce) { .due-chart i { animation:none; } }

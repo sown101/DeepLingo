@@ -34,8 +34,7 @@ def get_activity_answer_service(
 
 
 def get_activity_calendar_service():
-    """Read-only practice calendar over the learner's own submitted Attempts."""
+    """Read-only practice calendar (Flutter adapter): the days the learner has any learning-log row."""
     from app.modules.assessment.application.activity_calendar import ActivityCalendarService
-    from app.modules.learning.infrastructure.speaking_activity import SpeakingActivityRepository
-    client = service_client()
-    return ActivityCalendarService(attempts=AttemptRepository(client), speaking=SpeakingActivityRepository(client))
+    from app.modules.progress.infrastructure.repositories import ProgressRepository
+    return ActivityCalendarService(attempts=ProgressRepository(service_client()))

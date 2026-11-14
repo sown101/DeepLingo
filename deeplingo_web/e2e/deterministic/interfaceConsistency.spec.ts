@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { progressBody } from "./progressFixture";
 
 const API = "/api/v1/v3/learner/me";
 const VIDEO = "11111111-1111-4111-8111-111111111111";
@@ -24,7 +25,7 @@ async function fixture(page: Page) {
       if (path === `${API}/lists` || path === `${API}/library/videos` || path === `${API}/word-sets`) return json([]);
       if (path === `${API}/quick-review/skips`) return json({ concept_ids: [], words: [] });
       if (path === `${API}/speaking-sessions`) return json({ sessions: [], next_cursor: null });
-      if (path === `${API}/activity-calendar`) return json({ days: [], active_days: 0, current_streak_days: 0 });
+      if (path === `${API}/progress`) return json(progressBody());
       if (path === `${API}/agent/consent`) return json({ status: "granted", decided_at: "2026-10-31T01:00:00Z" });
       if (path === `${API}/agent/transcripts/consent`) return json({ status: "revoked", decided_at: "2026-11-07T01:00:00Z", active: false });
       if (path === `${API}/agent/transcripts`) return json({ transcripts: [], next_before: null });

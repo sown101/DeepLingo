@@ -58,6 +58,7 @@ containers =
     app.modules.learning
     app.modules.review
     app.modules.practice
+    app.modules.progress
 layers =
     (api) | (worker) | (infrastructure)
     (application)
@@ -241,8 +242,20 @@ allowed_importers =
     app.modules.practice
     app.bootstrap
 
+[importlinter:contract:progress-private]
+name = progress internals are private (public: contracts)
+type = protected
+protected_modules =
+    app.modules.progress.domain
+    app.modules.progress.application
+    app.modules.progress.infrastructure
+    app.modules.progress.api
+allowed_importers =
+    app.modules.progress
+    app.bootstrap
+
 ; --- Module DAG for published values ------------------------------
-; identity, kernel -> activity -> content -> learner -> assessment -> learning -> review -> practice.
+; identity, kernel -> activity -> content -> learner -> assessment -> learning -> review -> practice -> progress.
 ; A module's domain and contracts never import (directly or transitively, at
 ; runtime) a module above it.
 

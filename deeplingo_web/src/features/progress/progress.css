@@ -80,3 +80,6 @@
 @media (max-width:1199px) { .progress-metrics { grid-template-columns:repeat(2,minmax(0,1fr)); } }
 @media (max-width:599px) { .progress-metrics { grid-template-columns:minmax(0,1fr); } }
 .progress-metric .progress-dot { background:currentColor; }
+.progress-languages { align-self:flex-start; flex-wrap:wrap; }
+.progress-stages.progress-rows li { grid-template-columns:minmax(0,1fr) auto auto; }
+.progress-rows em { font:400 13px/18px var(--font-sans); font-style:normal; color:var(--label-3); }

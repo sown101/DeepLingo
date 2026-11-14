@@ -1,26 +1,34 @@
 import { describe, expect, it } from "vitest";
-import { parseActivityCalendar } from "./progressApi";
+import { parseProgress } from "./progressApi";
 
-describe("activity calendar decoder", () => {
-  const ok = {
-    days: [
-      { date: "2026-10-13", attempts: 0 },
-      { date: "2026-10-14", attempts: 3 },
-    ],
-    active_days: 1,
-    current_streak_days: 1,
-    utc_offset_minutes: 420,
-  };
+export const PROGRESS = {
+  language: null,
+  languages: ["en", "zh"],
+  utc_offset_minutes: 420,
+  window_days: 365,
+  streak: { current: 1, longest: 2, active_days: 2 },
+  heatmap: [{ date: "2026-10-13", count: 2 }, { date: "2026-10-14", count: 3 }],
+  cards: [{ language_code: "en", total: 5, due: 2, new: 1, learning: 1, review: 2, relearning: 1 }],
+  accuracy: [{ kind: "choice", attempts: 4, correct: 3, accuracy: 75 }],
+  pronunciation: [{ date: "2026-10-14", score: 80.5, attempts: 2 }],
+  grammar: { learned: 2, done_correctly: 1 },
+  regions_completed: 3,
+  speaking: { sessions: 2, minutes: 4.5 },
+};
 
-  it("accepts a consistent server calendar", () => {
-    expect(parseActivityCalendar(ok).current_streak_days).toBe(1);
+describe("progress decoder", () => {
+  it("accepts the server progress and builds the calendar the charts draw", () => {
+    const progress = parseProgress(PROGRESS);
+    expect(progress.calendar).toEqual({ days: [{ date: "2026-10-13", attempts: 2 }, { date: "2026-10-14", attempts: 3 }], active_days: 2, current_streak_days: 1 });
+    expect(progress.languages).toEqual(["en", "zh"]);
+    expect(progress.cards[0].review).toBe(2);
   });
 
-  it("rejects malformed or inconsistent calendars", () => {
-    expect(() => parseActivityCalendar({ ...ok, active_days: 2 })).toThrow();
-    expect(() => parseActivityCalendar({ ...ok, current_streak_days: 9 })).toThrow();
-    expect(() => parseActivityCalendar({ ...ok, days: [{ date: "yesterday", attempts: 1 }] })).toThrow();
-    expect(() => parseActivityCalendar({ ...ok, days: [{ date: "2026-10-14", attempts: -1 }] })).toThrow();
-    expect(() => parseActivityCalendar(null)).toThrow();
+  it("rejects malformed or inconsistent progress", () => {
+    expect(() => parseProgress({ ...PROGRESS, streak: { ...PROGRESS.streak, active_days: 5 } })).toThrow();
+    expect(() => parseProgress({ ...PROGRESS, heatmap: [{ date: "yesterday", count: 1 }] })).toThrow();
+    expect(() => parseProgress({ ...PROGRESS, heatmap: [{ date: "2026-10-14", count: -1 }] })).toThrow();
+    expect(() => parseProgress({ ...PROGRESS, cards: [{ language_code: "en" }] })).toThrow();
+    expect(() => parseProgress(null)).toThrow();
   });
 });

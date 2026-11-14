@@ -3,6 +3,7 @@ import { VI_SHELF } from "./vi.shelf";
 import { VI_STUDY } from "./vi.study";
 import { VI_REVIEW } from "./vi.review";
 import { VI_VIDEO } from "./vi.video";
+import { VI_PROGRESS } from "./vi.progress";
 
 // Vietnamese text keyed by the English source text. Placeholders such as {n} must match the key.
 export const VI: Record<string, string> = {
@@ -11,6 +12,7 @@ export const VI: Record<string, string> = {
   ...VI_STUDY,
   ...VI_REVIEW,
   ...VI_VIDEO,
+  ...VI_PROGRESS,
   "Free conversation": "Nói tự do",
   "Words in your notebook": "Từ trong sổ tay",
   "Audio recordings are not stored.": "Không lưu bản ghi âm",

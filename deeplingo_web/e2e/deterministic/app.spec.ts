@@ -1,5 +1,6 @@
 import { chromium, expect, test, type Browser, type Page, type Route } from "@playwright/test";
 import { browserLaunchOptions, workspace } from "../../scripts/m1_runtime_helpers.mjs";
+import { progressBody } from "./progressFixture";
 
 // Deterministic browser gate.
 //
@@ -162,18 +163,13 @@ async function mockBackend(page: Page): Promise<string[]> {
       if (url.pathname === `${API}/learner/me/library/videos` && route.request().method() === "GET") {
         return json(route, [readyVideo, failedVideo]);
       }
-      if (url.pathname === `${API}/learner/me/activity-calendar`) {
-        const days = Number(url.searchParams.get("days") ?? "84");
-        const series = Array.from({ length: days }, (_, i) => ({
-          date: new Date(Date.UTC(2026, 9, 14) - (days - 1 - i) * 86400000).toISOString().slice(0, 10),
-          attempts: i >= days - 3 ? 2 : i % 4 === 0 ? 1 : 0,
-        }));
-        return json(route, {
-          days: series,
-          active_days: series.filter((d) => d.attempts > 0).length,
-          current_streak_days: 3,
-          utc_offset_minutes: 0,
-        });
+      if (url.pathname === `${API}/learner/me/progress`) {
+        const heatmap = Array.from({ length: 84 }, (_, i) => ({
+          date: new Date(Date.UTC(2026, 9, 14) - (83 - i) * 86400000).toISOString().slice(0, 10),
+          count: i >= 81 ? 2 : i % 4 === 0 ? 1 : 0,
+        })).filter((d) => d.count > 0);
+        return json(route, progressBody({ heatmap, streak: { current: 3, longest: 3, active_days: heatmap.length },
+          cards: [{ language_code: "en", total: 4, due: 2, new: 1, learning: 1, review: 2, relearning: 0 }] }));
       }
       if (url.pathname === `${API}/learner/me/library/videos/${LIB_ID}`) {
         return json(route, { ...readyVideo, description: null, transcript_available: true });
@@ -810,7 +806,7 @@ test.describe("deterministic browser gate — signed in", () => {
     await page.goto("/home");
     await expect(page.getByRole("img", { name: /practice attempts in the last \d+ weeks/ })).toBeVisible();
     await expect(page.locator(".act-heatmap__grid .act-cell").first()).toBeVisible();
-    await expect(page.getByRole("img", { name: /Words to review over the next 7 days/ })).toBeVisible();
+    await expect(page.getByRole("list", { name: "4 cards" })).toBeVisible();
     await expect(page.getByText("3-day streak")).toHaveCount(0);
   });
 

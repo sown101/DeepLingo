@@ -20,6 +20,7 @@ contract is a failing test. Paths are relative to `backend/app`.
 | `modules/assessment` | Attempts, deterministic grading, activity evidence policy, atomic application of the graded answer |
 | `modules/learning` | sessions/activities, activity generation/validation/persistence/execution, Quick review and the known check (stored sessions kept for the Flutter app), speaking practice, and the agent (`application/agent/`, restructure phase 4): one core (`AgentSession`, `ContextBuilder`, `ToolRegistry`, `Scaffolding`, prompts, evals) with a voice channel (Gemini Live) and a text channel (turn-based, also typed) |
 | `modules/review` | review states/events, the one FSRS grade mapping (`domain/grades.py`), FSRS scheduling, the due forecast |
+| `modules/progress` | progress numbers (restructure phase 5): one read of the learner's own log rows and review states, summed into streak, heatmap, cards by FSRS state, accuracy per kind, pronunciation per day, grammar, regions and speaking minutes; also the reader behind the Flutter activity calendar |
 | `modules/practice` | the exercise engine (restructure phase 2): one generator and one grader per exercise type, review decks per language, grammar lessons/exercises/progress, and the thin Flutter adapters for memory-rating and grammar-review |
 
 Each module: `contracts.py` (public surface), `domain/`, `application/` (use cases,
@@ -107,6 +108,7 @@ S = server-authoritative values; L = learner-controlled inputs; F = forbidden cl
 |---|---|---|---|---|---|
 | `GET /languages` | content (`api/languages.py`) | public | supported catalog | none | invented languages |
 | `GET/PUT /learner/me/language-profile` (`user_id` query rejected, 422), `/learner/me/profile`, `POST /learner/me/initialize` | learner | JWT | own identity, supported choices | validated language choices | proficiency/mastery authority |
+| `GET /learner/me/progress` | progress (`api/routes.py`) | JWT | the caller's own numbers, one language or all | `language`, `utc_offset_minutes` | any other learner's rows, results |
 | `GET /learner/me/review-forecast` | review (`api/routes.py`) | JWT | due counts per day for the caller | `days`, `utc_offset_minutes` | review state/version/FSRS values |
 | `POST/GET /learner/me/library/videos`, `GET .../{id}`, `POST .../{id}/retry`, `POST .../{id}/learning/retry` | content (`api/library.py`) | JWT | association owner, status, dedup, work intent | YouTube URL, owned item, explicit retry | global content/readiness/Concept targets |
 | `GET .../{id}/playback`, `.../{id}/transcript`, `.../{id}/learning-objects/{lo}/concept` | content (`api/playback.py`) | JWT + association | source chain, exact occurrence, bound support language | selectors | invented spans/meanings/sense identity |

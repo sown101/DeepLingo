@@ -95,6 +95,8 @@ LEARNER_ROUTE_ALLOWLIST = {
     ("GET", "/learner/me/activity-calendar"),
     # Restructure phase 1: the learner's own learning log and study requests (filters and a dismiss only).
     ("GET", "/learner/me/activity"),
+    # Restructure phase 5: progress of the signed-in learner (language filter and display offset only).
+    ("GET", "/learner/me/progress"),
     ("GET", "/learner/me/study-requests"),
     ("POST", "/learner/me/study-requests/{request_id}/dismiss"),
     ("GET", "/learner/me/review-forecast"),

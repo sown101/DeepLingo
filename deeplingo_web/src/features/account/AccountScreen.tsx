@@ -9,7 +9,6 @@ import { TranscriptBox, TranscriptsRow } from "./TranscriptsCard";
 import { AppearanceCard } from "./AppearanceCard";
 import { DeleteAccountRow } from "./DeleteAccountCard";
 import { YourDataCard } from "../privacy/YourDataCard";
-import { CALENDAR_DAYS } from "../progress/activityCharts";
 import { DECLARED_LEVELS } from "../words/wordsModels";
 import { T, useT } from "../../i18n/i18n";
 import { Mascot } from "../../design/Mascot";
@@ -86,18 +85,17 @@ function IdentityCard({ profile, languageName }: { profile?: LearnerLanguageProf
 
 function StatsCard({ language }: { language: string | null }) {
   const t = useT();
-  const { progress, words } = useContainer();
-  // Same keys as the Progress page, so both read one cached copy.
-  const calendar = useQuery({ queryKey: ["progress", "calendar", CALENDAR_DAYS], queryFn: () => progress.loadActivityCalendar(CALENDAR_DAYS), retry: false });
-  const saved = useQuery({ queryKey: ["progress", "words", language], queryFn: () => words.list(language ?? undefined), enabled: !!language, retry: false });
-  const mine = saved.data?.words.filter(word => word.saved);
+  const { progress } = useContainer();
+  // Same key as the Progress page, so both read one cached copy.
+  const query = useQuery({ queryKey: ["progress", "all"], queryFn: () => progress.loadProgress(), retry: false });
+  const cards = query.data?.cards.filter(deck => language === null || deck.language_code === language);
   const stat = (value: number | undefined, label: string, highlight = false) =>
     <div className={`pf-stat${highlight ? " pf-stat--hi" : ""}`}><b>{value ?? "–"}</b><small>{label}</small></div>;
   return <section className="pf-card pf-stats" aria-label={t("Your numbers")}>
-    {stat(calendar.data?.current_streak_days, t("Day streak"), true)}
-    {stat(calendar.data?.active_days, t("Days practised"))}
-    {stat(mine?.length, t("Saved words"))}
-    {stat(mine?.filter(word => word.rung >= 3).length, t("Words you can use"))}
+    {stat(query.data?.streak.current, t("Day streak"), true)}
+    {stat(query.data?.streak.active_days, t("Days practised"))}
+    {stat(cards?.reduce((sum, deck) => sum + deck.total, 0), t("Cards"))}
+    {stat(cards?.reduce((sum, deck) => sum + deck.review, 0), t("Cards in review"))}
     <Link className="pf-stats__more" to="/progress"><T>See progress</T><span aria-hidden="true">›</span></Link>
   </section>;
 }

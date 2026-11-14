@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { progressBody } from "./progressFixture";
 import { VI } from "../../src/i18n/vi";
 
 const API = "/api/v1/v3/learner/me";
@@ -58,19 +59,18 @@ async function fixture(page: Page, signedIn: boolean) {
       if (url.pathname === `${API}/library/videos`) return json([video]);
       if (url.pathname === `${API}/video-coverage`) return json([]);
       if (url.pathname === `${API}/speaking-sessions`) return json({ sessions: [], next_cursor: null });
-      if (url.pathname === `${API}/activity-calendar`) return json({ days: [
-        { date: "2026-10-26", attempts: 3 }, { date: "2026-10-31", attempts: 5 },
-      ], active_days: 2, current_streak_days: 1 });
+      if (url.pathname === `${API}/progress`) return json(progressBody({ heatmap: [
+        { date: "2026-10-26", count: 3 }, { date: "2026-10-31", count: 5 },
+      ], pronunciation: [
+        { date: "2026-10-20", score: 62, attempts: 1 }, { date: "2026-10-24", score: 71, attempts: 2 },
+        { date: "2026-10-28", score: 68, attempts: 1 }, { date: "2026-10-31", score: 83, attempts: 1 },
+      ] }));
       if (url.pathname === `${API}/companion/sessions`) return json({
         session_ticket: "synthetic.ticket", expires_at: "2026-11-01T01:00:00Z", turn: 0, max_turns: 20, finished: false,
         language_code: "en", support_language_code: "vi", entry: "home", library_item_id: null, topic: "Du lịch",
         learner_transcript: null, reply: "Where would you like to travel?", reply_support: "Bạn muốn đi du lịch ở đâu?",
         hints: { question: null, items: [], frame: null, model_sentence: null }, correction: null, used_items: [], next: "continue", audio: null, audio_status: "unavailable",
       });
-      if (url.pathname === `${API}/progress/pronunciation`) return json({ days: [
-        { date: "2026-10-20", pronunciation: 62, accuracy: 70, fluency: 58, sessions: 1 }, { date: "2026-10-24", pronunciation: 71, accuracy: 74, fluency: 66, sessions: 2 },
-        { date: "2026-10-28", pronunciation: 68, accuracy: 72, fluency: 70, sessions: 1 }, { date: "2026-10-31", pronunciation: 83, accuracy: 85, fluency: 78, sessions: 1 },
-      ], weak_words: ["reservation", "itinerary"] });
       if (url.pathname === `${API}/agent/consent`) return json({ status: "granted", decided_at: "2026-10-31T01:00:00Z" });
       if (url.pathname === `${API}/agent/signals`) return json({ signals: [] });
       if (url.pathname === `${API}/library/videos/${VIDEO}/playback`) return json({ library_item_id: VIDEO, video_id: VIDEO, provider: "youtube", external_video_id: "jNQXAC9IVRw", title: video.title, language_code: "en", duration_ms: video.duration_ms });

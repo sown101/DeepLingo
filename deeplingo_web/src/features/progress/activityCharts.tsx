@@ -1,12 +1,9 @@
 import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { T, useT } from "../../i18n/i18n";
 import { localDay } from "../plan/planModels";
-import type { MyWord } from "../words/wordsModels";
 import type { ActivityCalendar } from "./progressApi";
 import "./activity.css";
 
-/** A year of weeks and a few days more, the most the calendar endpoint returns. */
-export const CALENDAR_DAYS = 371;
 const MAX_WEEKS = 53;
 const DAY_LABEL_ROOM = 28;
 
@@ -115,41 +112,4 @@ export function YearHeatmap({ calendar, maxWeeks = MAX_WEEKS, large = false }: {
 
 export function HeatmapLegend() {
   return <div className="act-legend" aria-hidden="true"><T>Less</T>{[0, 1, 2, 3, 4].map(n => <i key={n} className={`act-cell level-${n}`} />)}<T>More</T></div>;
-}
-
-export interface DueDay { key: string; date: Date; words: MyWord[] }
-
-/** Saved active words by the local day they come due; anything overdue counts for today. */
-export function dueByDay(words: MyWord[], days = 7, today = new Date()): DueDay[] {
-  const buckets: DueDay[] = Array.from({ length: days }, (_, index) => {
-    const date = noon(today, index);
-    return { key: localDay(date), date, words: [] };
-  });
-  for (const word of words) {
-    if (!word.saved || word.status !== "active" || !word.nextReviewAt) continue;
-    const key = localDay(new Date(word.nextReviewAt));
-    const bucket = key <= buckets[0].key ? buckets[0] : buckets.find(day => day.key === key);
-    bucket?.words.push(word);
-  }
-  return buckets;
-}
-
-/** Words to review over the next days, today first and marked. */
-export function DueChart({ days }: { days: DueDay[] }) {
-  const t = useT();
-  const locale = t("en-US");
-  const weekday = new Intl.DateTimeFormat(locale, { weekday: locale.startsWith("vi") ? "narrow" : "short" });
-  const peak = Math.max(1, ...days.map(day => day.words.length));
-  const empty = days.every(day => day.words.length === 0);
-  return <>
-    <div className="due-chart" role="img" aria-label={t("Words to review over the next {n} days: {counts}", { n: days.length, counts: days.map(day => day.words.length).join(", ") })}>
-      {days.map((day, index) => <div key={day.key} className={index === 0 ? "today" : undefined}
-        title={day.words.slice(0, 5).map(word => word.text).join(" · ") || undefined}>
-        <b>{day.words.length}</b>
-        <i style={{ height: `${day.words.length / peak * 100}%` }} />
-        <small>{index === 0 ? t("Today") : weekday.format(day.date)}</small>
-      </div>)}
-    </div>
-    {empty ? <p className="due-chart__note"><T>No words come due in the next 7 days.</T></p> : null}
-  </>;
 }

@@ -261,14 +261,16 @@ Kênh (voice: Gemini Live | text: LLM) ─┐
 **Xong khi.** Eval giả xanh trong CI; phiên voice và text đi cùng lõi; gợi mở tự kích ở 5 giây;
 sửa ngữ pháp tạo đúng một yêu cầu học; agent trả lời đúng câu hỏi "hôm qua tôi học gì" từ nhật ký.
 
-## 8. Giai đoạn 5 — Tiến bộ
+## 8. Giai đoạn 5 — Tiến bộ (XONG 2026-11-14, nhánh `feat/progress`)
 
 `GET /learner/me/progress?language=` trả: chuỗi ngày học (ngày có ít nhất một dòng nhật ký), heatmap,
 số thẻ theo trạng thái FSRS, độ chính xác theo loại bài, điểm phát âm theo ngày, điểm ngữ pháp đã
 học/đã làm đúng, số vùng học đã xong, số phút nói. Web hiện bộ lọc ngôn ngữ; Home dùng cùng
 endpoint cho thẻ tóm tắt.
 
-**Xóa trong GĐ5.** `activity-calendar`, `progress/pronunciation`, `review-forecast` (sau khi Flutter
+**Đã làm (2026-11-14).** Module `progress` và endpoint trên; web Tiến bộ, Home và Tài khoản đọc endpoint này; mã web chỉ phục vụ lịch cũ (đọc `activity-calendar`, `progress/pronunciation`, biểu đồ từ đến hạn) đã xóa. `activity-calendar` tính từ nhật ký, `progress/pronunciation` và `review-forecast` còn là lớp chuyển tiếp cho Flutter (xem STATUS).
+
+**Xóa trong GĐ5 (khi Flutter đổi).** `activity-calendar`, `progress/pronunciation`, `review-forecast` (sau khi Flutter
 đổi), các truy vấn tiến bộ riêng lẻ.
 
 **Xong khi.** Số liệu khớp nhật ký trong test; lọc ngôn ngữ đúng; E2E trang Tiến bộ.
