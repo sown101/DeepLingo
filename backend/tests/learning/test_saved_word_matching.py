@@ -8,7 +8,6 @@ from types import SimpleNamespace
 from unittest.mock import Mock
 from uuid import uuid4
 
-import pytest
 
 from app.modules.learning.application.learned_items import LearnedItem
 from app.modules.learning.application.session_events import LearnerTurn

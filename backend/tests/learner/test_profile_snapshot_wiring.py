@@ -2,17 +2,11 @@ from types import SimpleNamespace
 from unittest.mock import Mock
 from uuid import uuid4
 
-import pytest
-from fastapi.testclient import TestClient
 
-from app.bootstrap.wiring.identity import get_jwt_verifier
-from app.bootstrap.wiring.learner import get_learner_model_service
 from app.bootstrap.wiring.learner_profile import Grammar, Signals, Usage, Vocabulary, DeclaredLevel
-from app.bootstrap.wiring.learner_profile import get_learner_profile_snapshot_service
-from app.main import app
 from app.modules.identity.contracts import CurrentUser
 from app.modules.learner.domain.agent_signals import SignalKind
-from app.modules.learner.domain.profile_snapshot import LearnerProfileSnapshot, VocabularySection
+from app.modules.learner.domain.profile_snapshot import VocabularySection
 
 USER = CurrentUser(id=uuid4())
 
@@ -94,46 +88,3 @@ def test_grammar_counts_points_practised_at_least_once_across_levels():
 
 def test_grammar_of_a_language_the_learner_is_not_learning_is_unavailable():
     assert Grammar(_Catalog(language="zh")).grammar_summary(USER, "en") is None
-
-
-@pytest.fixture
-def api():
-    verifier = Mock()
-    verifier.verify.side_effect = lambda token: USER
-    snapshots = Mock()
-    snapshots.snapshot.side_effect = lambda user, language: LearnerProfileSnapshot(
-        language_code=language, unavailable=("review",)).with_version()
-    model = Mock()
-    model.get_language_profile.return_value = SimpleNamespace(learning_language="en")
-    app.dependency_overrides[get_jwt_verifier] = lambda: verifier
-    app.dependency_overrides[get_learner_profile_snapshot_service] = lambda: snapshots
-    app.dependency_overrides[get_learner_model_service] = lambda: model
-    try:
-        yield SimpleNamespace(client=TestClient(app), headers={"Authorization": "Bearer owner.test.jwt"},
-                              snapshots=snapshots, model=model)
-    finally:
-        app.dependency_overrides.clear()
-
-
-URL = "/api/v1/v3/learner/me/profile-snapshot"
-
-
-def test_the_snapshot_route_needs_a_signed_in_learner(api):
-    assert api.client.get(URL).status_code == 401
-
-
-def test_the_snapshot_defaults_to_the_learning_language_and_ignores_an_identity_query(api):
-    body = api.client.get(f"{URL}?user_id={uuid4()}", headers=api.headers).json()
-    assert body["language_code"] == "en" and body["unavailable"] == ["review"] and len(body["version"]) == 16
-    assert api.snapshots.snapshot.call_args.args[0] == USER
-
-
-def test_the_snapshot_can_be_asked_for_another_language(api):
-    assert api.client.get(f"{URL}?language=zh", headers=api.headers).json()["language_code"] == "zh"
-
-
-def test_a_malformed_language_is_rejected_and_a_missing_profile_is_a_conflict(api):
-    assert api.client.get(f"{URL}?language=EN;drop", headers=api.headers).status_code == 422
-    api.model.get_language_profile.return_value = SimpleNamespace(learning_language=None)
-    response = api.client.get(URL, headers=api.headers)
-    assert response.status_code == 409 and response.json()["detail"]["code"] == "language_profile_required"

@@ -8,7 +8,6 @@ from app.modules.content.domain.knowledge import (
     LearningObject,
     LearningObjectEnrichmentResult,
 )
-from app.modules.content.domain.catalog import TranscriptSegment, VideoTranscript
 from app.modules.content.application.ports import LearningObjectEnrichmentProvider
 from app.modules.content.application.prompts import (
     LEARNING_OBJECT_ENRICHMENT_PROMPT_VERSION,

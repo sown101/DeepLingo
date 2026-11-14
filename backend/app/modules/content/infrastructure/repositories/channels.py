@@ -20,6 +20,3 @@ class ChannelRepository(V3Repository):
         rows = result.data or []
         return Channel(**rows[0]) if rows else None
 
-    def list_public(self, limit: int = 50, offset: int = 0) -> list[Channel]:
-        result = self.table().select("*").range(offset, offset + limit - 1).execute()
-        return [Channel(**row) for row in (result.data or [])]

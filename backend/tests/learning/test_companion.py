@@ -359,7 +359,8 @@ def test_ticket_round_trips_and_rejects_tampering_expiry_and_replay():
         codec.read(old.issue(ticket())[0])
 
 
-def test_ticket_size_is_bounded_and_kinds_are_domain_separated():
+def test_ticket_size_is_bounded_and_kinds_are_domain_separated(monkeypatch):
+    monkeypatch.setattr("app.platform.config.settings.SPEAKING_TICKET_SECRET", "s" * 32)
     codec = SignedCompanionTicketCodec(b"k" * 32)
     # A full Chinese session at the HSK1 reply limit keeps every message.
     full = tuple(CompanionMessage("companion" if index % 2 == 0 else "learner", "你喜欢坐飞机吗我很喜欢" * 3)

@@ -12,12 +12,6 @@ class SessionActivityRepository(V3Repository):
         rows = result.data or []
         return SessionActivity(**rows[0]) if rows else None
 
-    def create_many(self, rows: list[dict]) -> list[SessionActivity]:
-        if not rows:
-            return []
-        result = self.table().insert(rows).execute()
-        return [SessionActivity(**row) for row in result.data or []]
-
     def list_for_session(self, session_id: UUID) -> list[SessionActivity]:
         result = self.table().select("*").eq("session_id", str(session_id)).order("position").execute()
         return [SessionActivity(**row) for row in (result.data or [])]

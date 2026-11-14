@@ -5,7 +5,6 @@ from app.modules.content.application.language_catalog import LanguageCatalogServ
 from app.platform.supabase import supabase, supabase_service
 from app.modules.content.infrastructure.repositories.languages import LanguageRepository
 from fastapi import HTTPException, status
-from app.modules.content.domain.catalog import Video
 from app.modules.content.application.ingestion import ContentIngestionService
 from app.modules.content.infrastructure.repositories.transcript_segments import (
     TranscriptSegmentRepository,

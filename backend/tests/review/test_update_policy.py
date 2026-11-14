@@ -231,7 +231,7 @@ def test_no_python_path_writes_review_state_or_events_outside_the_atomic_applica
     from pathlib import Path
     writers = [str(path) for path in Path("app").rglob("*.py") if "update_scheduling_state" in path.read_text(encoding="utf-8")]
     assert writers == []
-    for repository in ("review_events.py", "review_states.py"):
+    for repository in ("review_states.py",):
         source = Path("app/modules/review/infrastructure", repository).read_text(encoding="utf-8")
         assert ".insert(" not in source and ".update(" not in source, repository
     scheduler_source = open("app/modules/review/application/scheduler.py", encoding="utf-8").read()
@@ -248,7 +248,6 @@ def test_no_legacy_flashcard_or_planner_dependency_in_review_update_path():
         "app/modules/review/application/scheduler.py",
         "app/modules/review/domain/models.py",
         "app/modules/review/infrastructure/review_states.py",
-        "app/modules/review/infrastructure/review_events.py",
     ]:
         source = open(path, encoding="utf-8").read()
         for forbidden in [

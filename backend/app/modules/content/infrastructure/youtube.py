@@ -316,7 +316,6 @@ class YouTubeService:
                 return result
 
             # ── Bước 2: Đọc nội dung transcript để detect charset ─────────
-            import unicodedata
 
             def _detect_lang_from_text(text: str) -> str | None:
                 """Detect ngôn ngữ từ unicode ranges trong text."""

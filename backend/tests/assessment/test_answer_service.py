@@ -14,7 +14,6 @@ from tests.assessment.answer_fakes import (
     ACTIVITY_ID,
     CONCEPT_ID,
     REVIEW_STATE_ID,
-    SESSION_A,
     USER_A,
     USER_B,
     FakeActivities,

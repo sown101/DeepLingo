@@ -1,4 +1,3 @@
-from datetime import UTC, datetime
 from types import SimpleNamespace
 from unittest.mock import Mock
 from uuid import uuid4
@@ -14,14 +13,13 @@ from app.bootstrap.wiring.speaking import (
 from app.platform.rate_limit import SlidingWindowLimiter
 from app.modules.identity.contracts import CurrentUser
 from app.main import app
-from app.modules.learning.application.learned_items import LearnedItem, LearnedItemCatalog
+from app.modules.learning.application.learned_items import LearnedItemCatalog
 from app.modules.learning.application.shadowing import ShadowingPracticeService
 from app.modules.learning.application.speaking_ports import (
     NoSpeechDetected,
     SpeakingPracticeError,
     SpeechProviderFailure,
 )
-from app.modules.learning.application.speech_transcription import SpeechTranscript
 from app.modules.learning.domain.speaking import (
     PronunciationErrorType,
     PronunciationResult,

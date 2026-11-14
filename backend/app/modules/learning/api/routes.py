@@ -4,7 +4,7 @@ from typing import Literal
 import httpx
 from datetime import UTC, datetime, timedelta
 
-from fastapi import APIRouter, Body, Depends, HTTPException, Query, status
+from fastapi import APIRouter, Depends, HTTPException, Query, status
 
 from app.modules.learning.application.speaking_activity import pronunciation_progress
 

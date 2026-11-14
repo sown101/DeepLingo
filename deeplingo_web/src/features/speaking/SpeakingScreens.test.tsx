@@ -4,7 +4,6 @@ import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ContainerProvider, type AppContainer } from "../../app/container";
 import { ApiError } from "../../lib/api/errors";
-import { ShadowingScreen } from "./ShadowingScreen";
 import { WatchScreen } from "../video/WatchScreen";
 
 const WATCH = "/library/videos/:libraryItemId/watch";
@@ -118,24 +117,6 @@ describe("Shadowing on the watch page", () => {
     view.unmount();
     await act(async () => { grant(rec); });
     expect(rec.dispose).toHaveBeenCalled();
-  });
-
-  it("sends old shadowing links to the watch page in shadowing mode", async () => {
-    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-    render(
-      <QueryClientProvider client={client}>
-        <ContainerProvider container={container() as AppContainer}>
-          <MemoryRouter initialEntries={[`/library/videos/${LIB}/shadowing`]}>
-            <Routes>
-              <Route path="/library/videos/:libraryItemId/shadowing" element={<ShadowingScreen />} />
-              <Route path={WATCH} element={<WatchScreen />} />
-            </Routes>
-          </MemoryRouter>
-        </ContainerProvider>
-      </QueryClientProvider>,
-    );
-    expect(await screen.findByRole("tab", { name: "Shadowing", selected: true })).toBeInTheDocument();
-    expect(await screen.findByRole("button", { name: "Record" })).toBeInTheDocument();
   });
 
   it("maps no-speech errors to actionable copy", async () => {

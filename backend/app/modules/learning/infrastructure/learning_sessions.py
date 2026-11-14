@@ -22,11 +22,6 @@ class LearningSessionRepository(V3Repository):
         rows = result.data or []
         return LearningSession(**rows[0]) if rows else None
 
-    def create_for_user(self, data: dict) -> LearningSession:
-        result = self.table().insert(data).execute()
-        return LearningSession(**result.data[0])
-
-
     def start_or_resume_known_check_session(
         self, *, user_id: UUID, library_item_id: UUID, video_id: UUID, learning_object_id: UUID,
         concept_id: UUID, language_code: str, support_language_code: str, policy_version: str,
@@ -185,19 +180,6 @@ class LearningSessionRepository(V3Repository):
         )
         return [LearningSession(**row) for row in (result.data or [])]
 
-    def list_active_5h_review_for_user_language(
-        self,
-        *,
-        user_id: UUID,
-        language_code: str,
-        policy_version: str,
-    ) -> list[LearningSession]:
-        return [
-            session
-            for session in self.list_active_review_for_user_language(user_id=user_id, language_code=language_code)
-            if isinstance(session.goal, dict) and session.goal.get("session_policy_version") == policy_version
-        ]
-
     def update_status_for_user(self, *, session_id: UUID, user_id: UUID, status: str) -> LearningSession | None:
         result = (
             self.table()
@@ -209,11 +191,3 @@ class LearningSessionRepository(V3Repository):
         rows = result.data or []
         return LearningSession(**rows[0]) if rows else None
 
-    def delete_for_user(self, *, session_id: UUID, user_id: UUID) -> None:
-        (
-            self.table()
-            .delete()
-            .eq("id", str(session_id))
-            .eq("user_id", str(user_id))
-            .execute()
-        )

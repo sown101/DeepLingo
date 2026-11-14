@@ -450,7 +450,7 @@ export function RealtimeScreen({ watching, fullPage = false, topicPicker = false
       {topic ? <p className="muted"><T topic={topic}>{"Topic: {topic}"}</T></p> : null}
       {!compact ? <p className="muted small">
         <T>Speak freely and the agent answers right away. Saved words you use correctly can update your word progress; nothing else here changes your scores. Use headphones so the agent does not hear itself.</T>{" "}
-        <Link to="/companion"><T>Regular conversation</T></Link>
+        <Link to="/agent?mode=conversation"><T>Regular conversation</T></Link>
       </p> : null}
 
       {error ? <p className="error" role="alert">{error}</p> : null}

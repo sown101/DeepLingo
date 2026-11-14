@@ -73,7 +73,7 @@ export function LearningSessionScreen() {
 
       <SessionErrorCard
         state={state}
-        exit={{ to: `/library/videos/${libraryItemId}`, label: "Back to video" }}
+        exit={{ to: `/library/videos/${libraryItemId}/watch`, label: "Back to video" }}
         onRestart={() => runner.dispatch({ type: "START" })}
         onContinue={() => void runner.continueNext()}
         onRetrySubmission={() => void runner.retrySubmission()}

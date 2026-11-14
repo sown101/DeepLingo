@@ -11,7 +11,7 @@ from app.modules.learner.application import word_lists
 from app.modules.learner.application.word_lists import WordListError, WordListService
 from app.modules.learner.domain.word_lists import SenseCandidate
 from app.modules.learner.domain.word_targets import PRIORITY_IMPORT
-from tests.learner.test_word_targets import USER, USER_ID, build
+from tests.learner.test_word_targets import USER, build
 
 OTHER = CurrentUser(id=UUID("99999999-9999-9999-9999-999999999999"), role="authenticated", claims={})
 

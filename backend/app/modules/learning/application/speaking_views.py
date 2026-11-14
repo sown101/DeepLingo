@@ -1,8 +1,6 @@
 """Learner-facing speaking-practice projections. No grading authority, no internals."""
 from __future__ import annotations
 
-from datetime import datetime
-from typing import Literal
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field

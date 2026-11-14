@@ -9,7 +9,7 @@ from datetime import datetime
 from typing import Protocol
 from uuid import UUID
 
-from app.modules.review.domain.models import ReviewEvent, ReviewGrade, ReviewMode, ReviewState
+from app.modules.review.domain.models import ReviewGrade, ReviewMode, ReviewState
 from app.modules.review.domain.scheduling import FSRSTransition
 
 
@@ -24,17 +24,10 @@ class ReviewStateStore(Protocol):
         review_mode: ReviewMode = ReviewMode.CONCEPT_TO_MEANING,
     ) -> ReviewState | None: ...
 
-    def list_available_for_user(self, *, user_id: UUID, due_at: datetime, limit: int = 50) -> list[ReviewState]: ...
-
-
 class ReviewScheduleReader(Protocol):
     """Due dates and modes of one learner's ReviewStates due before ``until``."""
 
     def list_due_schedule_for_user(self, *, user_id: UUID, until: datetime) -> list[tuple[datetime, ReviewMode]]: ...
-
-
-class ReviewEventStore(Protocol):
-    def list_for_review_state(self, *, review_state_id: UUID, limit: int = 50) -> list[ReviewEvent]: ...
 
 
 class SchedulingAlgorithm(Protocol):

@@ -2,7 +2,6 @@
 from celery.signals import after_setup_logger, after_setup_task_logger, worker_process_shutdown
 
 from app.platform.celery import celery_app
-from app.platform.config import settings
 from app.platform.logging import install_redaction
 
 

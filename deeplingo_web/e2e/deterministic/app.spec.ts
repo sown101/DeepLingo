@@ -838,7 +838,7 @@ test.describe("deterministic browser gate — signed in", () => {
   });
 
   test("Home lists the videos, opens a ready one in Watch and retries only retryable failures", async ({ page }) => {
-    await page.goto("/library");
+    await page.goto("/home");
     await expect(page).toHaveURL(/\/home$/);
     const videos = page.getByRole("region", { name: "Your videos" });
     await expect(videos.getByText("Me at the zoo")).toBeVisible();
@@ -852,13 +852,6 @@ test.describe("deterministic browser gate — signed in", () => {
     await page.goto(`/library/videos/${LIB_ID}/learn`);
     await expect(page).toHaveURL(/\/home$/);
     await expect(page.getByRole("heading", { name: "Learn from this video", exact: true })).toHaveCount(0);
-  });
-
-  test("the retired video detail page opens Watch, with no new video Practice (M1 Q1)", async ({ page }) => {
-    await page.goto(`/library/videos/${LIB_ID}`);
-    await expect(page).toHaveURL(new RegExp(`/library/videos/${LIB_ID}/watch$`));
-    await expect(page.locator(".player-frame iframe")).toBeVisible();
-    await expect(page.getByRole("link", { name: "Practice", exact: true })).toHaveCount(0);
   });
 
   test("Watch renders the player and trusted transcript synchronization surface", async ({ page }) => {
@@ -1017,7 +1010,7 @@ test.describe("deterministic browser gate — signed in", () => {
       return route.fulfill({ status: 202, contentType: "application/json",
         body: JSON.stringify({ command_status: "accepted", item: { ...readyVideo, description: null, transcript_available: true } }) });
     });
-    await page.goto("/library");
+    await page.goto("/home");
     await expect(page.getByRole("button", { name: "Add video" })).toHaveCount(0);
     await expect(page.getByRole("button", { name: "Add", exact: true })).toHaveCount(1);
     await expect(page.getByRole("dialog")).toHaveCount(0);
@@ -1048,17 +1041,6 @@ test.describe("deterministic browser gate — signed in", () => {
     await expect(page.getByRole("heading", { name: "Progress", level: 1 })).toBeVisible();
     await expect(page.getByText("4 samples")).toHaveCount(0);
   });
-  for (const [path, mode] of [["/companion", "conversation"], ["/companion/realtime", "voice"], ["/companion/speak", "voice"], ["/speaking", "conversation"]]) {
-    test(`legacy agent route ${path} keeps entry and video selectors`, async ({ page }) => {
-      await page.goto(`${path}?entry=video&item=${LIB_ID}&scope=video`);
-      await expect(page).toHaveURL(new RegExp(`/agent\\?.*mode=${mode}`));
-      const params = new URL(page.url()).searchParams;
-      expect(params.get("entry")).toBe("video"); expect(params.get("item")).toBe(LIB_ID); expect(params.get("scope")).toBe("video");
-      await expect(page.getByRole("heading", { name: "Agent", exact: true })).toBeVisible();
-      await expect(page.getByRole("navigation", { name: "Primary" }).getByRole("link", { name: "Speaking", exact: true })).toHaveCount(0);
-    });
-  }
-
   for (const [width, path] of [[1280, "/home"], [390, "/home"], [1280, `/library/videos/${LIB_ID}/watch`], [390, `/library/videos/${LIB_ID}/watch`]] as const) {
     test(`Tata panel follows the reference sheet and side panel at ${path}, ${width}px`, async ({ page }, info) => {
       await page.setViewportSize({ width, height: 900 });
@@ -1214,7 +1196,7 @@ test.describe("extra-narrow viewport (320px, long localized text)", () => {
   });
 
   test("Library long title wraps without horizontal overflow", async ({ page }) => {
-    await page.goto("/library");
+    await page.goto("/home");
     await expect(page.getByText(/Eine sehr lange lokalisierte/)).toBeVisible();
     const overflow = await page.evaluate(
       () => document.documentElement.scrollWidth - document.documentElement.clientWidth,

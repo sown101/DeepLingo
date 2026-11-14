@@ -2,7 +2,6 @@
 from app.bootstrap.wiring.clients import service_client
 from app.modules.review.application.scheduler import ReviewScheduler
 from app.modules.review.infrastructure.fsrs_adapter import FSRSAdapter
-from app.modules.review.infrastructure.review_events import ReviewEventRepository
 from app.modules.review.infrastructure.review_states import ReviewStateRepository
 
 
@@ -15,7 +14,6 @@ def get_flashcard_rating_service():
 def build_review_scheduler(client) -> ReviewScheduler:
     return ReviewScheduler(
         review_states=ReviewStateRepository(client),
-        review_events=ReviewEventRepository(client),
         adapter=FSRSAdapter(),
     )
 

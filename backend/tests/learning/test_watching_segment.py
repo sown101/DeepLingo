@@ -10,7 +10,7 @@ from uuid import uuid4
 import pytest
 
 from app.modules.learning.domain.companion import CompanionEntry
-from tests.learning.test_companion import ITEM_ID, OTHER, OWNER, USER, error_of, make_service
+from tests.learning.test_companion import ITEM_ID, OTHER, USER, error_of, make_service
 from tests.learning.test_realtime_companion import (
     FakeChannel, FakeVoice, auth, service as relay_service,
 )

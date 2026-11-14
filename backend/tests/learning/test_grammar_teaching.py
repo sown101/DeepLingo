@@ -8,7 +8,6 @@ import asyncio
 from datetime import UTC, datetime
 from uuid import uuid4
 
-import pytest
 
 from app.modules.learner.application.agent_signals import AgentSignalsService
 from app.modules.learner.contracts import ERROR_TYPE_CODES

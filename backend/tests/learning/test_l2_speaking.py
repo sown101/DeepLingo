@@ -2,7 +2,7 @@ import asyncio
 import json
 from types import SimpleNamespace
 from unittest.mock import Mock
-from uuid import UUID, uuid4
+from uuid import uuid4
 
 import pytest
 
@@ -11,7 +11,7 @@ from app.modules.learning.application.selected_targets import SelectedTargetCata
 from app.modules.learning.application.speaking_ports import SpeakingPracticeError
 from app.modules.learning.domain.companion import CompanionEntry
 from tests.learning.test_companion import make_service, OWNER, ITEM_ID, USER
-from tests.learning.test_realtime_companion import service, FakeChannel, auth, start, TranscriptPiece, TurnComplete
+from tests.learning.test_realtime_companion import service, FakeChannel, auth, TranscriptPiece, TurnComplete
 
 
 FIRST, SECOND = uuid4(), uuid4()

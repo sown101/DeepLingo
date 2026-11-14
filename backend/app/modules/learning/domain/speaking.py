@@ -123,33 +123,12 @@ def used_hint_ids(text: str, hints: list[HintMatcher], language_code: str) -> li
     return [hint.hint_id for hint in hints if hint.used_in(text, language_code)]
 
 
-_FILLERS = {
-    "en": ("um", "uh", "uhm", "erm", "er", "hmm", "ah"),
-    "fr": ("euh", "bah", "ben"),
-    "de": ("äh", "ähm", "öh"),
-    "es": ("eh", "este", "pues"),
-}
-
-
-def filler_count(text: str, language_code: str) -> int:
-    fillers = _FILLERS.get(primary_language(language_code), ())
-    tokens = normalize_for_matching(text).split()
-    return sum(1 for token in tokens if token in fillers)
-
-
 def spoken_unit_count(text: str, language_code: str) -> int:
     """Words for spaced scripts, characters for unspaced scripts."""
     normalized = normalize_for_matching(text)
     if primary_language(language_code) in _UNSPACED_LANGUAGES:
         return len(normalized.replace(" ", ""))
     return len(normalized.split())
-
-
-def units_per_minute(units: int, span_ms: int) -> int | None:
-    """Speaking rate over the voiced span, pauses included."""
-    if span_ms < 3000:
-        return None
-    return round(units * 60_000 / span_ms)
 
 
 _WORD_RE = re.compile(r"\w+", re.UNICODE)

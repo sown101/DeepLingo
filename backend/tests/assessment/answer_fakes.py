@@ -234,7 +234,7 @@ def make_answer_service(*, activity=None, activities=None, goal=None, state="exi
     service = ActivityAnswerService(
         execution_service=execution or FakeExecution(activities, sessions), attempts=attempts, sessions=sessions,
         activities=activities, learning_objects=FakeLearningObjects(), concepts=FakeConcepts(),
-        review_scheduler=ReviewScheduler(review_states=review_states, review_events=review_events,
+        review_scheduler=ReviewScheduler(review_states=review_states,
                                          adapter=FSRSAdapter()) if with_review else None,
         rung=rung)
     return service, SimpleNamespace(

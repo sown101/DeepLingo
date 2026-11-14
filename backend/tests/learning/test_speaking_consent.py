@@ -1,8 +1,5 @@
 """Codex review (2026-11-05): JAM and Shadowing send audio to Azure, so they need the learner's
 voice consent like the agent (PRD FR-3.4). No live AI or speech service: fakes only."""
-from types import SimpleNamespace
-from unittest.mock import Mock
-from uuid import uuid4
 
 import pytest
 

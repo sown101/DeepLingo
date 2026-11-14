@@ -42,14 +42,14 @@ describe("ApiClient", () => {
       }),
     );
     const client = new ApiClient({ baseUrl: "/api/v1/v3", authGateway: fakeGateway({ userId: "u", accessToken: TOKEN }) });
-    await client.get("/learner/me/skills");
+    await client.get("/learner/me/words");
     expect(captured!.get("Authorization")).toBe(`Bearer ${TOKEN}`);
   });
 
   it("builds URLs with query parameters", () => {
     const client = new ApiClient({ baseUrl: "/api/v1/v3", authGateway: fakeGateway(null) });
-    expect(client.buildUrl("/learner/me/review-queue", { max_items: "1" })).toBe(
-      "/api/v1/v3/learner/me/review-queue?max_items=1",
+    expect(client.buildUrl("/learner/me/words", { limit: "1" })).toBe(
+      "/api/v1/v3/learner/me/words?limit=1",
     );
   });
 
@@ -57,7 +57,7 @@ describe("ApiClient", () => {
     const fetchMock = vi.fn();
     vi.stubGlobal("fetch", fetchMock);
     const client = new ApiClient({ baseUrl: "/api/v1/v3", authGateway: fakeGateway(null) });
-    await expect(client.get("/learner/me/skills")).rejects.toMatchObject({ kind: "unauthorized" });
+    await expect(client.get("/learner/me/words")).rejects.toMatchObject({ kind: "unauthorized" });
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
@@ -69,7 +69,7 @@ describe("ApiClient", () => {
       authGateway: fakeGateway({ userId: "u", accessToken: TOKEN }),
       onUnauthorized,
     });
-    const error = await client.get("/learner/me/skills").catch((e) => e);
+    const error = await client.get("/learner/me/words").catch((e) => e);
     expect(error).toBeInstanceOf(ApiError);
     expect((error as ApiError).kind).toBe("unauthorized");
     expect(onUnauthorized).toHaveBeenCalledTimes(1);
@@ -166,7 +166,7 @@ describe("W01 request lifecycle fencing", () => {
     const client = new ApiClient({baseUrl:"/api/v1/v3",authGateway:fakeGateway({userId:"B",accessToken:"B-token"}),requestScope:{principalId:"A",signal:controller.signal}});
     await expect(client.post("/learner/me/session-activities/A-activity/answer")).rejects.toMatchObject({kind:"unauthorized"});
     controller.abort();
-    await expect(client.get("/learner/me/skills")).rejects.toMatchObject({kind:"unauthorized"});
+    await expect(client.get("/learner/me/words")).rejects.toMatchObject({kind:"unauthorized"});
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
@@ -179,7 +179,7 @@ describe("W01 request lifecycle fencing", () => {
     const onUnauthorized = vi.fn();
     const controller = new AbortController();
     const client = new ApiClient({baseUrl:"/api/v1/v3",authGateway:fakeGateway({userId:"A",accessToken:TOKEN}),onUnauthorized,requestScope:{principalId:"A",signal:controller.signal}});
-    const request = client.get("/learner/me/skills").catch((error) => error);
+    const request = client.get("/learner/me/words").catch((error) => error);
     await Promise.resolve();
     controller.abort();
     expect(signal!.aborted).toBe(true);

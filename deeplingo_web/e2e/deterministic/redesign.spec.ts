@@ -44,7 +44,6 @@ async function fixture(page: Page, signedIn: boolean) {
       if (url.pathname.endsWith("/examples")) return json({ examples: [] });
       if (url.pathname === `${API}/library/videos`) return json([video]);
       if (url.pathname === `${API}/video-coverage`) return json([]);
-      if (url.pathname === `${API}/vocabulary-estimate`) return json([{ language_code: "en", is_estimate: true, known_words: 1234, library_words: 2000, videos: 3 }]);
       if (url.pathname === `${API}/speaking-sessions`) return json({ sessions: [], next_cursor: null });
       if (url.pathname === `${API}/activity-calendar`) return json({ days: [
         { date: "2026-10-26", attempts: 3 }, { date: "2026-10-31", attempts: 5 },

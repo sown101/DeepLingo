@@ -1,14 +1,12 @@
 from datetime import UTC, datetime
 from enum import Enum
 from importlib.metadata import PackageNotFoundError, version
-from math import isfinite
 from typing import Any
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
-from app.modules.learning.contracts import AudioContext, LearningSession, SessionActivity
-from app.kernel.activity_types import ActivityType
+from app.modules.learning.contracts import LearningSession, SessionActivity
 from app.modules.assessment.contracts import Attempt
 
 

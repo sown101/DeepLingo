@@ -12,7 +12,7 @@ import hashlib
 import logging
 from uuid import UUID
 
-from app.modules.content.contracts import ExampleSentence, ExampleSourceKind
+from app.modules.content.contracts import ExampleSourceKind
 from app.modules.identity.contracts import CurrentUser
 from app.modules.learning.application.ports import (
     ConceptMarksReader,

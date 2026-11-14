@@ -2,7 +2,7 @@ import asyncio
 from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 from unittest.mock import Mock
-from uuid import UUID, uuid4
+from uuid import uuid4
 
 import pytest
 from fastapi.testclient import TestClient
@@ -13,14 +13,14 @@ from app.modules.identity.api.dependencies import require_authenticated_user
 from app.modules.identity.contracts import CurrentUser
 from app.modules.learning.application.session_events import (
     ExtractedUses, LearnerTurn, SelectedWord, SessionEventsService, SessionText, UseCandidate,
-    TEXT_TTL_SECONDS, confirmed_uses,
+    confirmed_uses,
 )
-from app.modules.learning.infrastructure.session_events import RedisSessionText, SpeakingSessionRepository
+from app.modules.learning.infrastructure.session_events import RedisSessionText
 from app.modules.learning.infrastructure.session_event_queue import CelerySessionEventQueue
 from app.modules.learning.worker import tasks
 from app.modules.learning.application.learned_items import LearnedItem
 from tests.learning.test_realtime_companion import (
-    FakeChannel, TranscriptPiece, TurnComplete, ToolCall, auth, start, service as relay_service,
+    FakeChannel, TranscriptPiece, TurnComplete, ToolCall, auth, service as relay_service,
 )
 from tests.learning.test_companion import OWNER
 

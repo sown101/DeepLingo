@@ -36,18 +36,6 @@
 .dl-field .dl-select--inset { background:var(--fill); box-shadow:none; }
 .dl-segmented .mode-tab { min-height:var(--touch-min); font:400 16px/22px var(--font-sans); transition:background-color var(--dur-quick) var(--ease-out), color var(--dur-quick) var(--ease-out); }
 
-/* Filter segments: equal columns, one thumb that slides between them. */
-.mode-tabs.dl-filter { position:relative; isolation:isolate; display:grid; grid-template-columns:repeat(var(--n),minmax(0,1fr)); gap:0; width:100%; }
-.mode-tabs.dl-filter::before { content:""; position:absolute; z-index:-1; top:var(--space-half); bottom:var(--space-half); left:var(--space-half); width:calc((100% - var(--space-1)) / var(--n)); border-radius:var(--radius-pill); background:var(--card); box-shadow:var(--shadow-card); transform:translateX(calc(var(--i) * 100%)); transition:transform var(--dur-collapse) var(--spring-nav); }
-.mode-tabs.dl-filter .choice { min-width:0; padding:var(--space-1) var(--space-half); background:transparent; box-shadow:none; color:var(--label-2); font:500 15px/20px var(--font-sans); transition:color var(--dur-quick) var(--ease-out); }
-.mode-tabs.dl-filter .choice.active { background:transparent; color:var(--label); font-weight:600; box-shadow:none; }
-@media (max-width:699px) { .mode-tabs.dl-filter .choice { font-size:13px; } }
-
-/* Height motion for anything that opens in place. */
-.dl-collapse { display:grid; grid-template-rows:0fr; visibility:hidden; transition:grid-template-rows var(--dur-collapse) var(--spring-nav), visibility 0s linear var(--dur-collapse); }
-.dl-collapse.is-open { grid-template-rows:1fr; visibility:visible; transition-delay:0s; }
-.dl-collapse__body { min-height:0; overflow:hidden; }
-
 /* Lists and groups of cards arrive one after another; the delay stops growing after the eighth. */
 .dl-stagger > * { animation:dl-rise var(--dur-nav) var(--spring-nav) backwards; animation-delay:320ms; }
 .dl-stagger > :nth-child(1) { animation-delay:0ms; }

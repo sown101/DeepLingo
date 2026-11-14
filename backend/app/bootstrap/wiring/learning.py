@@ -21,7 +21,6 @@ from app.modules.learning.application.execution import ExecutionDeliveryService
 from app.modules.learning.application.persistence import ActivityPersistenceService
 from app.modules.learning.application.validation import ActivityValidationService
 from app.modules.content.infrastructure.repositories.concepts import ConceptRepository
-from app.modules.content.infrastructure.repositories.languages import LanguageRepository
 from app.modules.content.infrastructure.repositories.learning_objects import (
     LearningObjectRepository,
 )

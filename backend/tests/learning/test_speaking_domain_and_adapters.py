@@ -1,11 +1,8 @@
 import base64
 import json
 import logging
-from datetime import UTC, datetime, timedelta
-from uuid import uuid4
 
 import httpx
-import jwt
 import pytest
 from pydantic import BaseModel, ConfigDict
 
@@ -20,10 +17,8 @@ from app.modules.learning.domain.speaking import (
     PronunciationErrorType,
     contains_form,
     feedback_band,
-    filler_count,
     is_grounded_quote,
     spoken_unit_count,
-    units_per_minute,
     used_hint_ids,
 )
 from app.modules.learning.domain.speech_audio import SpeechAudio, SpeechAudioError, parse_wav, voice_activity
@@ -106,11 +101,8 @@ def test_hint_usage_is_deterministic():
 
 
 def test_metrics_helpers():
-    assert filler_count("Um, I think, uh, autumn is erm nice", "en") == 3
     assert spoken_unit_count("I love autumn.", "en") == 3
     assert spoken_unit_count("我喜欢秋天", "zh") == 5
-    assert units_per_minute(30, 2000) is None
-    assert units_per_minute(30, 15_000) == 120
 
 
 def test_grounded_quote_requires_exact_transcript_span():

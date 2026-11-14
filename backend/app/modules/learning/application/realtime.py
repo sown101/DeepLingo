@@ -40,7 +40,7 @@ from app.modules.learning.application.speaking_activity import record_pronunciat
 from app.modules.learning.domain.roleplay import find_scenario, roleplay_instruction
 from app.modules.learning.application.realtime_prompts import REALTIME_PROMPT_VERSION, build_realtime_instruction
 from app.modules.learning.application.speaking_ports import NoSpeechDetected, SpeakingPracticeError, SpeechProviderFailure
-from app.modules.learning.domain.companion import MAX_ITEMS, CompanionEntry, CompanionMessage, clip_message
+from app.modules.learning.domain.companion import CompanionEntry, CompanionMessage, clip_message
 from app.modules.learning.domain.companion import lookup_word_allowed
 from app.modules.learning.domain.speech_audio import SpeechAudio, trim_to_speech
 from app.modules.learning.domain.realtime import (

@@ -15,7 +15,6 @@ from app.modules.review.domain.models import (
     initial_review_state,
     serialize_review_event_for_insert,
 )
-from app.modules.review.infrastructure.review_events import ReviewEventRepository
 from app.modules.review.infrastructure.review_states import ReviewStateRepository
 
 
@@ -296,36 +295,10 @@ def test_next_due_can_read_just_recognition_without_mixing_other_modes():
     assert not any(call[:2] == ("eq", "review_mode") for call in client.query.calls)
 
 
-def test_review_event_repository_only_appends_and_lists():
-    row = {
-        "id": str(uuid4()),
-        "review_state_id": str(uuid4()),
-        "assessment_id": str(uuid4()),
-        "attempt_id": None,
-        "review_mode": "concept_to_meaning",
-        "rating": 3,
-        "previous_scheduling_state": {"fsrs_state": "new"},
-        "resulting_scheduling_state": {"fsrs_state": "learning"},
-        "reviewed_at": datetime.now(UTC).isoformat(),
-    }
-    client = FakeSupabaseClient([row])
-    repo = ReviewEventRepository(client)
-
-    events = repo.list_for_review_state(review_state_id=UUID(row["review_state_id"]))
-
-    assert client.schema_name == "v3"
-    assert client.table_name == "review_events"
-    assert ("eq", "review_state_id", row["review_state_id"]) in client.query.calls
-    assert events[0].rating == ReviewRating.GOOD
-    assert not hasattr(repo, "update")
-    assert not hasattr(repo, "delete")
-
-
 def test_no_legacy_flashcard_dependency_in_review_state_foundation():
     sources = [
         "app/modules/review/domain/models.py",
         "app/modules/review/infrastructure/review_states.py",
-        "app/modules/review/infrastructure/review_events.py",
     ]
     for path in sources:
         text = open(path, encoding="utf-8").read()
