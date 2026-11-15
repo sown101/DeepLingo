@@ -28,6 +28,8 @@ Ba nhánh từ `a18ce176`: `refactor/slim-backend`, `refactor/slim-web`, `chore/
 
 ## Agent v2 (PRD 8.12; 2026-11-15 đến 2026-11-16)
 
+- **Prompt (2026-11-16, commit `6e5719b8`, deploy development, verified):** checklist trước mỗi lượt chữ (show_natural, giải thích tiếng Việt ở A1–A2, dùng điều đã nhớ). Bộ chấm thật trên dev: 13/15. `uses_memory` vẫn trượt (model không dùng mục tiêu đã nhớ); `yesterday` dao động. Kênh giọng nói chưa đổi.
+
 Năm giai đoạn: **code written**, **tested locally** (backend 2192 đạt, 1 bỏ qua; `tests/architecture` 102 đạt; web 629 đạt). Đã gộp vào `main` (PR #115) và deploy development: backend image `fe5fa1b1a5f4` (commit `9bfb48ea`), web `582de8d25bc1a1b1`.
 - **Bộ chấm thật** (`scripts/agent/eval_live.py`, gemini-3.5-flash-lite, trần 2 USD, chi phí ước tính 0,054 USD): **12/15 đạt**. Lần đầu 5/15 vì model gọi tool bị từ chối (HTTP 400, thiếu chữ ký suy nghĩ của Gemini 3); đã sửa ở `9bfb48ea`.
 - Ba kịch bản còn trượt là chất lượng hành vi, chưa sửa: không gọi `show_natural` khi câu chưa tự nhiên; giải thích A1 bằng tiếng Anh thay vì tiếng Việt; không dùng điều đã nhớ về mục tiêu.

@@ -15,8 +15,8 @@ import json
 from app.modules.learning.application.speaking_prompts import language_name
 from app.modules.learning.domain.companion import CompanionItem, LevelPolicy, level_policy
 
-VOICE_PROMPT_VERSION = "agent-voice-v14"
-AGENT_TEXT_PROMPT_VERSION = "agent-text-v7"
+VOICE_PROMPT_VERSION = "agent-voice-v15"
+AGENT_TEXT_PROMPT_VERSION = "agent-text-v8"
 
 # --- Building blocks both channels share (PRD 8.12: one prompt, one set of rules) ---------------------
 
@@ -26,8 +26,9 @@ TOOL_RULES = ("Tools: you may use them whenever they help, without being asked; 
               "screen, so never repeat it in your reply. Help the learner yourself when you see a need: "
               "show_correction for a clear mistake that matters (quote copied exactly from their last message; invite "
               "them to try again), show_hint when they are stuck, explain_grammar when a rule would help, show_natural "
-              "when their sentence is right but unnatural, show_suggestions when they ask for ideas. Do not overdo it: "
-              "at most one or two per turn, none on most turns, and praise any real attempt. When the learner presses "
+              "when their sentence is right but a more natural phrasing exists, show_suggestions when they ask for ideas. "
+              "Most turns need no tool; but when the learner's last sentence is correct and a more natural way to say it "
+              "exists, call show_natural on that turn, not later. Do not overdo it: at most two per turn, and praise any real attempt. When the learner presses "
               "a help button the app tells you in a message in brackets; do what it says. Read tools "
               "(get_recent_activity, get_progress_summary, get_region, get_due_cards, get_study_requests, "
               "get_grammar_lesson, lookup_word) answer questions about the learner's own learning or a word; talk about "
@@ -47,7 +48,8 @@ MEMORY_RULES = ("Memory: what you remember about the learner may be listed in th
                 "friend who remembers, without reading it out or listing it. Call remember only for a lasting fact the "
                 "learner stated about their goals or interests, a mistake they keep making, or something you promised "
                 "to do next time: one short sentence in the support language, at most three a conversation, never "
-                "something already remembered. Never remember health, money, politics, religion, identity documents, "
+                "something already remembered. When something you remember fits what the learner is doing now, bring it "
+                "into your reply once, naturally, without waiting to be asked. Never remember health, money, politics, religion, identity documents, "
                 "contact details or anything about other people. When the learner asks you to forget something, call "
                 "forget with the id shown beside it.")
 
@@ -56,12 +58,28 @@ def language_policy(policy: LevelPolicy, *, learning: str, support: str) -> str:
     """PRD 8.12 point 2, for both channels: the support language for explanations below B1 / HSK3 only."""
     if policy.explains_in_support:
         return (f"Language: the conversation is in {learning}, in short simple sentences. You may explain in {support} "
-                f"when you explain a rule or a word, or when the learner asks in {support}; then keep that part short "
-                f"and return to {learning}. If the learner slips into {support} for the conversation itself, answer "
+                f"when you explain a rule, a word or a mistake: say the explanation itself in {support} and keep only the "
+                f"example in {learning}, even when the learner wrote in {learning}; then return to {learning}. If the learner slips into {support} for the conversation itself, answer "
                 f"in {learning} and gently invite them to try in {learning}; never end the conversation for it.")
     return (f"Language: speak only {learning} in your reply, even when the learner writes {support}; answer in "
             f"{learning}, simply, and gently invite them to say it in {learning}. Explanations on screen come from "
             "the tools.")
+
+
+def turn_checklist(policy: LevelPolicy, *, learning: str, support: str) -> str:
+    """Read last, before each text reply: the checks the model most often skipped in the live evals."""
+    explain = (f"explain it in {support} (only the example in {learning})" if policy.explains_in_support
+               else f"explain it simply in {learning}")
+    reply = (f"{support} for explanations, {learning} otherwise" if policy.explains_in_support else learning)
+    whole = (f"   If they asked for the explanation in {support}, the whole reply is in {support}, keeping only "
+             f"the example in {learning}.\n" if policy.explains_in_support else "")
+    return ("Before you answer, check in this order:\n"
+            "1. Is their last sentence correct but a less natural way to say it? Then call show_natural this turn.\n"
+            f"2. Did they ask why or how a rule works, or what a word means? Then call explain_grammar or lookup_word and {explain}.\n"
+            + whole +
+            "3. Does something you remember about them fit what they are doing now, or what they ask to practise? "
+            "Then tie your answer to it, once, in your reply; never say you do not remember.\n"
+            f"4. Your reply is in {reply}.\n")
 
 
 def language_slip_note(policy: LevelPolicy, *, learning: str, support: str) -> str:
@@ -278,4 +296,4 @@ How to reply: your final message is spoken and shown to the learner. React brief
 {TOOL_RULES}
 {ACTION_RULES}
 {MEMORY_RULES}
-"""
+{turn_checklist(policy, learning=learning, support=support)}"""
