@@ -18,7 +18,10 @@ export interface ActivityCalendar { days: ActivityDay[]; active_days: number; cu
 
 export interface Deck { language_code: string; total: number; due: number; new: number; learning: number; review: number; relearning: number }
 export interface KindAccuracy { kind: string; attempts: number; correct: number; accuracy: number }
-export interface PronunciationDay { date: string; score: number; attempts: number }
+/** Average of each score over the practices of one day; null when none was recorded (prosody is English only). */
+export interface PronunciationDay { date: string; pronunciation: number | null; accuracy: number | null; fluency: number | null;
+  completeness: number | null; prosody: number | null; sessions: number }
+export interface SpeakingWeek { week_start: string; minutes: number }
 
 export interface Progress {
   language: string | null;
@@ -28,9 +31,10 @@ export interface Progress {
   cards: Deck[];
   accuracy: KindAccuracy[];
   pronunciation: PronunciationDay[];
+  weak_words: string[];
   grammar: { learned: number; done_correctly: number };
   regions_completed: number;
-  speaking: { sessions: number; minutes: number };
+  speaking: { sessions: number; minutes: number; weeks: SpeakingWeek[] };
 }
 
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
@@ -44,6 +48,10 @@ function record(raw: unknown, message = "Invalid progress"): Record<string, unkn
 function num(value: unknown, message = "Invalid progress number"): number {
   if (typeof value !== "number" || !Number.isFinite(value) || value < 0) throw bad(message);
   return value;
+}
+
+function score(value: unknown): number | null {
+  return value === null || value === undefined ? null : num(value, "Invalid progress score");
 }
 
 function list(value: unknown): unknown[] {
@@ -89,11 +97,14 @@ export function parseProgress(raw: unknown): Progress {
     }),
     pronunciation: list(r.pronunciation).map(item => {
       const d = record(item);
-      return { date: date(d.date), score: num(d.score), attempts: num(d.attempts) };
+      return { date: date(d.date), pronunciation: score(d.pronunciation), accuracy: score(d.accuracy), fluency: score(d.fluency),
+        completeness: score(d.completeness), prosody: score(d.prosody), sessions: num(d.sessions) };
     }),
+    weak_words: list(r.weak_words).map(text),
     grammar: { learned: num(grammar.learned), done_correctly: num(grammar.done_correctly) },
     regions_completed: num(r.regions_completed),
-    speaking: { sessions: num(speaking.sessions), minutes: num(speaking.minutes) },
+    speaking: { sessions: num(speaking.sessions), minutes: num(speaking.minutes),
+      weeks: list(speaking.weeks).map(item => { const d = record(item); return { week_start: date(d.week_start), minutes: num(d.minutes) }; }) },
   };
 }
 

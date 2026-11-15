@@ -13,7 +13,8 @@ from pydantic import BaseModel, ConfigDict
 
 WINDOW_DAYS = 365
 GRADED_OUTCOMES = frozenset({"correct", "incorrect", "partial"})
-PRONUNCIATION_KINDS = frozenset({"pronunciation", "shadowing"})
+MAX_WEAK_WORDS = 10
+WEEKS_SHOWN = 26
 REGION_KINDS = frozenset({"dictation", "shadowing", "region_question"})
 CARD_STATES = ("new", "learning", "review", "relearning")
 
@@ -25,12 +26,24 @@ class LogRow:
     kind: str
     outcome: str
     occurred_at: datetime
-    score: float | None = None
     item_type: str | None = None
     item_id: str | None = None
     source_type: str | None = None
     source_id: str | None = None
     seconds: int | None = None
+
+
+@dataclass(frozen=True)
+class PronunciationRow:
+    """One scored practice: the average Azure scores of its turns and the words that were weak. Completeness and
+    prosody are empty for rows from before they were kept and for languages Azure does not score them in."""
+    occurred_at: datetime
+    pronunciation: float | None = None
+    accuracy: float | None = None
+    fluency: float | None = None
+    completeness: float | None = None
+    prosody: float | None = None
+    weak_words: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -73,9 +86,14 @@ class KindAccuracy(_View):
 
 
 class PronunciationDay(_View):
+    """Average of each score over the practices of one day; a score nobody recorded that day is None."""
     date: date
-    score: float
-    attempts: int
+    pronunciation: float | None
+    accuracy: float | None
+    fluency: float | None
+    completeness: float | None
+    prosody: float | None
+    sessions: int
 
 
 class GrammarProgress(_View):
@@ -83,9 +101,15 @@ class GrammarProgress(_View):
     done_correctly: int
 
 
+class SpeakingWeek(_View):
+    week_start: date  # the Monday
+    minutes: float
+
+
 class SpeakingProgress(_View):
     sessions: int
     minutes: float
+    weeks: list[SpeakingWeek]  # the last weeks that have speaking time, oldest first
 
 
 class ProgressView(_View):
@@ -97,7 +121,8 @@ class ProgressView(_View):
     heatmap: list[HeatDay]  # days with at least one log row, oldest first
     cards: list[DeckProgress]
     accuracy: list[KindAccuracy]
-    pronunciation: list[PronunciationDay]
+    pronunciation: list[PronunciationDay]  # oldest first
+    weak_words: list[str]  # the words most often weak, most frequent first
     grammar: GrammarProgress
     regions_completed: int
     speaking: SpeakingProgress
@@ -120,8 +145,14 @@ def _streaks(days: set[date], today: date) -> tuple[int, int]:
     return current, longest
 
 
+def _mean(values: list[float | None]) -> float | None:
+    present = [value for value in values if value is not None]
+    return round(sum(present) / len(present), 1) if present else None
+
+
 def build_progress(rows: list[LogRow], cards: list[CardRow], languages: list[str], *, language: str | None,
-                   now: datetime, utc_offset_minutes: int) -> ProgressView:
+                   now: datetime, utc_offset_minutes: int,
+                   pronunciation: list[PronunciationRow] | tuple[PronunciationRow, ...] = ()) -> ProgressView:
     offset, now = timedelta(minutes=utc_offset_minutes), as_utc(now)
     today = (now + offset).date()
     first = today - timedelta(days=WINDOW_DAYS - 1)
@@ -134,12 +165,9 @@ def build_progress(rows: list[LogRow], cards: list[CardRow], languages: list[str
     current, longest = _streaks(set(per_day), today)
 
     graded: dict[str, list[LogRow]] = defaultdict(list)
-    scores: dict[date, list[float]] = defaultdict(list)
     for row in rows:
         if row.outcome in GRADED_OUTCOMES:
             graded[row.kind].append(row)
-        if row.kind in PRONUNCIATION_KINDS and row.score is not None:
-            scores[local_day(row.occurred_at)].append(row.score)
     accuracy = []
     for kind, items in sorted(graded.items()):
         correct = sum(item.outcome == "correct" for item in items)
@@ -152,6 +180,17 @@ def build_progress(rows: list[LogRow], cards: list[CardRow], languages: list[str
                 and outcome in (None, row.outcome)}
 
     sessions = [row for row in rows if row.kind == "speaking_session"]
+    week_seconds: Counter = Counter()
+    for row in sessions:
+        day = local_day(row.occurred_at)
+        week_seconds[day - timedelta(days=day.weekday())] += row.seconds or 0
+
+    by_day: dict[date, list[PronunciationRow]] = defaultdict(list)
+    weak: Counter = Counter()
+    for item in pronunciation:
+        if first <= local_day(item.occurred_at) <= today:
+            by_day[local_day(item.occurred_at)].append(item)
+            weak.update(item.weak_words)
     decks: dict[str, Counter] = defaultdict(Counter)
     for card in cards:
         deck = decks[card.language_code]
@@ -170,12 +209,19 @@ def build_progress(rows: list[LogRow], cards: list[CardRow], languages: list[str
                             learning=deck["learning"], review=deck["review"], relearning=deck["relearning"])
                for code, deck in sorted(decks.items())],
         accuracy=accuracy,
-        pronunciation=[PronunciationDay(date=day, score=round(sum(values) / len(values), 1), attempts=len(values))
-                       for day, values in sorted(scores.items())],
+        pronunciation=[PronunciationDay(date=day, pronunciation=_mean([i.pronunciation for i in items]),
+                                        accuracy=_mean([i.accuracy for i in items]),
+                                        fluency=_mean([i.fluency for i in items]),
+                                        completeness=_mean([i.completeness for i in items]),
+                                        prosody=_mean([i.prosody for i in items]), sessions=len(items))
+                       for day, items in sorted(by_day.items())],
+        weak_words=[word for word, _ in sorted(weak.items(), key=lambda pair: (-pair[1], pair[0]))[:MAX_WEAK_WORDS]],
         grammar=GrammarProgress(learned=len(points("grammar_lesson")),
                                 done_correctly=len(points("grammar_exercise", "correct"))),
         regions_completed=len({(row.language_code, row.source_id) for row in rows
                                if row.source_type == "video_region" and row.source_id and row.kind in REGION_KINDS}),
         speaking=SpeakingProgress(sessions=len(sessions),
-                                  minutes=round(sum(row.seconds or 0 for row in sessions) / 60, 1)),
+                                  minutes=round(sum(row.seconds or 0 for row in sessions) / 60, 1),
+                                  weeks=[SpeakingWeek(week_start=week, minutes=round(seconds / 60, 1))
+                                         for week, seconds in sorted(week_seconds.items())[-WEEKS_SHOWN:]]),
     )

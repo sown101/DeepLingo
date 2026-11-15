@@ -166,8 +166,8 @@ export async function mockBackend(page: Page): Promise<string[]> {
         return json(route, {
           language: null, languages: ["en"], utc_offset_minutes: 0, window_days: 365,
           streak: { current: 3, longest: 3, active_days: heatmap.length }, heatmap,
-          cards: [], accuracy: [], pronunciation: [], grammar: { learned: 0, done_correctly: 0 },
-          regions_completed: 0, speaking: { sessions: 0, minutes: 0 },
+          cards: [], accuracy: [], pronunciation: [], weak_words: [], grammar: { learned: 0, done_correctly: 0 },
+          regions_completed: 0, speaking: { sessions: 0, minutes: 0, weeks: [] },
         });
       }
       if (url.pathname === `${API}/learner/me/library/videos/${LIB_ID}`) {
