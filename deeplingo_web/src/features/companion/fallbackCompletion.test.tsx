@@ -20,7 +20,8 @@ function turn(ticket: string, index: number): CompanionTurn {
     reply: "Tell me more.", reply_support: "Kể thêm nhé.",
     hints: { question: null, items: [], frame: null, model_sentence: null }, correction: null,
     used_items: [], next: "continue", audio: null, looked_up: [], follow_ups: [],
-    practice_suggestion: null, weak_words: [], auto_hint_level: null, study_request: null, choices: [] };
+    practice_suggestion: null, weak_words: [], auto_hint_level: null, study_request: null, choices: [],
+    grammar: null, natural: [], suggestions: [], actions: [] };
 }
 
 describe("ending recorded voice", () => {

@@ -19,6 +19,7 @@ from app.modules.content.application.candidate_extraction import (
 from app.modules.content.application.grammar_selection import GrammarSelectionService
 from app.modules.content.application.word_lookup import WordLookupService
 from app.platform.rate_limit import SlidingWindowLimiter
+from app.bootstrap.wiring.clients import request_limiter
 from app.platform.llm.openai_compatible import OpenAICompatibleLLMProvider
 from app.modules.content.application.knowledge_resolution import (
     CandidateResolutionService,
@@ -198,7 +199,7 @@ VIDEO_WORKSPACE_LIMITS = {"position": (720, 3600.0), "region": (120, 3600.0)}
 
 @lru_cache(maxsize=1)
 def get_video_workspace_limiter() -> SlidingWindowLimiter:
-    return SlidingWindowLimiter(VIDEO_WORKSPACE_LIMITS)
+    return request_limiter(VIDEO_WORKSPACE_LIMITS)
 
 
 # Importing a video fetches YouTube metadata even when it is refused later; bound the request rate.
@@ -207,7 +208,7 @@ LIBRARY_IMPORT_LIMITS = {"import": (30, 3600.0)}
 
 @lru_cache(maxsize=1)
 def get_library_import_limiter() -> SlidingWindowLimiter:
-    return SlidingWindowLimiter(LIBRARY_IMPORT_LIMITS)
+    return request_limiter(LIBRARY_IMPORT_LIMITS)
 
 
 # Lookups call the model once each; generous for reading, bounded against loops.
@@ -216,7 +217,7 @@ WORD_LOOKUP_LIMITS = {"lookup": (120, 3600.0), "example": (20, 3600.0)}
 
 @lru_cache(maxsize=1)
 def get_word_lookup_limiter() -> SlidingWindowLimiter:
-    return SlidingWindowLimiter(WORD_LOOKUP_LIMITS)
+    return request_limiter(WORD_LOOKUP_LIMITS)
 
 
 def get_library_lexical_profiles():

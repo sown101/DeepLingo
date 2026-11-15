@@ -4,7 +4,7 @@ import { useContainer } from "../../app/container";
 import { ApiError } from "../../lib/api/errors";
 import { MicrophoneError, startPcmRecorder, type PcmRecorder } from "../../lib/audio/pcmRecorder";
 import { pcmDurationMs } from "../../lib/audio/wav";
-import type { CompanionEntry, CompanionTurn, PracticeSuggestion } from "./companionModels";
+import type { CompanionEntry, CompanionRequest, CompanionTurn, PracticeSuggestion } from "./companionModels";
 import { T, useT, tr } from "../../i18n/i18n";
 import { Mascot } from "../../design/Mascot";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -12,7 +12,7 @@ import type { CompanionFeedback } from "./companionModels";
 import type { WatchingVideo } from "./RealtimeScreen";
 import { StudyRequestCard } from "./StudyRequestCard";
 import { SessionAnalysis } from "./SessionAnalysis";
-import { openingChoiceLabel, OpeningChoices } from "./AgentLiveParts";
+import { ActionCard, GrammarCard, HelpRequestButtons, openingChoiceLabel, OpeningChoices, OptionsCard } from "./AgentLiveParts";
 
 export type CompanionPhase = "ready" | "starting" | "idle" | "recording" | "thinking" | "finished" | "failed";
 
@@ -41,6 +41,8 @@ export function companionErrorMessage(error: unknown): string {
       return tr("Type a short answer (up to 300 characters).");
     case "companion_turn_unavailable":
       return tr("The companion could not answer. Please say it again.");
+    case "companion_help_limit":
+      return tr("That is enough help for this conversation.");
     default:
       if (error instanceof ApiError && (error.kind === "network" || error.kind === "timeout")) {
         return tr("Connection problem. Check your network and retry.");
@@ -72,6 +74,12 @@ const TOOL_LABEL: Record<PracticeSuggestion["tool"], string> = {
   dictation: "Dictation",
   shadowing: "Shadowing",
 };
+
+// The hint ladder steps (1 question, 2 words, 3 frame, 4 example) the agent filled in for a turn.
+function givenHintLevels(hints: CompanionTurn["hints"]): number[] {
+  return [hints.question, hints.items.length > 0, hints.frame, hints.model_sentence]
+    .flatMap((given, index) => (given ? [index + 1] : []));
+}
 
 export interface CompanionConversationProps {
   entry: CompanionEntry;
@@ -297,10 +305,31 @@ export function CompanionConversation({ entry, item, embedded = false, onPractic
     }
   }
 
+  // A help button is an explicit request: the agent answers it with the matching help, with the typed words or without.
+  async function sendRequest(request: CompanionRequest) {
+    const ticket = latest?.session_ticket;
+    if (!ticket || phase !== "idle") return;
+    const generation = generationRef.current;
+    setError(null);
+    setPhase("thinking");
+    try {
+      const turn = await companion.turnRequest(ticket, request, typed.trim().slice(0, MAX_TYPED_CHARS) || undefined);
+      if (generation === generationRef.current) { setTyped(""); accept(turn); }
+    } catch (cause) {
+      if (generation !== generationRef.current) return;
+      setError(companionErrorMessage(cause));
+      setPhase(cause instanceof ApiError && cause.detail.code === "companion_session_invalid" ? "finished" : "idle");
+    }
+  }
+
   function sendTyped(event: FormEvent) {
     event.preventDefault();
     void sendText(typed.trim());
   }
+
+  // Only what the agent gave: no hint step is offered or opened when its content is empty.
+  const givenHints = latest ? givenHintLevels(latest.hints) : [];
+  const nextHintLevel = givenHints.find((level) => level > hintLevel);
 
   const Heading = embedded ? "h2" : "h1";
   return (
@@ -397,7 +426,11 @@ export function CompanionConversation({ entry, item, embedded = false, onPractic
                     </button>
                   </span>
                 </div>
+                {turn.grammar ? <GrammarCard grammar={turn.grammar} /> : null}
+                {turn.natural.length > 0 ? <OptionsCard kind="natural" items={turn.natural} /> : null}
+                {turn.suggestions.length > 0 ? <OptionsCard kind="suggestions" items={turn.suggestions} /> : null}
                 {turn.study_request ? <StudyRequestCard request={turn.study_request} /> : null}
+                {turn.actions.map((card, position) => <ActionCard key={position} card={card} />)}
                 {index === turns.length - 1 && turn.choices.length > 0 && turn.session_ticket && phase === "idle"
                   ? <OpeningChoices choices={turn.choices} onChoose={choice => void sendText(openingChoiceLabel(t, choice))} /> : null}
                 {turn.practice_suggestion && onPractice ? (
@@ -421,7 +454,7 @@ export function CompanionConversation({ entry, item, embedded = false, onPractic
         {phase !== "ready" ? (
           <aside className="companion-stage" data-phase={phase} aria-label={t("Conversation controls")}>
             <Mascot state={phase === "finished" ? "happy" : phase === "recording" ? "listen" : "idle"} className="conversation-mascot" />
-            {latest && !latest.finished && (phase === "idle" || phase === "recording") ? (
+            {latest && !latest.finished && (phase === "idle" || phase === "recording") && givenHints.length > 0 ? (
               <section className="companion-hints" aria-label={t("Hints")}>
                 {hintLevel >= 1 && latest.hints.question ? <p>{latest.hints.question}</p> : null}
                 {hintLevel >= 2 && latest.hints.items.length > 0 ? (
@@ -439,8 +472,8 @@ export function CompanionConversation({ entry, item, embedded = false, onPractic
                   <p><span lang={latest.language_code}>{latest.hints.model_sentence}</span><br />
                     <span className="small muted"><T>Now say it in your own words.</T></span></p>
                 ) : null}
-                {hintLevel < 4 ? (
-                  <button type="button" className="dl-btn dl-btn--secondary dl-btn--sm" onClick={() => setHintLevel((level) => level + 1)}>
+                {nextHintLevel !== undefined ? (
+                  <button type="button" className="dl-btn dl-btn--secondary dl-btn--sm" onClick={() => setHintLevel(nextHintLevel)}>
                     {hintLevel === 0 ? <T>Need a hint?</T> : <T>Another hint</T>}
                   </button>
                 ) : null}
@@ -455,6 +488,7 @@ export function CompanionConversation({ entry, item, embedded = false, onPractic
                 <button type="submit" className="dl-btn dl-btn--secondary" disabled={!typed.trim()}><T>Send</T></button>
               </form>
             ) : null}
+            {phase === "idle" && latest?.session_ticket ? <HelpRequestButtons onRequest={(request) => void sendRequest(request)} /> : null}
             <div className="row companion-controls">
               {phase === "idle" ? (
                 <button type="button" className="dl-btn dl-btn--primary" onClick={() => void startRecording()}>

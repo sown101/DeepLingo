@@ -22,13 +22,11 @@ from app.modules.learning.application.agent.ports import (
 from app.modules.learning.application.learned_items import LearnedItem
 from app.modules.learning.application.speaking_ports import SpeakingPracticeError, SpeechProviderFailure
 from app.modules.learning.application.speech_transcription import SpeechTranscript
-from app.modules.learning.domain.companion import MAX_HISTORY_MESSAGES, MAX_TURNS, CompanionEntry, CompanionItem, CompanionMessage
+from app.modules.learning.domain.companion import MAX_TURNS, CompanionEntry, CompanionItem
 from app.modules.learning.domain.speech_audio import SpeechAudio
 from app.modules.learning.infrastructure.speech.azure_tts import AzureSpeechSynthesizer
-from app.modules.learning.infrastructure.speech.companion_tickets import (
-    MAX_TOKEN_CHARS,
-    SignedCompanionTicketCodec,
-)
+from app.modules.learning.infrastructure.speech.companion_tickets import SignedCompanionTicketCodec
+from app.platform.llm.port import ChatReply, ToolCall
 from app.platform.rate_limit import SlidingWindowLimiter
 from tests.learning.speaking_fixtures import pcm_silence, pcm_tone, speech_like_wav
 
@@ -40,35 +38,75 @@ AIRPORT = LearnedItem("22222222-2222-2222-2222-222222222222", "airport", "vocabu
                       ("airport",))
 
 
+class Turn:
+    """One scripted agent turn: tool calls (one model call), then the final text (the next model call)."""
+
+    def __init__(self, reply, support=None, calls=(), end=False):
+        self.reply, self.support, self.calls, self.end = reply, support, list(calls), end
+
+    @property
+    def text(self):
+        text = self.reply if self.support is None else f"{self.reply}\n---\n{self.support}"
+        return text + "\n[end]" if self.end else text
+
+
 def turn_output(**overrides):
-    data = {
-        "reply": "Do you like flying?",
-        "reply_support": "Bạn có thích đi máy bay không?",
-        "hint_question_support": "Bạn thích hay không thích? Vì sao?",
-        "hint_item_ids": [FLY.concept_id],
-        "hint_frame": {"frame": "I like ___ because ___.", "reason_support": "Dùng 'like' + V-ing để nói sở thích."},
-        "hint_model_sentence": "I like flying because it is fast.",
-        "correction": None,
-        "used_item_ids": [],
-        "next": "continue",
-    }
-    data.update(overrides)
-    return data
+    """The agent's turn as a script. `correction`, `hint_*` and `suggest_practice` overrides become tool calls."""
+    reply = overrides.pop("reply", "Do you like flying?")
+    support = overrides.pop("reply_support", "Bạn có thích đi máy bay không?")
+    calls = []
+    correction = overrides.pop("correction", None)
+    if correction:
+        calls.append(("show_correction", {"quote": correction["quote"], "suggestion": correction["suggestion"],
+                                          "note": correction["note_support"],
+                                          "grammar_point": correction.get("grammar_point")}))
+    if any(key.startswith("hint_") for key in overrides):
+        frame = overrides.get("hint_frame")
+        calls.append(("show_hint", {
+            "question": overrides.get("hint_question_support", "Bạn thích hay không thích? Vì sao?"),
+            "words": [item.text for item in (FLY, AIRPORT) if item.concept_id in overrides.get("hint_item_ids", [])],
+            "frame": frame["frame"] if frame else None, "frame_reason": frame["reason_support"] if frame else None,
+            "model_sentence": overrides.get("hint_model_sentence")}))
+    if overrides.get("suggest_practice"):
+        suggestion = overrides["suggest_practice"]
+        calls.append(("suggest_practice", {"tool": suggestion["tool"], "segment_ref": suggestion["segment_ref"],
+                                           "reason": suggestion["reason_support"]}))
+    return Turn(reply, support, calls, end=overrides.get("next") == "close")
 
 
 class FakeModel:
+    """A scripted `ToolCallingModel`: each entry is a `Turn` (its tool calls, then its text), a `ChatReply`, or an
+    exception to raise on that model call."""
+
     provider_name, model_name = "fake", "fake-companion"
 
     def __init__(self, outputs):
-        self.outputs = list(outputs)
-        self.prompts = []
+        self.queue = []
+        for item in outputs:
+            if isinstance(item, Turn):
+                if item.calls:
+                    self.queue.append(ChatReply(None, tuple(ToolCall(f"c{index}", name, args)
+                                                            for index, (name, args) in enumerate(item.calls))))
+                self.queue.append(ChatReply(item.text))
+            else:
+                self.queue.append(item)
+        self.calls = []  # (messages, tool names) of every model call
 
-    def generate_structured(self, prompt, response_model, **kwargs):
-        self.prompts.append(prompt)
-        value = self.outputs.pop(0)
+    @property
+    def outputs(self):
+        return self.queue
+
+    @property
+    def prompts(self):
+        """The text the model saw on each call: the system prompt and every message."""
+        return ["\n".join(str(message.get("content")) for message in messages) for messages, _ in self.calls]
+
+    def generate_with_tools(self, messages, tools, **kwargs):
+        self.calls.append((list(messages), [tool.name for tool in tools]))
+        value = self.queue.pop(0)
         if isinstance(value, Exception):
             raise value
-        return response_model.model_validate(value)
+        return value
 
 
 class FakeTranscriber:
@@ -160,11 +198,12 @@ def test_video_entry_uses_only_that_owned_video_and_returns_a_spoken_opening():
     prompt = service.model.prompts[0]
     assert "<topic>I enjoy flying but airports are stressful</topic>" in prompt
     assert "I love flying. Airports are stressful." in prompt
-    assert f"item_id={FLY.concept_id} | fly | meaning: đi máy bay | new from the video" in prompt
-    assert "Open the conversation" in prompt
+    assert "- fly | meaning: đi máy bay | new from the video" in prompt
+    assert "just opened the conversation" in prompt
     assert view.turn == 0 and view.max_turns == MAX_TURNS and not view.finished and view.session_ticket
     assert view.learner_transcript is None and view.reply == "Do you like flying?"
-    assert view.hints.items[0].text == "fly" and view.hints.frame.frame == "I like ___ because ___."
+    assert view.hints.question is None and view.auto_hint_level is None  # the opening shows no help
+    assert service.model.calls[0][1] == []  # and needs no tools
     assert view.audio_status == "ready" and base64.b64decode(view.audio.base64) == b"ID3mp3"
     assert service.synthesizer.calls == [("Do you like flying?", "en")]
 
@@ -180,15 +219,14 @@ def test_video_entry_rechecks_ownership_readiness_and_selectors():
 
 
 def test_review_entry_offers_only_due_items_and_home_offers_recent_items():
-    review = make_service(outputs=(turn_output(hint_item_ids=[AIRPORT.concept_id]),))
+    review = make_service()
     review.start(USER, CompanionEntry.REVIEW, None)
-    assert "item_id=" + AIRPORT.concept_id in review.model.prompts[0]
-    assert "item_id=" + FLY.concept_id not in review.model.prompts[0]
+    assert "- airport |" in review.model.prompts[0] and "- fly |" not in review.model.prompts[0]
 
     home = make_service()
     home.start(USER, CompanionEntry.HOME, None)
     assert "video_ids" not in home.catalog.calls[0]
-    assert FLY.concept_id in home.model.prompts[0] and AIRPORT.concept_id in home.model.prompts[0]
+    assert "- fly |" in home.model.prompts[0] and "- airport |" in home.model.prompts[0]
 
 
 def test_no_prepared_items_means_no_conversation():
@@ -208,7 +246,7 @@ def test_turn_transcribes_validates_and_carries_history_in_a_new_ticket():
         reply="Great! Why do you like the airport?",
         correction={"quote": "I like fly", "suggestion": "I like flying",
                     "note_support": "Thử nói lại với 'flying' nhé."},
-        used_item_ids=[AIRPORT.concept_id], next="retry")
+        used_item_ids=[AIRPORT.concept_id], next="retry")  # `used_item_ids` and `next` are no longer the model's
     service = make_service(outputs=(turn_output(), reply), texts=["I like fly to the airport"])
     ticket = started(service)
 
@@ -216,17 +254,18 @@ def test_turn_transcribes_validates_and_carries_history_in_a_new_ticket():
 
     assert view.learner_transcript == "I like fly to the airport" and view.turn == 1 and view.next == "retry"
     assert view.correction.quote == "I like fly" and view.correction.suggestion == "I like flying"
-    assert [item.text for item in view.used_items] == ["fly", "airport"]  # detected + model, offered only
-    assert "<learner_said>I like fly to the airport</learner_said>" in service.model.prompts[1]
-    assert "companion: Do you like flying?" in service.model.prompts[1]
-    history = service.tickets.read(view.session_ticket).history
+    assert [item.text for item in view.used_items] == ["fly", "airport"]  # detected by the server, offered only
+    messages = service.model.calls[1][0]
+    assert messages[-1] == {"role": "user", "content": "<learner_said>I like fly to the airport</learner_said>"}
+    assert messages[-2] == {"role": "assistant", "content": "Do you like flying?"}  # the history, as messages
+    history = service.load(USER, view.session_ticket).history
     assert [message.role for message in history] == ["companion", "learner", "companion"]
 
 
 def test_a_turn_rechecks_ownership_with_one_read_and_reuses_the_signed_excerpt():
     service = make_service(outputs=(turn_output(), turn_output()), texts=["I like flying"])
     ticket = started(service)
-    assert service.tickets.read(ticket).excerpt == "I love flying. Airports are stressful."
+    assert service.load(USER, ticket).ticket.excerpt == "I love flying. Airports are stressful."
     service.transcripts.reset_mock()
     service.segments.reset_mock()
     service.videos.reset_mock()
@@ -256,8 +295,9 @@ def test_the_whole_session_stays_in_the_history_the_model_sees():
     ticket = started(service)
     for _ in range(turns):
         ticket = service.turn(USER, ticket, speech()).session_ticket
-    assert "learner: I have a cat" in service.model.prompts[-1]  # said in turn 1, still known in turn 12
-    assert len(service.tickets.read(ticket).history) == 2 * turns + 1
+    # Said in turn 1, known in 12: the conversation keeps each turn as the model saw it.
+    assert {"role": "user", "content": "<learner_said>I have a cat</learner_said>"} in service.model.calls[-1][0]
+    assert len(service.load(USER, ticket).history) == 2 * turns + 1
 
 
 def test_a_ticket_is_single_use_and_bound_to_its_learner():
@@ -271,22 +311,24 @@ def test_a_ticket_is_single_use_and_bound_to_its_learner():
     assert error_of(lambda: service.turn(USER, ticket[:-4] + "abcd", speech()))[1] == "companion_session_invalid"
 
 
-@pytest.mark.parametrize("bad", [
-    turn_output(hint_item_ids=["99999999-9999-9999-9999-999999999999"]),
-    turn_output(used_item_ids=["99999999-9999-9999-9999-999999999999"]),
-    turn_output(reply="Yes " * 25),
-    turn_output(correction={"quote": "I liked flying", "suggestion": "x", "note_support": "y"}, next="retry"),
-    turn_output(hint_frame={"frame": "I like flying.", "reason_support": "no blank"}),
-    turn_output(correction={"quote": "I like fly", "suggestion": "I like flying", "note_support": "Thử lại"}),
-    turn_output(next="retry"),
-    {**turn_output(), "score": 0.9},
-])
-def test_invalid_model_turn_is_retried_once_then_fails_closed_without_spending_the_ticket(bad):
-    service = make_service(outputs=(turn_output(), bad, bad, turn_output()), texts=["I like fly", "I like fly"])
+def test_an_answer_that_keeps_breaking_the_level_policy_fails_closed_without_spending_the_ticket():
+    bad = turn_output(reply="Yes " * 25)
+    service = make_service(outputs=(turn_output(), *[bad] * 6, turn_output()), texts=["I like fly", "I like fly"])
     ticket = started(service)
 
     assert error_of(lambda: service.turn(USER, ticket, speech())) == ("unavailable", "companion_turn_unavailable")
     assert service.turn(USER, ticket, speech()).turn == 1  # the same ticket still works after a failure
+
+
+@pytest.mark.parametrize("bad", [
+    turn_output(hint_frame={"frame": "I like flying.", "reason_support": "no blank"}),  # a frame without a blank
+    turn_output(correction={"quote": "I liked flying", "suggestion": "x", "note_support": "y"}),  # not what was said
+])
+def test_a_tool_call_the_server_refuses_is_dropped_and_the_turn_still_answers(bad):
+    service = make_service(outputs=(turn_output(), bad), texts=["I like fly"])
+    view = service.turn(USER, started(service), speech())
+    assert view.correction is None and view.next == "continue" and view.hints.frame is None
+    assert view.auto_hint_level is None
 
 
 def test_a_valid_retry_is_used_after_one_invalid_output():
@@ -305,19 +347,14 @@ def test_silence_and_provider_failure_are_not_learner_failure_and_keep_the_ticke
     assert service.turn(USER, ticket, speech()).learner_transcript == "Hello"
 
 
-def test_close_and_turn_limit_end_the_session_without_a_new_ticket():
-    service = make_service(outputs=(turn_output(), turn_output(next="close")), texts=["Bye"])
-    view = service.turn(USER, started(service), speech())
-    assert view.finished and view.session_ticket is None
-
-    codec = SignedCompanionTicketCodec(b"k" * 32)
-    service = make_service(outputs=(turn_output(),), texts=["Yes"], codec=codec)
-    near_end, _ = codec.issue(CompanionTicket(
-        user_id=OWNER, language_code="en", support_language_code="vi", entry=CompanionEntry.HOME,
-        library_item_id=None, topic="t", items=(CompanionItem(FLY.concept_id, "fly", None, ("fly",), False),),
-        history=(), turn=MAX_TURNS - 1))
+def test_the_turn_limit_ends_the_session_without_a_new_ticket():
+    service = make_service(outputs=(turn_output(), turn_output()), texts=["Yes"])
+    session = service.load(USER, started(service))
+    session.turn = MAX_TURNS - 1
+    near_end, _ = service.save(session)
     view = service.turn(USER, near_end, speech())
     assert view.turn == MAX_TURNS and view.finished and view.session_ticket is None
+    assert service.sessions.get(session.id, OWNER) is None  # a finished conversation is not kept
 
 
 def test_synthesis_failure_still_returns_the_text_turn():
@@ -337,42 +374,30 @@ def test_missing_configuration_makes_the_companion_unavailable():
 def ticket(**overrides):
     data = dict(user_id=OWNER, language_code="en", support_language_code="vi", entry=CompanionEntry.VIDEO,
                 library_item_id=ITEM_ID, topic="Flying",
-                items=(CompanionItem(FLY.concept_id, "fly", "đi máy bay", ("fly", "flying"), False),),
-                history=(CompanionMessage("companion", "Hi!"), CompanionMessage("learner", "Hello")), turn=1)
+                items=(CompanionItem(FLY.concept_id, "fly", "đi máy bay", ("fly", "flying"), False),))
     data.update(overrides)
     return CompanionTicket(**data)
 
 
-def test_ticket_round_trips_and_rejects_tampering_expiry_and_replay():
-    codec = SignedCompanionTicketCodec(b"k" * 32)
-    token, _ = codec.issue(ticket())
-    read = codec.read(token)
-    assert (read.topic, read.turn, read.items[0].meaning, read.history[1].text) == ("Flying", 1, "đi máy bay", "Hello")
-    assert codec.consume(read) and not codec.consume(read)
-    with pytest.raises(InvalidCompanionTicket):
-        codec.read(token)  # already used
-    with pytest.raises(InvalidCompanionTicket):
-        SignedCompanionTicketCodec(b"x" * 32).read(codec.issue(ticket())[0])
+def test_ticket_is_a_short_signed_reference_and_rejects_tampering_and_expiry(monkeypatch):
     from datetime import UTC, datetime, timedelta
+    codec = SignedCompanionTicketCodec(b"k" * 32)
+    conversation, began = uuid4(), datetime.now(UTC)
+    token, issued = codec.issue(conversation, OWNER, started_at=began)
+    read = codec.read(token)
+    assert (read.conversation_id, read.user_id, read.token_id) == (conversation, OWNER, issued.token_id)
+    assert len(token) < 400 and "Flying" not in token  # no conversation content travels to the client
+    # It expires with the conversation: at most 15 minutes after it started, whatever the ticket lifetime.
+    assert read.expires_at <= began + timedelta(seconds=900)
+    assert codec.issue(conversation, OWNER, started_at=began)[1].token_id != issued.token_id  # one id per turn
+    with pytest.raises(InvalidCompanionTicket):
+        SignedCompanionTicketCodec(b"x" * 32).read(token)
+    with pytest.raises(InvalidCompanionTicket):
+        codec.read(token[:-4] + "abcd")
     old = SignedCompanionTicketCodec(b"k" * 32, clock=lambda: datetime.now(UTC) - timedelta(hours=1))
     with pytest.raises(InvalidCompanionTicket):
-        codec.read(old.issue(ticket())[0])
-
-
-def test_ticket_size_is_bounded_and_kinds_are_domain_separated(monkeypatch):
+        codec.read(old.issue(conversation, OWNER, started_at=began - timedelta(hours=1))[0])
     monkeypatch.setattr("app.platform.config.settings.SPEAKING_TICKET_SECRET", "s" * 32)
-    codec = SignedCompanionTicketCodec(b"k" * 32)
-    # A full Chinese session at the HSK1 reply limit keeps every message.
-    full = tuple(CompanionMessage("companion" if index % 2 == 0 else "learner", "你喜欢坐飞机吗我很喜欢" * 3)
-                 for index in range(MAX_HISTORY_MESSAGES))
-    token, _ = codec.issue(ticket(history=full, turn=MAX_TURNS - 1))
-    assert len(token) <= MAX_TOKEN_CHARS and len(codec.read(token).history) == MAX_HISTORY_MESSAGES
-    # Oversized history is trimmed oldest-first, keeping the opening and the latest messages.
-    long_history = tuple(CompanionMessage("learner", f"{index:03d}" + "飞" * 297) for index in range(MAX_HISTORY_MESSAGES))
-    token, _ = codec.issue(ticket(history=long_history))
-    kept = codec.read(token).history
-    assert len(token) <= MAX_TOKEN_CHARS and 2 < len(kept) < MAX_HISTORY_MESSAGES
-    assert kept[0].text.startswith("000") and kept[-1].text.startswith(f"{MAX_HISTORY_MESSAGES - 1:03d}")
     from app.bootstrap.wiring import speaking
     assert speaking.companion_ticket_secret() != speaking.speaking_ticket_secret()
 
@@ -483,7 +508,7 @@ def test_items_with_the_same_text_are_offered_once():
     twin = LearnedItem("33333333-3333-3333-3333-333333333333", "Fly", "vocabulary", "con ruồi", "from_video", ("fly",))
     service = make_service(items=(FLY, twin, AIRPORT))
     service.start(USER, CompanionEntry.HOME, None)
-    assert twin.concept_id not in service.model.prompts[0] and FLY.concept_id in service.model.prompts[0]
+    assert "con ruồi" not in service.model.prompts[0] and "- fly |" in service.model.prompts[0]
 
 
 # --- Learner profile brief ---------------------------------------------------------------
@@ -491,13 +516,18 @@ def test_items_with_the_same_text_are_offered_once():
 class FakeFacts:
     """The learner's own data as the agent reads it (AgentFacts), all empty unless a test fills it."""
 
-    def __init__(self, *, brief="", recent=(), region=(), due=None, requests=(), menu=None, created="created"):
+    def __init__(self, *, brief="", recent=(), region=(), due=None, requests=(), menu=None, created="created",
+                 level=None):
+        self.level = level
         self.brief, self.recent, self.region, self.due = brief, list(recent), list(region), due or {}
         self.requests, self.menu, self.created, self.calls = list(requests), menu, created, []
 
     def profile_brief(self, user_id, language_code):
         self.calls.append(("profile_brief", user_id, language_code))
         return self.brief
+
+    def declared_level(self, user_id, language_code):
+        return self.level
 
     def recent_activity(self, user_id, language_code, *, kind, since, limit):
         self.calls.append(("recent_activity", user_id, language_code, kind, since))
@@ -571,5 +601,7 @@ def test_the_voice_instruction_uses_the_declared_level_and_only_the_learning_lan
     declared = build_voice_instruction(mode="open", learning_language="en", topic="", items=[], excerpt=None,
                                        declared_level="B1")
     unknown = build_voice_instruction(mode="open", learning_language="en", topic="", items=[], excerpt=None)
-    assert "declared level B1 in English" in declared and "Speak only English" in declared
+    # PRD 8.12 point 2: the same policy text as the text loop; from B1 only English, below it Vietnamese may explain.
+    assert "declared level B1 in English" in declared and "speak only English" in declared
     assert "level is not known" in unknown and "declared level" not in unknown
+    assert "You may explain in Vietnamese" in unknown and "You may explain" not in declared

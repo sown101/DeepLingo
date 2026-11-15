@@ -2,23 +2,28 @@
 
 The learner's client opens a WebSocket to the backend and authenticates with its first message. The server
 checks the channel configuration and the limits, builds the conversation (setup + ContextBuilder) exactly like
-the text channel, opens the provider session and relays audio both ways. Function calls go through the core's
-ToolRegistry; Scaffolding watches for hesitation and cues a hint without a button press. After each agent turn
-the transcript is checked and a breach ends the session. With the learner's separate transcript consent
-(FR-3.11) the learner's turns are kept as text after the session. No audio or transcript is logged.
+the text channel, opens the provider session and relays audio both ways. In voice the model itself is the agent
+loop: Gemini Live calls the core's tools natively and every call goes through ToolRegistry. The rules are the text
+loop's (PRD 8.12): the agent may help unasked; a help button is an explicit request sent to the agent as a short
+message; Scaffolding reports hesitation (which stall, how many in a row) and the agent chooses the help; the
+instruction states the same language policy. After each agent turn the transcript is checked: a grading claim ends
+the session, a turn outside the language policy is sent back to the agent to say again (the session ends after
+MAX_LANGUAGE_SLIPS in a row). With the learner's separate transcript consent (FR-3.11) the learner's turns are
+kept as text after the session. No audio or transcript is logged.
 """
 from __future__ import annotations
 
 import asyncio
 import json
 import logging
+import math
 import threading
 import time
 from collections.abc import AsyncIterator, Callable
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime
 from typing import Literal, Protocol
-from uuid import UUID
+from uuid import UUID, uuid4
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
@@ -27,16 +32,15 @@ from app.modules.learning.application.agent.choices import opening_choices, star
 from app.modules.learning.application.agent.context import ContextBuilder
 from app.modules.learning.application.agent.prompts import (
     CHOICE_CUES,
-    EXPLAIN_CUE,
-    HELP_CUES,
-    NATURAL_CUE,
-    SCAFFOLD_CUES,
-    SUGGEST_CUE,
     VOICE_PROMPT_VERSION,
     build_voice_instruction,
     grammar_points_block,
+    hesitation_event,
+    language_slip_note,
+    learner_request,
     selected_word_hint,
 )
+from app.modules.learning.application.agent.scaffolding import stall_kind
 from app.modules.learning.application.agent.session import AgentSession, Phase
 from app.modules.learning.application.agent.setup import ConversationSetup
 from app.modules.learning.application.agent.tools import ToolRegistry
@@ -47,9 +51,10 @@ from app.modules.learning.application.learned_items import LearnedItem
 from app.modules.learning.application.session_events import LearnerTurn, SelectedWord, SessionEventsService, SessionText
 from app.modules.learning.application.speaking_activity import record_activity, record_pronunciation
 from app.modules.learning.application.speaking_ports import NoSpeechDetected, SpeakingPracticeError, SpeechProviderFailure
+from app.modules.learning.application.speaking_prompts import language_name
 from app.modules.learning.application.speaking_signals import pace_code, turn_length_code, turn_units
 from app.modules.learning.application.spoken_words import saved_word_targets, turns_with_server_support
-from app.modules.learning.domain.companion import CompanionEntry, CompanionMessage, clip_message
+from app.modules.learning.domain.companion import CompanionEntry, CompanionMessage, clip_message, level_policy
 from app.modules.learning.domain.grammar_notes import grammar_notes
 from app.modules.learning.domain.realtime import (
     INPUT_SAMPLE_RATE,
@@ -57,6 +62,7 @@ from app.modules.learning.domain.realtime import (
     asks_to_explain,
     clean_transcript,
     hold_open_marker,
+    language_slip,
     transcript_breach,
     valid_audio_frame,
 )
@@ -72,6 +78,11 @@ CONSENT_RECHECK_S = 5.0  # a revoked voice consent stops a running conversation 
 SCAFFOLD_TICK_S = 0.25  # how often the silence after a question is checked
 CONTEXT_TIMEOUT_S = 4.0
 MIN_FRAME_SPEECH_MS = 60  # a frame with this much voiced audio means the learner is talking
+# Agent turns in a row outside the language policy before the session ends ("policy"): the agent is asked to say
+# it again twice; a third slip in a row means the model is not following its rules, so the session must not loop.
+MAX_LANGUAGE_SLIPS = 3
+MAX_HELP_REQUESTS = 20  # help buttons and "why?" questions per session
+_REQUEST_ACTIONS = {"help": "hint", "explain": "explain", "natural": "natural", "suggest": "suggest"}
 
 
 # --- Provider port -------------------------------------------------------------------------
@@ -150,39 +161,123 @@ class TokenVerifier(Protocol):
     def verify(self, token: str): ...
 
 
-# --- Limits (process-local, like the speaking rate limiter) ---------------------------------
+# --- Limits ----------------------------------------------------------------------------------
+
+SESSION_SLOT_SLACK_S = 120  # a running session's slot outlives its grant by this much, then frees itself
+
+
+class GateStoreUnavailable(Exception):
+    """The store of the voice limits could not be reached."""
+
+
+class RealtimeGateUnavailable(Exception):
+    """The voice limits cannot be checked: no session is granted (fail closed)."""
+
+
+class GateStore(Protocol):
+    """Shared counts of the voice limits. Each call is atomic; failures raise GateStoreUnavailable."""
+
+    def open_session(self, handle: str, *, max_concurrent: int, until: float, now: float) -> bool:
+        """Hold one of `max_concurrent` session slots until `until` (or close); False when all are held."""
+        ...
+
+    def close_session(self, handle: str) -> None: ...
+
+    def add_seconds(self, user_id: UUID, day: date, amount: int) -> int:
+        """Add (or, negative, give back) seconds to the learner's count for the UTC day; returns the new count."""
+        ...
+
+
+class MemoryGateStore:
+    """The counts of one API process: a restart forgets them and a second process counts separately."""
+
+    def __init__(self):
+        self._slots: dict[str, float] = {}
+        self._seconds: dict[tuple[UUID, date], int] = {}
+        self._lock = threading.Lock()
+
+    def open_session(self, handle: str, *, max_concurrent: int, until: float, now: float) -> bool:
+        with self._lock:
+            self._slots = {key: end for key, end in self._slots.items() if end > now}
+            if len(self._slots) >= max_concurrent:
+                return False
+            self._slots[handle] = until
+            return True
+
+    def close_session(self, handle: str) -> None:
+        with self._lock:
+            self._slots.pop(handle, None)
+
+    def add_seconds(self, user_id: UUID, day: date, amount: int) -> int:
+        with self._lock:
+            key = (user_id, day)
+            self._seconds[key] = self._seconds.get(key, 0) + amount
+            return self._seconds[key]
+
 
 class RealtimeGate:
-    """Concurrent sessions and seconds per learner per UTC day. Process-local: one API process."""
+    """Concurrent sessions and seconds per learner per UTC day, counted in a `GateStore` (one process's memory by
+    default; Redis when configured, so a restart keeps the day's seconds and every API process shares them).
 
-    def __init__(self, limits: RealtimeLimits, clock: Callable[[], datetime] = lambda: datetime.now(UTC)):
+    A new session reserves the longest grant first and gives back what it may not use, so sessions opened together
+    can never spend more than the day's allowance; when the session ends, the seconds it really used replace its
+    grant (rounded up to whole seconds). The store failing means no session (fail closed: RealtimeGateUnavailable).
+    """
+
+    def __init__(self, limits: RealtimeLimits, clock: Callable[[], datetime] = lambda: datetime.now(UTC),
+                 store: GateStore | None = None):
         self.limits = limits
         self.clock = clock
-        self._active = 0
-        self._used: dict[tuple[UUID, date], float] = {}
-        self._held: dict[UUID, list[int]] = {}  # seconds granted to the learner's sessions still running
+        self.store = store if store is not None else MemoryGateStore()
+        self._held: dict[UUID, list[tuple[str, date, int]]] = {}  # this process's running sessions: slot, day, grant
         self._lock = threading.Lock()
 
     def acquire(self, user_id: UUID) -> int | None:
         """Seconds this session may last, or None when a limit is reached."""
-        with self._lock:
-            used = self._used.get((user_id, self.clock().date()), 0.0)
-            held = self._held.setdefault(user_id, [])
-            left = self.limits.daily_seconds_per_learner - used - sum(held)
-            if self._active >= self.limits.max_concurrent_sessions or left < 30:
+        limits, now = self.limits, self.clock()
+        day, handle, longest = now.date(), f"{user_id}:{uuid4().hex}", limits.max_session_seconds
+        try:
+            if not self.store.open_session(handle, max_concurrent=limits.max_concurrent_sessions,
+                                           until=now.timestamp() + longest + SESSION_SLOT_SLACK_S,
+                                           now=now.timestamp()):
                 return None
-            self._active += 1
-            granted = int(min(self.limits.max_session_seconds, left))
-            held.append(granted)
-            return granted
+            try:
+                left = limits.daily_seconds_per_learner - (self.store.add_seconds(user_id, day, longest) - longest)
+                granted = int(min(longest, left))
+                if left < 30:
+                    self.store.add_seconds(user_id, day, -longest)
+                    self.store.close_session(handle)
+                    return None
+                if granted < longest:
+                    self.store.add_seconds(user_id, day, granted - longest)
+            except GateStoreUnavailable:
+                self._close_quietly(handle)
+                raise
+        except GateStoreUnavailable as exc:
+            logger.warning("realtime limits unavailable; session refused")
+            raise RealtimeGateUnavailable() from exc
+        with self._lock:
+            self._held.setdefault(user_id, []).append((handle, day, granted))
+        return granted
 
     def release(self, user_id: UUID, seconds: float) -> None:
+        used = math.ceil(max(0.0, seconds))
         with self._lock:
-            self._active = max(0, self._active - 1)
-            if self._held.get(user_id):
-                self._held[user_id].pop(0)
-            key = (user_id, self.clock().date())
-            self._used[key] = self._used.get(key, 0.0) + max(0.0, seconds)
+            held = self._held.get(user_id)
+            handle, day, granted = held.pop(0) if held else (None, self.clock().date(), 0)
+        try:
+            self.store.add_seconds(user_id, day, used - granted)
+            if handle is not None:
+                self.store.close_session(handle)
+        except GateStoreUnavailable:
+            # The grant stays counted for the day and the slot frees itself when it expires (fail closed).
+            logger.warning("realtime limits not updated at the end of a session")
+
+    def _close_quietly(self, handle: str) -> None:
+        try:
+            self.store.close_session(handle)
+        except GateStoreUnavailable:
+            pass
 
 
 # --- Messages from the learner's client ------------------------------------------------------
@@ -252,6 +347,11 @@ class VoiceSession(AgentSession):
     past_turns: list[dict] = field(default_factory=list)
     # A provider marker ("<no speech>") can arrive in pieces: the unfinished start of one, per speaker.
     marker_carry: dict = field(default_factory=dict)
+    # When the learner will have heard the agent's turn: the clock when its first audio frame went to the client,
+    # and the seconds of audio sent in the turn so far (the provider can generate faster than real time).
+    turn_audio_started: float | None = None
+    turn_audio_s: float = 0.0
+    language_slips: int = 0  # agent turns in a row outside the language policy
 
 
 @dataclass(frozen=True)
@@ -284,7 +384,8 @@ class VoiceChannel:
                  verifier: TokenVerifier, policy: VoicePolicy,
                  session_events: SessionEventsService | None = None, pronunciation=None, signals=None,
                  consent=None, activity=None, transcripts=None, tasks=None, scores=None,
-                 learning_log=None, facts=None, lookups=None, monotonic: Callable[[], float] = time.monotonic):
+                 learning_log=None, facts=None, lookups=None, memory=None, plan=None, video_regions=None,
+                 monotonic: Callable[[], float] = time.monotonic):
         self.setup = setup
         self.voice = voice
         self.gate = gate
@@ -300,6 +401,8 @@ class VoiceChannel:
         self.scores = scores
         self.learning_log = learning_log  # the learning log (activity module); None = not recording
         self.lookups = lookups
+        self.memory = memory  # AgentMemory: what the agent remembers across conversations
+        self.plan, self.video_regions = plan, video_regions  # edit today's tasks; check a video region to open
         self.monotonic = monotonic
         self.facts = facts
 
@@ -310,12 +413,13 @@ class VoiceChannel:
     @facts.setter
     def facts(self, value) -> None:
         self._facts = value
-        self.context_builder = ContextBuilder(value)
+        self.context_builder = ContextBuilder(value, memory=self.memory)
 
     @property
     def tools(self) -> ToolRegistry:
         return ToolRegistry(facts=self.facts, word_lookup=self.setup.word_lookup, lookups=self.lookups,
-                            tasks=self.tasks, learning_log=self.learning_log)
+                            tasks=self.tasks, learning_log=self.learning_log, memory=self.memory,
+                            plan=self.plan, video_regions=self.video_regions)
 
     async def run(self, channel: ClientChannel) -> None:
         user = await self._authenticate(channel)
@@ -332,7 +436,12 @@ class VoiceChannel:
             await self._refuse(channel, 4403, "voice_consent_required",
                                "Allow voice processing in Profile to talk with the agent.")
             return
-        budget = self.gate.acquire(user.id)
+        try:
+            budget = self.gate.acquire(user.id)
+        except RealtimeGateUnavailable:
+            await self._refuse(channel, 1011, "realtime_unavailable",
+                               "Realtime conversation is unavailable right now. Try the regular conversation.")
+            return
         if budget is None:
             await self._refuse(channel, 4429, "realtime_limit",
                                "You have reached the realtime limit for now. Try the regular conversation.")
@@ -472,22 +581,39 @@ class VoiceChannel:
                 return
 
     async def _scaffold(self, connection: RealtimeConnection, session: VoiceSession) -> None:
-        """Proactive hints: five seconds of silence after a question raises the hint without a button press."""
+        """Five seconds of silence after the learner heard a question is reported to the agent, which chooses."""
         while True:
             await asyncio.sleep(SCAFFOLD_TICK_S)
             if session.mode == "open" and session.phase == Phase.GREETING:
                 session.scaffolding.pause()  # nothing was chosen yet: there is no answer to hint at
                 continue
-            level = session.scaffolding.tick()
-            if level is not None:
-                await self._cue_hint(connection, session, level, auto=True)
+            streak = session.scaffolding.tick()
+            if streak is not None:
+                await self._report_stall(connection, session, "silence", streak)
 
-    async def _cue_hint(self, connection: RealtimeConnection, session: VoiceSession, level: int, *, auto: bool) -> None:
-        cue = (SCAFFOLD_CUES if auto else HELP_CUES)[level]
+    async def _report_stall(self, connection: RealtimeConnection, session: VoiceSession, kind: str,
+                            streak: int) -> None:
+        """PRD 8.12 point 5: the server only says what happened; the agent chooses the help."""
+        message = hesitation_event(kind, streak)
         if session.transient:
-            cue += selected_word_hint([item.text for item in session.ticket.items])
-        session.auto_hint_pending = auto
-        await connection.send_text(cue)
+            message += selected_word_hint([item.text for item in session.ticket.items])
+        session.auto_hint_pending = True
+        await connection.send_text(message)
+
+    async def _learner_asked(self, connection: RealtimeConnection, session: VoiceSession, kind: str) -> None:
+        """A help button (or "why?" said aloud): an explicit request, delivered to the agent as a short message."""
+        session.help_requests += 1
+        if kind == "hint":
+            session.scaffolding.tapped()
+            session.auto_hint_pending = False
+            message = learner_request("hint", hint_seen=session.scaffolding.hint_step)
+            if session.transient:
+                message += selected_word_hint([item.text for item in session.ticket.items])
+        elif kind == "explain":
+            message = learner_request("explain") + (session.lesson_menu.cue() if session.lesson_menu else "")
+        else:
+            message = learner_request(kind)
+        await connection.send_text(message)
 
     async def _from_learner(self, channel: ClientChannel, connection: RealtimeConnection, session: VoiceSession) -> None:
         while True:
@@ -500,25 +626,13 @@ class VoiceChannel:
                 if action == "end":
                     session.end_reason = session.end_reason or "learner_ended"
                     return
-                if action in ("explain", "natural") and session.help_requests < 20:
-                    session.help_requests += 1
-                    if action == "explain":
-                        session.explain_pending = True
-                    else:
-                        session.natural_pending = True
-                    await connection.send_text(self._explain_cue(session) if action == "explain" else NATURAL_CUE)
+                if action in _REQUEST_ACTIONS and session.help_requests < MAX_HELP_REQUESTS:
+                    await self._learner_asked(connection, session, _REQUEST_ACTIONS[action])
                 if action == "choose":
                     cue = self._choice_cue(session, _client_field(data, "id"))
                     if cue:
                         session.learner_spoke()
                         await connection.send_text(cue)
-                if action == "suggest" and session.help_requests < 20:
-                    session.help_requests += 1
-                    session.suggest_pending = True
-                    await connection.send_text(SUGGEST_CUE)
-                if action == "help" and session.help_requests < 20:
-                    session.help_requests += 1
-                    await self._cue_hint(connection, session, session.scaffolding.tapped(), auto=False)
                 continue  # other control text is ignored
             if not valid_audio_frame(data):
                 session.end_reason = "invalid_audio"
@@ -539,7 +653,11 @@ class VoiceChannel:
                         session.output_rate = event.sample_rate
                         await channel.send_json({"type": "audio_format", "sample_rate": event.sample_rate,
                                                  "encoding": "pcm_s16le", "channels": 1})
-                    session.audio_out_s += len(event.pcm) / 2 / event.sample_rate
+                    seconds = len(event.pcm) / 2 / event.sample_rate
+                    session.audio_out_s += seconds
+                    if session.turn_audio_started is None:
+                        session.turn_audio_started = self.monotonic()
+                    session.turn_audio_s += seconds
                     await channel.send_bytes(event.pcm)
                 elif isinstance(event, TranscriptPiece):
                     await self._transcript(channel, connection, session, event, language)
@@ -548,22 +666,49 @@ class VoiceChannel:
                 elif isinstance(event, Interrupted):
                     if session.tracks:
                         self._flush_turn(session, channel)
+                    session.turn_audio_started, session.turn_audio_s = None, 0.0  # the client stops playing
                     await channel.send_json({"type": "interrupted"})
                 elif isinstance(event, TurnComplete):
                     reply = "".join(session.companion_turn)
-                    breach = transcript_breach(reply, language)
                     stalled = self._flush_turn(session, channel)
                     await channel.send_json({"type": "turn_complete"})
-                    if breach is not None:
-                        session.breach, session.end_reason = breach, "policy"
+                    if transcript_breach(reply, language) == "grading_claim":
+                        session.breach, session.end_reason = "grading_claim", "policy"
                         return
+                    if not await self._check_language(connection, session, reply):
+                        return
+                    session.scaffolding.agent_turn(reply, self._playback_ends(session))
                     if stalled is not None:
-                        await self._cue_hint(connection, session, stalled, auto=True)
-                    else:
-                        session.scaffolding.agent_turn(reply)
+                        await self._report_stall(connection, session, *stalled)
         except RealtimeUnavailable as exc:
             logger.warning("realtime provider closed error=%s", type(exc).__name__)
         session.end_reason = session.end_reason or "provider_closed"
+
+    def _playback_ends(self, session: VoiceSession) -> float | None:
+        """When the learner will have heard this turn: first frame sent + the audio's length (no client change)."""
+        started, seconds = session.turn_audio_started, session.turn_audio_s
+        session.turn_audio_started, session.turn_audio_s = None, 0.0
+        return started + seconds if started is not None else None
+
+    async def _check_language(self, connection: RealtimeConnection, session: VoiceSession, reply: str) -> bool:
+        """PRD 8.12 point 2: a turn outside the language policy is sent back to the agent to say again; the session
+        ends ("policy") only after MAX_LANGUAGE_SLIPS such turns in a row. False when the session must end."""
+        ticket = session.ticket
+        declared = session.context.declared_level if session.context else None
+        policy = level_policy(ticket.language_code, declared)
+        slip = language_slip(reply, ticket.language_code, support_language_code=ticket.support_language_code,
+                             explains_in_support=policy.explains_in_support)
+        if slip is None:
+            if reply.strip():
+                session.language_slips = 0
+            return True
+        session.language_slips += 1
+        if session.language_slips >= MAX_LANGUAGE_SLIPS:
+            session.breach, session.end_reason = slip, "policy"
+            return False
+        await connection.send_text(language_slip_note(policy, learning=language_name(ticket.language_code),
+                                                      support=language_name(ticket.support_language_code)))
+        return True
 
     async def _transcript(self, channel: ClientChannel, connection: RealtimeConnection, session: VoiceSession,
                           event: TranscriptPiece, language: str) -> None:
@@ -592,12 +737,11 @@ class VoiceChannel:
         if event.role == "companion" and session.learner_turn and session.turn_audio is None:
             session.turn_audio = session.audio.take()  # the learner has finished: keep only their part
         (session.learner_turn if event.role == "learner" else session.companion_turn).append(text)
-        if event.role == "learner" and not session.explain_asked and session.help_requests < 20 \
+        if event.role == "learner" and not session.explain_asked and session.help_requests < MAX_HELP_REQUESTS \
                 and asks_to_explain("".join(session.learner_turn), language):
             # They asked why in words: the same as pressing Explain, once per turn.
-            session.explain_asked = session.explain_pending = True
-            session.help_requests += 1
-            await connection.send_text(self._explain_cue(session))
+            session.explain_asked = True
+            await self._learner_asked(connection, session, "explain")
         if text:
             await channel.send_json({"type": "transcript", "role": event.role, "text": text})
 
@@ -609,10 +753,6 @@ class VoiceChannel:
         if choice == "words":
             session.mode = "topic"
         return CHOICE_CUES[choice]
-
-    def _explain_cue(self, session: VoiceSession) -> str:
-        """The Explain cue; the approved points the agent may name are in its instruction."""
-        return EXPLAIN_CUE + session.lesson_menu.cue() if session.lesson_menu else EXPLAIN_CUE
 
     async def _tool_call(self, channel: ClientChannel, connection: RealtimeConnection, session: VoiceSession,
                          call: ToolCall) -> None:
@@ -637,15 +777,18 @@ class VoiceChannel:
                 **({"weak_words": weak} if (weak := weak_words(session.pron_results)) else {}),
                 **({"study_requests": session.study_requests} if session.study_requests else {})}
 
-    def _flush_turn(self, session: VoiceSession, channel: ClientChannel | None = None) -> int | None:
-        """Close the turn; returns a hint step when the learner's utterance was a stall (fillers, "I can't")."""
+    def _flush_turn(self, session: VoiceSession, channel: ClientChannel | None = None) -> tuple[str, int] | None:
+        """Close the turn; returns (kind, number in a row) when the learner's utterance was a stall (fillers,
+        "I can't say it") still to be reported to the agent."""
         said = " ".join("".join(session.learner_turn).split())
         reply = " ".join("".join(session.companion_turn).split())
         audio = session.turn_audio if session.turn_audio is not None else session.audio.take()
         session.turn_audio = None
         stalled = None
         if said:
-            stalled = session.scaffolding.learner_said(said, session.ticket.language_code)
+            streak = session.scaffolding.learner_said(said, session.ticket.language_code)
+            if streak is not None:
+                stalled = (stall_kind(said, session.ticket.language_code) or "stuck", streak)
             kept = self._keep_turn(session, said)
             self._observe_turn(session, audio, said, kept, channel)
             session.learner_turns += 1
@@ -894,11 +1037,11 @@ class VoiceChannel:
     def _trace(self, session: VoiceSession) -> None:
         """Content-free: durations, counts and outcome codes only."""
         logger.info(
-            "agent_voice_trace entry=%s mode=%s language=%s end=%s breach=%s turns=%s hints=%s auto_hints=%s "
+            "agent_voice_trace entry=%s mode=%s language=%s end=%s breach=%s slips=%s turns=%s hints=%s auto_hints=%s "
             "corrections=%s study_requests=%s rejected_calls=%s help=%s audio_in_s=%.1f audio_out_s=%.1f "
             "session_s=%.1f model=%s prompt=%s",
             session.ticket.entry.value, session.mode, session.ticket.language_code, session.end_reason,
-            session.breach, session.turns, session.hints, session.scaffolding.auto_hints, session.corrections,
+            session.breach, session.language_slips, session.turns, session.hints, session.scaffolding.auto_hints, session.corrections,
             session.study_requests, session.rejected_calls, session.help_requests, session.audio_in_s,
             session.audio_out_s, time.monotonic() - session.started, getattr(self.voice, "model_name", None),
             VOICE_PROMPT_VERSION,

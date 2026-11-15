@@ -26,6 +26,9 @@ alter table v3.learner_known_concepts drop constraint if exists learner_known_co
 alter table v3.learner_known_concepts drop constraint if exists learner_known_concepts_attempt_id_fkey;
 alter table v3.review_events drop constraint if exists review_events_attempt_id_fkey;
 
+-- learning_objects.supported_activity_types was a column of the old activity engine (type v3.activity_type[]);
+-- no backend code reads or writes it (the model field has a default only). Dropped here so the type can go.
+alter table v3.learning_objects drop column if exists supported_activity_types;
 drop table if exists v3.attempts;
 drop table if exists v3.session_activities;
 drop table if exists v3.learning_sessions;

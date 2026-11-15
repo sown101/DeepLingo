@@ -12,6 +12,7 @@ from app.bootstrap.wiring.study_plan import get_study_plan_service
 from app.modules.identity.api.dependencies import require_authenticated_user
 from app.modules.identity.contracts import CurrentUser
 from app.modules.learning.application.study_plan import (
+    PlanEditBody,
     StudyPlanError,
     StudyPlanItemView,
     StudyPlanService,
@@ -58,3 +59,14 @@ def dismiss_plan_item(
     service: StudyPlanService = Depends(get_study_plan_service),
 ):
     return _call(lambda: service.decide(user, item_id, PlanItemStatus.DISMISSED))
+
+
+@router.post("/learner/me/plan/items/{item_id}/undo", response_model=StudyPlanItemView)
+def undo_plan_edit(
+    item_id: UUID,
+    body: PlanEditBody,
+    user: CurrentUser = Depends(require_authenticated_user),
+    service: StudyPlanService = Depends(get_study_plan_service),
+):
+    """Reverses one edit the agent made to today's tasks: `added` dismisses the task, `removed` opens it again."""
+    return _call(lambda: service.undo_edit(user, item_id, body.change))

@@ -189,7 +189,7 @@ def test_starting_a_live_roleplay_logs_one_roleplay_and_a_mid_conversation_one_i
 def test_the_text_companion_logs_a_roleplay_start_and_a_finished_session():
     from tests.learning.test_companion import turn_output
     activity, log, _, _ = make_activity()
-    service = make_companion(outputs=[turn_output(hint_item_ids=[]), turn_output(hint_item_ids=[])], texts=["Hello there"])
+    service = make_companion(outputs=[turn_output(), turn_output()], texts=["Hello there"])
     service.learning_log = activity
     opened = service.start(USER, CompanionEntry.HOME, None, scenario_id="hotel")
     assert only(log, "roleplay").detail["scenario"] == "hotel"

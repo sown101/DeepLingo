@@ -250,7 +250,7 @@ def test_a_conversation_relays_audio_and_transcripts_and_ends_with_follow_ups():
         task = asyncio.create_task(relay.run(channel))
         await asyncio.sleep(0.05)
         assert channel.json[0]["type"] == "ready" and channel.json[0]["input_sample_rate"] == 16000
-        assert voice.opened[0][0] == "en" and "Speak only English" in voice.opened[0][1]
+        assert voice.opened[0][0] == "en" and "the conversation is in English" in voice.opened[0][1]
         await channel.inbound.put(("bytes", FRAME))
         for event in (TranscriptPiece("learner", "I like "), TranscriptPiece("learner", "flying."),
                       AudioOut(pcm=b"\x05\x06", sample_rate=24000),

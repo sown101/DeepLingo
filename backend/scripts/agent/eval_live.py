@@ -74,7 +74,7 @@ def main() -> int:
         results.append(result)
         failed = [name for name, passed in result.checks.items() if not passed]
         print(f"{scenario.id:14} {'PASS' if result.ok else 'FAIL'} latency_ms={result.latency_ms} "
-              f"hint={result.hint_level} tools={','.join(result.tools) or '-'}"
+              f"shown={','.join(result.shown) or '-'} tools={','.join(result.tools) or '-'}"
               f"{' failed=' + ','.join(failed) if failed else ''}{' error=' + result.error if result.error else ''}"
               f" running_usd={meter.usd:.4f}")
         if result.reply:

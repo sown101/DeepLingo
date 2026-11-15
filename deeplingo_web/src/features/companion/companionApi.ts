@@ -3,6 +3,7 @@ import { encodeWav } from "../../lib/audio/wav";
 import {
   parseAgentConsent,
   parseAgentSignals,
+  parseAgentMemory,
   parseTranscriptConsent,
   parseTranscriptPage,
   parseCompanionTurn,
@@ -11,7 +12,9 @@ import {
   type CompanionFeedback,
   type AgentConsent,
   type AgentSignal,
+  type AgentMemoryItem,
   type CompanionEntry,
+  type CompanionRequest,
   type CompanionTurn,
   type TranscriptConsent,
   type TranscriptPage,
@@ -57,6 +60,18 @@ export class CompanionApi {
     );
   }
 
+  /** A help button in the text conversation (hint, explain, natural, suggest), with the learner's words or without. */
+  async turnRequest(sessionTicket: string, request: CompanionRequest, text?: string): Promise<CompanionTurn> {
+    const form = new FormData();
+    form.append("session_ticket", sessionTicket);
+    form.append("request", request);
+    if (text) form.append("text", text);
+    form.append("day", localDay());
+    return parseCompanionTurn(
+      await this.client.postForm<unknown>("/learner/me/companion/turns", form, { timeoutMs: TURN_TIMEOUT_MS }),
+    );
+  }
+
   /** The learner left: the server closes the conversation and adds its follow-ups to today's plan. */
   async finish(sessionTicket: string): Promise<CompanionFeedback> {
     const form = new FormData();
@@ -84,6 +99,19 @@ export class CompanionApi {
 
   async deleteAllAgentSignals(): Promise<void> {
     await this.client.request<unknown>("DELETE", "/learner/me/agent/signals");
+  }
+
+  /** What the agent remembers across conversations (goals, interests, recurring mistakes, promises). */
+  async getAgentMemory(): Promise<AgentMemoryItem[]> {
+    return parseAgentMemory(await this.client.get<unknown>("/learner/me/agent/memory"));
+  }
+
+  async deleteAgentMemoryItem(memoryId: string): Promise<void> {
+    await this.client.request<unknown>("DELETE", `/learner/me/agent/memory/${encodeURIComponent(memoryId)}`);
+  }
+
+  async deleteAllAgentMemory(): Promise<void> {
+    await this.client.request<unknown>("DELETE", "/learner/me/agent/memory");
   }
 
   /** FR-3.11: a second consent, separate from voice, to keep spoken turns as text. Off until the learner allows it. */

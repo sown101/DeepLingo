@@ -62,17 +62,22 @@ class SpeakingSessionRepository(V3Repository):
         }).execute().data or []
 
 
+def require_transient_redis(client) -> None:
+    """Raw learner text goes only to a Redis that keeps nothing on disk and has no replica."""
+    # A different DB number on the persistent broker would still be written to its AOF/RDB.
+    config = client.config_get("appendonly", "save")
+    replication = client.info("replication")
+    if config.get("appendonly") != "no" or config.get("save") != "" \
+            or replication.get("role") != "master" or replication.get("connected_slaves", 0) != 0:
+        raise RuntimeError("transient_redis_required")
+
+
 class RedisSessionText:
     def __init__(self, client):
         self.client = client
 
     def _safe(self):
-        # A different DB number on the persistent broker would still be written to its AOF/RDB.
-        config = self.client.config_get("appendonly", "save")
-        replication = self.client.info("replication")
-        if config.get("appendonly") != "no" or config.get("save") != "" \
-                or replication.get("role") != "master" or replication.get("connected_slaves", 0) != 0:
-            raise RuntimeError("transient_redis_required")
+        require_transient_redis(self.client)
 
     @staticmethod
     def key(session_id):

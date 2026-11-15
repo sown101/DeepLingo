@@ -4,7 +4,7 @@ A small state machine: greeting -> practice -> wrap_up -> ended, in one of four 
 the learner studies), `topic` (free talk about a topic or the words due), `roleplay` (a server-owned situation),
 `open` (nothing chosen yet: the agent asks what the learner wants and offers choices; it picks no topic).
 `start_roleplay` switches the mode during practice. The session holds what the server must decide on its own:
-the hint ladder (Scaffolding), which help the learner asked for, what was shown, the closed codes noticed and
+hesitation (Scaffolding), how often the learner asked for help, what was shown, the closed codes noticed and
 the support delivered (so a copied hint never counts as independent use). Voice and text are adapters around it.
 """
 from __future__ import annotations
@@ -58,13 +58,11 @@ class AgentSession:
     companion_turn: list[str] = field(default_factory=list)
     end_reason: str | None = None
     breach: str | None = None
-    # What the learner asked for; a display tool shows only what was asked.
+    # PRD 8.12: on both channels the agent may show help nobody asked for (hint, ideas, a more natural way, a
+    # grammar explanation) and chooses how much a hint gives. A help button is an explicit request sent to the agent.
     help_requests: int = 0
-    suggest_pending: bool = False
-    explain_pending: bool = False
-    natural_pending: bool = False
-    explain_asked: bool = False
-    auto_hint_pending: bool = False
+    explain_asked: bool = False  # the learner asked "why?" aloud in this turn (voice)
+    auto_hint_pending: bool = False  # the agent was last told of a stall, not of a Hint press
     # What was shown and noticed (counts and closed codes only).
     turns: int = 0
     learner_turns: int = 0
@@ -79,6 +77,8 @@ class AgentSession:
     tasks_shown: bool = False
     choices: list[dict] = field(default_factory=list)  # the opening choices still on offer (mode "open")
     study_requests: int = 0
+    memories: int = 0  # things the agent remembered in this conversation (at most three)
+    today_edits: int = 0  # changes the agent made to today's tasks in this conversation (at most three)
     redo_points: set[str] = field(default_factory=set)
     looked_up: dict[str, list] = field(default_factory=dict)  # word -> dictionary entries shown this session
     # Support delivered to the learner, for word-use evidence (FR-3.5).
@@ -102,7 +102,10 @@ class AgentSession:
 
     @property
     def help_level(self) -> int:
-        return self.scaffolding.level
+        """How much help the current question has had (0-3), as kept with a learner turn (FR-3.11) and logged: the
+        most a hint showed (1 question, 2 frame, 3 model answer), or the Hint presses and stalls reported if more."""
+        scaffolding = self.scaffolding
+        return min(3, max(scaffolding.hint_step, scaffolding.taps, scaffolding.level))
 
     # --- State machine ---------------------------------------------------------------------
 

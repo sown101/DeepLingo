@@ -5,6 +5,7 @@ import json
 import logging
 import threading
 from datetime import UTC, datetime
+from collections.abc import Sequence
 from typing import Callable
 
 import httpx
@@ -15,8 +16,11 @@ from app.platform.config import settings
 from app.platform.llm.ledger import record_usage
 from app.platform.llm.usage import current_usage_scope
 from app.platform.llm.port import (
+    ChatReply,
     LLMProviderError,
     LLMProviderFailureCategory,
+    ToolCall,
+    ToolDefinition,
     TStructuredResponse,
 )
 
@@ -181,6 +185,52 @@ class OpenAICompatibleLLMProvider:
             max_tokens=max_tokens,
         )
 
+    def generate_with_tools(
+        self,
+        messages: Sequence[dict],
+        tools: Sequence[ToolDefinition],
+        *,
+        temperature: float = 0.5,
+        max_tokens: int = 1500,
+    ) -> ChatReply:
+        """One chat turn with native function calling: the model answers in text or asks for tool calls.
+
+        Usage is recorded through the same ledger hook as structured calls, under the label `tool_chat`."""
+        request: dict = {"model": self.model_name, "messages": [_wire_message(item) for item in messages],
+                         "temperature": temperature, "max_tokens": max_tokens}
+        if tools:
+            request["tools"] = [{"type": "function", "function": {
+                "name": tool.name, "description": tool.description, "parameters": tool.parameters}}
+                for tool in tools]
+        if self._require_supported_parameters:
+            request["extra_body"] = {"provider": {"require_parameters": True}}
+        try:
+            response = self.client.chat.completions.create(**request)
+            _log_usage(response, provider=self, response_model=_TOOL_CHAT)
+            if not response.choices:
+                raise LLMProviderError("Provider returned no choices",
+                                       category=LLMProviderFailureCategory.EMPTY_RESPONSE)
+            message = response.choices[0].message
+            if getattr(message, "refusal", None):
+                raise LLMProviderError("Provider refused the request", category=LLMProviderFailureCategory.REFUSAL)
+            calls = tuple(ToolCall(id=call.id, name=call.function.name,
+                                   arguments=_json_object(call.function.arguments),
+                                   provider_data=dict(getattr(call, "model_extra", None) or {}))
+                          for call in (getattr(message, "tool_calls", None) or []))
+            text = (getattr(message, "content", None) or "").strip() or None
+            if not calls and text is None:
+                raise LLMProviderError("Provider returned neither text nor tool calls",
+                                       category=LLMProviderFailureCategory.EMPTY_RESPONSE)
+            return ChatReply(text=text, tool_calls=calls)
+        except LLMProviderError as exc:
+            _log_provider_failure(exc, provider=self, response_model=_TOOL_CHAT)
+            raise
+        except Exception as exc:
+            error = _provider_error(exc)
+            _log_provider_failure(error, provider=self, response_model=_TOOL_CHAT,
+                                  http_status=error.http_status)
+            raise error from exc
+
     def generate_structured_with_audio(
         self,
         prompt: str,
@@ -302,6 +352,42 @@ class OpenAICompatibleLLMProvider:
             )
             _log_provider_failure(error, provider=self, response_model=response_model)
             raise error from exc
+
+
+class _TOOL_CHAT:  # noqa: N801 - a label for the ledger and the logs, like a response model's name
+    pass
+
+
+def _wire_message(message: dict) -> dict:
+    """The neutral message of `ToolCallingModel` in the OpenAI wire format."""
+    calls = message.get("tool_calls")
+    if not calls:
+        return message
+    return {"role": "assistant", "content": message.get("content"), "tool_calls": [{
+        "id": call["id"], "type": "function",
+        "function": {"name": call["name"], "arguments": json.dumps(call["arguments"], ensure_ascii=False)},
+        **(call.get("provider_data") or {})}
+        for call in calls]}
+
+
+def _json_object(raw) -> dict:
+    try:
+        value = json.loads(raw) if isinstance(raw, str) and raw.strip() else {}
+    except json.JSONDecodeError:
+        return {}
+    return value if isinstance(value, dict) else {}
+
+
+def _provider_error(exc: Exception) -> LLMProviderError:
+    """The failure taxonomy of `_parse_structured`, for a call without a response schema."""
+    if isinstance(exc, APIStatusError):
+        category = (LLMProviderFailureCategory.CONFIGURATION if exc.status_code in {401, 403}
+                    else LLMProviderFailureCategory.INCOMPATIBLE_RESPONSE if exc.status_code in {400, 422}
+                    else LLMProviderFailureCategory.TRANSPORT)
+        return LLMProviderError("Tool-calling provider failed", category=category, http_status=exc.status_code)
+    if isinstance(exc, (APITimeoutError, APIConnectionError)) and isinstance(exc.__cause__, ProviderCredentialsError):
+        return LLMProviderError("Tool-calling provider failed", category=LLMProviderFailureCategory.CONFIGURATION)
+    return LLMProviderError("Tool-calling provider failed", category=LLMProviderFailureCategory.TRANSPORT)
 
 
 def _log_usage(response, *, provider, response_model: type[BaseModel]) -> None:

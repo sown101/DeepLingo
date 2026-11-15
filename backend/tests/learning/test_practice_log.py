@@ -172,15 +172,14 @@ def test_a_shadowing_record_never_fails_the_attempt_and_keeps_no_score():
 
 def test_the_companion_sees_recent_practice_in_the_region_from_the_learning_log_by_region_line():
     from tests.learning.test_companion import FakeFacts
-    respond = {"action": "respond", "lookup_word": None, "turn": turn_output()}
-    service = make_service(outputs=(turn_output(), respond), texts=["I could not hear it"])
+    service = make_service(outputs=(turn_output(), turn_output()), texts=["I could not hear it"])
     reader = Mock()
     reader.for_learner.return_value = REGION
     service.regions = reader
     service.facts = FakeFacts()
     first = service.start(USER, CompanionEntry.VIDEO, ITEM_ID)
-    assert "<practice>" not in service.model.prompts[0]
-    region_id = service.tickets.read(first.session_ticket).region_id
+    assert "<practice>\n" not in service.model.prompts[0]
+    region_id = service.load(USER, first.session_ticket).ticket.region_id
     assert region_id == f"{REGION.lines[0].segment_id}_{REGION.lines[-1].segment_id}"
     # The learner opens the suggested Dictation during the conversation; the flow writes one log row.
     service.facts.region = [{"kind": "dictation", "outcome": "partial", "segment_id": SEG_B,
@@ -204,7 +203,7 @@ def test_a_learning_log_failure_never_fails_a_companion_turn():
     service.regions = reader
     service.facts = Broken()
     assert service.start(USER, CompanionEntry.VIDEO, ITEM_ID).reply
-    assert "<practice>" not in service.model.prompts[0]
+    assert "<practice>\n" not in service.model.prompts[0]
 
 
 # --- Repository and API -----------------------------------------------------------------

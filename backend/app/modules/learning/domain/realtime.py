@@ -1,7 +1,8 @@
 """Realtime voice companion rules: limits and the post-turn transcript checks.
 
 Speech in a realtime session cannot be validated before the learner hears it, so the server checks
-each companion transcript after the turn and ends the session on a breach. Nothing here touches
+each companion transcript after the turn: a grading claim ends the session; a turn outside the
+language policy is a slip the agent is asked to correct (PRD 8.12 point 2). Nothing here touches
 learner state.
 """
 from __future__ import annotations
@@ -111,22 +112,35 @@ def transcript_breach(reply: str, language_code: str) -> str | None:
     return None
 
 
+def language_slip(reply: str, language_code: str, *, support_language_code: str,
+                  explains_in_support: bool) -> str | None:
+    """A stable code when a companion turn is outside the language policy, else None (grading is not checked here).
+
+    The policy is the text loop's (`LevelPolicy.explains_in_support`, PRD 8.12 point 2): below B1 / HSK3 the agent
+    may explain in the support language, so its script is allowed; from B1 / HSK3 only the learning language is.
+    """
+    text = " ".join(reply.split())
+    code = transcript_breach(text, language_code)
+    if code in (None, "grading_claim"):
+        return None
+    if not explains_in_support:
+        return code
+    support = primary_language(support_language_code)
+    if not reply_in_learning_script(text) and support in ("en", "zh"):
+        return "support_language"  # accented letters (pinyin) are not this support language
+    if primary_language(language_code) != "zh" and _CJK.search(text) and support != "zh":
+        return "wrong_language"
+    return None  # the learning language, or the support language explaining
+
+
 def valid_audio_frame(frame: bytes) -> bool:
     """16-bit little-endian mono PCM: whole samples, bounded size."""
     return 0 < len(frame) <= MAX_FRAME_BYTES and len(frame) % 2 == 0
 
 
-# --- Help ladder (PRD FR-3.2): one step per tap; the server drops whatever the step does not allow.
+# --- Suggestions (PRD FR-3.9) ------------------------------------------------------------------
 
-HINT_LEVELS = (1, 2, 3)  # question and words; plus a sentence frame; plus one model answer
 MAX_SUGGESTIONS = 3
-_HINT_FIELDS_BY_LEVEL = {1: ("question",), 2: ("question", "frame", "frame_reason"),
-                         3: ("question", "frame", "frame_reason", "model_sentence")}
-
-
-def hint_fields_for_level(level: int, fields: dict) -> dict:
-    allowed = _HINT_FIELDS_BY_LEVEL[min(max(level, 1), 3)]
-    return {key: (value if key in allowed else None) for key, value in fields.items()}
 
 
 def valid_suggestions(raw, language_code: str) -> list[dict]:

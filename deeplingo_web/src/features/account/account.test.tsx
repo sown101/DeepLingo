@@ -5,7 +5,7 @@ import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ContainerProvider, type AppContainer } from "../../app/container";
 import type { LearnerLanguageProfile } from "../../lib/api/dto";
-import { parseAgentSignals, parseTranscriptPage, type AgentConsent, type AgentSignal, type KeptTranscript, type TranscriptConsent } from "../companion/companionModels";
+import { parseAgentMemory, parseAgentSignals, parseTranscriptPage, type AgentConsent, type AgentMemoryItem, type AgentSignal, type KeptTranscript, type TranscriptConsent } from "../companion/companionModels";
 import { AccountScreen } from "./AccountScreen";
 
 const signOut = vi.fn(async () => undefined);
@@ -22,8 +22,23 @@ function agentApi(consent: AgentConsent["status"] = "ask", signals: AgentSignal[
     deleteAgentSignal: vi.fn(async (id: string) => { state.signals = state.signals.filter(item => item.id !== id); }),
     deleteAllAgentSignals: vi.fn(async () => { state.signals = []; }),
     ...transcriptApi(),
+    ...memoryApi(),
   };
 }
+
+// What the agent remembers across conversations.
+function memoryApi(notes: AgentMemoryItem[] = []) {
+  const memory = { notes: [...notes] };
+  return {
+    memory,
+    getAgentMemory: vi.fn(async () => [...memory.notes]),
+    deleteAgentMemoryItem: vi.fn(async (id: string) => { memory.notes = memory.notes.filter(item => item.id !== id); }),
+    deleteAllAgentMemory: vi.fn(async () => { memory.notes = []; }),
+  };
+}
+
+const GOAL: AgentMemoryItem = { id: "m1", kind: "goal", text: "Order food in Beijing", language_code: "zh", created_at: "2026-11-14T10:00:00Z" };
+const NEXT: AgentMemoryItem = { id: "m2", kind: "follow_up", text: "Practise the past tense", language_code: null, created_at: "2026-11-13T10:00:00Z" };
 
 // FR-3.11: the separate transcript consent and the kept turns.
 function transcriptApi(status: TranscriptConsent["status"] = "ask", turns: KeptTranscript[] = [], voice = true) {
@@ -303,3 +318,83 @@ describe("delete my account (FR-6.1)", () => {
   });
 });
 
+
+describe("Agent memory", () => {
+  const ROW = "What Tata remembers about you";
+
+  it("parses valid notes, an empty list, drops a malformed note and rejects a malformed response", () => {
+    expect(parseAgentMemory({ items: [GOAL, NEXT] })).toEqual([GOAL, NEXT]);
+    expect(parseAgentMemory({ items: [] })).toEqual([]);
+    expect(parseAgentMemory({ items: [{ ...GOAL, kind: "secret" }, { ...NEXT, text: "" }, { ...GOAL, created_at: "soon" }, "x", NEXT] })).toEqual([NEXT]);
+    expect(() => parseAgentMemory({ notes: [] })).toThrow();
+    expect(() => parseAgentMemory({ items: "nope" })).toThrow();
+    expect(() => parseAgentMemory(null)).toThrow();
+  });
+
+  it("shows the empty state", async () => {
+    mount(false, { ...agentApi("granted"), ...memoryApi() });
+    await waitFor(() => expect(screen.getByRole("button", { name: ROW })).toHaveAccessibleDescription("Tata has not noted anything yet"));
+    await openRow(ROW);
+    expect(screen.getByText("Tata has not noted anything yet.")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Delete all" })).not.toBeInTheDocument();
+  });
+
+  it("shows loading, then each note with its kind label", async () => {
+    const companion = { ...agentApi("granted"), ...memoryApi([GOAL, NEXT]) };
+    companion.getAgentMemory.mockImplementation(() => new Promise(resolve => setTimeout(() => resolve([GOAL, NEXT]), 400)));
+    mount(false, companion);
+    await openRow(ROW);
+    expect(screen.getByText("Loading what Tata remembers…")).toBeInTheDocument();
+    expect(await screen.findByText("Order food in Beijing")).toBeInTheDocument();
+    expect(screen.getByText("Goal")).toBeInTheDocument();
+    expect(screen.getByText("Next time")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Delete note: Practise the past tense" })).toBeInTheDocument();
+  });
+
+  it("shows an error and retries", async () => {
+    const companion = { ...agentApi("granted"), ...memoryApi([GOAL]) };
+    companion.getAgentMemory.mockRejectedValueOnce(new Error("private detail"));
+    mount(false, companion);
+    await openRow(ROW);
+    expect(await screen.findByText("What Tata remembers could not be loaded.")).toBeInTheDocument();
+    expect(screen.queryByText("private detail")).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Retry what Tata remembers" }));
+    expect(await screen.findByText("Order food in Beijing")).toBeInTheDocument();
+  });
+
+  it("deletes one note by id and refreshes the list", async () => {
+    const companion = { ...agentApi("granted"), ...memoryApi([GOAL, NEXT]) };
+    mount(false, companion);
+    await openRow(ROW);
+    await userEvent.click(await screen.findByRole("button", { name: "Delete note: Order food in Beijing" }));
+    await waitFor(() => expect(screen.queryByText("Order food in Beijing")).not.toBeInTheDocument());
+    expect(companion.deleteAgentMemoryItem).toHaveBeenCalledWith("m1");
+    expect(screen.getByText("Practise the past tense")).toBeInTheDocument();
+    expect(companion.getAgentMemory.mock.calls.length).toBeGreaterThanOrEqual(2);
+  });
+
+  it("deletes all notes only after confirmation", async () => {
+    const companion = { ...agentApi("granted"), ...memoryApi([GOAL, NEXT]) };
+    mount(false, companion);
+    await openRow(ROW);
+    await userEvent.click(await screen.findByRole("button", { name: "Delete all" }));
+    expect(companion.deleteAllAgentMemory).not.toHaveBeenCalled();
+    await userEvent.click(within(screen.getByRole("alertdialog")).getByRole("button", { name: "Cancel" }));
+    expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Delete all" }));
+    await userEvent.click(screen.getByRole("button", { name: "Yes, delete all" }));
+    expect(await screen.findByText("Tata has not noted anything yet.")).toBeInTheDocument();
+    expect(companion.deleteAllAgentMemory).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps the note and shows an error when a delete fails", async () => {
+    const companion = { ...agentApi("granted"), ...memoryApi([GOAL]) };
+    companion.deleteAgentMemoryItem.mockRejectedValueOnce(new Error("private detail"));
+    mount(false, companion);
+    await openRow(ROW);
+    await userEvent.click(await screen.findByRole("button", { name: "Delete note: Order food in Beijing" }));
+    expect(await screen.findByText("That change could not be saved. Please try again.")).toBeInTheDocument();
+    expect(screen.getByText("Order food in Beijing")).toBeInTheDocument();
+    expect(screen.queryByText("private detail")).not.toBeInTheDocument();
+  });
+});

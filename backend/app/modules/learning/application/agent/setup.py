@@ -102,7 +102,7 @@ class ConversationSetup:
                         practiced=False) for word in choice.items])
             ticket = CompanionTicket(user_id=user.id, language_code=language, support_language_code=support,
                 entry=entry, library_item_id=library_item_id if entry == CompanionEntry.VIDEO else None,
-                topic=scenario.title[0], items=tuple(context.items), history=(), turn=0, excerpt=context.excerpt,
+                topic=scenario.title[0], items=tuple(context.items), excerpt=context.excerpt,
                 region_lines=context.lines, scenario_id=scenario.id, swap_roles=swap_roles,
                 region_id=context.region_id)
             return PreparedConversation(ticket=ticket, focused=bool(context.items))
@@ -119,8 +119,8 @@ class ConversationSetup:
         ticket = CompanionTicket(
             user_id=user.id, language_code=language, support_language_code=support, entry=entry,
             library_item_id=library_item_id if entry == CompanionEntry.VIDEO else None,
-            topic=context.topic, items=tuple(context.items), history=(), turn=0,
-            excerpt=context.excerpt, region_lines=context.lines, region_id=context.region_id,
+            topic=context.topic, items=tuple(context.items), excerpt=context.excerpt, region_lines=context.lines,
+            region_id=context.region_id,
         )
         return PreparedConversation(ticket=ticket)
 
@@ -137,13 +137,13 @@ class ConversationSetup:
                                 segment_id=segment_id)
         ticket = CompanionTicket(user_id=user.id, language_code=language, support_language_code=support,
                                  entry=entry, library_item_id=library_item_id if entry == CompanionEntry.VIDEO else None,
-                                 topic=topic or context.topic, items=tuple(context.items), history=(), turn=0,
+                                 topic=topic or context.topic, items=tuple(context.items),
                                  excerpt=context.excerpt, region_lines=context.lines, region_id=context.region_id)
         return PreparedConversation(ticket=ticket, focused=True)
 
     def end_conversation(self, user, prepared: PreparedConversation, history: list[CompanionMessage],
                          day: date | None) -> list:
-        """A conversation held outside the ticket flow (voice) ended: its follow-ups for today's plan."""
+        """A voice conversation ended: its follow-ups for today's plan."""
         if prepared.ticket.user_id != user.id:
             raise SpeakingPracticeError(*EXPIRED)
         return self.follow_ups_after(user, prepared.ticket, history, day)

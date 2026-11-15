@@ -96,6 +96,7 @@ export async function mockBackend(page: Page): Promise<string[]> {
       if (url.pathname === `${API}/learner/me/agent/consent` && route.request().method() === "GET") {
         return json(route, { status: "granted", decided_at: "2026-10-29T10:00:00Z" });
       }
+      if (url.pathname === `${API}/learner/me/agent/memory` && route.request().method() === "GET") return json(route, { items: [] });
       if (url.pathname === `${API}/learner/me/language-profile`) {
         return json(route, { learning_language: "en", support_language: "vi", is_complete: true });
       }

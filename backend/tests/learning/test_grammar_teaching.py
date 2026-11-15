@@ -137,10 +137,11 @@ def test_an_explanation_is_shown_only_after_the_learner_asks_and_is_marked_unver
     assert voice.connection.tool_responses[0][2] == {"shown": True}
 
 
-def test_an_explanation_nobody_asked_for_is_not_shown():
+def test_an_explanation_the_agent_gives_unasked_is_shown():
+    # PRD 8.12 point 1: the agent may explain without a button press; the content is still validated.
     voice, channel, _ = run_session([ToolCall("1", "explain_grammar", EXPLAIN)])
-    assert of_type(channel, "grammar") == []
-    assert voice.connection.tool_responses[0][2] == {"shown": False}
+    assert len(of_type(channel, "grammar")) == 1 and voice.connection.texts == []
+    assert voice.connection.tool_responses[0][2] == {"shown": True}
 
 
 def test_a_bad_explanation_is_rejected():
@@ -166,10 +167,10 @@ def test_more_natural_ways_are_shown_on_request_at_most_three_and_change_no_word
     assert [item["sentence"] for item in card["items"]] == [item["sentence"] for item in NATURAL["options"][:3]]
 
 
-def test_natural_options_the_learner_did_not_ask_for_are_not_shown():
+def test_natural_options_the_agent_offers_unasked_are_shown_at_most_three():
     voice, channel, _ = run_session([ToolCall("1", "show_natural", NATURAL)])
-    assert of_type(channel, "natural") == []
-    assert voice.connection.tool_responses[0][2] == {"shown": False}
+    [card] = of_type(channel, "natural")
+    assert len(card["items"]) == 3 and voice.connection.tool_responses[0][2] == {"shown": True}
 
 
 # --- The agent pays attention to the learner's own repeated mistakes ---------------------------
