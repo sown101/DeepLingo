@@ -142,13 +142,14 @@ describe("realtime session", () => {
 const GRANTED = { status: "granted", decided_at: "2026-10-29T10:00:00Z" };
 
 const saveWord = vi.fn().mockResolvedValue({});
+const undoEdit = vi.fn().mockResolvedValue({});
 
 function renderAt(path: string, companion: unknown = { getAgentConsent: vi.fn().mockResolvedValue(GRANTED) },
   lists: unknown[] = []) {
   const container = {
     config: { apiBaseUrl: "https://api.example.com" },
     gateway: { currentSession: vi.fn().mockResolvedValue({ userId: "u1", accessToken: "a.b.c" }) },
-    plan: {},
+    plan: { undoEdit },
     companion,
     lists: { list: vi.fn().mockResolvedValue(lists) },
     words: { save: saveWord },
@@ -416,6 +417,28 @@ describe("RealtimeScreen", () => {
     await userEvent.click(screen.getByRole("button", { name: "Save to notebook" }));
     expect(saveWord).toHaveBeenCalledWith({ source: "dictionary", language_code: "en", entry_id: "e1", sense_id: "s1" });
     expect(await screen.findByText("Saved to your notebook.")).toBeInTheDocument();
+  });
+
+  it("shows an action card that opens a review with one button and never navigates by itself", async () => {
+    const socket = await startLive();
+    const word = "11111111-1111-4111-8111-111111111111";
+    act(() => socket.receive({ type: "action", action: "open_review", language_code: "en", concept_ids: [word] }));
+    expect(screen.getByText("Words to review: 1")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Start review" })).toHaveAttribute("href", expect.stringContaining(`/review/en?types=choice&concepts=${word}`));
+    expect(screen.getByText("Talk with your agent")).toBeInTheDocument();  // still on the agent screen
+  });
+
+  it("drops a malformed action event and undoes a change to today's tasks", async () => {
+    const socket = await startLive();
+    act(() => socket.receive({ type: "action", action: "open_review", language_code: "en", concept_ids: ["nope"] }));
+    expect(screen.queryByRole("link", { name: "Start review" })).not.toBeInTheDocument();
+    const item = "66666666-6666-4666-8666-666666666666";
+    act(() => socket.receive({ type: "action", action: "today_edited", change: "removed", item_id: item, kind: "my_words",
+      minutes: 3, title: null }));
+    expect(screen.getByText("Removed from today's tasks")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Undo" }));
+    expect(undoEdit).toHaveBeenCalledWith(item, "removed");
+    expect(await screen.findByText("Undone")).toBeInTheDocument();
   });
 
   it("asks for ideas on request and shows the suggested sentences with their explanations", async () => {

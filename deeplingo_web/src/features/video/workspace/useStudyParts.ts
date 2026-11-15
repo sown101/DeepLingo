@@ -19,13 +19,15 @@ function regionErrorMessage(error: unknown): string {
 }
 
 // The study part: the AI parts of the video, which one is open, and saving a new one on the server.
-export function useStudyParts({ libraryItemId, workspaceQuery, parts, region, seek, play }: {
+export function useStudyParts({ libraryItemId, workspaceQuery, parts, region, seek, play, requested = null }: {
   libraryItemId: string;
   workspaceQuery: UseQueryResult<VideoWorkspaceView>;
   parts: VideoPart[] | undefined;
   region: StudyRegionView | null;
   seek: (ms: number) => void;
   play: () => void;
+  /** A part named in the link (an agent card): it is saved as the study part and replaces the automatic one. */
+  requested?: { start_segment_id: string; end_segment_id: string } | null;
 }) {
   const { playback } = useContainer();
   const queryClient = useQueryClient();
@@ -72,8 +74,23 @@ export function useStudyParts({ libraryItemId, workspaceQuery, parts, region, se
   const autoOpened = useRef(false);
   const autoPartKey = useRef<string | null>(null);
   const savedPositionMs = workspaceQuery.data?.position_ms;
+  const requestedKey = requested ? `${requested.start_segment_id}_${requested.end_segment_id}` : null;
+  const openedRequest = useRef<string | null>(null);
   useEffect(() => {
-    if (autoOpened.current || !workspaceQuery.isSuccess || !parts || region) return;
+    if (requested === null || requestedKey === null || !workspaceQuery.isSuccess || openedRequest.current === requestedKey) return;
+    openedRequest.current = requestedKey;
+    autoOpened.current = true;
+    void (async () => {
+      const same = region?.start_segment_id === requested.start_segment_id && region.end_segment_id === requested.end_segment_id;
+      if (!same && !(await save(requested))) return;
+      const opened = queryClient.getQueryData<VideoWorkspaceView>(workspaceQueryKey(libraryItemId))?.region ?? region;
+      if (opened) seek(opened.start_ms);
+    })();
+    // save and seek only read state that is settled when this runs.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [workspaceQuery.isSuccess, requestedKey]);
+  useEffect(() => {
+    if (requested !== null || autoOpened.current || !workspaceQuery.isSuccess || !parts || region) return;
     autoOpened.current = true;
     const part = partAt(parts, savedPositionMs);
     if (part) {

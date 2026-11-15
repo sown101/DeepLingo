@@ -29,6 +29,7 @@ async function fixture(page: Page) {
       if (path === `${API}/agent/consent`) return json({ status: "granted", decided_at: "2026-10-31T01:00:00Z" });
       if (path === `${API}/agent/transcripts/consent`) return json({ status: "revoked", decided_at: "2026-11-07T01:00:00Z", active: false });
       if (path === `${API}/agent/transcripts`) return json({ transcripts: [], next_before: null });
+      if (path === `${API}/agent/memory`) return json({ items: [] });
       if (path === `${API}/review/decks`) return json({ decks: [] });
       if (path === `${API}/grammar/en`) return json({ language_code: "en", support_language: "vi", levels: ["A1"], level: "A1",
         topics: [{ key: "be", title: "To be" }], points: [{ key: "be.present", title: "Present tense", topic_key: "be", lesson: null, exercise_count: 2,

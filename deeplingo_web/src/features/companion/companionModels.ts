@@ -1,5 +1,5 @@
 import { ApiError } from "../../lib/api/errors";
-import { parsePlanItem, type PlanItem } from "../plan/planModels";
+import { parsePlanItem, type PlanItem, type PlanItemKind } from "../plan/planModels";
 import { parseAnalysisReference, type AnalysisReference } from "./sessionAnalysisModels";
 import type { OpeningChoice } from "./realtimeClient";
 
@@ -19,6 +19,51 @@ export function parseCompanionFeedback(value: unknown): CompanionFeedback {
 // is learner state, and the client never decides correctness.
 
 export type CompanionEntry = "video" | "review" | "home";
+/** A help button in the text conversation; sent as `request`, like the voice screen's buttons. */
+export type CompanionRequest = "hint" | "explain" | "natural" | "suggest";
+
+/** A card the agent put on screen that does something for the learner (voice event and text turn share this shape).
+ * Opening ones only prepare a screen: the learner taps one button; nothing navigates on its own. */
+export type AgentAction =
+  | { action: "open_review"; language_code: string; concept_ids: string[] }
+  | { action: "open_video_region"; library_item_id: string; region_id: string; title: string | null; start_ms: number }
+  | { action: "today_edited"; change: "added" | "removed"; item_id: string; kind: PlanItemKind; minutes: number; title: string | null };
+
+const LANGUAGE_RE = /^[a-z]{2,8}$/;
+const REGION_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}_[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+const PLAN_KINDS = ["review", "conversation", "video_practice", "my_words", "add_video"] as const;
+const MAX_ACTION_WORDS = 20;
+
+/** Strict: anything malformed or unknown is null, so it is dropped and never rendered. */
+export function parseAgentAction(raw: unknown): AgentAction | null {
+  try {
+    const r = obj(raw, "action");
+    if (r.action === "open_review") {
+      const language = text(r.language_code, "language");
+      const ids = r.concept_ids;
+      if (!LANGUAGE_RE.test(language) || !Array.isArray(ids) || ids.length === 0 || ids.length > MAX_ACTION_WORDS
+        || ids.some((id) => typeof id !== "string" || !UUID_RE.test(id))) return null;
+      return { action: "open_review", language_code: language, concept_ids: ids as string[] };
+    }
+    if (r.action === "open_video_region") {
+      const item = text(r.library_item_id, "library item");
+      const region = text(r.region_id, "region");
+      if (!UUID_RE.test(item) || !REGION_RE.test(region)) return null;
+      return { action: "open_video_region", library_item_id: item, region_id: region,
+               title: nullableText(r.title, "title"), start_ms: int(r.start_ms, "start") };
+    }
+    if (r.action === "today_edited") {
+      const item = text(r.item_id, "plan item");
+      const minutes = int(r.minutes, "minutes");
+      if (!UUID_RE.test(item) || minutes < 1) return null;
+      return { action: "today_edited", change: oneOf(r.change, ["added", "removed"] as const, "change"), item_id: item,
+               kind: oneOf(r.kind, PLAN_KINDS, "task kind"), minutes, title: nullableText(r.title, "title") };
+    }
+  } catch {
+    // Malformed: dropped.
+  }
+  return null;
+}
 export type CompanionNext = "continue" | "retry" | "close";
 
 export interface RoleplayScenario { id: string; title: string; context: string; roles: [string, string]; goals: [string, string] }
@@ -55,6 +100,18 @@ export interface CompanionCorrection {
   suggestion: string;
   note: string;
 }
+
+/** A grammar explanation the agent chose to show: an approved lesson, or AI-written text marked unverified. */
+export interface CompanionGrammar {
+  title: string | null;
+  explanation: string;
+  example: string | null;
+  rules: string[];
+  unverified: boolean;
+}
+
+/** One sayable sentence with a short explanation (a more natural way, or an idea for the next answer). */
+export interface CompanionOption { sentence: string; explanation: string }
 
 /** A word the companion looked up: dictionary text with its source, not model text. */
 export interface LookedUpWord {
@@ -102,8 +159,14 @@ export interface CompanionTurn extends CompanionFeedback {
   auto_hint_level: 1 | 2 | 3 | null;
   /** Practice this turn added to the learner's notebook (a corrected grammar point). */
   study_request: { kind: "grammar_redo" | "word_review"; item: string; title: string | null } | null;
+  /** Help the agent chose to show without a tap. Optional: a malformed value is dropped, never breaks the turn. */
+  grammar: CompanionGrammar | null;
+  natural: CompanionOption[];
+  suggestions: CompanionOption[];
   /** What the agent offers when no topic was chosen: it greets, asks what the learner wants and picks nothing. */
   choices: OpeningChoice[];
+  /** Action cards of this turn (a review or a video part ready to open, a change to today's tasks); malformed ones are dropped. */
+  actions: AgentAction[];
 }
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -224,7 +287,38 @@ export function parseCompanionTurn(raw: unknown): CompanionTurn {
     auto_hint_level: r.auto_hint_level == null ? null : hintLevel(r.auto_hint_level),
     study_request: r.study_request == null ? null : studyRequest(r.study_request),
     choices: r.choices == null ? [] : openingChoices(r.choices),
+    grammar: optionalHelp(() => grammar(r.grammar), null),
+    natural: optionalHelp(() => options(r.natural), []),
+    suggestions: optionalHelp(() => options(r.suggestions), []),
+    actions: Array.isArray(r.actions) ? r.actions.flatMap((value) => { const card = parseAgentAction(value); return card ? [card] : []; }).slice(0, 3) : [],
   };
+}
+
+// Optional help is an extra: an unknown or malformed value is left out and the turn still works.
+function optionalHelp<T>(read: () => T, none: T): T {
+  try { return read(); } catch { return none; }
+}
+
+function grammar(value: unknown): CompanionGrammar | null {
+  if (value == null) return null;
+  const g = obj(value, "grammar");
+  if (g.unverified != null && typeof g.unverified !== "boolean") fail("Invalid grammar flag");
+  return {
+    title: nullableText(g.title, "grammar title"),
+    explanation: text(g.explanation, "grammar explanation"),
+    example: nullableText(g.example, "grammar example"),
+    rules: Array.isArray(g.rules) ? g.rules.filter((rule): rule is string => typeof rule === "string" && rule.trim().length > 0).slice(0, 6) : [],
+    unverified: g.unverified === true,
+  };
+}
+
+function options(value: unknown): CompanionOption[] {
+  if (value == null) return [];
+  if (!Array.isArray(value)) fail("Invalid options");
+  return value.slice(0, 5).map((raw) => {
+    const o = obj(raw, "option");
+    return { sentence: text(o.sentence, "option sentence"), explanation: text(o.explanation, "option explanation") };
+  });
 }
 
 function practiceSuggestion(value: unknown): PracticeSuggestion {
@@ -365,4 +459,32 @@ export function parseTranscriptPage(raw: unknown): TranscriptPage {
       };
     }),
   };
+}
+
+// What the agent remembers about the learner across conversations: short notes the learner can read and delete.
+export type AgentMemoryKind = "goal" | "interest" | "error" | "follow_up";
+export type AgentMemoryItem = { id: string; kind: AgentMemoryKind; text: string; language_code: string | null; created_at: string };
+
+/** A malformed note is dropped; a response that is not `{ items: [...] }` is an error. */
+export function parseAgentMemory(raw: unknown): AgentMemoryItem[] {
+  const r = obj(raw, "agent memory");
+  if (!Array.isArray(r.items)) fail("Invalid agent memory");
+  const notes: AgentMemoryItem[] = [];
+  for (const entry of r.items) {
+    try {
+      const m = obj(entry, "memory note");
+      const created = text(m.created_at, "memory time");
+      if (Number.isNaN(Date.parse(created))) fail("Invalid memory time");
+      notes.push({
+        id: text(m.id, "memory id"),
+        kind: oneOf(m.kind, ["goal", "interest", "error", "follow_up"] as const, "memory kind"),
+        text: text(m.text, "memory text"),
+        language_code: nullableText(m.language_code, "memory language"),
+        created_at: created,
+      });
+    } catch {
+      // Dropped: one bad note must not hide the rest.
+    }
+  }
+  return notes;
 }

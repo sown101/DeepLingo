@@ -2,7 +2,7 @@
 // provider: the backend authenticates the first message, builds the context, checks every companion
 // turn and the hints/corrections it shows. The client only plays audio and renders validated events.
 
-import type { CompanionEntry } from "./companionModels";
+import { parseAgentAction, type AgentAction, type CompanionEntry } from "./companionModels";
 import { parseAnalysisReference, type AnalysisReference } from "./sessionAnalysisModels";
 import { parsePlanItem, type PlanItem } from "../plan/planModels";
 import { tr } from "../../i18n/i18n";
@@ -125,6 +125,7 @@ export type RealtimeEvent =
   | { type: "looked_up"; lookup: RealtimeLookup }
   | { type: "study_request"; request: StudyRequestNotice }
   | { type: "save_word"; offer: SaveWordOffer }
+  | { type: "action"; card: AgentAction }
   | { type: "ended"; reason: string; follow_ups: PlanItem[]; analysis?: AnalysisReference;
       summary?: SessionSummary }
   | { type: "error"; code: string; message: string };
@@ -254,6 +255,10 @@ export function parseRealtimeEvent(raw: string): RealtimeEvent | null {
       return word && headword && language && entry && sense
         ? { type: "save_word", offer: { word, headword, language_code: language, entry_id: entry, sense_id: sense,
             meaning: str(message.meaning) } } : null;
+    }
+    case "action": {
+      const card = parseAgentAction(message);
+      return card ? { type: "action", card } : null;
     }
     case "ended": {
       let followUps: PlanItem[] = [];

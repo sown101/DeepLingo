@@ -23,7 +23,7 @@ import { PartsBar, PreparationNote, partKey } from "./workspace/PartsBar";
 import { RegionResultCard } from "./workspace/RegionResultCard";
 import { useStudyParts, workspaceQueryKey } from "./workspace/useStudyParts";
 import { useWatchPosition } from "./workspace/useWatchPosition";
-import { formatClock, preparationInProgress, regionIdOf, regionSegments } from "./workspace/workspaceModels";
+import { formatClock, preparationInProgress, regionFromParam, regionIdOf, regionSegments } from "./workspace/workspaceModels";
 import "./watch.css";
 
 const WORKSPACE_RETRY_MS = 30_000;
@@ -119,8 +119,11 @@ function VideoWorkspace({ libraryItemId }: { libraryItemId: string }) {
   const [practiceFrom, setPracticeFrom] = useState<string | null>(null);
   const [resultOpen, setResultOpen] = useState(false);
 
+  // An agent card opens the video at a part: `?region=<first sentence>_<last sentence>`.
+  const requestedRegion = useMemo(() => regionFromParam(searchParams.get("region")), [searchParams]);
   const studyParts = useStudyParts({
     libraryItemId, workspaceQuery, parts: partsQuery.data?.parts, region, seek, play: player.play,
+    requested: requestedRegion,
   });
   const { currentPart, nextPart } = studyParts;
   const partNumber = currentPart

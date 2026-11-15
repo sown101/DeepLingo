@@ -45,6 +45,15 @@ export function regionIdOf(region: { start_segment_id: string; end_segment_id: s
   return `${region.start_segment_id.toLowerCase()}_${region.end_segment_id.toLowerCase()}`;
 }
 
+const SEGMENT_ID = "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}";
+const REGION_PARAM = new RegExp(`^(${SEGMENT_ID})_(${SEGMENT_ID})$`);
+
+/** A region named in a link (`?region=<first sentence>_<last sentence>`, as an agent card builds it), or null. */
+export function regionFromParam(raw: string | null): { start_segment_id: string; end_segment_id: string } | null {
+  const match = REGION_PARAM.exec((raw ?? "").toLowerCase());
+  return match ? { start_segment_id: match[1], end_segment_id: match[2] } : null;
+}
+
 // Still being prepared on the server: worth reading again shortly.
 export function preparationInProgress(preparation: RegionPreparationView | null | undefined): boolean {
   return preparation?.status === "pending" || preparation?.status === "processing";
