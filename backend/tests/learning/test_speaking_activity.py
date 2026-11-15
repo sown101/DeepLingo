@@ -2,12 +2,11 @@
 
 Only that a session happened is recorded (when, language, which kind, how long): no content."""
 import asyncio
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime
 from unittest.mock import Mock
 
 import pytest
 
-from app.modules.assessment.application.activity_calendar import ActivityCalendarService
 from app.modules.identity.contracts import CurrentUser
 from app.modules.learning.infrastructure.speaking_activity import SpeakingActivityRepository
 from tests.learning.test_companion import OWNER
@@ -29,16 +28,6 @@ def test_the_repository_stores_only_when_where_and_how_long():
     row = client.schema.return_value.table.return_value.insert.call_args.args[0]
     assert row == {"user_id": str(OWNER), "language_code": "en", "source": "shadowing", "seconds": 7,
                    "occurred_at": NOW.isoformat()}
-
-
-def test_the_repository_lists_the_learners_own_session_times_since_a_date():
-    client = Mock()
-    query = client.schema.return_value.table.return_value.select.return_value
-    query.eq.return_value.gte.return_value.limit.return_value.execute.return_value.data = [
-        {"occurred_at": "2026-10-29T08:00:00+00:00"}, {"occurred_at": "2026-10-28T08:00:00Z"}]
-    found = SpeakingActivityRepository(client).list_submitted_at_since(user_id=OWNER, since=NOW - timedelta(days=3))
-    assert found == [datetime(2026, 10, 29, 8, tzinfo=UTC), datetime(2026, 10, 28, 8, tzinfo=UTC)]
-    query.eq.assert_called_once_with("user_id", str(OWNER))
 
 
 # --- Shadowing --------------------------------------------------------------------------
@@ -116,21 +105,3 @@ def test_a_revoked_consent_or_a_failing_record_changes_nothing_for_the_learner()
     broken.record.side_effect = RuntimeError("down")
     channel = run_conversation(turns=["I like to fly."], activity=broken)
     assert channel.json[-1]["type"] == "ended"
-
-
-# --- The streak ----------------------------------------------------------------------------------
-
-class _Answers:
-    def list_submitted_at_since(self, *, user_id, since):
-        return [NOW - timedelta(days=2)]
-
-
-class _Broken:
-    def list_submitted_at_since(self, *, user_id, since):
-        raise RuntimeError("table missing")
-
-
-def test_a_speaking_reader_that_fails_leaves_the_answers_counted():
-    service = ActivityCalendarService(attempts=_Answers(), speaking=_Broken(), clock=lambda: NOW)
-    view = service.calendar(CurrentUser(id=OWNER), days=7, utc_offset_minutes=0)
-    assert view.active_days == 1

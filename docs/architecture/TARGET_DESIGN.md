@@ -4,6 +4,10 @@ Chủ dự án duyệt hướng này ngày 2026-11-14; quyết định sản ph�
 thiết kế kỹ thuật cho cả năm giai đoạn. Ranh giới module hiện tại vẫn ở `BACKEND_BOUNDARIES.md`;
 mỗi giai đoạn xong thì sửa tài liệu đó cho khớp code và gạch phần tương ứng ở đây.
 
+**Cập nhật 2026-11-15 (đợt thu gọn).** App Flutter đã bỏ khỏi kho (tag `archive/flutter-app-20261115`), nên không
+còn lớp chuyển tiếp nào. Engine phiên học cũ, module `assessment`, các endpoint chuyển tiếp và tính năng "bỏ qua từ"
+đã xóa khỏi code; bảng và hàm SQL của chúng có file migration nháp `20261116090000`–`20261116094000`, chưa áp.
+
 ## 1. Nguyên tắc
 
 1. **Một nguồn sự thật cho mỗi việc.** Mọi việc người học làm ghi vào *nhật ký học tập*; Tiến bộ,
@@ -16,15 +20,14 @@ mỗi giai đoạn xong thì sửa tài liệu đó cho khớp code và gạch p
    qua *yêu cầu học*. Không có dữ liệu nào chỉ màn hình thấy mà agent không thấy.
 5. **Ít thủ tục.** `Protocol` chỉ ở biên ra ngoài (LLM, giọng nói, Azure, Supabase); repository nội
    bộ dùng class cụ thể và một bộ fake dùng chung cho test. File mới tối đa khoảng 400 dòng.
-6. **Flutter đi sau web.** Endpoint mới thay endpoint cũ; endpoint cũ thành lớp chuyển tiếp mỏng
-   gọi engine mới và chỉ bị xóa khi app đã chuyển (ghi trong STATUS).
+6. **Một client: web.** Endpoint mới thay endpoint cũ; không giữ lớp chuyển tiếp (app Flutter đã bỏ 2026-11-15).
 7. **Test kiểm hành vi, không kiểm chữ trong mã nguồn.** Không thêm test đọc file nguồn hay hash
    migration; test cũ kiểu đó bị xóa khi đụng tới phần liên quan.
 
 ## 2. Bức tranh tổng thể
 
 ```
-               ┌──────────── Web (React) / App (Flutter) ────────────┐
+               ┌──────────── Web (React) ───────────────────────────┐
                │ Home · Video & vùng học · Sổ tay · Tata · Tiến bộ   │
                └───────────────┬───────────────────────┬─────────────┘
                      REST (/learner/me/...)      WebSocket (voice)
@@ -83,13 +86,14 @@ chưa, số bài làm, lần đúng gần nhất. Không FSRS.
   `session_events`, `speaking_history`, `config`). Chỗ phụ thuộc năng lực thật (chép lời AI đã kiểm
   cho ngôn ngữ nào) chuyển thành cột năng lực trong `languages`.
 
-### Bảng bỏ (sau khi dữ liệu đã chuyển và Flutter đã đổi endpoint)
+### Bảng bỏ (sau khi dữ liệu đã chuyển)
 - `learner_practice_events` (90 ngày) → nhật ký.
 - `learner_grammar_review_results` → `learner_grammar_progress` + nhật ký.
 - `speaking_sessions` (hết hạn 15 phút, chỉ để xử lý) → giữ làm hàng đợi xử lý nội bộ hoặc thay
   bằng bảng công việc của agent; kết quả cuối ghi nhật ký.
 - `learning_sessions`, `session_activities`, `attempts` của Quick review cũ → engine bài tập mới
-  không cần phiên lưu trên server cho bài một bước; chỉ giữ nếu GĐ2 cần (quyết định trong PR GĐ2).
+  không cần phiên lưu trên server. Code đã xóa 2026-11-15; bảng bỏ bằng migration nháp `20261116091000`
+  (cùng `learner_grammar_review_results`), `learner_quick_review_skips` bằng `20261116094000`.
 
 Cuối GĐ5: gộp toàn bộ migration thành một baseline, sau khi so khớp với schema thật trên dev.
 
@@ -121,10 +125,9 @@ người khác không đọc được; tool agent trả đúng ngôn ngữ và c
 **Trạng thái (2026-11-14): code written, tested locally; migration đã áp lên dev.** Đã làm: module `practice`
 (sinh/chấm sáu loại bài, bộ thẻ theo ngôn ngữ, `v3.submit_review_answer`, ngữ pháp với `learner_grammar_progress`
 và "Cần làm lại"), quy đổi điểm một chỗ (`review/domain/grades.py`), các màn web mới, xóa các màn web liệt kê
-dưới đây. **Còn lại:** backend `quick_review`, `execution`, `generation`, `activity_builders`, `activity_checks`,
-`video_learning` (known-check), `assessment` và các hàm SQL phiên **chưa xóa** vì app Flutter còn gọi các endpoint
-phiên lưu; chỉ `example_practice` (không client nào gọi) và dịch vụ đánh giá flashcard/ôn ngữ pháp cũ đã bỏ. Bảng
-`learning_sessions`, `session_activities`, `attempts` giữ tới khi Flutter đổi.
+dưới đây. **Đã xóa 2026-11-15:** backend `quick_review`, `execution`, `generation`, `activity_builders`, `activity_checks`,
+`video_learning` (known-check) và module `assessment`. **Còn lại:** áp các migration nháp bỏ hàm SQL phiên và bảng
+`learning_sessions`, `session_activities`, `attempts` (sau khi backend mới được deploy).
 
 **Mục tiêu.** Thay bốn đường ôn (Quick review, notebook study, grammar review, known-check) bằng
 một engine; sổ tay có hai phần Từ vựng và Ngữ pháp.
@@ -155,8 +158,7 @@ tab Ngữ pháp: bài học, bài tập, "Cần làm lại". Một màn phiên �
 `WritingScreen` (thay bằng màn phiên ôn chung), `GrammarReview` cũ. Backend: `quick_review`,
 `execution`, `generation`, `activity_builders`, `activity_checks`, `example_practice`,
 `video_learning` (known-check), `assessment` (gộp vào `practice`), hàm SQL
-`start_or_resume_quick_review_session` và các hàm phiên. Endpoint cũ giữ làm lớp chuyển tiếp cho
-Flutter tới khi app đổi.
+`start_or_resume_quick_review_session` và các hàm phiên. Endpoint cũ đã xóa 2026-11-15.
 
 **Xong khi.** Mỗi loại bài: sinh câu, chấm, FSRS đổi đúng một lần, nhật ký đúng một dòng; bộ thẻ
 không lẫn ngôn ngữ; yêu cầu `grammar_redo` đóng khi làm đúng. E2E: một phiên ôn từ đầu đến cuối
@@ -181,8 +183,8 @@ mở agent ở chế độ vùng học.
 khung Luyện vùng, thẻ kết quả.
 
 **Xóa trong GĐ3.** Ghi `learner_practice_events` (đã chuyển sang nhật ký), endpoint
-`practice-events/*` sau khi Flutter đổi, `session-summary` cũ (thay bằng thẻ kết quả vùng).
-*Đã làm:* web không còn gọi `session-summary` (thẻ kết quả vùng thay); `SessionSummaryCard` và bộ giải mã tóm tắt phiên trên web đã xóa cùng test của chúng. *Còn lại:* ba endpoint chuyển tiếp cho Flutter và việc ghi `learner_practice_events` (GĐ4 đã chuyển agent sang đọc nhật ký; việc ghi bảng cũ xóa khi Flutter đổi). Mã vùng = `<id câu đầu>_<id câu cuối>` (`app/kernel/region_ids.py`), không cần bảng hay migration.
+`practice-events/*`, `session-summary` cũ (thay bằng thẻ kết quả vùng).
+*Đã làm:* web không còn gọi `session-summary` (thẻ kết quả vùng thay); `SessionSummaryCard` và bộ giải mã tóm tắt phiên trên web đã xóa cùng test của chúng. *Còn lại:* endpoint `practice-events/*`, `session-summary` và việc ghi `learner_practice_events` vẫn còn trong backend (GĐ4 đã chuyển agent sang đọc nhật ký); chưa xóa trong đợt 2026-11-15. Mã vùng = `<id câu đầu>_<id câu cuối>` (`app/kernel/region_ids.py`), không cần bảng hay migration.
 
 **Xong khi.** Phụ đề song ngữ đúng ngôn ngữ chọn; tra cụm từ bằng bôi đen; mỗi bài trong vùng có
 kết quả lưu và hiện trên thẻ kết quả; E2E một vùng học trọn vẹn.
@@ -196,12 +198,11 @@ theo ngôn ngữ, yêu cầu học đang mở; cache 60 giây), `tools.py` (`Too
 hành động; schema một chỗ, Gemini dùng bản chuyển đổi), `scaffolding.py` (đồng hồ giả được trong test), `prompts.py`
 (mọi prompt và cue, kể cả `HELP_CUES`), `setup.py` (ngữ cảnh cuộc nói), hai kênh `voice.py` (Gemini Live) và `text.py`
 (theo lượt, nhận cả chữ gõ), `evals.py` (7 kịch bản). Port `AgentFacts` nối trong `bootstrap/wiring/agent.py`.
-Agent đọc việc gần đây từ nhật ký (không còn đọc `learner_practice_events`; Flutter vẫn ghi bảng cũ qua lớp chuyển
-tiếp). Cờ `COMPANION_PROFILE_BRIEF`, `COMPANION_GRAMMAR_LESSONS`, `COMPANION_SESSION_EVENTS_ENABLED`,
+Agent đọc việc gần đây từ nhật ký (không còn đọc `learner_practice_events`). Cờ `COMPANION_PROFILE_BRIEF`, `COMPANION_GRAMMAR_LESSONS`, `COMPANION_SESSION_EVENTS_ENABLED`,
 `COMPANION_AGENT_TOOLS`, `COMPANION_REALTIME_ENABLED` đã bỏ; kênh cấu hình bằng `AGENT_CHANNELS` (`text`, `voice`).
 Web: một màn Agent, dự phòng chữ/ghi âm nằm trong màn giọng nói, đã xóa `CompanionScreen`. Eval thật chạy bằng
 `scripts/agent/eval_live.py`. **Còn lại:** gợi mở 5 giây chỉ có ở kênh giọng nói (kênh chữ không đo được im lặng
-trên server, chỉ nhận từ đệm/"không biết nói"); Flutter chưa dùng hint tự động, `study_request` hay chữ gõ.
+trên server, chỉ nhận từ đệm/"không biết nói").
 
 ### Vai trò và chế độ
 1. **Đồng hành giao tiếp**: (a) *vùng học*: giảng ngữ pháp, cách dùng, nội dung của đoạn video;
@@ -228,8 +229,8 @@ Kênh (voice: Gemini Live | text: LLM) ─┐
 ```
 
 - **Một lõi, hai kênh.** `AgentSession` không biết kênh; voice và text là adapter. Gộp
-  `companion.py` (theo lượt) và `realtime.py` vào lõi này; `companion/*` giữ làm kênh text cho
-  Flutter.
+  `companion.py` (theo lượt) và `realtime.py` vào lõi này; `companion/*` giữ làm kênh text
+  (web dùng làm dự phòng khi giọng nói lỗi).
 - **ContextBuilder** lắp ngữ cảnh gọn mỗi phiên: hồ sơ ngôn ngữ (profile snapshot), 20 việc gần
   nhất từ nhật ký, vùng học hiện tại (nếu có), thẻ đến hạn, yêu cầu học đang mở, tín hiệu cá nhân
   hóa. Phần chi tiết lấy bằng tool khi cần, không nhồi vào prompt.
@@ -268,17 +269,14 @@ số thẻ theo trạng thái FSRS, độ chính xác theo loại bài, điểm 
 học/đã làm đúng, số vùng học đã xong, số phút nói. Web hiện bộ lọc ngôn ngữ; Home dùng cùng
 endpoint cho thẻ tóm tắt.
 
-**Đã làm (2026-11-14).** Module `progress` và endpoint trên; web Tiến bộ, Home và Tài khoản đọc endpoint này; mã web chỉ phục vụ lịch cũ (đọc `activity-calendar`, `progress/pronunciation`, biểu đồ từ đến hạn) đã xóa. `activity-calendar` tính từ nhật ký, `progress/pronunciation` và `review-forecast` còn là lớp chuyển tiếp cho Flutter (xem STATUS).
+**Đã làm (2026-11-14).** Module `progress` và endpoint trên; web Tiến bộ, Home và Tài khoản đọc endpoint này; mã web chỉ phục vụ lịch cũ (đọc `activity-calendar`, `progress/pronunciation`, biểu đồ từ đến hạn) đã xóa. `activity-calendar`, `progress/pronunciation` và route `review-forecast` đã xóa 2026-11-15.
 
-**Xóa trong GĐ5 (khi Flutter đổi).** `activity-calendar`, `progress/pronunciation`, `review-forecast` (sau khi Flutter
-đổi), các truy vấn tiến bộ riêng lẻ.
+**Xóa trong GĐ5.** `activity-calendar`, `progress/pronunciation`, `review-forecast` (đã xóa 2026-11-15), các truy vấn tiến bộ riêng lẻ.
 
 **Xong khi.** Số liệu khớp nhật ký trong test; lọc ngôn ngữ đúng; E2E trang Tiến bộ.
 
 ## 9. Việc chung cho mọi giai đoạn
 
-- **Flutter:** mỗi giai đoạn ghi trong STATUS endpoint cũ nào còn là lớp chuyển tiếp; khi app đổi
-  thì xóa trong PR riêng.
 - **Test:** một bộ fake dùng chung cho repository; bỏ dần test đọc mã nguồn; mỗi luồng một test
   hành vi và một E2E tất định.
 - **Migration:** mỗi giai đoạn tối đa một file migration; áp lên dev cần duyệt; cuối GĐ5 gộp baseline.

@@ -15,7 +15,6 @@ from app.modules.content.infrastructure.grammar_banks import GrammarBanks
 from app.modules.identity.api.dependencies import require_authenticated_user
 from app.modules.identity.contracts import CurrentUser
 from app.modules.practice.application.review import PracticeError
-from app.modules.learning.infrastructure.data_export import LearningDataSection
 from app.modules.practice.infrastructure.data_export import PracticeDataSection
 from tests.content.test_grammar_bank import approved, draft, lesson
 from tests.learner.test_data_export import FakeClient
@@ -110,64 +109,20 @@ def test_banks_are_per_language_and_unapproved_or_mismatched_banks_fail_closed(e
         env.service.overview(USER, "zh")
 
 
-# --- The Flutter adapters keep the old shapes -----------------------------------------------------------------
-
-def legacy(env, **changes):
-    return {"question_id": env.question.id, "selected_option_id": "a", "attempt_id": str(uuid4()),
-            "bank_hash": env.bank.content_hash(), **changes}
-
-
-def test_legacy_catalog_shape_and_hidden_answers(env):
-    user = CurrentUser(id=USER)
-    overview = env.service.legacy_catalog(user.id)
-    assert set(overview) == {"language", "support_language", "levels", "bank_hash", "topics", "points", "questions"}
-    assert overview["questions"] == []
-    view = env.service.legacy_catalog(user.id, level="A1", topic_key="test_topic", grammar_key=env.point.key)
-    assert len(view["questions"]) == 2 and set(view["questions"][0]) == {"id", "grammar_key", "prompt", "options"}
-    assert set(view["points"][0]) == {"key", "title", "topic_key", "correct_count", "incorrect_count", "lesson"}
-    assert "explanation" not in str(view) and "correct_option_id" not in str(view)
-
-
-def test_legacy_answer_replays_rejects_a_changed_choice_and_counts_privately(env):
-    body = legacy(env)
-    first = env.service.legacy_answer(USER, **body)
-    assert first == env.service.legacy_answer(USER, **body)
-    assert set(first) == {"attempt_id", "question_id", "is_correct", "correct_option_id", "explanation"}
-    with pytest.raises(PracticeError, match="attempt_conflict"):
-        env.service.legacy_answer(USER, **{**body, "selected_option_id": "b"})
-    assert env.service.legacy_answer(USER, **legacy(env, selected_option_id="b"))["is_correct"] is False
-    point = env.service.legacy_catalog(USER)["points"][0]
-    assert (point["correct_count"], point["incorrect_count"]) == (1, 1)
-    assert len(env.log.of("grammar_exercise")) == 2
-    with pytest.raises(PracticeError, match="bank_changed_or_unavailable"):
-        env.service.legacy_answer(USER, **legacy(env, bank_hash="0" * 64))
-
-
-def test_routes_auth_strict_bodies_and_sanitized_errors(env):
+def test_routes_auth_and_strict_bodies(env):
     user = CurrentUser(id=USER)
     app.dependency_overrides[get_grammar_service] = lambda: env.service
     try:
         client = TestClient(app)
-        assert client.get(f"{PREFIX}/learner/me/grammar-review").status_code == 401
         assert client.get(f"{PREFIX}/learner/me/grammar/en").status_code == 401
         app.dependency_overrides[require_authenticated_user] = lambda: user
-        assert client.get(f"{PREFIX}/learner/me/grammar-review?level=A1").status_code == 200
-        body = legacy(env)
-        assert client.post(f"{PREFIX}/learner/me/grammar-review/answers", json={**body, "is_correct": True}).status_code == 422
-        assert client.post(f"{PREFIX}/learner/me/grammar-review/answers", json=body).json()["is_correct"] is True
         new = {"language_code": "en", "exercise_id": env.question.id, "option_id": "a", "client_event_id": "e-1"}
         assert client.post(f"{PREFIX}/learner/me/grammar/answers", json={**new, "correct": True}).status_code == 422
         assert client.post(f"{PREFIX}/learner/me/grammar/answers", json=new).json()["correct"] is True
-        assert client.get(f"{PREFIX}/learner/me/grammar/en").json()["points"][0]["attempts"] == 2
+        assert client.get(f"{PREFIX}/learner/me/grammar/en").json()["points"][0]["attempts"] == 1
         assert client.get(f"{PREFIX}/learner/me/grammar/en/exercises?level=A1").status_code == 200
         assert client.post(f"{PREFIX}/learner/me/grammar/lessons", json={
             "language_code": "en", "grammar_key": env.point.key, "client_event_id": "l-1"}).status_code == 200
-
-        def fail(*args):
-            raise RuntimeError("PRIVATE_PROVIDER_OR_DATABASE_BODY")
-        env.progress.record_answer = fail
-        response = client.post(f"{PREFIX}/learner/me/grammar-review/answers", json=legacy(env))
-        assert response.status_code == 503 and "PRIVATE_PROVIDER" not in response.text
     finally:
         app.dependency_overrides.pop(get_grammar_service, None)
         app.dependency_overrides.pop(require_authenticated_user, None)
@@ -195,32 +150,3 @@ def test_export_holds_only_the_owners_grammar_progress():
     rows = PracticeDataSection(db).export(user)["grammar_progress"]
     assert [row["grammar_key"] for row in rows] == [user]
     assert SimpleNamespace  # used by fakes
-
-
-def test_export_is_scoped_to_owner_and_has_no_answer_key():
-    user, other = str(uuid4()), str(uuid4())
-    db = FakeClient({"learner_grammar_review_results": [{"user_id": owner, "question_id": owner,
-        "correct_option_id": "hidden"} for owner in [user, other]]})
-    rows = LearningDataSection(db).export(user)["grammar_review_results"]
-    assert [row["question_id"] for row in rows] == [user]
-    assert "correct_option_id" not in rows[0]
-
-
-def test_loader_serves_only_approved_banks_lowest_level_first_and_skips_drafts(tmp_path):
-    import json
-    from tests.content.test_grammar_bank import approved
-    (tmp_path / "en").mkdir()
-    for name, level, ready in (("b1.json", "B1", True), ("a2.json", "A2", True), ("b2.json", "B2", False)):
-        value = approved() if ready else draft()
-        value["level"] = level
-        for point in value["points"]:
-            point["key"] = f"en.{level.lower()}.test_point"
-            for number, question in enumerate(point["questions"], 1):
-                question["id"] = f"{point['key']}.{number}"
-        if ready:
-            from app.modules.content.domain.grammar_bank import GrammarBank
-            value["approval"]["content_sha256"] = GrammarBank.model_validate({**value, "approval": None}).content_hash()
-            value["approval"]["sample_question_ids"] = [value["points"][0]["questions"][0]["id"]]
-        (tmp_path / "en" / name).write_text(json.dumps(value), encoding="utf-8")
-    assert [bank.level for bank in GrammarBanks(tmp_path).for_language("en", "vi")] == ["A2", "B1"]
-    assert GrammarBanks(tmp_path).for_language("zh", "vi") == []

@@ -14,7 +14,6 @@ from fastapi.routing import APIRoute
 from fastapi.testclient import TestClient
 
 from app.bootstrap.wiring.identity import get_jwt_verifier
-from app.bootstrap.wiring import learning as api_dependencies
 from app.bootstrap.wiring.learner import get_learner_model_service
 from app.modules.identity.contracts import CurrentUser
 from app.main import app
@@ -51,19 +50,7 @@ LEARNER_ROUTE_ALLOWLIST = {
     # Phase 3 (2026-11-14): bilingual subtitles and the result card of a study region.
     ("POST", "/learner/me/library/videos/{library_item_id}/translations"),
     ("GET", "/learner/me/library/videos/{library_item_id}/regions/{region}/result"),
-    # M1 S5: Quick review (counts; server-built batch; answers use the attempt pipeline).
-    ("GET", "/learner/me/grammar-review"),
-    ("POST", "/learner/me/grammar-review/answers"),
-    ("GET", "/learner/me/quick-review"),
-    ("POST", "/learner/me/quick-review/sessions"),
-    ("GET", "/learner/me/quick-review/sessions/{session_id}/next"),
-    ("POST", "/learner/me/quick-review/sessions/{session_id}/activities/{activity_id}/skip"),
-    ("GET", "/learner/me/quick-review/skips"),
-    ("DELETE", "/learner/me/quick-review/skips/{concept_id}"),
     ("GET", "/learner/me/library/videos/{library_item_id}/learning-objects/{learning_object_id}/concept"),
-    ("GET", "/learner/me/video-learning-sessions/{session_id}/next"),
-    ("GET", "/learner/me/session-activities/{session_activity_id}/execute"),
-    ("POST", "/learner/me/session-activities/{session_activity_id}/answer"),
     # Non-evidential speaking practice (raw audio + selectors only).
     ("POST", "/learner/me/library/videos/{library_item_id}/shadowing/assessments"),
     # Non-evidential voice companion (raw audio + signed session ticket only).
@@ -91,19 +78,15 @@ LEARNER_ROUTE_ALLOWLIST = {
     ("GET", "/learner/me/plan"),
     ("POST", "/learner/me/plan/items/{item_id}/accept"),
     ("POST", "/learner/me/plan/items/{item_id}/dismiss"),
-    # Read-only learner statistics (practice calendar, review forecast, mastery summary).
-    ("GET", "/learner/me/activity-calendar"),
     # Restructure phase 1: the learner's own learning log and study requests (filters and a dismiss only).
     ("GET", "/learner/me/activity"),
     # Restructure phase 5: progress of the signed-in learner (language filter and display offset only).
     ("GET", "/learner/me/progress"),
     ("GET", "/learner/me/study-requests"),
     ("POST", "/learner/me/study-requests/{request_id}/dismiss"),
-    ("GET", "/learner/me/review-forecast"),
     # Read-only meaning of any selected word or phrase in an owned transcript.
     ("POST", "/learner/me/library/videos/{library_item_id}/lookup"),
-    # My words (server-resolved Concepts; saved = priority request only) and the
-    # "I know this" check, which runs as a video-learning session the server grades.
+    # My words (server-resolved Concepts; saved = priority request only).
     ("GET", "/learner/me/words"),
     ("POST", "/learner/me/words"),
     ("DELETE", "/learner/me/words/{concept_id}"),
@@ -132,9 +115,7 @@ LEARNER_ROUTE_ALLOWLIST = {
     # L1c: lexical coverage of the learner's own videos; the client sends only a Library item id.
     ("GET", "/learner/me/video-coverage"),
     ("GET", "/learner/me/video-coverage/{library_item_id}"),
-    ("GET", "/learner/me/progress/pronunciation"),
     ("GET", "/learner/me/dictionary/search"),
-    ("POST", "/learner/me/library/videos/{library_item_id}/known-checks"),
     ("GET", "/learner/me/words/{concept_id}/examples"),
     ("POST", "/learner/me/words/{concept_id}/examples"),
     # Restructure phase 2: review decks per language and grammar in the notebook (selectors and learner input only;
@@ -151,7 +132,7 @@ LEARNER_ROUTE_ALLOWLIST = {
     ("POST", "/learner/me/grammar/lessons"),
 }
 # Backend calls made by the active clients' API adapters
-# (deeplingo_web/src/features/**/*Api.ts, deeplingo_app/lib/features/**/data/api_*.dart).
+# (deeplingo_web/src/features/**/*Api.ts).
 CLIENT_CONTRACT = {
     ("POST", "/learner/me/library/videos/{library_item_id}/grammar-explanations"),
     ("GET", "/learner/me/speaking-sessions"),
@@ -179,18 +160,7 @@ CLIENT_CONTRACT = {
     # Phase 3 (2026-11-14): bilingual subtitles and the result card of a study region.
     ("POST", "/learner/me/library/videos/{library_item_id}/translations"),
     ("GET", "/learner/me/library/videos/{library_item_id}/regions/{region}/result"),
-    # M1 S5: Quick review (counts; server-built batch; answers use the attempt pipeline).
-    ("GET", "/learner/me/grammar-review"),
-    ("POST", "/learner/me/grammar-review/answers"),
-    ("POST", "/learner/me/quick-review/sessions"),
-    ("GET", "/learner/me/quick-review/sessions/{session_id}/next"),
-    ("POST", "/learner/me/quick-review/sessions/{session_id}/activities/{activity_id}/skip"),
-    ("GET", "/learner/me/quick-review/skips"),
-    ("DELETE", "/learner/me/quick-review/skips/{concept_id}"),
     ("GET", "/learner/me/library/videos/{library_item_id}/learning-objects/{learning_object_id}/concept"),
-    ("GET", "/learner/me/video-learning-sessions/{session_id}/next"),
-    ("GET", "/learner/me/session-activities/{session_activity_id}/execute"),
-    ("POST", "/learner/me/session-activities/{session_activity_id}/answer"),
     # Non-evidential speaking practice (raw audio + selectors only).
     ("POST", "/learner/me/library/videos/{library_item_id}/shadowing/assessments"),
     ("POST", "/learner/me/companion/sessions"),
@@ -201,13 +171,9 @@ CLIENT_CONTRACT = {
     ("GET", "/learner/me/plan"),
     ("POST", "/learner/me/plan/items/{item_id}/accept"),
     ("POST", "/learner/me/plan/items/{item_id}/dismiss"),
-    # Read-only learner statistics (practice calendar, review forecast, mastery summary).
-    ("GET", "/learner/me/activity-calendar"),
-    ("GET", "/learner/me/review-forecast"),
     # Read-only meaning of any selected word or phrase in an owned transcript.
     ("POST", "/learner/me/library/videos/{library_item_id}/lookup"),
-    # My words (server-resolved Concepts; saved = priority request only) and the
-    # "I know this" check, which runs as a video-learning session the server grades.
+    # My words (server-resolved Concepts; saved = priority request only).
     ("GET", "/learner/me/words"),
     ("POST", "/learner/me/words"),
     ("DELETE", "/learner/me/words/{concept_id}"),
@@ -236,9 +202,7 @@ CLIENT_CONTRACT = {
     # L1c: lexical coverage of the learner's own videos; the client sends only a Library item id.
     ("GET", "/learner/me/video-coverage"),
     ("GET", "/learner/me/video-coverage/{library_item_id}"),
-    ("GET", "/learner/me/progress/pronunciation"),
     ("GET", "/learner/me/dictionary/search"),
-    ("POST", "/learner/me/library/videos/{library_item_id}/known-checks"),
     ("GET", "/learner/me/words/{concept_id}/examples"),
     ("POST", "/learner/me/words/{concept_id}/examples"),
     # Restructure phase 2: review decks per language and grammar in the notebook (selectors and learner input only;
@@ -401,17 +365,6 @@ def test_module_api_layers_define_no_dependency_providers():
         providers = [node.name for node in tree.body if isinstance(node, ast.FunctionDef)
                      and node.name.startswith("get_") and not node.decorator_list]
         assert not providers, (path, providers)
-
-
-def test_video_learning_provider_composes_learning_providers():
-    params = api_dependencies.get_video_learning_service.__defaults__
-    dependencies = {param.dependency for param in params}
-    assert dependencies == {
-        api_dependencies.get_activity_generation_service,
-        api_dependencies.get_activity_validation_service,
-        api_dependencies.get_activity_persistence_service,
-        api_dependencies.get_activity_execution_service,
-    }
 
 
 def test_bootstrap_dependency_override_reaches_product_route():

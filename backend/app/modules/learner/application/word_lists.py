@@ -87,8 +87,6 @@ class ListWordView(BaseModel):
     traditional: str | None = None
     note: str | None = None
     favorite: bool = False
-    # Flutter shape only: the "can use" self-rating was removed (owner decision 2026-11-15); always null.
-    self_usage: None = None
 
 
 class ListSummaryView(BaseModel):

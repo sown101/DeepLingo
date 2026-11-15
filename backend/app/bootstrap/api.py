@@ -40,8 +40,6 @@ def v3_routers() -> list[tuple[APIRouter, str]]:
     """Mounted V3 routers in registration order (order matters for path matching)."""
     from app.modules.content.api.languages import router as content_languages_router
     from app.modules.learner.api.routes import router as learner_router
-    from app.modules.learning.api.routes import router as learning_router
-    from app.modules.assessment.api.routes import router as assessment_router
     from app.modules.content.api.library import router as v3_library_router
     from app.modules.content.api.playback import router as v3_video_playback_router
     from app.modules.learning.api.speaking import router as v3_speaking_router
@@ -50,7 +48,6 @@ def v3_routers() -> list[tuple[APIRouter, str]]:
     from app.modules.learning.api.region_result import router as v3_region_result_router
     from app.modules.learning.api.study_plan import router as v3_study_plan_router
     from app.modules.learning.api.realtime import router as v3_realtime_router
-    from app.modules.review.api.routes import router as review_router
     from app.modules.activity.api.routes import router as activity_router
     from app.modules.practice.api.routes import router as practice_router
     from app.modules.progress.api.routes import router as progress_router
@@ -58,9 +55,6 @@ def v3_routers() -> list[tuple[APIRouter, str]]:
     return [
         (content_languages_router, "v3 Content"),
         (learner_router, "v3 Learner Model"),
-        (learning_router, "v3 Learning"),
-        (review_router, "v3 Review"),
-        (assessment_router, "v3 Assessment"),
         (v3_library_router, "v3 Learner Library"),
         (v3_video_playback_router, "v3 Video Playback"),
         (v3_speaking_router, "v3 Speaking Practice"),

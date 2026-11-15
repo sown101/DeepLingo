@@ -20,16 +20,9 @@ erDiagram
   concepts ||--o{ learning_objects : appears_as
   videos ||--o{ learning_objects : contains
   transcript_segments ||--o{ learning_objects : evidences
-  profiles ||--o{ learning_sessions : plans
-  learning_sessions ||--o{ session_activities : contains
-  concepts ||--o{ session_activities : trains
-  learning_objects ||--o{ session_activities : grounds
-  session_activities ||--o{ attempts : receives
-  profiles ||--o{ attempts : submits
   profiles ||--o{ review_states : schedules
   concepts ||--o{ review_states : reviewed_as
   review_states ||--o{ review_events : records
-  attempts ||--o{ review_events : may_create
   profiles ||--o{ saved_concepts : saves
   concepts ||--o{ saved_concepts : saved_as
   learning_objects ||--o{ saved_concepts : source_context
@@ -46,7 +39,7 @@ Content:
 
 Learning:
 
-`learning_sessions -> session_activities -> attempts (graded) -> review_states`
+`review answer -> review_states + review_events + learner_activity_log`
 
 Review:
 

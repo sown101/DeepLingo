@@ -8,17 +8,13 @@ from uuid import uuid4
 import pytest
 
 from app.modules.activity.contracts import ActivityEntry
-from app.modules.assessment.domain.attempt_submission import AttemptSubmission
 from app.modules.identity.contracts import CurrentUser
 from app.modules.learning.application.agent import voice as realtime_module
 from app.modules.learning.application.practice_log import LookupEventRequest
 from app.modules.learning.application.region_questions import RegionQuestionAnswerRequest
 from app.modules.learning.application.word_speech import WordSpeechService
 from app.modules.learning.domain.companion import CompanionEntry
-from app.modules.review.domain.models import ReviewMode
 from tests.activity.fakes import BrokenLog, make_activity
-from tests.assessment.answer_fakes import ACTIVITY_ID, CONCEPT_ID, USER_A, current_user, make_answer_service, mcq_activity
-from tests.assessment.test_answer_service import QUICK_GOAL, quick_activity, submit
 from tests.learner.test_my_words import concept, me, service as my_words_service
 from tests.learning.test_companion import ITEM_ID, USER, make_service as make_companion
 from tests.learning.test_companion import speech as companion_speech
@@ -135,31 +131,7 @@ def test_a_dictionary_pronunciation_attempt_logs_its_band(shadowing):  # noqa: F
     assert view.pronunciation == 82.0
 
 
-# --- Quick review and grammar ---------------------------------------------------------------------------------
-
-def test_a_quick_review_choice_logs_once_and_a_replay_of_the_submission_adds_none():
-    activity, log, _, _ = make_activity()
-    service, _ = make_answer_service(activity=quick_activity(), goal=QUICK_GOAL)
-    service.learning_log = activity
-    submission = uuid4()
-    first = submit(service, submission_id=submission)
-    replay = submit(service, submission_id=submission)
-    assert (first.status, replay.status) == ("created", "reused")
-    row = only(log, "choice")
-    assert (row.outcome, row.item_type, row.item_id, row.language_code) == ("correct", "concept", str(CONCEPT_ID), "en")
-    assert (row.source_type, row.score, row.user_id) == ("review_deck", 100.0, USER_A)
-
-
-def test_a_wrong_cloze_answer_logs_an_incorrect_cloze_row():
-    from app.kernel.activity_types import ActivityType
-    activity, log, _, _ = make_activity()
-    cloze = mcq_activity(activity_type=ActivityType.CLOZE, expected_response_payload={"answer": "Put it off"})
-    service, _ = make_answer_service(activity=cloze, review_mode=ReviewMode.MEANING_TO_CONCEPT)
-    service.learning_log = activity
-    submit(service, {"text": "give up"})
-    row = only(log, "cloze")
-    assert (row.outcome, row.score) == ("incorrect", 0.0) and ACTIVITY_ID and current_user()
-
+# --- Grammar ---------------------------------------------------------------------------------
 
 def test_a_grammar_answer_logs_the_point_once_per_attempt():
     from app.modules.content.domain.grammar_bank import GrammarBank
@@ -230,12 +202,9 @@ def test_the_text_companion_logs_a_roleplay_start_and_a_finished_session():
 
 # --- A broken log never breaks the action ---------------------------------------------------------------------
 
-def test_a_log_that_is_down_does_not_break_dictation_or_a_quick_review_answer():
+def test_a_log_that_is_down_does_not_break_dictation():
     broken, _, _, _ = make_activity(BrokenLog())
     service, _ = log_service()
     service.learning_log = broken
     assert service.record_dictation(LEARNER, LOG_ITEM, dictation()).status == "created"
-    answers, _ = make_answer_service(activity=quick_activity(), goal=QUICK_GOAL)
-    answers.learning_log = broken
-    assert submit(answers).outcome == "correct"
     assert datetime.now(UTC)

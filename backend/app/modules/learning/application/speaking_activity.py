@@ -27,24 +27,6 @@ def record_pronunciation(scores, user_id: UUID, *, language_code: str, source: s
         logger.warning("pronunciation score not recorded error=%s", type(exc).__name__)
 
 
-def pronunciation_progress(rows: list[dict]) -> dict:
-    """Daily average scores (oldest first) and the words most often weak."""
-    days: dict[str, list[dict]] = {}
-    weak: dict[str, int] = {}
-    for row in rows:
-        days.setdefault(str(row["occurred_at"])[:10], []).append(row)
-        for word in row.get("weak_words") or []:
-            weak[word] = weak.get(word, 0) + 1
-    def mean(items: list[dict], name: str) -> float | None:
-        # Rows from before completeness and prosody were kept, and prosody outside English, have no value.
-        values = [float(item[name]) for item in items if item.get(name) is not None]
-        return round(sum(values) / len(values), 1) if values else None
-    return {"days": [{"date": day, "pronunciation": mean(items, "pronunciation"), "accuracy": mean(items, "accuracy"),
-                      "fluency": mean(items, "fluency"), "completeness": mean(items, "completeness"),
-                      "prosody": mean(items, "prosody"), "sessions": len(items)} for day, items in sorted(days.items())],
-            "weak_words": [word for word, _ in sorted(weak.items(), key=lambda pair: (-pair[1], pair[0]))[:10]]}
-
-
 def record_activity(activity, user_id: UUID, *, language_code: str, source: str, seconds: int,
                     turns: int = 0, reuse_words=()) -> None:
     if activity is None:
