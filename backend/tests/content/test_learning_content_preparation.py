@@ -3,7 +3,6 @@ from datetime import UTC, datetime
 from unittest.mock import Mock
 from uuid import UUID, uuid4
 
-import pytest
 
 from app.modules.content.domain.knowledge import LearningObject
 from app.modules.content.domain.extraction import (

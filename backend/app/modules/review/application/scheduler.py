@@ -1,5 +1,4 @@
 from app.modules.review.application.ports import (
-    ReviewEventStore,
     ReviewStateStore,
     SchedulingAlgorithm,
 )
@@ -16,9 +15,7 @@ class ReviewScheduler:
         self,
         *,
         review_states: ReviewStateStore,
-        review_events: ReviewEventStore,
         adapter: SchedulingAlgorithm,
     ):
         self.review_states = review_states
-        self.review_events = review_events
         self.adapter = adapter

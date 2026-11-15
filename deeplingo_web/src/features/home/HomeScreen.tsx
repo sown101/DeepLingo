@@ -5,8 +5,7 @@ import { useContainer } from "../../app/container";
 import { localDay, planItemPath, type PlanItem } from "../plan/planModels";
 import { T, useT } from "../../i18n/i18n";
 import { HomeEvidence } from "./HomeEvidence";
-import { CALENDAR_DAYS } from "../progress/activityCharts";
-import type { ActivityCalendar } from "../progress/progressApi";
+import type { Progress } from "../progress/progressApi";
 import "./home.css";
 import { Mascot } from "../../design/Mascot";
 import { VideoLibrary } from "../library/VideoLibrary";
@@ -18,11 +17,7 @@ export function HomeScreen() {
   const day = localDay();
   const planQuery = useQuery({ queryKey: ["home", "plan", day], queryFn: () => plan.today(day), retry: false });
   // Secondary: its failure never blocks the suggestions.
-  const calendarQuery = useQuery({
-    queryKey: ["home", "activity-calendar"],
-    queryFn: () => progress.loadActivityCalendar(CALENDAR_DAYS),
-    retry: false,
-  });
+  const progressQuery = useQuery({ queryKey: ["progress", "all"], queryFn: () => progress.loadProgress(), retry: false });
   const hour = new Date().getHours();
 
   return (
@@ -42,7 +37,7 @@ export function HomeScreen() {
           <button type="button" className="dl-btn dl-btn--sm" onClick={() => void planQuery.refetch()}><T>Retry suggestions</T></button>
         </div>
       ) : null}
-      {planQuery.data ? <Today items={planQuery.data.items} calendar={calendarQuery.data} calendarFailed={calendarQuery.isError} retryCalendar={() => void calendarQuery.refetch()} languageCode={planQuery.data.language_code} /> : null}
+      {planQuery.data ? <Today items={planQuery.data.items} progress={progressQuery.data} progressFailed={progressQuery.isError} retryProgress={() => void progressQuery.refetch()} /> : null}
       {/* The Library screen was folded into Home: the learner's videos and the link form live here. */}
       <VideoLibrary />
     </section>
@@ -66,7 +61,7 @@ function HomeLoading() {
   </div>;
 }
 
-function Today({ items, calendar, calendarFailed, retryCalendar, languageCode }: { items: PlanItem[]; calendar?: ActivityCalendar; calendarFailed: boolean; retryCalendar: () => void; languageCode: string }) {
+function Today({ items, progress, progressFailed, retryProgress }: { items: PlanItem[]; progress?: Progress; progressFailed: boolean; retryProgress: () => void }) {
   const { plan } = useContainer();
   const t = useT();
   const navigate = useNavigate();
@@ -111,6 +106,6 @@ function Today({ items, calendar, calendarFailed, retryCalendar, languageCode }:
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true"><path d="m8 8 8 8m0-8-8 8" /></svg>
       </button>
     </section> : null}
-    <div className="home-context"><HomeEvidence calendar={calendar} calendarFailed={calendarFailed} retryCalendar={retryCalendar} languageCode={languageCode} /></div>
+    <div className="home-context"><HomeEvidence progress={progress} failed={progressFailed} retry={retryProgress} /></div>
   </div>;
 }

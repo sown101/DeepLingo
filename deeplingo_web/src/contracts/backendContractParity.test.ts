@@ -244,7 +244,7 @@ describe("learner-safe API error compatibility fixtures", () => {
     };
     vi.stubGlobal("fetch", vi.fn(async () => new Response("not-json", { status: 200 })));
     const client = new ApiClient({ baseUrl: "/api/v1/v3", authGateway: gateway });
-    await expect(client.get("/learner/me/skills")).rejects.toMatchObject({ kind: "parse", status: 200 });
+    await expect(client.get("/learner/me/words")).rejects.toMatchObject({ kind: "parse", status: 200 });
     vi.unstubAllGlobals();
 
     const httpCases = [
@@ -261,7 +261,7 @@ describe("learner-safe API error compatibility fixtures", () => {
       vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify(body), { status })));
       let caught: unknown;
       try {
-        await client.get("/learner/me/skills");
+        await client.get("/learner/me/words");
       } catch (error) {
         caught = error;
       }
@@ -275,13 +275,13 @@ describe("learner-safe API error compatibility fixtures", () => {
     }
 
     vi.stubGlobal("fetch", vi.fn(async () => { throw new TypeError("offline"); }));
-    await expect(client.get("/learner/me/skills")).rejects.toMatchObject({ kind: "network", status: null });
+    await expect(client.get("/learner/me/words")).rejects.toMatchObject({ kind: "network", status: null });
     vi.unstubAllGlobals();
 
     vi.stubGlobal("fetch", vi.fn(async (_url: string, init: RequestInit) => new Promise<Response>((_resolve, reject) => {
       init.signal?.addEventListener("abort", () => reject(new DOMException("aborted", "AbortError")));
     })));
-    await expect(client.get("/learner/me/skills", { timeoutMs: 1 })).rejects.toMatchObject({ kind: "timeout", status: null });
+    await expect(client.get("/learner/me/words", { timeoutMs: 1 })).rejects.toMatchObject({ kind: "timeout", status: null });
     vi.unstubAllGlobals();
   });
 });

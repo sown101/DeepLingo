@@ -9,11 +9,12 @@ import argparse
 import hashlib
 import importlib.util
 import json
+import os
 import secrets
 import tempfile
 from datetime import UTC, datetime
 from pathlib import Path
-from uuid import UUID
+from uuid import UUID, uuid4
 
 import httpx
 
@@ -21,7 +22,27 @@ from app.modules.content.application.knowledge_resolution import normalize_conce
 from app.modules.content.application.word_lookup import is_unspaced, real_senses
 from app.modules.content.domain.knowledge import DictionaryEntry
 from app.modules.learning.domain.quick_review import build_quick_review_question, pick_meaning_distractors
-from scripts.learning.companion_eval.evidence import atomic_json_new
+
+
+def atomic_json_new(path: Path, value: dict) -> None:
+    """Publish a complete new file exclusively. Existing evidence is never replaced."""
+    raw = (json.dumps(value, ensure_ascii=False, indent=2, allow_nan=False) + "\n").encode("utf-8")
+    temp = path.with_name(f".{path.name}.{uuid4().hex}.tmp")
+    try:
+        with temp.open("xb") as stream:
+            stream.write(raw)
+            stream.flush()
+            os.fsync(stream.fileno())
+        os.link(temp, path)  # atomic publication, EEXIST even under concurrent creation
+        if os.name != "nt":
+            fd = os.open(path.parent, os.O_RDONLY)
+            try:
+                os.fsync(fd)
+            finally:
+                os.close(fd)
+    finally:
+        temp.unlink(missing_ok=True)
+
 
 ROOT = Path(__file__).resolve().parents[2]
 MARKER = "M1_QUICK_REVIEW_SMOKE"

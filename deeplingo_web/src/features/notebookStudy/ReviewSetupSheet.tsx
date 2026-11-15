@@ -3,59 +3,46 @@ import { useNavigate } from "react-router-dom";
 import { Icon } from "../../design/notebookIcons";
 import { T, useT } from "../../i18n/i18n";
 import { StudyDialog, StudySwitch } from "./StudyParts";
-import { MAX_REVIEW_WORDS, reviewHref, reviewIsCapped, scopePath, type ExtraType, type PracticeRouteState, type StudyDisplay } from "./studySession";
+import { MAX_REVIEW_WORDS, reviewHref, scopeHref, type ReviewType, type StudyDisplay } from "./studySession";
 import type { NotebookScope, StudyWord } from "./studyTypes";
 
-type TypeKey = "mcq" | "cloze" | ExtraType;
-
-const SCHEDULE_TYPES: { key: TypeKey; title: string }[] = [
-  { key: "mcq", title: "Multiple choice" },
-  { key: "cloze", title: "Fill in the blank" },
-];
-const EXTRA_TYPES: { key: ExtraType; title: string }[] = [
+const SCHEDULE_TYPES: { key: ReviewType; title: string }[] = [
+  { key: "choice", title: "Multiple choice" },
   { key: "match", title: "Match pairs" },
   { key: "order", title: "Order the sentence" },
-  { key: "write", title: "Write the word" },
+];
+const PRACTICE_TYPES: { key: ReviewType; title: string }[] = [
   { key: "speak", title: "Pronunciation" },
+  { key: "write", title: "Write the word" },
 ];
 const DEFAULT_PICKED = 5;
 
+// The notebook's Review: the words, how questions show, and which question types to mix. The server
+// builds and grades every question.
 export function ReviewSetupSheet({ scope, words, preselected, onClose }: { scope: NotebookScope; words: StudyWord[]; preselected?: string[]; onClose: () => void }) {
   const t = useT();
   const navigate = useNavigate();
   const [picked, setPicked] = useState(() => new Set(preselected ?? words.slice(0, DEFAULT_PICKED).map((word) => word.conceptId)));
   const [display, setDisplay] = useState<StudyDisplay>({ showAnswer: true, images: true, reading: true });
-  const [types, setTypes] = useState<Set<TypeKey>>(new Set<TypeKey>(["mcq"]));
+  const [types, setTypes] = useState<Set<ReviewType>>(new Set<ReviewType>(["choice"]));
 
   const toggleWord = (id: string) => setPicked((current) => {
     const next = new Set(current);
     if (!next.delete(id)) next.add(id);
     return next;
   });
-  const toggleType = (key: TypeKey) => setTypes((current) => {
+  const toggleType = (key: ReviewType) => setTypes((current) => {
     const next = new Set(current);
     if (!next.delete(key)) next.add(key);
     return next;
   });
-  const typeSwitch = ({ key, title }: { key: TypeKey; title: string }) => (
+  const typeSwitch = ({ key, title }: { key: ReviewType; title: string }) => (
     <StudySwitch key={key} label={t(title)} on={types.has(key)} onToggle={() => toggleType(key)} />
   );
 
-  const chosen = words.filter((word) => picked.has(word.conceptId)).map((word) => word.conceptId);
-  const wholeScope = chosen.length === words.length;
-  const extras = EXTRA_TYPES.map((type) => type.key).filter((key) => types.has(key));
-  const hasSchedule = types.has("mcq") || types.has("cloze");
-  const capped = hasSchedule && reviewIsCapped(scope, chosen.length, wholeScope);
-
-  function start() {
-    const server = hasSchedule ? reviewHref(scope, chosen, !types.has("mcq") ? "cloze" : types.has("cloze") ? "both" : "mcq", wholeScope) : null;
-    if (extras.length === 0) {
-      if (server) navigate(server);
-      return;
-    }
-    const state: PracticeRouteState = { conceptIds: chosen, types: extras, display, reviewHref: server };
-    navigate(scopePath(scope, "practice"), { state });
-  }
+  const chosen = words.filter((word) => picked.has(word.conceptId));
+  const language = chosen[0]?.languageCode ?? words[0]?.languageCode ?? "";
+  const ordered = [...SCHEDULE_TYPES, ...PRACTICE_TYPES].map((type) => type.key).filter((key) => types.has(key));
 
   return (
     <StudyDialog label={t("Review settings")} className="sheet" onClose={onClose}>
@@ -82,10 +69,11 @@ export function ReviewSetupSheet({ scope, words, preselected, onClose }: { scope
       <div className="nb-sep" />
       <h3 className="st-group"><T>Counts toward your schedule</T></h3>
       {SCHEDULE_TYPES.map(typeSwitch)}
-      <h3 className="st-group"><T>Extra practice</T></h3>
-      {EXTRA_TYPES.map(typeSwitch)}
-      {capped ? <p className="st-note"><T n={MAX_REVIEW_WORDS}>{"A scheduled review takes the first {n} chosen words."}</T></p> : null}
-      <button type="button" className="nb-btn main wide" disabled={chosen.length === 0 || types.size === 0} onClick={start}><T>Start</T></button>
+      <h3 className="st-group"><T>Practice only</T></h3>
+      {PRACTICE_TYPES.map(typeSwitch)}
+      {chosen.length > MAX_REVIEW_WORDS ? <p className="st-note"><T n={MAX_REVIEW_WORDS}>{"A review takes the first {n} chosen words."}</T></p> : null}
+      <button type="button" className="nb-btn main wide" disabled={chosen.length === 0 || types.size === 0 || !language}
+        onClick={() => navigate(reviewHref(language, chosen.map((word) => word.conceptId), ordered, display, scopeHref(scope)))}><T>Start</T></button>
     </StudyDialog>
   );
 }

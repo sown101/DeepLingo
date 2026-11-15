@@ -2,7 +2,6 @@ from uuid import UUID
 
 from pydantic import BaseModel
 
-from app.modules.learner.domain.models import Profile
 
 
 class LearnerInitializationResult(BaseModel):

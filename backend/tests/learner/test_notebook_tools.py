@@ -1,5 +1,4 @@
-"""The notebook's learner marks, flashcard memory rating, reference data and word speech."""
-from datetime import UTC, datetime, timedelta
+"""The notebook's learner marks, reference data and word speech (the memory rating is in tests/practice)."""
 from types import SimpleNamespace
 from uuid import uuid4
 
@@ -9,8 +8,6 @@ from app.modules.content.application.word_reference import WordReferenceError, W
 from app.modules.content.domain.pinyin import readable_pinyin
 from app.modules.learning.application.speaking_ports import SpeakingPracticeError
 from app.modules.learning.application.word_speech import WordSpeechService
-from app.modules.review.application.flashcard_rating import FlashcardRatingError, FlashcardRatingService
-from app.modules.review.domain.models import ReviewGrade
 
 
 @pytest.mark.parametrize("numbered,expected", [
@@ -19,54 +16,6 @@ from app.modules.review.domain.models import ReviewGrade
 ])
 def test_readable_pinyin(numbered, expected):
     assert readable_pinyin(numbered) == expected
-
-
-class FakeAdapter:
-    def __init__(self):
-        self.grades = []
-
-    def apply(self, *, review_state, grade, reviewed_at):
-        self.grades.append(grade)
-        updated = review_state.model_copy(update={
-            "version": review_state.version + 1, "due_at": reviewed_at + timedelta(days=3), "last_reviewed_at": reviewed_at,
-        })
-        return SimpleNamespace(review_state=updated)
-
-
-class FakeStore:
-    def __init__(self, *, eligible=True, statuses=("applied",)):
-        self.eligible, self.statuses, self.commits = eligible, list(statuses), []
-
-    def context(self, user_id, concept_id):
-        return {"eligible": self.eligible, "review_state": None}
-
-    def commit(self, user_id, concept_id, transition):
-        self.commits.append(transition)
-        return self.statuses.pop(0)
-
-
-@pytest.mark.parametrize("rating,grade", [
-    ("not_yet", ReviewGrade.AGAIN), ("unsure", ReviewGrade.HARD), ("remembered", ReviewGrade.GOOD),
-])
-def test_memory_rating_moves_the_schedule_with_its_own_provenance(rating, grade):
-    store, adapter = FakeStore(), FakeAdapter()
-    due = FlashcardRatingService(store=store, adapter=adapter).rate(uuid4(), uuid4(), rating)
-    assert adapter.grades == [grade]
-    assert store.commits[0]["event"]["provenance"] == "flashcard_memory"
-    assert store.commits[0]["create"] is True
-    assert due > datetime.now(UTC)
-
-
-def test_memory_rating_recomputes_after_a_conflict():
-    store = FakeStore(statuses=("conflict", "applied"))
-    FlashcardRatingService(store=store, adapter=FakeAdapter()).rate(uuid4(), uuid4(), "remembered")
-    assert len(store.commits) == 2
-
-
-def test_memory_rating_refuses_a_word_out_of_review():
-    with pytest.raises(FlashcardRatingError) as error:
-        FlashcardRatingService(store=FakeStore(eligible=False), adapter=FakeAdapter()).rate(uuid4(), uuid4(), "unsure")
-    assert error.value.status_code == 409
 
 
 class FakeDictionary:
@@ -192,3 +141,31 @@ def test_only_dictionary_words_are_read_aloud():
         speech(known=False, synth=synth).audio("en", "anything a client sends")
     assert error.value.code == "word_not_in_dictionary"
     assert synth.calls == 0
+
+
+def test_a_saved_word_is_read_aloud_even_when_the_dictionary_lacks_it():
+    synth = FakeSynth()
+    assert speech(known=False, synth=synth).audio("en", "book club", saved=True) == b"mp3"
+    assert synth.calls == 1
+
+
+def test_the_word_audio_route_has_its_own_rate_limit():
+    """Regression (owner feedback 2026-11-14, "Từ này chưa có âm thanh" for "book"): the route asked the limiter for
+    an action it did not know, so every request failed before any audio was made."""
+    from fastapi.testclient import TestClient
+
+    from app.bootstrap.wiring.speaking import get_speaking_rate_limiter, get_word_speech_service
+    from app.main import app
+    from app.modules.identity.api.dependencies import require_authenticated_user
+    from app.modules.identity.contracts import CurrentUser
+
+    get_speaking_rate_limiter.cache_clear()
+    app.dependency_overrides[get_word_speech_service] = lambda: speech(synth=FakeSynth())
+    app.dependency_overrides[require_authenticated_user] = lambda: CurrentUser(id=uuid4())
+    try:
+        response = TestClient(app).get("/api/v1/v3/learner/me/dictionary/audio",
+                                       params={"language_code": "en", "text": "book"})
+    finally:
+        app.dependency_overrides.pop(get_word_speech_service, None)
+        app.dependency_overrides.pop(require_authenticated_user, None)
+    assert response.status_code == 200 and response.content == b"mp3"

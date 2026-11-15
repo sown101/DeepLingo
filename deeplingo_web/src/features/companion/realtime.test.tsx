@@ -4,7 +4,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ContainerProvider, type AppContainer } from "../../app/container";
-import { parseRealtimeEvent, realtimeUrl, RealtimeSession } from "./realtimeClient";
+import { parseRealtimeEvent, realtimeUrl, RealtimeSession, speechOnly } from "./realtimeClient";
 import { RealtimeScreen } from "./RealtimeScreen";
 
 const recorder = { takeChunk: vi.fn(() => new Int16Array(1600)), stop: vi.fn(), dispose: vi.fn() };
@@ -80,6 +80,31 @@ describe("realtime event parsing", () => {
     expect(hint?.type === "hint" && hint.hint.items).toEqual([{ id: "c1", text: "tea", meaning: "trà" }]);
   });
 
+  it("reads notebook notices and save offers strictly", () => {
+    expect(parseRealtimeEvent(JSON.stringify({ type: "study_request", kind: "grammar_redo", item: "en.a1.x", title: null })))
+      .toEqual({ type: "study_request", request: { kind: "grammar_redo", item: "en.a1.x", title: null } });
+    expect(parseRealtimeEvent(JSON.stringify({ type: "study_request", kind: "delete_account", item: "x" }))).toBeNull();
+    expect(parseRealtimeEvent(JSON.stringify({ type: "save_word", word: "market", headword: "market" }))).toBeNull();
+    const hint = parseRealtimeEvent(JSON.stringify({ type: "hint", level: 7, question: "Q?", items: [] }));
+    expect(hint?.type === "hint" && hint.hint.level).toBe(1);
+  });
+
+  it("reads the opening choices and a turn's pronunciation strictly", () => {
+    expect(parseRealtimeEvent(JSON.stringify({ type: "choices", items: [{ id: "words", count: 5 }, { id: "free" },
+      { id: "delete_account" }] }))).toEqual({ type: "choices", items: [{ id: "words", count: 5 }, { id: "free", count: null }] });
+    expect(parseRealtimeEvent(JSON.stringify({ type: "choices", items: [{ id: "nope" }] }))).toBeNull();
+    expect(parseRealtimeEvent(JSON.stringify({ type: "pronunciation", turn: 2, overall: 81, weak_words: ["think", 7, ""] })))
+      .toEqual({ type: "pronunciation", score: { turn: 2, overall: 81, weak_words: ["think"] } });
+    expect(parseRealtimeEvent(JSON.stringify({ type: "pronunciation", turn: 1, overall: 140, weak_words: [] }))).toBeNull();
+  });
+
+  it("never shows a provider marker as speech", () => {
+    expect(speechOnly("<no speech>{pause}")).toBe("");
+    expect(speechOnly("Hello <noise> there")).toBe("Hello  there");
+    expect(speechOnly("Is 3 < 5? yes")).toBe("Is 3 < 5? yes");
+    expect(speechOnly("Almost <no sp")).toBe("Almost ");
+  });
+
   it("drops malformed, unknown or unsafe events", () => {
     expect(parseRealtimeEvent("not json")).toBeNull();
     expect(parseRealtimeEvent(JSON.stringify({ type: "surprise" }))).toBeNull();
@@ -116,6 +141,8 @@ describe("realtime session", () => {
 
 const GRANTED = { status: "granted", decided_at: "2026-10-29T10:00:00Z" };
 
+const saveWord = vi.fn().mockResolvedValue({});
+
 function renderAt(path: string, companion: unknown = { getAgentConsent: vi.fn().mockResolvedValue(GRANTED) },
   lists: unknown[] = []) {
   const container = {
@@ -124,6 +151,7 @@ function renderAt(path: string, companion: unknown = { getAgentConsent: vi.fn().
     plan: {},
     companion,
     lists: { list: vi.fn().mockResolvedValue(lists) },
+    words: { save: saveWord },
   } as unknown as AppContainer;
   render(
     <QueryClientProvider client={new QueryClient()}>
@@ -318,6 +346,76 @@ describe("RealtimeScreen", () => {
     expect(screen.getByRole("button", { name: "Show a full example" })).toBeInTheDocument();
     act(() => socket.receive({ type: "transcript", role: "learner", text: "I worked on a farm." }));
     expect(screen.getByRole("button", { name: "Hint" })).toBeInTheDocument();
+  });
+
+  it("shows a hint the server opened because the learner hesitated, without a tap", async () => {
+    const socket = await startLive();
+    act(() => socket.receive({ type: "hint", level: 1, auto: true, question: "Bạn uống gì buổi sáng?", frame: null,
+      frame_reason: null, model_sentence: null, items: [{ id: "c1", text: "coffee", meaning: "cà phê" }] }));
+    expect(socket.json().filter((message) => (message as { type?: string }).type === "help")).toHaveLength(0);
+    expect(screen.getByText("Bạn uống gì buổi sáng?")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "More help" })).toBeInTheDocument();
+  });
+
+  it("shows one hint card that grows with the help step and goes when the learner answers", async () => {
+    const socket = await startLive();
+    act(() => socket.receive({ type: "hint", level: 1, question: "Bạn uống gì?", frame: null, frame_reason: null,
+      model_sentence: null, items: [{ id: "c1", text: "coffee", meaning: "cà phê" }] }));
+    act(() => socket.receive({ type: "hint", level: 2, question: "Bạn uống gì?", frame: "I drink ___.", frame_reason: "Dùng drink.",
+      model_sentence: null, items: [{ id: "c1", text: "coffee", meaning: "cà phê" }] }));
+    expect(screen.getAllByRole("region", { name: "Hint" })).toHaveLength(1);
+    expect(screen.getAllByText("Bạn uống gì?")).toHaveLength(1);
+    expect(screen.getByText(/I drink ___\./)).toBeInTheDocument();
+    act(() => socket.receive({ type: "hint", level: 3, question: "Bạn uống gì?", frame: "I drink ___.", frame_reason: "x",
+      model_sentence: "I drink coffee.", items: [] }));
+    expect(screen.getAllByRole("region", { name: "Hint" })).toHaveLength(1);
+    expect(screen.getByText(/I drink coffee\./)).toBeInTheDocument();
+    act(() => socket.receive({ type: "transcript", role: "learner", text: "I drink tea." }));
+    expect(screen.queryByRole("region", { name: "Hint" })).not.toBeInTheDocument();
+  });
+
+  it("shows no line for a silence marker, and a turn's pronunciation beside the learner's line", async () => {
+    const socket = await startLive();
+    act(() => {
+      socket.receive({ type: "transcript", role: "companion", text: "<no speech>{pause}" });
+      socket.receive({ type: "transcript", role: "learner", text: "I like tea." });
+      socket.receive({ type: "pronunciation", turn: 1, overall: 78, weak_words: ["tea"] });
+    });
+    expect(screen.queryByText(/no speech/)).not.toBeInTheDocument();
+    expect(screen.queryByText("Companion:")).not.toBeInTheDocument();
+    expect(screen.getByText("I like tea.", { exact: false })).toBeInTheDocument();
+    expect(screen.getByText("Pronunciation 78")).toBeInTheDocument();
+    expect(screen.getByText("Say again: tea")).toBeInTheDocument();
+  });
+
+  it("offers the opening choices, sends the tapped one and removes them", async () => {
+    const socket = await startLive();
+    act(() => socket.receive({ type: "choices", items: [{ id: "words", count: 4 }, { id: "free", count: null }] }));
+    await userEvent.click(screen.getByRole("button", { name: "Practise 4 words due today" }));
+    expect(socket.json().filter((message) => (message as { type?: string }).type === "choose"))
+      .toEqual([{ type: "choose", id: "words" }]);
+    expect(screen.queryByRole("button", { name: "Chat about a topic I choose" })).not.toBeInTheDocument();
+  });
+
+  it("says when a corrected grammar point was added to the notebook", async () => {
+    const socket = await startLive();
+    act(() => {
+      socket.receive({ type: "correction", quote: "I go", suggestion: "I went", note: "Dùng quá khứ." });
+      socket.receive({ type: "study_request", kind: "grammar_redo", item: "en.a1.past_simple", title: "Past simple" });
+    });
+    expect(screen.getByText("Added to your notebook")).toBeInTheDocument();
+    expect(screen.getByText("Past simple")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Open notebook" })).toHaveAttribute("href", "/words/lists?tab=grammar");
+  });
+
+  it("saves a looked-up word only when the learner taps Save", async () => {
+    const socket = await startLive();
+    act(() => socket.receive({ type: "save_word", word: "market", headword: "market", language_code: "en",
+      entry_id: "e1", sense_id: "s1", meaning: "chợ" }));
+    expect(saveWord).not.toHaveBeenCalled();
+    await userEvent.click(screen.getByRole("button", { name: "Save to notebook" }));
+    expect(saveWord).toHaveBeenCalledWith({ source: "dictionary", language_code: "en", entry_id: "e1", sense_id: "s1" });
+    expect(await screen.findByText("Saved to your notebook.")).toBeInTheDocument();
   });
 
   it("asks for ideas on request and shows the suggested sentences with their explanations", async () => {

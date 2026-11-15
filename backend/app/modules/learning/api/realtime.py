@@ -1,4 +1,4 @@
-"""Realtime voice companion WebSocket.
+"""The agent's voice channel WebSocket, and the learner's speaking history.
 
 Protocol: the client's first text message is {"type": "auth", "token": "<access token>"} (browsers
 cannot set headers on a WebSocket, and a token in the URL would reach logs), then {"type": "start",
@@ -18,8 +18,8 @@ from app.modules.learning.application.speaking_history import (
     HistoryVideoNotFound, InvalidHistoryCursor, SpeakingHistoryPage, SpeakingHistoryService,
 )
 
-from app.bootstrap.wiring.realtime import get_realtime_companion_service
-from app.modules.learning.application.realtime import RealtimeCompanionService
+from app.bootstrap.wiring.agent import get_voice_agent_service
+from app.modules.learning.application.agent.voice import VoiceChannel
 
 router = APIRouter()
 
@@ -85,7 +85,7 @@ class _WebSocketChannel:
 @router.websocket("/learner/me/companion/realtime")
 async def companion_realtime(
     websocket: WebSocket,
-    service: RealtimeCompanionService = Depends(get_realtime_companion_service),
+    service: VoiceChannel = Depends(get_voice_agent_service),
 ):
     await websocket.accept()
     await service.run(_WebSocketChannel(websocket))

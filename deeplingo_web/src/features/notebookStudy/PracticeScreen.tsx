@@ -1,73 +1,58 @@
-import { useEffect, useRef, useState, type FormEvent } from "react";
-import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
+import { useMemo, useRef, useState, type FormEvent } from "react";
+import { Link, useParams, useSearchParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { useContainer } from "../../app/container";
 import { Icon } from "../../design/notebookIcons";
 import { Mascot } from "../../design/Mascot";
 import { T, useT } from "../../i18n/i18n";
-import { useWordAudio } from "../words/useWordAudio";
-import type { ExampleSentence } from "../words/wordsModels";
-import { MatchQuestion, OrderQuestion, SpeakQuestion, WriteQuestion } from "./practiceQuestions";
-import { ReviewSetupSheet } from "./ReviewSetupSheet";
-import { ScopeState, SpeedSlider, StudyHeader, StudyMessage, StudySwitch } from "./StudyParts";
-import { buildQuestions, isPracticeState, joinParts, MAX_QUESTIONS, scopeHref, shortGloss, shuffled, type PracticeRouteState, type Question, type StudyDisplay } from "./studySession";
-import type { StudyWord } from "./studyTypes";
-import { useScopeWords } from "./useScopeWords";
+import { newEventId, newPassId, type Answer, type AnswerResult, type ReviewCard } from "../review/reviewModels";
+import { ChoiceQuestion, MatchQuestion, OrderQuestion, SpeakQuestion, WriteQuestion } from "./practiceQuestions";
+import { SpeedSlider, StudyHeader, StudyMessage, StudySwitch } from "./StudyParts";
+import { readReviewParams, reviewItems, serverTypes, type StudyDisplay } from "./studySession";
 
 const MAX_IMAGES = 24;
 
+/**
+ * The notebook's Review for one language's deck: the chosen words, or the deck's due cards. The
+ * server builds each question from the chosen types and grades every answer; Multiple choice, Match pairs and Order
+ * move a card's review schedule once per review, Pronunciation and Writing are practice only.
+ */
 export function PracticeScreen() {
-  const { scope = "all" } = useParams();
-  const location = useLocation();
-  const navigate = useNavigate();
-  const t = useT();
-  const loaded = useScopeWords(scope);
+  const { language = "" } = useParams();
+  const [params] = useSearchParams();
+  const setup = useMemo(() => readReviewParams(params), [params]);
   const [round, setRound] = useState(0);
-  const session = isPracticeState(location.state) ? location.state : null;
-  const ready = !loaded.isLoading && !loaded.isError;
-
-  if (!ready) return <div className="st-page"><StudyHeader scope={scope} title={t("Review")} /><ScopeState {...loaded} /></div>;
-  // Opened without choosing anything (a shared link, a new tab): ask first.
-  if (!session) return <div className="st-page"><StudyHeader scope={scope} title={t("Review")} /><ReviewSetupSheet scope={scope} words={loaded.words} onClose={() => navigate(scopeHref(scope))} /></div>;
-  return <PracticeRun key={round} scope={scope} session={session} scopeWords={loaded.words} onAgain={() => setRound(round + 1)} />;
+  return <PracticeRun key={`${round}:${params}`} language={language} setup={setup} onAgain={() => setRound(round + 1)} />;
 }
 
-interface Outcome { word: StudyWord; right: boolean; skipped: boolean }
+interface Outcome { card: ReviewCard; right: boolean; skipped: boolean }
+type Setup = ReturnType<typeof readReviewParams>;
 
-// Extra practice is graded here in the browser. It never calls a rating, schedule or review endpoint.
-function PracticeRun({ scope, session, scopeWords, onAgain }: { scope: string; session: PracticeRouteState; scopeWords: StudyWord[]; onAgain: () => void }) {
+function PracticeRun({ language, setup, onAgain }: { language: string; setup: Setup; onAgain: () => void }) {
   const t = useT();
-  const { words: wordsApi, notebook } = useContainer();
-  const audio = useWordAudio();
-  const [display, setDisplay] = useState<StudyDisplay>(session.display);
+  const { review, notebook } = useContainer();
+  const [passId] = useState(newPassId);
+  const [display, setDisplay] = useState<StudyDisplay>(setup.display);
   const [speed, setSpeed] = useState(1);
-  const [questions, setQuestions] = useState<Question[] | null>(null);
   const [index, setIndex] = useState(0);
-  const [answer, setAnswer] = useState<boolean | null>(null);
-  const [checked, setChecked] = useState(false);
   const [outcomes, setOutcomes] = useState<Outcome[]>([]);
+  const [result, setResult] = useState<AnswerResult | null>(null);
+  const [ready, setReady] = useState<Answer | null>(null);
+  const [boardDone, setBoardDone] = useState<{ firstTry: boolean; missed: ReviewCard[] } | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const [audioFailed, setAudioFailed] = useState(false);
+  const shownAt = useRef(performance.now());
+  const player = useRef<HTMLAudioElement | null>(null);
 
-  const wordsAtStart = useRef(scopeWords);
-  useEffect(() => {
-    let live = true;
-    const scopeList = wordsAtStart.current;
-    const wanted = new Set(session.conceptIds);
-    const pool = shuffled(scopeList.filter((word) => wanted.has(word.conceptId))).slice(0, MAX_QUESTIONS);
-    async function load() {
-      const examples = new Map<string, ExampleSentence[]>();
-      if (session.types.includes("order")) {
-        // read_only: this screen never asks the server to write or seed an example.
-        await Promise.all(pool.map(async (word) => {
-          examples.set(word.conceptId, await wordsApi.examples(word.conceptId, true).catch(() => []));
-        }));
-      }
-      if (live) setQuestions(buildQuestions(pool, scopeList, session.types, examples));
-    }
-    void load();
-    return () => { live = false; };
-  }, [session, wordsApi]);
-
-  const imageIds = [...new Set((questions ?? []).filter((q) => q.kind === "write" || q.kind === "speak").map((q) => q.word.conceptId))].slice(0, MAX_IMAGES);
+  const due = useQuery({
+    queryKey: ["review-run", language, setup.types.join(","), setup.conceptIds.join(","), passId],
+    queryFn: () => review.due(language, serverTypes(setup.types), setup.conceptIds),
+    staleTime: Infinity, refetchOnWindowFocus: false, retry: false,
+  });
+  const items = useMemo(() => (due.data ? reviewItems(due.data.cards) : null), [due.data]);
+  const imageIds = [...new Set((due.data?.cards ?? []).filter((card) => ["listening", "writing", "pronunciation"].includes(card.exercise.type))
+    .map((card) => card.conceptId))].slice(0, MAX_IMAGES);
   const images = useQuery({
     queryKey: ["notebook-study-images", imageIds],
     queryFn: () => notebook.images(imageIds),
@@ -82,86 +67,158 @@ function PracticeRun({ scope, session, scopeWords, onAgain }: { scope: string; s
     <div className="nb-sep" />
     <SpeedSlider speed={speed} onChange={setSpeed} />
   </>;
-  const shell = (body: React.ReactNode) => <div className="st-page"><StudyHeader scope={scope} title={t("Review")} options={options} />{body}</div>;
+  const shell = (body: React.ReactNode) => <div className="st-page"><StudyHeader back={setup.back} title={t("Review")} options={options} />{body}</div>;
 
-  if (questions === null) return shell(<StudyMessage><p role="status"><T>Getting your questions ready…</T></p></StudyMessage>);
-  if (questions.length === 0) {
+  if (due.isError) {
     return shell(<StudyMessage>
-      <p><T>These words have nothing to practise this way yet. An example sentence or a meaning is missing.</T></p>
-      <Link className="nb-btn main" to={scopeHref(scope)}><T>Back to notebook</T></Link>
+      <p role="alert"><T>Your cards could not be loaded.</T></p>
+      <button type="button" className="nb-btn main" onClick={() => void due.refetch()}><T>Retry</T></button>
+    </StudyMessage>);
+  }
+  if (!items) return shell(<StudyMessage><p role="status"><T>Getting your questions ready…</T></p></StudyMessage>);
+  if (items.length === 0) {
+    return shell(<StudyMessage>
+      <Mascot state="sleepy" className="st-summary-mascot" />
+      <p><T>Nothing to review this way right now.</T></p>
+      <Link className="nb-btn main" to={setup.back}><T>Back to notebook</T></Link>
     </StudyMessage>);
   }
 
-  const question = questions[index];
-  if (!question) {
-    const graded = outcomes.filter((item) => !item.skipped);
-    const good = graded.filter((item) => item.right).length;
-    const missed = [...new Map(graded.filter((item) => !item.right).map((item) => [item.word.conceptId, item.word])).values()];
+  const item = items[index];
+  if (!item) {
+    const graded = outcomes.filter((outcome) => !outcome.skipped);
+    const good = graded.filter((outcome) => outcome.right).length;
+    const missed = [...new Map(graded.filter((outcome) => !outcome.right).map((outcome) => [outcome.card.conceptId, outcome.card])).values()];
     return shell(<StudyMessage>
       <Mascot state="happy" className="st-summary-mascot" />
       <b className="st-summary-score">{good}/{graded.length}</b>
-      <p><T>You finished this practice.</T></p>
-      <p className="st-note"><T>Extra practice does not change your review schedule or word levels.</T></p>
+      <p><T>You finished this review.</T></p>
+      {setup.types.some((type) => type === "speak" || type === "write")
+        ? <p className="st-note"><T>Pronunciation and writing are practice: they do not change your review schedule.</T></p> : null}
       {missed.length ? <div className="st-missed">
         <span className="st-note"><T>Worth another look</T></span>
-        <div className="nb-chips st-wrap">{missed.map((word) => <span key={word.conceptId} className="nb-chip st-static" lang={word.languageCode}>{word.text}</span>)}</div>
+        <div className="nb-chips st-wrap">{missed.map((card) => <span key={card.conceptId} className="nb-chip st-static" lang={language}>{card.text}</span>)}</div>
       </div> : null}
       <div className="st-summary-actions">
-        <Link className="nb-btn" to={scopeHref(scope)}><T>Back to notebook</T></Link>
-        <button type="button" className="nb-btn" onClick={onAgain}><T>Practise again</T></button>
-        {session.reviewHref ? <Link className="nb-btn main" to={session.reviewHref}><T>Continue to scheduled review</T></Link> : null}
+        <Link className="nb-btn" to={setup.back}><T>Back to notebook</T></Link>
+        <button type="button" className="nb-btn main" onClick={onAgain}><T>Practise again</T></button>
       </div>
     </StudyMessage>);
   }
 
-  const lang = question.word.languageCode;
-  const say = () => void audio.play(lang, question.word.text, speed);
-  const image = images?.find((item) => item.conceptId === question.word.conceptId);
-  const imageSlot = display.images && image ? (
-    <figure className="st-q-image">
-      <img src={image.thumbnailUrl ?? image.imageUrl} alt="" />
-      {image.creator || image.license ? <figcaption>{[image.creator, image.license].filter(Boolean).join(" · ")}</figcaption> : null}
-    </figure>
-  ) : null;
+  async function play(conceptId: string) {
+    setAudioFailed(false);
+    try {
+      const url = await review.audioUrl(conceptId);
+      player.current?.pause();
+      player.current = new Audio(url);
+      player.current.playbackRate = speed;
+      await player.current.play();
+    } catch {
+      setAudioFailed(true);
+    }
+  }
 
-  function finish(skipped = false) {
-    setOutcomes([...outcomes, { word: question.word, right: !skipped && answer === true, skipped }]);
-    setAnswer(null);
-    setChecked(false);
+  async function send(card: ReviewCard, answer: Answer, exerciseType: "choice" | "listening" | "match" | "order" | "writing"): Promise<AnswerResult | null> {
+    setBusy(true);
+    setFailed(false);
+    try {
+      return await review.answer({
+        clientEventId: newEventId(), passId, conceptId: card.conceptId, languageCode: language, exerciseType, answer,
+        hintUsed: false, responseMs: Math.round(performance.now() - shownAt.current),
+      });
+    } catch {
+      setFailed(true);
+      return null;
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  function next(outcome: Outcome[]) {
+    setOutcomes([...outcomes, ...outcome]);
+    setResult(null);
+    setReady(null);
+    setBoardDone(null);
+    setFailed(false);
+    setAudioFailed(false);
     setIndex(index + 1);
+    shownAt.current = performance.now();
   }
-  function primary(event?: FormEvent) {
+
+  const imageFor = (conceptId: string) => {
+    const image = display.images ? images?.find((entry) => entry.conceptId === conceptId) : undefined;
+    return image ? (
+      <figure className="st-q-image">
+        <img src={image.thumbnailUrl ?? image.imageUrl} alt="" />
+        {image.creator || image.license ? <figcaption>{[image.creator, image.license].filter(Boolean).join(" · ")}</figcaption> : null}
+      </figure>
+    ) : null;
+  };
+
+  const progress = `${Math.round((index / items.length) * 100)}%`;
+  const header = <div className="st-progress">
+    <span><i style={{ width: progress }} /></span>
+    <span>{index + 1}/{items.length}</span>
+  </div>;
+
+  if (item.kind === "match") {
+    return shell(<div className="st-card">
+      {header}
+      <MatchQuestion key={item.id} cards={item.cards} meanings={item.meanings} languageCode={language}
+        onPair={(card, meaning) => send(card, { option: meaning }, "match")}
+        onDone={(firstTry, missed) => setBoardDone({ firstTry, missed })} />
+      {failed ? <p className="st-error" role="alert"><T>The answer was not received. Try again.</T></p> : null}
+      <button type="button" className={`nb-btn wide${boardDone ? " main" : ""}`} disabled={!boardDone}
+        onClick={() => next(item.cards.map((card) => ({ card, right: !boardDone?.missed.includes(card), skipped: false })))}>{t("Continue")}</button>
+    </div>);
+  }
+
+  const card = item.card;
+  const exercise = card.exercise;
+  const say = () => void play(card.conceptId);
+  const isSpeak = exercise.type === "pronunciation";
+  const typed = exercise.type === "order" || exercise.type === "writing";
+
+  async function check(event?: FormEvent) {
     event?.preventDefault();
-    if (checked) finish();
-    else if (question.kind === "speak") finish(true);
-    else if (answer !== null) setChecked(true);
+    if (result) { next([{ card, right: result.correct, skipped: false }]); return; }
+    if (isSpeak) { next([{ card, right: false, skipped: true }]); return; }
+    if (!ready || busy || !typed) return;
+    const graded = await send(card, ready, exercise.type as "order" | "writing");
+    if (graded) setResult(graded);
+  }
+  async function pick(answer: Answer) {
+    if (exercise.type !== "choice" && exercise.type !== "listening") return;
+    const graded = await send(card, answer, exercise.type);
+    if (graded) setResult(graded);
   }
 
-  const canCheck = checked || question.kind === "speak" || answer !== null;
-  const answerText = question.kind === "order" ? joinParts(question.parts, lang)
-    : question.kind === "write" ? `${question.word.text} — ${shortGloss(question.word)}` : null;
-  const buttonLabel = checked ? "Continue" : question.kind === "speak" ? "Skip" : "Check";
-  const progress = `${Math.round((index / questions.length) * 100)}%`;
-
+  const buttonLabel = result ? "Continue" : isSpeak ? "Skip" : typed ? "Check" : null;
   return shell(
-    <form className="st-card" onSubmit={primary}>
-      <div className="st-progress">
-        <span><i style={{ width: progress }} /></span>
-        <span>{index + 1}/{questions.length}</span>
-      </div>
-      {question.kind === "match" ? <MatchQuestion key={question.id} question={question} locked={checked} onAnswer={setAnswer} />
-        : question.kind === "order" ? <OrderQuestion key={question.id} question={question} locked={checked} onAnswer={setAnswer} />
-          : question.kind === "write" ? <WriteQuestion key={question.id} question={question} locked={checked} onAnswer={setAnswer} imageSlot={imageSlot} />
-            : <SpeakQuestion key={question.id} question={question} reading={display.reading} imageSlot={imageSlot} onListen={say}
-                onScored={(right) => { setAnswer((before) => before === true || right); setChecked(true); }} />}
-      {checked && question.kind !== "speak" ? (
-        <div className={`st-fb ${answer ? "good" : "bad"}`}>
-          <span>{answer ? <T>Correct</T> : display.showAnswer && answerText ? <T answer={answerText}>{"Not quite · Answer: {answer}"}</T> : <T>Not quite</T>}</span>
+    <form className="st-card" onSubmit={(event) => void check(event)}>
+      {header}
+      {exercise.type === "choice" || exercise.type === "listening"
+        ? <ChoiceQuestion key={item.id} exercise={exercise} languageCode={language} reading={display.reading} showAnswer={display.showAnswer}
+            result={result} busy={busy} imageSlot={imageFor(card.conceptId)} onListen={say} onAnswer={(answer) => void pick(answer)} />
+        : exercise.type === "order"
+          ? <OrderQuestion key={item.id} exercise={exercise} languageCode={language} locked={!!result || busy} onReady={setReady} />
+          : exercise.type === "writing"
+            ? <WriteQuestion key={item.id} exercise={exercise} languageCode={language} reading={display.reading} locked={!!result || busy}
+                imageSlot={imageFor(card.conceptId)} onListen={say} onReady={setReady} />
+            : exercise.type === "pronunciation"
+              ? <SpeakQuestion key={item.id} card={card} exercise={exercise} languageCode={language} reading={display.reading} passId={passId}
+                  imageSlot={imageFor(card.conceptId)} onListen={say} onScored={setResult} />
+              : null}
+      {result && !isSpeak ? (
+        <div className={`st-fb ${result.correct ? "good" : "bad"}`} role="status">
+          <span>{result.correct ? <T>Correct</T> : display.showAnswer ? <T answer={result.expected}>{"Not quite · Answer: {answer}"}</T> : <T>Not quite</T>}</span>
           <button type="button" aria-label={t("Listen")} onClick={say}><Icon name="sound" /></button>
         </div>
       ) : null}
-      {audio.failed ? <p className="st-note" role="status"><T>Audio is not available for this word.</T></p> : null}
-      <button className={`nb-btn wide${checked || answer !== null ? " main" : ""}`} disabled={!canCheck}>{t(buttonLabel)}</button>
+      {failed ? <p className="st-error" role="alert"><T>The answer was not received. Try again.</T></p> : null}
+      {audioFailed ? <p className="st-note" role="status"><T>Audio is not available for this word.</T></p> : null}
+      {buttonLabel ? <button className={`nb-btn wide${result || ready ? " main" : ""}`} disabled={busy || (buttonLabel === "Check" && !ready)}>{t(buttonLabel)}</button> : null}
     </form>,
   );
 }

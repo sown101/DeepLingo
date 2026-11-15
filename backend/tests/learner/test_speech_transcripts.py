@@ -14,14 +14,14 @@ from pydantic import ValidationError
 
 from app.bootstrap.wiring.identity import get_jwt_verifier
 from app.bootstrap.wiring.learner import get_speech_transcripts_service
-from app.bootstrap.wiring.realtime import SpeechTranscripts
+from app.bootstrap.wiring.agent import SpeechTranscripts
 from app.main import app
 from app.modules.identity.contracts import CurrentUser
 from app.modules.learner.application.speech_transcripts import SpeechTranscriptService
 from app.modules.learner.domain.agent_signals import AgentConsent
 from app.modules.learner.domain.speech_transcripts import GrammarError, StoredTranscript, TranscriptTurn
 from app.modules.learner.infrastructure.data_export import LearnerOwnDataSection
-from app.modules.learning.application.realtime import ToolCall, TranscriptPiece, TurnComplete
+from app.modules.learning.application.agent.voice import ToolCall, TranscriptPiece, TurnComplete
 from app.modules.learning.domain.speaking import (
     PronunciationErrorType,
     PronunciationResult,
@@ -361,7 +361,7 @@ def test_the_agent_reads_only_the_learners_own_newest_turns_in_this_language_and
 
 
 def test_the_memory_block_is_bounded_and_marked_as_data():
-    from app.modules.learning.application.realtime_prompts import (
+    from app.modules.learning.application.agent.prompts import (
         MAX_PAST_BLOCK_CHARS, MAX_PAST_TURNS, past_turns_block,
     )
     assert past_turns_block(None) == "" and past_turns_block([{"said": "  "}]) == ""

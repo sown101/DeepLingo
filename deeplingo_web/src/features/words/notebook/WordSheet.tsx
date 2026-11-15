@@ -9,6 +9,7 @@ import { webUrl, type NotebookWord } from "./model";
 import { NotebookDialog } from "./NotebookDialog";
 import { FirstExample, WordExamples } from "./WordExamples";
 import { WordPicture } from "./WordTile";
+import { LatestPronunciationNote } from "../../notebookStudy/PronunciationResult";
 
 type Tab = "vocabulary" | "characters" | "examples" | "compounds";
 
@@ -125,6 +126,7 @@ export function WordSheet({ word, inNotebook, skipped, image, playing, audioFail
               <button type="button" className="nb-chip-btn" disabled={restore.isPending} aria-label={t("Add {word} back to Quick review", { word: word.text })} onClick={() => restore.mutate()}><T>Add back</T></button>
             </div> : null}
             {restore.isError ? <p className="error small" role="alert"><T>That word could not be added back. Please try again.</T></p> : null}
+            {word.saved ? <LatestPronunciation conceptId={id} /> : null}
           </section>
           <section className="nbp-block">
             <strong><T>Meaning</T></strong>
@@ -210,4 +212,11 @@ function ReferenceList({ items, loading, empty }: { items: ReferenceRow[] | unde
       {item.meaning ? <span>{item.meaning}</span> : null}
     </li>)}
   </ul>;
+}
+
+// The learner's latest pronunciation result for this word, kept on the server after each attempt.
+function LatestPronunciation({ conceptId }: { conceptId: string }) {
+  const { review } = useContainer();
+  const latest = useQuery({ queryKey: ["word-pronunciation", conceptId], queryFn: () => review.latestPronunciation(conceptId), retry: false });
+  return latest.data ? <LatestPronunciationNote latest={latest.data} /> : null;
 }

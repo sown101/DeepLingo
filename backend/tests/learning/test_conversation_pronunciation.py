@@ -8,7 +8,7 @@ import asyncio
 
 import pytest
 
-from app.modules.learning.application import realtime as realtime_module
+from app.modules.learning.application.agent import voice as realtime_module
 from app.modules.learning.application.conversation_pronunciation import (
     MAX_WEAK_WORDS,
     TurnAudioBuffer,
@@ -172,8 +172,8 @@ def test_nothing_of_the_audio_reaches_the_analysis_or_the_ended_message():
     relay.pronunciation = FakeAssessor()
     relay.session_events = Mock()
     relay.session_events.submit.return_value = {"session_id": "s", "status": "queued"}
-    relay.companion.target_catalog = Mock()
-    relay.companion.target_catalog.saved_items.return_value = []
+    relay.setup.target_catalog = Mock()
+    relay.setup.target_catalog.saved_items.return_value = []
     run = FakeChannel([auth(), start(), ("bytes", tone(1000))])
 
     async def scenario():
@@ -187,3 +187,15 @@ def test_nothing_of_the_audio_reaches_the_analysis_or_the_ended_message():
 
     asyncio.run(scenario())
     assert not any(isinstance(value, (bytes, bytearray)) for message in run.json for value in message.values())
+
+
+def test_each_scored_turn_shows_one_overall_number_and_its_weak_words_on_screen():
+    _, channel = run_session([(tone(1000), "I like to travel by train."), (tone(1000), "It is fun.")])
+    shown = [message for message in channel.json if message["type"] == "pronunciation"]
+    assert shown == [{"type": "pronunciation", "turn": 1, "overall": 80, "weak_words": ["travel"]},
+                     {"type": "pronunciation", "turn": 2, "overall": 80, "weak_words": ["travel"]}]
+
+
+def test_a_turn_that_cannot_be_scored_shows_nothing():
+    _, channel = run_session([(tone(1000), "I like to travel.")], assessor=FakeAssessor(SpeechProviderFailure("busy")))
+    assert "pronunciation" not in channel.types()

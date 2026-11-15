@@ -20,12 +20,10 @@ from app.modules.learning.application.practice_log import (
 from app.modules.learning.application.session_summary import SessionSummaryRequest, SessionSummaryService
 from app.modules.learning.domain.companion import RegionLine, StudyRegionContext
 from app.modules.learning.domain.practice_log import (
-    COMPANION_VISIBLE_KINDS,
     PracticeEvent,
     PracticeKind,
     PracticeOrigin,
     current_session,
-    practice_line,
     session_counts,
 )
 from app.modules.learning.infrastructure.practice_events import PracticeEventRepository
@@ -108,15 +106,6 @@ def test_counts_come_from_observed_events_and_completion_needs_a_tool_or_three_t
     assert session_counts([*chat, event(PracticeKind.COMPANION_TURN, 1)])["completed"] is True
     assert session_counts([event(PracticeKind.WORD_LOOKUP, 1, payload={"text": "x"})])["completed"] is False
 
-
-def test_the_companion_never_reads_boundaries_or_its_own_turns_as_practice():
-    assert PracticeKind.COMPANION_TURN not in COMPANION_VISIBLE_KINDS
-    assert PracticeKind.REGION_OPENED not in COMPANION_VISIBLE_KINDS
-    for kind in (PracticeKind.COMPANION_TURN, PracticeKind.REGION_OPENED, PracticeKind.SESSION_SUMMARIZED):
-        assert practice_line(event(kind, 1), "s1") is None
-
-
-# --- Summary service ----------------------------------------------------------------------
 
 def summary_service(events=None, *, region=REGION, video_status="learning_objects_ready"):
     library, videos, segments, regions = Mock(), Mock(), Mock(), Mock()
@@ -206,7 +195,7 @@ def test_region_choices_and_companion_turns_are_recorded_as_facts_and_never_fail
 
 
 def test_the_repository_stores_a_turn_without_a_sentence_and_hides_boundaries_from_the_companion():
-    table = _Table(data=[[], [_row(kind="companion_turn", transcript_id=None, segment_id=None, payload={"turn": 1})],
+    table = _Table(data=[[_row(kind="companion_turn", transcript_id=None, segment_id=None, payload={"turn": 1})],
                          [_row()]])
     repo = PracticeEventRepository(SimpleNamespace(table=lambda name: table))
     repo.table = lambda: table
@@ -216,9 +205,6 @@ def test_the_repository_stores_a_turn_without_a_sentence_and_hides_boundaries_fr
     insert = next(call for call in table.calls if call[0] == "insert")[1][0]
     assert insert["transcript_id"] is None and insert["segment_id"] is None
     assert stored.segment_id is None
-    repo.recent(user_id=OWNER, library_item_id=ITEM, limit=5)
-    kinds = next(call for call in table.calls if call[0] == "in_")
-    assert kinds[1] == ("kind", [kind.value for kind in COMPANION_VISIBLE_KINDS])
 
 
 def test_the_companion_records_a_turn_about_a_video_and_survives_a_log_failure():
@@ -226,7 +212,6 @@ def test_the_companion_records_a_turn_about_a_video_and_survives_a_log_failure()
     from app.modules.learning.domain.companion import CompanionEntry
     service = make_service(outputs=(turn_output(), turn_output()), texts=["I like flying"])
     service.practice = Mock()
-    service.practice.recent.return_value = []
     first = service.start(CurrentUser(id=COMPANION_OWNER), CompanionEntry.VIDEO, ITEM_ID)
     service.practice.record_companion_turn.assert_not_called()  # the opening is not a learner turn
     service.turn(CurrentUser(id=COMPANION_OWNER), first.session_ticket, speech())

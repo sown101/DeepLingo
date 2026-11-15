@@ -7,6 +7,7 @@ import { Mascot } from "../../design/Mascot";
 import { T, useT, tr } from "../../i18n/i18n";
 import { PronounceDialog } from "../notebookStudy/PronounceDialog";
 import { ReviewSetupSheet } from "../notebookStudy/ReviewSetupSheet";
+import { scopePath } from "../notebookStudy/studySession";
 import { listErrorCode, type ListSummary, type WaitingLine } from "./listsModels";
 import { AddWordDialog } from "./notebook/AddWordDialog";
 import { ConfirmDialog } from "./notebook/ConfirmDialog";
@@ -125,7 +126,6 @@ export function NotebookPage({ scope, title, languageCode, words: source, listId
   const toggleAllShown = () => setSelected(allShownSelected ? new Set() : new Set(shownIds));
   const empty = source.length === 0;
   const selectedIds = [...(selected ?? [])];
-  const encoded = encodeURIComponent(scope);
   const tata = `/agent?mode=voice&practice=roleplay&entry=home${listId ? `&topic=${encodeURIComponent(listId)}` : ""}`;
   const openWord = (id: string) => source.find(word => word.conceptId === id);
 
@@ -172,7 +172,7 @@ export function NotebookPage({ scope, title, languageCode, words: source, listId
             {shown.map(word => <WordTile key={word.conceptId} word={word} show={show} withPicture={withPictures} picture={images[word.conceptId]}
               selecting={selected !== null} selected={selected?.has(word.conceptId) ?? false} playing={audio.playing === word.text}
               onOpen={() => setModal({ kind: "word", id: word.conceptId })} onToggle={() => toggleWord(word.conceptId)}
-              onNote={() => setModal({ kind: "note", id: word.conceptId })} onPlay={() => void audio.play(word.languageCode, word.text)} />)}
+              onNote={() => setModal({ kind: "note", id: word.conceptId })} onPlay={() => void audio.play(word.languageCode, word.text, 1, word.conceptId)} />)}
           </ul>}
           {audio.failed ? <p className="small muted" role="status"><T>This word could not be played.</T></p> : null}
 
@@ -191,8 +191,8 @@ export function NotebookPage({ scope, title, languageCode, words: source, listId
         <div className="nbp-study">
           <button type="button" disabled={empty} onClick={() => setModal({ kind: "review" })}><span><T>Review</T></span><Icon name="folder" /></button>
           <button type="button" className="mic" disabled={empty} onClick={() => setModal({ kind: "pronounce", index: 0 })}><span><T>Pronunciation</T></span><Icon name="mic" /></button>
-          {languageCode === "en" ? null : <Link className="pen" to={`/notebook/${encoded}/writing`}><span><T>Writing</T></span><Icon name="pen" /></Link>}
-          <Link className="flash" to={`/notebook/${encoded}/flashcards`}><span><T>Flashcards</T></span><Icon name="cards" /></Link>
+          <Link className="pen" to={scopePath(scope, "writing")}><span><T>Writing</T></span><Icon name="pen" /></Link>
+          <Link className="flash" to={scopePath(scope, "flashcards")}><span><T>Flashcards</T></span><Icon name="cards" /></Link>
         </div>
         <Link className="nbp-banner" to={tata}>
           <Mascot state="listen" />
@@ -226,7 +226,7 @@ export function NotebookPage({ scope, title, languageCode, words: source, listId
       const word = openWord(modal.id);
       if (!word) return null;
       return <WordSheet key={word.conceptId} word={word} inNotebook={listId !== null} skipped={skipped.has(word.conceptId)} image={images[word.conceptId]}
-        playing={audio.playing === word.text} audioFailed={audio.failed} onPlay={() => void audio.play(word.languageCode, word.text)}
+        playing={audio.playing === word.text} audioFailed={audio.failed} onPlay={() => void audio.play(word.languageCode, word.text, 1, word.conceptId)}
         onImage={image => putImage(word.conceptId, image)} onChanged={refresh}
         onPronounce={() => setModal({ kind: "pronounce", index: Math.max(0, study.findIndex(item => item.conceptId === word.conceptId)) })}
         onNote={() => setModal({ kind: "note", id: word.conceptId, back: true })}
@@ -263,13 +263,14 @@ function useAutoplay(words: readonly NotebookWord[], audio: ReturnType<typeof us
   const word = index === null ? undefined : words[index];
   const text = word?.text;
   const language = word?.languageCode;
+  const conceptId = word?.conceptId;
 
   useEffect(() => {
     if (index === null) return;
     if (text === undefined || language === undefined) { setIndex(null); return; }
     started.current = false;
-    void play(language, text);
-  }, [index, text, language, play]);
+    void play(language, text, 1, conceptId);
+  }, [index, text, language, conceptId, play]);
 
   useEffect(() => {
     if (index === null) return;

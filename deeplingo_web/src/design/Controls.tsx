@@ -1,25 +1,4 @@
-import type { CSSProperties, ReactNode, SelectHTMLAttributes } from "react";
-
-/** Opens and closes its children with height motion. They stay mounted; CSS hides them from focus while closed. */
-export function Collapse({ open, children }: { open: boolean; children: ReactNode }) {
-  return <div className={open ? "dl-collapse is-open" : "dl-collapse"}><div className="dl-collapse__body">{children}</div></div>;
-}
-
-/** Filter segments with a thumb that slides to the chosen one. */
-export function FilterTabs<Value extends string>({ label, items, value, onChange }: {
-  label: string;
-  items: readonly { value: Value; label: string; count?: number }[];
-  value: Value;
-  onChange: (value: Value) => void;
-}) {
-  const style = { "--n": items.length, "--i": Math.max(0, items.findIndex(item => item.value === value)) } as CSSProperties;
-  return <div className="mode-tabs dl-filter" role="tablist" aria-label={label} style={style}>
-    {items.map(item => <button key={item.value} type="button" role="tab" aria-selected={value === item.value}
-      className={value === item.value ? "choice active" : "choice"} onClick={() => onChange(item.value)}>
-      {item.count === undefined ? item.label : `${item.label} · ${item.count}`}
-    </button>)}
-  </div>;
-}
+import type { ReactNode, SelectHTMLAttributes } from "react";
 
 export function SelectField({ id, label, inset = false, className = "", children, ...props }: SelectHTMLAttributes<HTMLSelectElement> & {
   id: string;

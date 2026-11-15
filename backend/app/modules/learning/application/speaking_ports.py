@@ -1,10 +1,7 @@
 """Ports and typed failures for speaking practice."""
 from __future__ import annotations
 
-from dataclasses import dataclass
-from datetime import datetime
 from typing import Protocol, TypeVar
-from uuid import UUID
 
 from pydantic import BaseModel
 

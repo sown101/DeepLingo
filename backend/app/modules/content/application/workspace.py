@@ -22,6 +22,7 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, StrictInt
 
+from app.kernel.region_ids import region_id
 from app.modules.content.application.library import LearnerLibraryError
 from app.modules.content.application.playback import original_track, owned_ready_video
 from app.modules.content.application.ports import RegionActivityRecorder
@@ -106,6 +107,7 @@ class CurrentRegionQuestions:
     status: CurrentQuestionsStatus
     transcript_id: UUID | None = None
     questions: tuple[RegionQuestion, ...] = ()
+    region_id: str | None = None
 
 
 class VideoWorkspaceView(_Strict):
@@ -255,7 +257,8 @@ class VideoWorkspaceService:
             logger.warning("Region questions read unavailable library_item_id=%s", item_id)
             return CurrentRegionQuestions(status="unavailable", transcript_id=region.transcript_id)
         return CurrentRegionQuestions(status="ready" if questions else "none",
-                                      transcript_id=region.transcript_id, questions=questions)
+                                      transcript_id=region.transcript_id, questions=questions,
+                                      region_id=region_id(region.start_segment_id, region.end_segment_id))
 
     def _admit(self, user, item_id: UUID, transcript_id: UUID, start_id: UUID, end_id: UUID) -> RegionAdmission | None:
         """Ask for this region's preparation. The region itself is already saved either way."""

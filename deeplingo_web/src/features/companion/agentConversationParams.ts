@@ -1,3 +1,17 @@
+import type { CompanionEntry } from "./companionModels";
+
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** The conversation an agent link asks for; a malformed link is refused before anything starts. */
+export function entryFrom(params: URLSearchParams): { entry: CompanionEntry; item: string | null } | null {
+  const entry = params.get("entry") ?? "home";
+  if (entry === "video") {
+    const item = params.get("item") ?? "";
+    return UUID_RE.test(item) ? { entry, item } : null;
+  }
+  return entry === "home" || entry === "review" ? { entry, item: null } : null;
+}
+
 /** Selectors survive moving from Tata's panel to its full conversation. */
 export function agentConversationParams(pathname: string, search: string, segmentId?: string | null, topicId?: string) {
   const current = new URLSearchParams(search);

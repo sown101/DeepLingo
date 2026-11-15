@@ -198,7 +198,7 @@ class _Store:
 
 
 def test_the_adapter_stores_every_kind_under_consent_and_drops_what_is_not_a_closed_code():
-    from app.bootstrap.wiring.realtime import PersonalizationSignals
+    from app.bootstrap.wiring.agent import PersonalizationSignals
     adapter = PersonalizationSignals(AgentSignalsService(consents=_Consents(True), signals=_Store()))
     adapter.record(OWNER, language_code="en", signals=[("topic", "food"), ("goal", "exam"), ("error_type", "articles"),
                                                        ("pace", "slow"), ("turn_length", "short"), ("topic", "Lan")])

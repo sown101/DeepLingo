@@ -2,7 +2,7 @@ import asyncio
 import json
 from types import SimpleNamespace
 from unittest.mock import Mock
-from uuid import UUID, uuid4
+from uuid import uuid4
 
 import pytest
 
@@ -11,7 +11,7 @@ from app.modules.learning.application.selected_targets import SelectedTargetCata
 from app.modules.learning.application.speaking_ports import SpeakingPracticeError
 from app.modules.learning.domain.companion import CompanionEntry
 from tests.learning.test_companion import make_service, OWNER, ITEM_ID, USER
-from tests.learning.test_realtime_companion import service, FakeChannel, auth, start, TranscriptPiece, TurnComplete
+from tests.learning.test_realtime_companion import service, FakeChannel, auth, TranscriptPiece, TurnComplete
 
 
 FIRST, SECOND = uuid4(), uuid4()
@@ -117,14 +117,14 @@ def test_video_context_is_owned_and_keeps_explicit_sense_identities():
 def test_relay_practises_the_words_the_agent_chose_without_writing_followups():
     async def scenario():
         relay = service()
-        relay.companion.target_catalog = Mock()
-        relay.companion.target_catalog.select.return_value = [LearnedItem(str(SECOND), "travel", "vocabulary",
+        relay.setup.target_catalog = Mock()
+        relay.setup.target_catalog.select.return_value = [LearnedItem(str(SECOND), "travel", "vocabulary",
                                                                          None, "selected", ("travel",))]
-        relay.companion.end_conversation = Mock(side_effect=AssertionError("must stay in session"))
-        relay.companion.focus = Mock()
-        relay.companion.focus.choose.return_value = SimpleNamespace(
+        relay.setup.end_conversation = Mock(side_effect=AssertionError("must stay in session"))
+        relay.setup.focus = Mock()
+        relay.setup.focus.choose.return_value = SimpleNamespace(
             title="Travel", topic_id=None,
-            items=relay.companion.target_catalog.select.return_value)
+            items=relay.setup.target_catalog.select.return_value)
         channel = FakeChannel([auth(), ("text", '{"type":"start","entry":"home"}')])
         task = asyncio.create_task(relay.run(channel))
         for _ in range(100):
@@ -137,9 +137,9 @@ def test_relay_practises_the_words_the_agent_chose_without_writing_followups():
         await relay.voice.connection.events_queue.put(TurnComplete())
         await channel.inbound.put(("text", '{"type":"end"}'))
         await asyncio.wait_for(task, 2)
-        relay.companion.target_catalog.select.assert_called_once_with(OWNER, [SECOND], language_code="en",
+        relay.setup.target_catalog.select.assert_called_once_with(OWNER, [SECOND], language_code="en",
                                                                      support_language_code="vi")
-        relay.companion.end_conversation.assert_not_called()
+        relay.setup.end_conversation.assert_not_called()
         ended = next(row for row in channel.json if row["type"] == "ended")
         assert "remembered" not in ended and ended["follow_ups"] == []
     asyncio.run(scenario())
@@ -147,8 +147,8 @@ def test_relay_practises_the_words_the_agent_chose_without_writing_followups():
 
 def test_a_topic_that_is_not_the_learners_is_refused_before_opening_gemini_live():
     relay = service()
-    relay.companion.focus = Mock()
-    relay.companion.focus.choose.side_effect = SpeakingPracticeError(
+    relay.setup.focus = Mock()
+    relay.setup.focus.choose.side_effect = SpeakingPracticeError(
         "not_found", "companion_topic_not_found", "That topic was not found.")
     channel = FakeChannel([auth(), ("text", json.dumps({"type": "start", "entry": "home", "topic_id": str(uuid4())}))])
     asyncio.run(relay.run(channel))

@@ -107,21 +107,3 @@ class ReviewStateRepository(V3Repository):
         result = query.order("due_at").limit(limit).execute()
         return [ReviewState(**row) for row in (result.data or [])]
 
-    def list_available_for_user(
-        self,
-        *,
-        user_id: UUID,
-        due_at: datetime,
-        limit: int = 50,
-    ) -> list[ReviewState]:
-        result = (
-            self.table()
-            .select("*")
-            .eq("user_id", str(user_id))
-            .lte("due_at", due_at.isoformat())
-            .order("concept_id")
-            .order("review_mode")
-            .limit(limit)
-            .execute()
-        )
-        return [ReviewState(**row) for row in (result.data or [])]

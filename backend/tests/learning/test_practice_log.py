@@ -1,9 +1,8 @@
 """M1 S4: the practice log (server-rechecked Dictation, lookups, Shadowing) and the companion's view of it."""
-from datetime import UTC, datetime
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock
-from uuid import UUID, uuid4
+from uuid import uuid4
 
 import pytest
 from fastapi.testclient import TestClient
@@ -29,7 +28,6 @@ from app.modules.learning.domain.practice_log import (
     dictation_summary,
     dictation_tokens,
     is_unspaced,
-    practice_line,
 )
 from app.modules.learning.infrastructure.practice_events import PracticeEventRepository
 from app.platform.rate_limit import SlidingWindowLimiter
@@ -59,10 +57,6 @@ class MemoryEvents:
             return existing, False
         self.rows[event.id] = event
         return event, True
-
-    def recent(self, *, user_id, library_item_id, limit):
-        rows = [row for row in self.rows.values() if row.user_id == user_id and row.library_item_id == library_item_id]
-        return list(reversed(rows))[:limit]
 
 
 def log_service(*, language="en", events=None, video_status="learning_objects_ready"):
@@ -101,16 +95,6 @@ def test_the_summary_keeps_counts_and_a_few_missed_words_never_the_answer():
     assert summary["total"] == 7 and summary["correct"] == 5 and summary["missed"] == ["ended", "a"]
     assert summary["client_reported"] == {"hint_shown": True}
     assert "end up taking" not in str(summary)
-
-
-def test_companion_lines_are_factual_and_only_for_observed_events():
-    event = PracticeEvent(id=uuid4(), user_id=OWNER, library_item_id=ITEM_ID, kind=PracticeKind.DICTATION_CHECKED,
-                          origin=PracticeOrigin.OBSERVED, transcript_id=TRACK_ID, segment_id=SENTENCE.id,
-                          payload={"total": 7, "correct": 5, "missed": ["ended", "a"]})
-    assert practice_line(event, "s2") == "dictation of s2: 5 of 7 right; missed: ended, a"
-    assert practice_line(event, None).startswith("dictation of another part of the video")
-    inferred = PracticeEvent(**{**event.__dict__, "origin": PracticeOrigin.INFERRED})
-    assert practice_line(inferred, "s2") is None
 
 
 # --- Service ---------------------------------------------------------------------------
@@ -186,31 +170,39 @@ def test_a_shadowing_record_never_fails_the_attempt_and_keeps_no_score():
 
 # --- Companion ------------------------------------------------------------------------
 
-def test_the_companion_sees_recent_observed_practice_every_turn_by_region_line():
-    events = MemoryEvents()
-    service = make_service(outputs=(turn_output(), turn_output()), texts=["I could not hear it"])
+def test_the_companion_sees_recent_practice_in_the_region_from_the_learning_log_by_region_line():
+    from tests.learning.test_companion import FakeFacts
+    respond = {"action": "respond", "lookup_word": None, "turn": turn_output()}
+    service = make_service(outputs=(turn_output(), respond), texts=["I could not hear it"])
     reader = Mock()
     reader.for_learner.return_value = REGION
     service.regions = reader
-    service.practice = PracticeLogService(library=Mock(), videos=Mock(), transcripts=Mock(), segments=Mock(),
-                                          events=events)
+    service.facts = FakeFacts()
     first = service.start(USER, CompanionEntry.VIDEO, ITEM_ID)
     assert "<practice>" not in service.model.prompts[0]
-    # The learner opens the suggested Dictation during the conversation.
-    events.record(PracticeEvent(id=uuid4(), user_id=OWNER, library_item_id=ITEM_ID,
-                                kind=PracticeKind.DICTATION_CHECKED, origin=PracticeOrigin.OBSERVED,
-                                transcript_id=TRACK_ID, segment_id=UUID(SEG_B),
-                                payload={"total": 6, "correct": 4, "missed": ["ended", "up"]},
-                                created_at=datetime.now(UTC)))
+    region_id = service.tickets.read(first.session_ticket).region_id
+    assert region_id == f"{REGION.lines[0].segment_id}_{REGION.lines[-1].segment_id}"
+    # The learner opens the suggested Dictation during the conversation; the flow writes one log row.
+    service.facts.region = [{"kind": "dictation", "outcome": "partial", "segment_id": SEG_B,
+                             "detail": {"total": 6, "correct": 4, "missed": ["ended", "up"]}}]
     service.turn(USER, first.session_ticket, speech())
     assert "<practice>\n- dictation of s2: 4 of 6 right; missed: ended, up\n</practice>" in service.model.prompts[1]
     assert "never score it" in service.model.prompts[1]
+    assert ("region_activity", OWNER, region_id) in service.facts.calls
 
 
-def test_a_practice_log_failure_never_fails_a_companion_turn():
+def test_a_learning_log_failure_never_fails_a_companion_turn():
+    from tests.learning.test_companion import FakeFacts
+
+    class Broken(FakeFacts):
+        def region_activity(self, *args, **kwargs):
+            raise RuntimeError("database unavailable")
+
     service = make_service()
-    service.practice = Mock()
-    service.practice.recent.side_effect = RuntimeError("database unavailable")
+    reader = Mock()
+    reader.for_learner.return_value = REGION
+    service.regions = reader
+    service.facts = Broken()
     assert service.start(USER, CompanionEntry.VIDEO, ITEM_ID).reply
     assert "<practice>" not in service.model.prompts[0]
 
@@ -256,17 +248,17 @@ def _row(**overrides):
     return row
 
 
-def test_the_repository_purges_expired_rows_and_reconciles_duplicate_ids():
+def test_the_repository_reconciles_duplicate_ids_and_never_purges():
     event = PracticeEvent(id=uuid4(), user_id=OWNER, library_item_id=ITEM_ID, kind=PracticeKind.DICTATION_CHECKED,
                           origin=PracticeOrigin.OBSERVED, transcript_id=TRACK_ID, segment_id=SENTENCE.id)
     duplicate = type("APIError", (Exception,), {"code": "23505"})("duplicate key value")
-    same = _Table(data=[[], [_row(id=str(event.id))]], fail_insert=duplicate)
+    same = _Table(data=[[_row(id=str(event.id))]], fail_insert=duplicate)
     repo = PracticeEventRepository(SimpleNamespace(table=lambda name: same))
     repo.table = lambda: same
     stored, created = repo.record(event)
     assert not created and stored.id == event.id
-    assert any(call[0] == "lte" and call[1][0] == "expires_at" for call in same.calls)  # lazy purge first
-    other = _Table(data=[[], [_row(id=str(event.id), user_id=str(OTHER))]], fail_insert=duplicate)
+    assert not any(call[0] in ("lte", "gt") and call[1][0] == "expires_at" for call in same.calls)  # kept, not purged
+    other = _Table(data=[[_row(id=str(event.id), user_id=str(OTHER))]], fail_insert=duplicate)
     repo.table = lambda: other
     with pytest.raises(PracticeEventConflict):
         repo.record(event)

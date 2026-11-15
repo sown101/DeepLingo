@@ -49,21 +49,35 @@ async function shot(page: Page, name: string) {
 }
 const noOverflow = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth);
 
-const GRAMMAR_QUESTION = { id: "zh.hsk1.le.1", grammar_key: "zh.hsk1.le", prompt: "我吃___饭。", options: ["了", "的", "得", "地"].map((text, n) => ({ id: `o${n}`, text })) };
+const GRAMMAR_EXERCISE = { id: "zh.hsk1.le.1", grammar_key: "zh.hsk1.le", type: "choice", prompt: "我吃___饭。", options: ["了", "的", "得", "地"].map((text, n) => ({ id: `o${n}`, text })) };
+const point = (key: string, title: string, topic_key: string, correct: number, wrong: number, lesson: unknown = null) => ({
+  key, title, topic_key, lesson, exercise_count: 4, attempts: correct + wrong, correct_count: correct, incorrect_count: wrong,
+  lesson_learned_at: null, last_correct_at: null });
 const GRAMMAR = {
-  language: "zh", support_language: "vi", levels: ["HSK1", "HSK2", "HSK3"], bank_hash: "b".repeat(64),
+  language_code: "zh", support_language: "vi", levels: ["HSK1", "HSK2", "HSK3"], level: "HSK1",
   topics: [{ key: "particles", title: "Trợ từ" }, { key: "questions", title: "Câu hỏi" }],
   points: [
-    { key: "zh.hsk1.le", title: "了 chỉ hành động đã xong", topic_key: "particles", correct_count: 4, incorrect_count: 1,
-      lesson: { summary: "了 đặt sau động từ để nói hành động đã hoàn thành.", rules: ["Động từ + 了 + tân ngữ", "Phủ định dùng 没 và bỏ 了"],
-        examples: [{ text: "我吃了饭。", meaning: "Tôi ăn cơm rồi." }], mistakes: [{ wrong: "我没吃了饭。", right: "我没吃饭。", why: "没 không đi với 了." }] } },
-    { key: "zh.hsk1.de", title: "的 nối định ngữ", topic_key: "particles", correct_count: 1, incorrect_count: 2 },
-    { key: "zh.hsk1.ma", title: "吗 cuối câu hỏi có/không", topic_key: "questions", correct_count: 0, incorrect_count: 0 },
-    { key: "zh.hsk1.ne", title: "呢 hỏi lại", topic_key: "questions", correct_count: 0, incorrect_count: 0 },
-    { key: "zh.hsk1.shenme", title: "什么 hỏi cái gì", topic_key: "questions", correct_count: 0, incorrect_count: 0 },
-  ], questions: [],
+    point("zh.hsk1.le", "了 chỉ hành động đã xong", "particles", 4, 1, { summary: "了 đặt sau động từ để nói hành động đã hoàn thành.",
+      rules: ["Động từ + 了 + tân ngữ", "Phủ định dùng 没 và bỏ 了"], examples: [{ text: "我吃了饭。", meaning: "Tôi ăn cơm rồi." }],
+      mistakes: [{ wrong: "我没吃了饭。", right: "我没吃饭。", why: "没 không đi với 了." }] }),
+    point("zh.hsk1.de", "的 nối định ngữ", "particles", 1, 2),
+    point("zh.hsk1.ma", "吗 cuối câu hỏi có/không", "questions", 0, 0),
+    point("zh.hsk1.ne", "呢 hỏi lại", "questions", 0, 0),
+    point("zh.hsk1.shenme", "什么 hỏi cái gì", "questions", 0, 0),
+  ],
+  redo: [{ request_id: "r-1", grammar_key: "zh.hsk1.de", title: "的 nối định ngữ", level: "HSK1", reason: "Nói sai 的", created_at: "2026-11-14T00:00:00Z" }],
 };
-
+// The review engine builds each card's exercise on the server from the chosen types, taken in turn.
+function dueCard(word: (typeof allWords)[number], type: string) {
+  const exercise = type === "match"
+    ? { type: "match", prompt: { text: word.text, reading: word.reading, meaning: word.gloss } }
+    : type === "order"
+      ? { type: "order", prompt: { kind: "characters", parts: [...word.text].reverse(), meaning: word.gloss } }
+      : type === "writing"
+        ? { type: "writing", prompt: { script: "letters", length: word.text.length, meaning: word.gloss } }
+        : { type: "choice", prompt: { text: word.text, reading: word.reading, sentence: null, options: [word.gloss, "cà phê", "máy bay"].filter((item, index, all) => all.indexOf(item) === index) } };
+  return { concept_id: word.concept_id, text: word.text, reading: word.reading, is_new: false, due_at: "2026-01-01T00:00:00Z", exercise };
+}
 let unexpected: string[] = [];
 test.afterEach(() => { expect(unexpected).toEqual([]); });
 
@@ -90,9 +104,22 @@ async function fixture(page: Page) {
       if (path === `${API}/language-profile`) return json({ learning_language: "zh", support_language: "vi", declared_level: "HSK3", is_complete: true });
       if (path === `${API}/lists`) return json(shelf);
       if (path === `${API}/word-sets`) return json([{ key: "hsk-1", language_code: "zh", name: "HSK 1", word_count: 150 }, { key: "oxford-a1", language_code: "en", name: "Oxford A1", word_count: 900 }]);
-      if (path === `${API}/grammar-review`) return json(url.searchParams.get("grammar_key") ? { ...GRAMMAR, questions: [GRAMMAR_QUESTION] } : GRAMMAR);
+      if (path === `${API}/grammar/zh`) return json(GRAMMAR);
+      if (path === `${API}/grammar/zh/exercises`) return json({ language_code: "zh", grammar_key: url.searchParams.get("grammar_key"), exercises: [GRAMMAR_EXERCISE] });
       if (path === `${API}/quick-review/skips`) return json({ concept_ids: [], words: [] });
-      if (path === `${API}/quick-review/sessions`) return json({ detail: { code: "quick_review_empty" } }, 409);
+      if (path === `${API}/review/decks`) return json({ decks: [{ language_code: "zh", due_count: 4, new_count: 0, total_count: chinese.length },
+        { language_code: "en", due_count: 4, new_count: 0, total_count: english.length }] });
+      if (path.startsWith(`${API}/review/`) && path.endsWith("/due")) {
+        const chosen = (url.searchParams.getAll("concept_ids"));
+        const words = (chosen.length ? allWords.filter(word => chosen.includes(word.concept_id)) : chinese.slice(0, 4)).slice(0, 5);
+        const types = (url.searchParams.get("types") ?? "choice").split(",");
+        return json({ language_code: path.split("/").at(-2), due_count: 4, new_count: 0, cards: words.map((word, index) => dueCard(word, types[index % types.length])) });
+      }
+      if (method === "POST" && path === `${API}/review/answers`) {
+        const sent = route.request().postDataJSON();
+        return json({ client_event_id: sent.client_event_id, concept_id: sent.concept_id, exercise_type: sent.exercise_type, outcome: "correct",
+          correct: true, grade: "good", scheduled: true, next_review_at: "2026-12-01T00:00:00Z", expected: "", duplicate: false });
+      }
       if (path === `${API}/dictionary/search`) return json([{ entry_id: "e1", headword: "harbour", level: null, senses: [{ sense_id: "s1", text: "a place for ships", part_of_speech: "noun", reading: null, example: null, meaning: "bến cảng" }] }]);
       if (method === "POST" && path === `${API}/words`) return json({ ...english[0], concept_id: "99999999-9999-4999-8999-999999999999", text: "harbour" });
       if (path === `${API}/words`) return json({ words: chinese, summary: null });
@@ -100,6 +127,7 @@ async function fixture(page: Page) {
         const zh = allWords.find(word => word.concept_id === id)?.language_code === "zh";
         return json({ concept_id: id, examples: zh ? [{ id: `example-${id}`, text: EXAMPLE, source_kind: "corpus", ai_generated: false, source_name: "Sentence collection", license_name: "CC BY", author: "A contributor", translation: "Mỗi ngày tôi học tiếng Trung." }] : [] });
       }
+      if (path.endsWith("/pronunciation") && method === "GET") return json({ concept_id: id, latest: null });
       if (path.endsWith("/details")) {
         const word = allWords.find(item => item.concept_id === id);
         const zh = word?.language_code === "zh";
@@ -134,17 +162,20 @@ for (const width of [390, 1440]) {
     await expect(page.locator(".shelf-group").first().getByRole("heading", { level: 2 })).toContainText("中文");
     await expect(page.locator(".shelf-group").first().locator(".notebook-tile")).toHaveCount(2);
     await expect(page.getByRole("link", { name: "HSK 3" }).first()).toHaveAttribute("href", `/words/lists/${HSK}`);
-    await expect(page.getByRole("link", { name: /^All words/ })).toContainText(`${chinese.length} words`);
+    // Owner decision 2026-11-14: no All words entry.
+    await expect(page.getByRole("link", { name: /^All words/ })).toHaveCount(0);
     expect(await noOverflow(page)).toBe(true);
     expect(writes).toEqual([]);
     await shot(page, `shelf-${width}`);
   });
 }
 
-test("Review now opens the setup sheet on the due words and starts only those", async ({ page }) => {
+test("Review now opens the setup sheet on the due words and starts only those; each deck shows what is due", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   const { writes } = await fixture(page);
   await page.goto("/words/lists");
+  await expect(page.getByRole("link", { name: "Review 中文: 4 due, 0 new" })).toHaveAttribute("href", "/review/zh");
+  await expect(page.getByRole("link", { name: "Review English: 4 due, 0 new" })).toHaveAttribute("href", "/review/en");
   const due = page.getByRole("button", { name: /^Review now 4 words/ });
   await due.click();
   const sheet = page.getByRole("dialog", { name: "Review settings" });
@@ -153,7 +184,9 @@ test("Review now opens the setup sheet on the due words and starts only those", 
   expect(writes).toEqual([]);
   await shot(page, "shelf-review-now-sheet");
   await sheet.getByRole("button", { name: "Start", exact: true }).click();
-  await expect(page).toHaveURL(/\/review\/quick\?mode=review(&concept_ids=[0-9a-f-]+){4}$/);
+  await expect(page).toHaveURL(/\/review\/zh\?types=choice&concepts=([0-9a-f-]+(%2C)?){4}&back=%2Fwords%2Flists$/);
+  await expect(page.locator(".st-progress")).toContainText("1/4");
+  expect(writes).toEqual([]);
 });
 
 for (const width of [390, 1440]) {
@@ -191,8 +224,9 @@ test("the review setup sheet closes without writing and Start opens the notebook
   expect(writes).toEqual([]);
   await review.click();
   await sheet.getByRole("button", { name: "Start", exact: true }).click();
-  await expect(page).toHaveURL(new RegExp(`/review/quick\\?mode=review&group_id=${HSK}(&concept_ids=[0-9a-f-]+){5}$`));
-  await expect.poll(() => writes).toContain("POST /quick-review/sessions");
+  await expect(page).toHaveURL(new RegExp(`/review/zh\\?types=choice&concepts=([0-9a-f-]+(%2C)?){5}&back=%2Fwords%2Flists%2F${HSK}$`));
+  await expect(page.locator(".st-progress")).toContainText("1/5");
+  expect(writes).toEqual([]);
 });
 
 test("a notebook can be searched without tone marks, sorted and shown without meanings", async ({ page }) => {
@@ -209,7 +243,8 @@ test("a notebook can be searched without tone marks, sorted and shown without me
   }
   await page.goto(`/words/lists/${GROUP}`);
   await expect(tiles).toHaveCount(english.length);
-  await expect(page.locator(".nbp-study").getByRole("link", { name: "Writing" })).toHaveCount(0);
+  // Writing is for every language (restructure phase 2): an English word is written after hearing it.
+  await expect(page.locator(".nbp-study").getByRole("link", { name: "Writing" })).toHaveCount(1);
   await search.fill("dat cho");
   await expect(tiles).toHaveCount(1);
   await expect(tiles.first()).toContainText("reservation");
@@ -379,7 +414,7 @@ test("a flashcard flips, saves a Can use mark and a Memory rating, then shows th
 test("on a phone the Tata bar shrinks while scrolling down and returns on the way up", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 500 });
   await fixture(page);
-  await page.goto("/words");
+  await page.goto(`/words/lists/${HSK}`);
   await expect(page.locator(".nbp-word")).toHaveCount(chinese.length);
   const bar = page.locator(".agent-launcher");
   const width = async () => (await bar.boundingBox())!.width;
@@ -416,28 +451,42 @@ for (const width of [390, 1440]) {
     await expect(page.getByRole("heading", { name: "Writing practice" })).toBeVisible();
     await expect(page.locator(".st-wr-writer svg")).toBeAttached();
     await expect(page.getByRole("alert")).toHaveCount(0);
+    expect(await noOverflow(page)).toBe(true);
     expect(writes).toEqual([]);
     await shot(page, `writing-${width}`);
   });
 
-  test(`screenshot of the practice screen, ${width}px`, async ({ page }) => {
+  test(`a review mixes the chosen types and the server grades each answer, ${width}px`, async ({ page }) => {
     await page.setViewportSize({ width, height: 900 });
-    const { writes } = await fixture(page);
+    const { writes, bodies } = await fixture(page);
     await page.goto(`/words/lists/${HSK}`);
     await page.locator(".nbp-study").getByRole("button", { name: "Review" }).click();
     const sheet = page.getByRole("dialog", { name: "Review settings" });
-    await sheet.getByRole("button", { name: "Multiple choice" }).click();
-    await sheet.getByRole("button", { name: "Match pairs" }).click();
-    await sheet.getByRole("button", { name: "Write the word" }).click();
+    await sheet.getByRole("button", { name: "Select all" }).click();
+    await sheet.getByRole("button", { name: "Order the sentence" }).click();
     await sheet.getByRole("button", { name: "Start", exact: true }).click();
-    await expect(page).toHaveURL(`/notebook/${HSK}/practice`);
-    await expect(page.locator(".st-card")).toBeVisible();
-    await expect(page.locator(".st-progress")).toContainText("1/");
-    expect(writes).toEqual([]);
-    await shot(page, `practice-${width}`);
+    await expect(page).toHaveURL(/\/review\/zh\?types=choice%2Corder&/);
+    await expect(page.locator(".st-progress")).toContainText("1/5");
+    await page.locator(".st-ans-col").getByRole("button", { name: "học tập" }).click();
+    await expect(page.locator(".st-fb.good")).toContainText("Correct");
+    expect(await noOverflow(page)).toBe(true);
+    await shot(page, `review-choice-${width}`);
+    await page.getByRole("button", { name: "Continue" }).click();
+    // Multiple choice asks the meaning and, by listening, the word; Order comes third in turn.
+    await expect(page.locator(".st-progress")).toContainText("2/5");
+    await page.locator(".st-ans-col").getByRole("button", { name: "tiếng Trung" }).click();
+    await page.getByRole("button", { name: "Continue" }).click();
+    await expect(page.getByText("Put the characters in order")).toBeVisible();
+    for (const part of ["朋", "友"]) await page.getByTestId("order-bank").getByRole("button", { name: part }).click();
+    await page.getByRole("button", { name: "Check" }).click();
+    await expect(page.locator(".st-fb.good")).toBeVisible();
+    await shot(page, `review-order-${width}`);
+    expect(writes).toEqual(["POST /review/answers", "POST /review/answers", "POST /review/answers"]);
+    expect(bodies[0]).toMatchObject({ concept_id: chinese[0].concept_id, exercise_type: "choice", answer: { option: "học tập" } });
+    expect(bodies[1]).toMatchObject({ concept_id: chinese[1].concept_id, exercise_type: "choice", answer: { option: "tiếng Trung" } });
+    expect(bodies[2]).toMatchObject({ concept_id: chinese[2].concept_id, exercise_type: "order", answer: { text: "朋友" } });
   });
 }
-
 for (const width of [1440, 390]) {
   test(`grammar opens inside the notebook area and practises there, ${width}px`, async ({ page }) => {
     await page.setViewportSize({ width, height: 900 });
@@ -456,6 +505,8 @@ for (const width of [1440, 390]) {
     await page.getByRole("button", { name: "Practise this point" }).click();
     await expect(page.getByText("我吃___饭。")).toBeVisible();
     await expect(page).toHaveURL(/\/words\/lists$/);
+    await page.getByRole("button", { name: "Back to grammar points" }).click();
+    await expect(page.getByRole("region", { name: "To redo" })).toContainText("Nói sai 的");
     await shot(page, `grammar-practice-${width}`);
   });
 }

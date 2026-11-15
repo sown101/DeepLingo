@@ -5,7 +5,6 @@ from app.modules.content.application.language_catalog import LanguageCatalogServ
 from app.platform.supabase import supabase, supabase_service
 from app.modules.content.infrastructure.repositories.languages import LanguageRepository
 from fastapi import HTTPException, status
-from app.modules.content.domain.catalog import Video
 from app.modules.content.application.ingestion import ContentIngestionService
 from app.modules.content.infrastructure.repositories.transcript_segments import (
     TranscriptSegmentRepository,
@@ -124,6 +123,18 @@ def get_transcript_parts_service():
         transcripts=VideoTranscriptRepository(supabase_service), segments=TranscriptSegmentRepository(supabase_service),
         preferences=UserLanguagePreferenceRepository(supabase_service), cache=TranscriptPartsCache(supabase_service),
         provider=OpenAICompatibleLLMProvider(),
+    )
+
+
+def get_segment_translation_service():
+    from app.modules.content.application.segment_translation import SegmentTranslationService
+    if supabase_service is None:
+        raise HTTPException(503, "Video service is temporarily unavailable.")
+    return SegmentTranslationService(
+        library=LearnerVideoRepository(supabase_service), videos=VideoRepository(supabase_service),
+        transcripts=VideoTranscriptRepository(supabase_service), segments=TranscriptSegmentRepository(supabase_service),
+        preferences=UserLanguagePreferenceRepository(supabase_service),
+        translations=SegmentTranslationRepository(supabase_service), provider=OpenAICompatibleLLMProvider(),
     )
 
 

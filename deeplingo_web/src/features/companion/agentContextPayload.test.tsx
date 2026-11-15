@@ -55,9 +55,19 @@ it("sends the expanded video sentence in the full-page Live start message", asyn
   expect(message).toMatchObject({ entry: "video", library_item_id: VIDEO, segment_id: SEGMENT });
 });
 
-it("sends the expanded sentence to the recorded-turn API as well", async () => {
-  const start = mount(`/agent?mode=conversation&entry=video&item=${VIDEO}&segment=${SEGMENT}`);
+it("continues the same video conversation as typed or recorded turns when live voice fails", async () => {
+  const start = mount(`/agent?entry=video&item=${VIDEO}&segment=${SEGMENT}`);
+  await userEvent.click(await screen.findByRole("button", { name: "Start talking" }));
+  act(() => { Socket.last.onclose?.({ code: 1011 }); });
+  await userEvent.click(await screen.findByRole("button", { name: "Type or record instead" }));
   await waitFor(() => expect(start).toHaveBeenCalledWith("video", VIDEO, { segment_id: SEGMENT }));
+});
+
+it("has no separate conversation mode: an old mode=conversation link opens the voice screen", async () => {
+  const start = mount(`/agent?mode=conversation&entry=video&item=${VIDEO}`);
+  await waitFor(() => expect(document.body.textContent).toMatch(/Start talking|Connecting to Tata|Listening/));
+  expect(start).not.toHaveBeenCalled();
+  expect(screen.queryByRole("textbox", { name: "Type your answer" })).toBeNull();
 });
 
 it("keeps a newly selected notebook when switching the panel to recorded turns", async () => {

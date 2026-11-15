@@ -119,20 +119,13 @@ class Settings(BaseSettings):
     COMPANION_MODEL: str = ""
     COMPANION_TTS_PROVIDER: Literal["", "azure"] = "azure"
     COMPANION_TTS_RATE: str = Field(default="-15%", pattern=r"^[+-]\d{1,2}%$")
-    # One read-only dictionary lookup per turn (`lookup_word`). On by default since 2026-11-05, so Live
-    # never offers the model a lookup_word tool the server cannot answer.
-    COMPANION_AGENT_TOOLS: bool = True
-    # A short server-built learner profile (counts and closed codes only) added to each turn's prompt. Off by default.
-    COMPANION_PROFILE_BRIEF: bool = False
-    # In realtime "why?", the agent may name an approved grammar lesson and the app shows that lesson. Off by default.
-    COMPANION_GRAMMAR_LESSONS: bool = False
-    # Realtime voice (Gemini Live on Vertex AI, ADC only), off by default and limited to the
-    # listed learner IDs (comma-separated UUIDs). Refused outside development and test.
-    # L2 extraction needs the forward migration and a separate non-persistent Redis instance.
-    COMPANION_SESSION_EVENTS_ENABLED: bool = False
+    # The agent's channels (comma-separated): "text" (turn-based, /learner/me/companion/*) and "voice" (Gemini Live
+    # on Vertex AI, ADC only). Voice is refused outside development and test and limited to the listed learner IDs
+    # (comma-separated UUIDs). The agent's behaviour (profile brief, approved grammar points, tools) has no switches.
+    AGENT_CHANNELS: str = Field(default="text", pattern=r"^\s*(text|voice)(\s*,\s*(text|voice))*\s*$")
+    # Post-session word-use extraction runs when this separate non-persistent Redis instance is configured.
     COMPANION_SESSION_TEXT_REDIS_URL: str = ""
     COMPANION_SESSION_EVENTS_MODEL: str = ""
-    COMPANION_REALTIME_ENABLED: bool = False
     COMPANION_REALTIME_ALLOWED_USERS: str = ""
     COMPANION_REALTIME_PROJECT: str = ""
     COMPANION_REALTIME_REGION: str = Field(default="us-central1", pattern=r"^[a-z0-9]+(-[a-z0-9]+)*$")

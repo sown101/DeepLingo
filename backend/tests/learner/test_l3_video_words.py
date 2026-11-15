@@ -2,7 +2,7 @@
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock
-from uuid import UUID, uuid4
+from uuid import uuid4
 
 import pytest
 from fastapi.testclient import TestClient
@@ -10,11 +10,10 @@ from fastapi.testclient import TestClient
 from app.bootstrap.wiring.identity import get_jwt_verifier
 from app.bootstrap.wiring.learner import get_my_words_service
 from app.main import app
-from app.modules.identity.contracts import CurrentUser
 from app.modules.learner.application.my_words import MyWordsError, SaveFromDictionary, SaveFromLookup, SaveFromOccurrence
 from app.modules.learner.infrastructure.data_export import LearnerOwnDataSection
 from app.modules.learner.infrastructure.video_words import VideoWordRepository
-from tests.learner.test_my_words import USER, ITEM, concept, me, service
+from tests.learner.test_my_words import USER, ITEM, me, service
 from tests.learner.test_data_export import FakeClient
 
 

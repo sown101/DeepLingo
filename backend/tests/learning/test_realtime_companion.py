@@ -10,17 +10,17 @@ from uuid import uuid4
 import pytest
 from fastapi.testclient import TestClient
 
-from app.bootstrap.wiring.realtime import get_realtime_companion_service
+from app.bootstrap.wiring.agent import get_voice_agent_service
 from app.main import app
-from app.modules.learning.application import realtime as realtime_module
+from app.modules.learning.application.agent import voice as realtime_module
 from app.modules.identity.contracts import CurrentUser
-from app.modules.learning.application.companion_ports import DictionarySense, DictionaryWord
-from app.modules.learning.application.realtime import (
+from app.modules.learning.application.agent.ports import DictionarySense, DictionaryWord
+from app.modules.learning.application.agent.voice import (
     AudioOut,
     Interrupted,
-    RealtimeCompanionService,
+    VoiceChannel,
     RealtimeGate,
-    RealtimePolicy,
+    VoicePolicy,
     RealtimeUnavailable,
     ToolCall,
     TranscriptPiece,
@@ -175,10 +175,10 @@ class GrantedConsent:
 
 def service(*, voice=_DEFAULT, enabled=True, allowed=(OWNER,), limits=None):
     limits = limits or RealtimeLimits()
-    return RealtimeCompanionService(
-        companion=make_service(), voice=FakeVoice() if voice is _DEFAULT else voice,
+    return VoiceChannel(
+        setup=make_service(), voice=FakeVoice() if voice is _DEFAULT else voice,
         gate=RealtimeGate(limits), verifier=FakeVerifier(), consent=GrantedConsent(),
-        policy=RealtimePolicy(enabled=enabled, allowed_user_ids=frozenset(allowed), limits=limits))
+        policy=VoicePolicy(enabled=enabled, allowed_user_ids=frozenset(allowed), limits=limits))
 
 
 def auth(token=TOKEN):
@@ -243,9 +243,8 @@ def test_a_conversation_relays_audio_and_transcripts_and_ends_with_follow_ups():
     relay = service(voice=voice)
     channel = FakeChannel([auth(), start(day="2026-10-17")])
     ended = []
-    relay.companion.end_conversation = lambda user, prepared, history, day: (
-        ended.append((user.id, [(m.role, m.text) for m in history], day)) or
-        type("Finish", (), {"follow_ups": []})())
+    relay.setup.end_conversation = lambda user, prepared, history, day: (
+        ended.append((user.id, [(m.role, m.text) for m in history], day)) or [])
 
     async def scenario():
         task = asyncio.create_task(relay.run(channel))
@@ -320,7 +319,7 @@ def test_the_provider_closing_ends_the_session():
 
 def test_websocket_route_speaks_the_protocol():
     relay = service()
-    app.dependency_overrides[get_realtime_companion_service] = lambda: relay
+    app.dependency_overrides[get_voice_agent_service] = lambda: relay
     try:
         with TestClient(app).websocket_connect("/api/v1/v3/learner/me/companion/realtime") as socket:
             socket.send_text(json.dumps({"type": "auth", "token": TOKEN}))
@@ -373,7 +372,7 @@ class FakeLookup:
 def test_functions_are_validated_before_the_learner_sees_them():
     voice = FakeVoice()
     relay = service(voice=voice)
-    relay.companion.word_lookup = FakeLookup()
+    relay.setup.word_lookup = FakeLookup()
     channel = FakeChannel([auth(), start()])
 
     async def scenario():
@@ -405,7 +404,7 @@ def test_functions_are_validated_before_the_learner_sees_them():
     assert [message["type"] for message in events] == ["correction", "hint", "looked_up"]
     assert events[0]["quote"] == "I go" and [item["text"] for item in events[1]["items"]] == ["fly", "airport"]
     assert events[2]["entries"][0]["source_license"] == "CC BY-SA 4.0"
-    assert relay.companion.word_lookup.calls == [("market", "en")]
+    assert relay.setup.word_lookup.calls == [("market", "en")]
 
 
 def test_help_asks_the_model_for_a_hint_and_markdown_never_reaches_the_learner():
@@ -469,33 +468,45 @@ def test_a_revoked_consent_stops_scoring_the_turn_in_progress(monkeypatch):
 
 
 def test_a_slow_dictionary_does_not_hold_up_the_conversation(monkeypatch):
-    monkeypatch.setattr(realtime_module, "LOOKUP_TIMEOUT_S", 0.05)
+    from app.modules.learning.application.agent import tools as tools_module
+    monkeypatch.setattr(tools_module, "LOOKUP_TIMEOUT_S", 0.05)
     relay = service()
-    relay.companion.word_lookup = SimpleNamespace(lookup=lambda word, *, language_code: time.sleep(1) or [])
-    session = SimpleNamespace(prepared=SimpleNamespace(ticket=SimpleNamespace(items=[], language_code="en")))
-    channel = FakeChannel([])
+    relay.setup.word_lookup = SimpleNamespace(lookup=lambda word, *, language_code: time.sleep(1) or [])
+    session = _tool_session()
+    session.learner_turn = ["what does market mean"]
 
     async def scenario():
         began = time.monotonic()
-        response = await relay._lookup(channel, session, "market", "what does market mean")
-        return response, time.monotonic() - began
+        result = await relay.tools.call(session, "lookup_word", {"word": "market"})
+        return result.response, time.monotonic() - began
 
     response, took = run(scenario())
     assert response == {"found": False} and took < 0.5
 
 
 def _tool_session():
-    ticket = SimpleNamespace(items=[], language_code="en", support_language_code="vi")
-    return SimpleNamespace(user=CurrentUser(id=OWNER), day=None, tasks_shown=False, learner_turn=[], history=[],
-                           prepared=SimpleNamespace(ticket=ticket))
+    from app.modules.learning.application.agent.session import AgentSession
+    ticket = SimpleNamespace(items=[], language_code="en", support_language_code="vi", scenario_id=None,
+                             region_lines=(), excerpt=None, region_id=None)
+    return AgentSession(user=CurrentUser(id=OWNER), prepared=SimpleNamespace(ticket=ticket))
+
+
+def handle(relay, channel, session, call):
+    """One function call as the relay handles it: events to the learner, the response to the model."""
+    async def scenario():
+        result = await relay.tools.call(session, call.name, call.args)
+        for event in result.events:
+            await channel.send_json(event)
+        return result.response
+    return run(scenario())
 
 
 def test_the_agent_shows_todays_tasks_once():
     relay = service()
     relay.tasks = lambda user, day: [{"kind": "review"}]
     session, channel = _tool_session(), FakeChannel([])
-    first = run(relay._handle_tool(channel, session, ToolCall("1", "show_tasks", {})))
-    second = run(relay._handle_tool(channel, session, ToolCall("2", "show_tasks", {})))
+    first = handle(relay, channel, session, ToolCall("1", "show_tasks", {}))
+    second = handle(relay, channel, session, ToolCall("2", "show_tasks", {}))
     assert first == {"shown": True, "tasks": ["review"]} and second == {"shown": False}
     assert channel.json == [{"type": "tasks", "items": [{"kind": "review"}]}]
 
@@ -503,16 +514,115 @@ def test_the_agent_shows_todays_tasks_once():
 def test_a_roleplay_starts_inside_the_conversation_and_unknown_ones_do_not():
     relay = service()
     session, channel = _tool_session(), FakeChannel([])
-    started = run(relay._handle_tool(channel, session, ToolCall("1", "start_roleplay", {"scenario": "hotel"})))
+    started = handle(relay, channel, session, ToolCall("1", "start_roleplay", {"scenario": "hotel"}))
     assert started["started"] is True and "ROLEPLAY" in started["instruction"]
-    assert channel.json[0]["type"] == "roleplay"
-    refused = run(relay._handle_tool(channel, session, ToolCall("2", "start_roleplay", {"scenario": "nope"})))
+    assert channel.json[0]["type"] == "roleplay" and session.mode == "roleplay"
+    refused = handle(relay, channel, session, ToolCall("2", "start_roleplay", {"scenario": "nope"}))
     assert refused == {"started": False} and len(channel.json) == 1
 
 
 def test_only_known_activities_are_offered():
     relay = service()
     session, channel = _tool_session(), FakeChannel([])
-    assert run(relay._handle_tool(channel, session, ToolCall("1", "offer_activity", {"kind": "grammar"}))) == {"shown": True}
-    assert run(relay._handle_tool(channel, session, ToolCall("2", "offer_activity", {"kind": "payments"}))) == {"shown": False}
+    assert handle(relay, channel, session, ToolCall("1", "offer_activity", {"kind": "grammar"})) == {"shown": True}
+    assert handle(relay, channel, session, ToolCall("2", "offer_activity", {"kind": "payments"})) == {"shown": False}
     assert channel.json == [{"type": "offer", "kind": "grammar"}]
+
+
+# --- Provider markers are not speech ----------------------------------------------------------
+
+@pytest.mark.parametrize("raw, shown", [
+    ("<no speech>{pause}", ""), ("<noise>", ""), ("  {pause} ", ""), ("[Silence]", ""),
+    ("Hello <noise> there", "Hello  there"), ("I like it.", "I like it."), ("3 < 5 and 7 > 4", "3 < 5 and 7 > 4"),
+])
+def test_provider_markers_never_become_text(raw, shown):
+    assert clean_transcript(raw) == shown
+
+
+def test_a_silence_marker_makes_no_line_and_no_turn_even_when_it_arrives_in_pieces():
+    voice = FakeVoice()
+    relay = service(voice=voice)
+    channel = FakeChannel([auth(), start()])
+
+    async def scenario():
+        task = asyncio.create_task(relay.run(channel))
+        await asyncio.sleep(0.05)
+        for event in (TranscriptPiece("companion", "<no speech>{pause}"), TranscriptPiece("learner", "<noi"),
+                      TranscriptPiece("learner", "se>"), TranscriptPiece("companion", "<no sp"),
+                      TranscriptPiece("companion", "eech>{pause}"), TurnComplete(),
+                      TranscriptPiece("learner", "I like it."), TurnComplete()):
+            await voice.connection.events_queue.put(event)
+        await asyncio.sleep(0.05)
+        await channel.inbound.put(("text", '{"type": "end"}'))
+        await task
+
+    run(scenario())
+    assert [(m["role"], m["text"]) for m in channel.json if m["type"] == "transcript"] == [("learner", "I like it.")]
+    assert channel.json[-1]["summary"]["spoken_turns"] == 1
+
+
+# --- Opening without a topic: the agent asks and offers choices, it picks nothing ----------------
+
+def home(**extra):
+    return ("text", json.dumps({"type": "start", "entry": "home", **extra}))
+
+
+def open_session(inbound_after=(), *, start_message=None, voice=None):
+    voice = voice or FakeVoice()
+    relay = service(voice=voice)
+    channel = FakeChannel([auth(), start_message or home()])
+
+    async def scenario():
+        task = asyncio.create_task(relay.run(channel))
+        await asyncio.sleep(0.05)
+        for message in inbound_after:
+            await channel.inbound.put(("text", json.dumps(message)))
+            await asyncio.sleep(0.02)
+        await channel.inbound.put(("text", '{"type": "end"}'))
+        await task
+
+    run(scenario())
+    return voice, channel
+
+
+def test_opening_from_home_asks_what_the_learner_wants_and_offers_choices():
+    voice, channel = open_session()
+    instruction = voice.opened[0][1]
+    assert "has not chosen what to talk about" in instruction and "Do not pick a topic" in instruction
+    assert "Start from this topic" not in instruction and "show_tasks" not in instruction
+    ready, choices = channel.json[0], channel.json[1]
+    assert ready["type"] == "ready" and ready["mode"] == "open"
+    assert choices["type"] == "choices" and {"roleplay", "free"} <= {item["id"] for item in choices["items"]}
+
+
+def test_a_video_topic_or_roleplay_start_is_not_an_open_start():
+    voice, channel = open_session()
+    assert "choices" in channel.types()
+    voice, channel = open_session(start_message=start())
+    assert "choices" not in channel.types() and "has not chosen" not in voice.opened[0][1]
+
+
+def test_tapping_a_choice_cues_the_agent_once_and_an_unknown_choice_does_nothing():
+    voice, channel = open_session([{"type": "choose", "id": "bogus"}, {"type": "choose", "id": "free"},
+                                   {"type": "choose", "id": "roleplay"}])
+    assert len(voice.connection.texts) == 1 and "do not pick one" in voice.connection.texts[0]
+
+
+def test_nothing_is_hinted_while_the_learner_has_not_chosen(monkeypatch):
+    monkeypatch.setattr(realtime_module, "SCAFFOLD_TICK_S", 0.01)
+    voice = FakeVoice()
+    relay = service(voice=voice)
+    channel = FakeChannel([auth(), home()])
+
+    async def scenario():
+        task = asyncio.create_task(relay.run(channel))
+        await asyncio.sleep(0.05)
+        await voice.connection.events_queue.put(TranscriptPiece("companion", "Hi! What would you like to do today?"))
+        await voice.connection.events_queue.put(TurnComplete())
+        await asyncio.sleep(0.1)
+        await channel.inbound.put(("text", '{"type": "end"}'))
+        await task
+
+    relay.monotonic = iter(range(0, 10_000, 10)).__next__  # every clock read is ten seconds later
+    run(scenario())
+    assert voice.connection.texts == []

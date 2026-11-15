@@ -21,7 +21,8 @@ from app.modules.learning.application.region_questions import (
     RegionQuestionItem,
     RegionQuestionService,
 )
-from app.modules.learning.domain.practice_log import PracticeEvent, PracticeKind, PracticeOrigin, practice_line
+from app.modules.learning.application.agent.context import practice_line
+from app.modules.learning.domain.practice_log import PracticeKind, PracticeOrigin
 from app.platform.rate_limit import SlidingWindowLimiter
 from tests.learning.test_practice_log import MemoryEvents
 
@@ -105,13 +106,10 @@ def test_the_answer_request_carries_only_the_chosen_option(body):
         RegionQuestionAnswerRequest(**body)
 
 
-def test_the_companion_sees_the_answer_as_one_factual_line():
-    event = PracticeEvent(id=uuid4(), user_id=OWNER, library_item_id=ITEM,
-                          kind=PracticeKind.REGION_QUESTION_ANSWERED, origin=PracticeOrigin.OBSERVED,
-                          transcript_id=TRACK, segment_id=SEGMENT,
-                          payload={"question_id": str(QUESTION.id), "selected_option": 1, "correct": False})
-    assert practice_line(event, "s2") == "comprehension question answered from s2: wrong"
-    assert practice_line(PracticeEvent(**{**event.__dict__, "payload": {}}), "s2") is None
+def test_the_companion_sees_the_answer_as_one_factual_line_from_the_learning_log():
+    row = {"kind": "region_question", "outcome": "incorrect", "segment_id": str(SEGMENT)}
+    assert practice_line(row, "s2") == "comprehension question answered from s2: wrong"
+    assert practice_line({**row, "outcome": "done"}, "s2") is None
 
 
 def test_the_adapter_maps_content_questions_and_library_errors():

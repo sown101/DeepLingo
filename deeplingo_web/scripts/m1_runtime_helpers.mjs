@@ -79,28 +79,28 @@ export async function signIn(page, base, learner) {
 
 export async function verifyProductHome(page, base) {
   // Observe the application's reads; this proof never seeds learner state or accepts suggestions.
-  const projections = Promise.all(["plan", "activity-calendar", "words"].map(async (name) => {
+  const projections = Promise.all(["plan", "progress"].map(async (name) => {
     const response = await page.waitForResponse(r => r.request().method() === "GET" &&
       new URL(r.url()).pathname.endsWith("/learner/me/" + name));
     if (!response.ok()) throw new Error("Home projection unavailable: " + name);
     if (!/^Bearer\s+\S+$/i.test(response.request().headers().authorization ?? ""))
       throw new Error("Home projection request was not authenticated");
     const body = await response.json();
-    if (!Array.isArray(body?.[name === "plan" ? "items" : name === "words" ? "words" : "days"]))
+    if (!Array.isArray(body?.[name === "plan" ? "items" : "heatmap"]))
       throw new Error("Invalid Home projection: " + name);
     return body;
   }));
   projections.catch(() => {}); // Navigation failure must not leave rejected response waiters unhandled.
   await page.goto(base + "/home");
   await page.getByRole("heading", { name: "Home", level: 1 }).waitFor();
-  const [plan, calendar, words] = await projections;
+  const [plan, progress] = await projections;
   await page.getByRole("group", { name: "Activity", exact: true }).waitFor();
-  await page.getByRole("group", { name: "Words to review", exact: true }).waitFor();
+  await page.getByRole("group", { name: "Cards", exact: true }).waitFor();
   await page.waitForFunction(() => {
     const home = document.querySelector(".home-screen");
     return home?.getAttribute("aria-busy") === "false" && !home.querySelector(".home-skeleton");
   });
-  const matches = await page.evaluate(({ plan, calendar, words }) => {
+  const matches = await page.evaluate(({ plan, progress }) => {
     const home = document.querySelector(".home-screen");
     const featured = plan.items.find(item => item.status === "open" && item.kind === "video_practice");
     const today = new Date();
@@ -108,18 +108,17 @@ export async function verifyProductHome(page, base) {
     const shown = [...home.querySelectorAll(".act-heatmap__grid .act-cell[title]")].map(el => el.getAttribute("title"));
     const expectedCells = shown.every(title => {
       const [date, attempts] = title.split(": ");
-      return date <= end && Number(attempts) === (calendar.days.find(day => day.date === date)?.attempts ?? 0);
+      return date <= end && Number(attempts) === (progress.heatmap.find(day => day.date === date)?.count ?? 0);
     });
-    // Today's bar counts saved active words due by the end of today, overdue ones included.
-    const localKey = value => { const d = new Date(value); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
-    const dueToday = words.words.filter(word => word.saved && word.status === "active" && word.next_review_at && localKey(word.next_review_at) <= end).length;
-    const todayBar = home.querySelector(".due-chart .today b")?.textContent.trim();
+    // The card count is the sum of the learner's decks.
+    const totalCards = progress.cards.reduce((sum, deck) => sum + deck.total, 0);
+    const shownCards = home.querySelector(".home-cards")?.getAttribute("aria-label");
     return home.querySelectorAll(".home-activity-card").length === 1 &&
       shown.length > 0 && expectedCells &&
-      todayBar === String(dueToday) &&
+      shownCards === `${totalCards} cards` &&
       home.querySelectorAll(".home-featured").length === (featured ? 1 : 0) &&
       (!featured || home.querySelector(".home-featured h2")?.textContent.trim() === (featured.video_title || "Watch a video"));
-  }, { plan, calendar, words });
+  }, { plan, progress });
   // Keep learner words, video titles and projection payloads out of failure logs.
   if (!matches) throw new Error("Home does not match server projections");
 }
@@ -326,19 +325,20 @@ export async function workspace(page, videoUrl, { tool = process.env.E2E_PRACTIC
     }
   }
   await page.getByRole("tab", { name: "Transcript", exact: true }).click();
-  const summaryResponse = page.waitForResponse((r) => r.request().method() === "POST" && new URL(r.url()).pathname.endsWith("/session-summary"));
+  // The part result is read back by the server from the learning log (GET .../regions/{region}/result).
+  const summaryResponse = page.waitForResponse((r) => r.request().method() === "GET" && /\/regions\/[^/]+\/result$/.test(new URL(r.url()).pathname));
   await page.locator(".region-bar").getByRole("button", { name: "Finish", exact: true }).click();
   const response = await summaryResponse;
-  if (!response.ok()) throw new Error("Session summary failed");
+  if (!response.ok()) throw new Error("Region result failed");
   const summary = await response.json();
   const dictationSentences = summary.dictation_sentences ?? 0;
-  const companionTurns = summary.companion_turns ?? 0;
+  const companionTurns = 0; // a talk with Tata is not part of the part result; its finish is confirmed above
   // The tool that was driven must be what the server counted; the other tool cannot stand in for it.
-  const counts = { companion: companionTurns, dictation: dictationSentences,
-    shadowing: summary.shadowing_sentences ?? 0, questions: summary.questions_answered ?? 0 };
-  if (summary.completed !== true || tools.some((kind) => counts[kind] < 1))
+  const counts = { dictation: dictationSentences, shadowing: summary.shadowing_sentences ?? 0,
+    questions: summary.questions_answered ?? 0 };
+  if (summary.practised !== true && !tools.every((kind) => kind === "companion") || tools.some((kind) => kind !== "companion" && counts[kind] < 1))
     throw new Error("Server did not confirm a completed practice session");
-  await page.locator(".session-summary").waitFor();
+  await page.locator(".region-result").waitFor();
   return {
     server_completed: true,
     dictation_sentences: dictationSentences,

@@ -7,13 +7,10 @@ from pydantic import ValidationError
 from app.bootstrap.wiring.identity import get_jwt_verifier
 from app.bootstrap.wiring.learning import (
     get_activity_execution_service,
-    get_activity_generation_service,
-    get_activity_persistence_service,
-    get_activity_validation_service,
 )
 from app.modules.identity.contracts import AuthenticationError, CurrentUser
 from app.modules.learning.application.views import ActivityExecutionResult
-from app.modules.learning.domain.activity import GeneratedActivity, LLMClozeActivity, LLMMCQActivity
+from app.modules.learning.domain.activity import LLMClozeActivity, LLMMCQActivity
 from app.modules.learning.domain.persistence import PersistActivityRequest
 from app.modules.content.domain.knowledge import Concept, ConceptType, LearningObject
 from app.kernel.activity_types import ActivityType

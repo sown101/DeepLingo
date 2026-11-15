@@ -34,9 +34,27 @@ _GRADING = re.compile(
 _MARKUP = re.compile(r"\*+|`+|^#+\s*", re.MULTILINE)
 
 
+# Provider and system markers that are not speech: "<no speech>", "<noise>", "{pause}", "[silence]".
+_MARKERS = re.compile(r"<[A-Za-z_][^<>\n]{0,39}>|\{[A-Za-z_][^{}\n]{0,39}\}"
+                      r"|\[(?:no speech|noise|silence|pause|music|applause|laughter|inaudible)\]", re.IGNORECASE)
+_OPEN_MARKER = re.compile(r"[<{](?:[A-Za-z_][^<>{}\n]{0,39})?$")
+
+
+def strip_markers(text: str) -> str:
+    """The text without provider markers; empty when nothing but markers (and spaces) was there."""
+    cleaned = _MARKERS.sub("", text)
+    return cleaned if cleaned == text or cleaned.strip() else ""
+
+
+def hold_open_marker(text: str) -> tuple[str, str]:
+    """Split off a marker still arriving in pieces ("<no sp"): (text to use now, text to keep for the next piece)."""
+    found = _OPEN_MARKER.search(text)
+    return (text[:found.start()], text[found.start():]) if found else (text, "")
+
+
 def clean_transcript(text: str) -> str:
-    """Spoken text only: the model's transcript can carry markdown emphasis ("**went**")."""
-    return _MARKUP.sub("", text)
+    """Spoken text only: no provider markers and no markdown emphasis ("**went**")."""
+    return _MARKUP.sub("", strip_markers(text))
 
 
 # --- Hints and corrections arrive as functions; their arguments are validated like the
@@ -169,6 +187,29 @@ def says_stuck(text: str, language_code: str) -> bool:
     """True when the learner plainly says they do not know what to say; then a hint may go straight to the example."""
     lowered = " ".join(text.casefold().replace("\u2019", "'").split())
     return any(phrase in lowered for phrase in _STUCK.get(primary_language(language_code), ()))
+
+
+# --- Hesitation: an utterance of fillers only (TARGET_DESIGN §7, proactive scaffolding) ------------
+
+_FILLERS = {
+    "en": {"um", "uh", "uhm", "umm", "erm", "er", "ah", "eh", "hmm", "hm", "mm", "well", "so", "like", "oh"},
+    "zh": {"嗯", "呃", "额", "啊", "那个", "这个", "就是", "然后", "哦", "唔"},
+}
+_TOKENS = re.compile(r"[^\W_]+", re.UNICODE)
+
+
+def filler_only(text: str, language_code: str) -> bool:
+    """True when the learner said something, but only hesitation sounds ("um... uh", "嗯，那个")."""
+    fillers = _FILLERS.get(primary_language(language_code), _FILLERS["en"]) | _FILLERS["en"]
+    words = _TOKENS.findall(text.casefold())
+    if not words:
+        return False
+    if primary_language(language_code) == "zh":
+        rest = "".join(words)
+        for filler in sorted(fillers, key=len, reverse=True):
+            rest = rest.replace(filler, "")
+        return rest == ""
+    return all(word in fillers for word in words)
 
 
 # --- "Why?": the learner may ask for the rule in words (PRD FR-8.1) -----------------------------

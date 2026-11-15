@@ -1,6 +1,7 @@
 import { ApiError } from "../../lib/api/errors";
 import { parsePlanItem, type PlanItem } from "../plan/planModels";
 import { parseAnalysisReference, type AnalysisReference } from "./sessionAnalysisModels";
+import type { OpeningChoice } from "./realtimeClient";
 
 export interface CompanionFeedback { analysis?: AnalysisReference; weak_words: string[] }
 
@@ -97,6 +98,12 @@ export interface CompanionTurn extends CompanionFeedback {
   /** Next steps added to today's plan when the conversation ended. */
   follow_ups: PlanItem[];
   practice_suggestion: PracticeSuggestion | null;
+  /** The learner hesitated: the server opens its hint ladder at this step (1-3) without a tap. */
+  auto_hint_level: 1 | 2 | 3 | null;
+  /** Practice this turn added to the learner's notebook (a corrected grammar point). */
+  study_request: { kind: "grammar_redo" | "word_review"; item: string; title: string | null } | null;
+  /** What the agent offers when no topic was chosen: it greets, asks what the learner wants and picks nothing. */
+  choices: OpeningChoice[];
 }
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -137,6 +144,26 @@ function items(value: unknown, what: string): CompanionItem[] {
     const r = obj(raw, what);
     return { id: text(r.id, "item id"), text: text(r.text, "item text"), meaning: nullableText(r.meaning, "item meaning") };
   });
+}
+
+function hintLevel(value: unknown): 1 | 2 | 3 {
+  if (value !== 1 && value !== 2 && value !== 3) fail("Invalid hint level");
+  return value;
+}
+
+function openingChoices(raw: unknown): OpeningChoice[] {
+  if (!Array.isArray(raw)) fail("Invalid choices");
+  return raw.slice(0, 4).map((value) => {
+    const c = obj(value, "choice");
+    return { id: oneOf(c.id, ["video", "words", "roleplay", "free"] as const, "choice"),
+             count: c.count == null ? null : int(c.count, "choice count") };
+  });
+}
+
+function studyRequest(raw: unknown): CompanionTurn["study_request"] {
+  const r = obj(raw, "study request");
+  return { kind: oneOf(r.kind, ["grammar_redo", "word_review"] as const, "study request kind"),
+           item: text(r.item, "study request item"), title: nullableText(r.title, "study request title") };
 }
 
 export function parseCompanionTurn(raw: unknown): CompanionTurn {
@@ -194,6 +221,9 @@ export function parseCompanionTurn(raw: unknown): CompanionTurn {
     follow_ups: r.follow_ups == null ? [] : followUps(r.follow_ups),
     // Older backends omit it (before M1 S3): no suggestion.
     practice_suggestion: r.practice_suggestion == null ? null : practiceSuggestion(r.practice_suggestion),
+    auto_hint_level: r.auto_hint_level == null ? null : hintLevel(r.auto_hint_level),
+    study_request: r.study_request == null ? null : studyRequest(r.study_request),
+    choices: r.choices == null ? [] : openingChoices(r.choices),
   };
 }
 

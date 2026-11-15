@@ -247,32 +247,6 @@ def test_the_summary_treats_legacy_backlog_as_active_and_keeps_compatibility_fie
 
 # --- Events and the ladder -----------------------------------------------------------------------
 
-def test_events_update_the_stored_rung_and_a_repeated_key_counts_once():
-    env = build()
-    word = add_backlog(env, 1)[0]
-    at = START + timedelta(hours=1)
-    assert env.service.record_event(USER_ID, word.id, kind=EventKind.RECOGNITION, outcome=Outcome.CORRECT,
-                                    event_key="a", occurred_at=at) == 1
-    assert env.service.record_event(USER_ID, word.id, kind=EventKind.SPONTANEOUS_USE, outcome=Outcome.CORRECT,
-                                    event_key="b", occurred_at=at + timedelta(hours=1), quote="I rely on it") == 4
-    env.service.record_event(USER_ID, word.id, kind=EventKind.SPONTANEOUS_USE, outcome=Outcome.INCORRECT,
-                             event_key="c", occurred_at=at + timedelta(hours=2))
-    env.service.record_event(USER_ID, word.id, kind=EventKind.SPONTANEOUS_USE, outcome=Outcome.INCORRECT,
-                             event_key="c", occurred_at=at + timedelta(hours=2))  # same key: ignored
-    assert env.targets.rows[word.id]["rung"] == 4
-    env.service.record_event(USER_ID, word.id, kind=EventKind.SPONTANEOUS_USE, outcome=Outcome.INCORRECT,
-                             event_key="d", occurred_at=at + timedelta(hours=3))
-    assert env.targets.rows[word.id]["rung"] == 3
-
-
-def test_an_event_for_a_concept_that_is_not_a_target_is_kept_without_a_rung():
-    env = build()
-    stranger = uuid4()
-    assert env.service.record_event(USER_ID, stranger, kind=EventKind.RECOGNITION, outcome=Outcome.CORRECT,
-                                    event_key="x") is None
-    assert "x" in env.events.rows
-
-
 def test_refreshing_the_rung_follows_the_stored_events_and_never_raises():
     """A graded Quick review answer stores its event inside the atomic commit; the rung is only a projection."""
     env = build()

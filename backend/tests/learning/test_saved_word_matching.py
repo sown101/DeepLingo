@@ -8,7 +8,6 @@ from types import SimpleNamespace
 from unittest.mock import Mock
 from uuid import uuid4
 
-import pytest
 
 from app.modules.learning.application.learned_items import LearnedItem
 from app.modules.learning.application.session_events import LearnerTurn
@@ -113,17 +112,17 @@ def run_session(*, consented=True, selected=None, saved=SAVED, said=("I travel a
         processor = Mock()
         processor.submit.return_value = {"session_id": str(uuid4()), "status": "queued"}
         relay.session_events = processor
-        relay.companion.target_catalog = Mock()
-        relay.companion.target_catalog.select.return_value = selected or []
+        relay.setup.target_catalog = Mock()
+        relay.setup.target_catalog.select.return_value = selected or []
         if catalog_error:
-            relay.companion.target_catalog.saved_items.side_effect = RuntimeError("database down")
+            relay.setup.target_catalog.saved_items.side_effect = RuntimeError("database down")
         else:
-            relay.companion.target_catalog.saved_items.return_value = saved
+            relay.setup.target_catalog.saved_items.return_value = saved
         if not consented:
             relay.consent = _Denied()
         if selected:
-            relay.companion.focus = Mock()
-            relay.companion.focus.choose.return_value = SimpleNamespace(title="Topic", topic_id=None, items=selected)
+            relay.setup.focus = Mock()
+            relay.setup.focus.choose.return_value = SimpleNamespace(title="Topic", topic_id=None, items=selected)
             channel = FakeChannel([auth(), ("text", '{"type":"start","entry":"home"}')])
         else:
             channel = FakeChannel([auth(), start()])
@@ -160,13 +159,13 @@ def test_a_free_conversation_sends_only_the_matched_saved_words_to_analysis():
     assert [target.concept_id for target in data.targets] == [BANK, TRAVEL]
     assert [target.text for target in data.targets] == ["bank", "travel"]
     assert channel.json[-1]["analysis"]["status"] == "queued"
-    relay.companion.target_catalog.saved_items.assert_called_once()
+    relay.setup.target_catalog.saved_items.assert_called_once()
 
 
 def test_without_consent_there_is_no_session_so_nothing_is_read_or_queued():
     relay, processor, channel = run_session(consented=False)
     processor.submit.assert_not_called()
-    relay.companion.target_catalog.saved_items.assert_not_called()
+    relay.setup.target_catalog.saved_items.assert_not_called()
     assert channel.json[-1]["code"] == "voice_consent_required"
 
 

@@ -1,6 +1,5 @@
 """Local executable policy/model and adapter tests; NOT hosted SQL/process proof."""
 from concurrent.futures import ThreadPoolExecutor
-from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from threading import Lock
@@ -9,7 +8,6 @@ from unittest.mock import Mock
 from uuid import uuid4
 import re
 
-import httpx
 import pytest
 
 from app.bootstrap.worker import celery_app

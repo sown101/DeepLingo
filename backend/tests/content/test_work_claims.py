@@ -22,7 +22,6 @@ from app.modules.content.infrastructure.repositories.content_claims import (
     ClaimedSegments,
     ClaimedRomanizations,
     ClaimedConceptLinks,
-    ClaimedDictionaryEntries,
     fenced_rpc,
 )
 from app.modules.content.infrastructure.repositories.video_work_intents import (
@@ -225,7 +224,10 @@ def test_recovery_adapter_uses_rpc_database_clock():
     assert client.calls == [('recover_expired_content_work', {'p_limit': 50})]
 
 
-def test_factories_scope_all_async_mutable_repositories():
+def test_factories_scope_all_async_mutable_repositories(monkeypatch):
+    # Building the services must not need a live AI provider.
+    monkeypatch.setattr("app.bootstrap.wiring.content.OpenAICompatibleLLMProvider", Mock)
+    monkeypatch.setattr("app.bootstrap.wiring.content.OpenAICompatibleLearningObjectEnrichmentProvider", Mock)
     client = Mock()
     transcript = build_content_ingestion_service(client, claim=claim())
     assert isinstance(transcript.transcripts, ClaimedTranscripts)

@@ -3,7 +3,7 @@ import logging
 
 import pytest
 
-from app.modules.learning.application.companion_ports import DictionarySense, DictionaryWord
+from app.modules.learning.application.agent.ports import DictionarySense, DictionaryWord
 from app.modules.learning.domain.companion import CompanionEntry, CompanionItem, lookup_word_allowed
 from tests.learning.test_companion import (
     FLY,
@@ -15,7 +15,7 @@ from tests.learning.test_companion import (
     turn_output,
 )
 
-TRACE_LOGGER = "app.modules.learning.application.companion_trace"
+TRACE_LOGGER = "app.modules.learning.application.agent.trace"
 FARM = DictionaryWord(
     headword="farm",
     senses=(DictionarySense(text="A place where crops are grown or animals are raised.", part_of_speech="noun"),),

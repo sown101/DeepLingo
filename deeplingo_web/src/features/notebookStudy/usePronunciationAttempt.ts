@@ -5,19 +5,25 @@ import { ApiError } from "../../lib/api/errors";
 import { MicrophoneError, startPcmRecorder, type PcmRecorder } from "../../lib/audio/pcmRecorder";
 import { encodeWav, pcmDurationMs } from "../../lib/audio/wav";
 import { speakingErrorMessage } from "../speaking/SpeakingFeedback";
-import type { WordPronunciation } from "../words/notebookApi";
+import { newEventId, type AnswerResult } from "../review/reviewModels";
 
 export type AttemptPhase = "idle" | "recording" | "assessing";
 
 const MIN_ATTEMPT_MS = 300;
 const MAX_ATTEMPT_MS = 8_000;
 
-/** One word said aloud: record from the microphone, send the WAV to be scored, replay it. Audio stays in memory. */
-export function usePronunciationAttempt() {
-  const { notebook } = useContainer();
+export interface AttemptWord { conceptId: string; languageCode: string; text: string }
+
+/**
+ * One saved word said aloud: record from the microphone, send the WAV to be assessed on the server, replay it. The
+ * server keeps the result as the word's latest and logs it; it never moves the review schedule. `passId` ties an
+ * attempt inside a review run to that run. Audio stays in memory.
+ */
+export function usePronunciationAttempt(passId: string | null = null) {
+  const { review } = useContainer();
   const [phase, setPhase] = useState<AttemptPhase>("idle");
   const [error, setError] = useState<string | null>(null);
-  const [result, setResult] = useState<WordPronunciation | null>(null);
+  const [result, setResult] = useState<AnswerResult | null>(null);
   const [attemptUrl, setAttemptUrl] = useState<string | null>(null);
 
   const recorder = useRef<PcmRecorder | null>(null);
@@ -47,7 +53,7 @@ export function usePronunciationAttempt() {
     setAttemptUrl(null);
   }, [release]);
 
-  const stop = useCallback(async (word: { languageCode: string; text: string }) => {
+  const stop = useCallback(async (word: AttemptWord) => {
     const active = recorder.current;
     if (!active) return;
     recorder.current = null;
@@ -64,16 +70,17 @@ export function usePronunciationAttempt() {
     setPhase("assessing");
     const current = ++generation.current;
     try {
-      const scored = await notebook.assessPronunciation(word.languageCode, word.text, wav);
+      const scored = await review.answerPronunciation(
+        { clientEventId: newEventId(), passId, conceptId: word.conceptId, languageCode: word.languageCode }, wav);
       if (current === generation.current) setResult(scored);
     } catch (cause) {
       if (current === generation.current) setError(speakingErrorMessage(cause instanceof ApiError ? cause : null));
     } finally {
       if (current === generation.current) setPhase("idle");
     }
-  }, [notebook]);
+  }, [review, passId]);
 
-  const start = useCallback(async (word: { languageCode: string; text: string }) => {
+  const start = useCallback(async (word: AttemptWord) => {
     if (starting.current || recorder.current) return;
     setError(null);
     setResult(null);

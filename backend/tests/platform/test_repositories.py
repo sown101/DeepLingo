@@ -5,7 +5,6 @@ from app.modules.learner.infrastructure.profiles import ProfileRepository
 from app.modules.learner.infrastructure.user_language_preferences import (
     UserLanguagePreferenceRepository,
 )
-from app.modules.content.infrastructure.repositories.videos import VideoRepository
 
 
 USER_ID = UUID("11111111-1111-1111-1111-111111111111")
@@ -171,24 +170,3 @@ def test_language_profile_upsert_demotes_only_current_user_and_is_idempotent():
     assert profile.support_language_code == "vi"
 
 
-def test_video_processing_claim_is_atomic_on_pending_status():
-    video_id = UUID("55555555-5555-5555-5555-555555555555")
-    client = FakeSupabaseClient(
-        [
-            {
-                "id": str(video_id),
-                "source": "youtube",
-                "external_video_id": "shared123",
-                "original_language_code": "ja",
-                "title": "Video",
-                "processing_status": "processing",
-            }
-        ]
-    )
-    repo = VideoRepository(client)
-
-    claimed = repo.claim_pending_processing(video_id)
-
-    assert claimed.processing_status == "processing"
-    assert ("eq", "id", str(video_id)) in client.query.calls
-    assert ("eq", "processing_status", "pending") in client.query.calls

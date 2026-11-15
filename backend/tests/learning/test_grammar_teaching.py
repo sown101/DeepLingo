@@ -8,7 +8,6 @@ import asyncio
 from datetime import UTC, datetime
 from uuid import uuid4
 
-import pytest
 
 from app.modules.learner.application.agent_signals import AgentSignalsService
 from app.modules.learner.contracts import ERROR_TYPE_CODES
@@ -209,7 +208,7 @@ class _Signals:
 
 
 def adapter(granted=True, rows=()):
-    from app.bootstrap.wiring.realtime import PersonalizationSignals
+    from app.bootstrap.wiring.agent import PersonalizationSignals
     return PersonalizationSignals(AgentSignalsService(consents=_Consents(granted), signals=_Signals(rows)))
 
 

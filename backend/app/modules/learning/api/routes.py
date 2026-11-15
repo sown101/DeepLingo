@@ -4,20 +4,18 @@ from typing import Literal
 import httpx
 from datetime import UTC, datetime, timedelta
 
-from fastapi import APIRouter, Body, Depends, HTTPException, Query, status
+from fastapi import APIRouter, Depends, HTTPException, Query, status
 
 from app.modules.learning.application.speaking_activity import pronunciation_progress
 
 from app.bootstrap.wiring.learning import (
     get_activity_execution_service,
     get_pronunciation_scores,
-    get_example_practice_service,
     get_quick_review_service,
     get_video_learning_service,
 )
 from app.modules.identity.api.dependencies import require_authenticated_user
 from app.modules.identity.contracts import CurrentUser
-from app.modules.learning.application.example_practice import ExamplePracticeError, ExamplePracticeService
 from app.modules.learning.application.execution import ActivityExecutionError, ExecutionDeliveryService
 from app.modules.learning.application.quick_review import (
     QuickReviewError,
@@ -36,7 +34,6 @@ from app.modules.learning.application.video_learning_views import (
     VideoLearningSessionStart,
 )
 from app.modules.learning.application.views import ActivityExecutionResult
-from app.modules.learning.api.grammar_review import router as grammar_review_router
 
 router = APIRouter()
 
@@ -90,28 +87,6 @@ def start_known_check(
     try:
         return service.start_known_check(current_user, library_item_id, request.learning_object_id)
     except VideoLearningSessionError as exc:
-        raise HTTPException(status_code=exc.status_code, detail={"code": exc.code, "message": str(exc)}) from exc
-    except httpx.TransportError as exc:
-        raise HTTPException(status_code=503, detail={
-            "code": "practice_temporarily_unavailable",
-            "message": "Practice is temporarily unavailable. Please retry.",
-        }) from exc
-
-
-@router.post(
-    "/learner/me/words/{concept_id}/practice",
-    response_model=VideoLearningSessionStart,
-)
-def start_example_practice(
-    concept_id: UUID,
-    current_user: CurrentUser = Depends(require_authenticated_user),
-    service: ExamplePracticeService = Depends(get_example_practice_service),
-) -> VideoLearningSessionStart:
-    """One "choose the meaning" question on a saved word's example sentence,
-    run through /video-learning-sessions/{id}/next. The learner sends no content."""
-    try:
-        return service.start(current_user, concept_id)
-    except ExamplePracticeError as exc:
         raise HTTPException(status_code=exc.status_code, detail={"code": exc.code, "message": str(exc)}) from exc
     except httpx.TransportError as exc:
         raise HTTPException(status_code=503, detail={
@@ -218,8 +193,6 @@ def restore_quick_review_word(
     """M1 S7d: bring a word back into Quick review (removes only this learner's own row)."""
     service.restore(current_user, concept_id)
 
-
-router.include_router(grammar_review_router)
 
 
 @router.get("/learner/me/progress/pronunciation")

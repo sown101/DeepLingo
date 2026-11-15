@@ -1,21 +1,14 @@
 import { Icon } from "../../design/notebookIcons";
 import { T, useT } from "../../i18n/i18n";
-import { BAND_COPY } from "../speaking/SpeakingFeedback";
-import type { FeedbackBand } from "../speaking/speakingModels";
-import type { PronunciationAttempt } from "./usePronunciationAttempt";
+import { PronunciationResult } from "./PronunciationResult";
+import type { AttemptWord, PronunciationAttempt } from "./usePronunciationAttempt";
 
-/** The microphone, the replay of the learner's own attempt, and the score: the same in the dialog and in practice. */
-export function AttemptControls({ attempt, word }: { attempt: PronunciationAttempt; word: { languageCode: string; text: string } }) {
+/** The microphone, the replay of the learner's own attempt, and the full result: the same in the dialog and in review. */
+export function AttemptControls({ attempt, word }: { attempt: PronunciationAttempt; word: AttemptWord }) {
   const t = useT();
   const recording = attempt.phase === "recording";
-  const band = attempt.result ? BAND_COPY[attempt.result.band as FeedbackBand] : undefined;
   return <>
-    {attempt.result ? (
-      <div className="st-score" aria-live="polite">
-        <T n={Math.round(attempt.result.pronunciation)}>{"Pronunciation score: {n}"}</T>
-        {band ? <> · {t(band.title)}</> : null}
-      </div>
-    ) : null}
+    {attempt.result?.assessment ? <PronunciationResult assessment={attempt.result.assessment} /> : null}
     {attempt.phase === "assessing" ? <p className="st-note" role="status"><T>Checking your pronunciation…</T></p> : null}
     {attempt.error ? <p className="st-error" role="alert">{attempt.error}</p> : null}
     <div className="st-mic-row">

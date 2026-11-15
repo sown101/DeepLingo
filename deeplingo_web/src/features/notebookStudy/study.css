@@ -158,3 +158,19 @@
   .st-fc-in,.st-progress i{transition:none}
   .st-ans.good,.st-fb.bad,.st-mic.rec{animation:none}
 }
+/* Review: a wrong pick, and Azure's full pronunciation result. */
+.st-ans.bad{background:var(--danger-tint);color:var(--danger-text)}
+.st-pr{display:grid;gap:10px;text-align:left}
+.st-pr-head{display:flex;align-items:center;gap:12px}
+.st-pr-head strong{display:block}
+.st-pr-words{display:grid;gap:8px;margin:0;padding:0;list-style:none}
+.st-pr-words li{display:grid;gap:4px;padding:8px 10px;border-radius:12px;background:var(--nb-tile)}
+.st-pr-words li[data-tone=low]{box-shadow:inset 3px 0 0 var(--danger)}
+.st-pr-words li[data-tone=fair]{box-shadow:inset 3px 0 0 var(--accent-text)}
+.st-pr-word{font-weight:600}
+.st-pr-meta{font-size:13px;color:var(--label-2)}
+.st-pr-phonemes{display:flex;flex-wrap:wrap;gap:6px}
+.st-pr-phonemes span{display:inline-grid;justify-items:center;min-width:30px;padding:2px 6px;border-radius:8px;background:var(--success-tint);color:var(--success-text)}
+.st-pr-phonemes span[data-tone=fair]{background:var(--blue-tint);color:var(--label)}
+.st-pr-phonemes span[data-tone=low]{background:var(--danger-tint);color:var(--danger-text)}
+.st-pr-phonemes small{font-size:11px;opacity:.8}

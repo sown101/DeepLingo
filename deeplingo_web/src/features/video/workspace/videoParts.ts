@@ -1,9 +1,13 @@
 import { ApiError } from "../../../lib/api/errors";
-import type { SummaryPart } from "./sessionSummary";
 
 // Study parts of a video, cut by AI once per transcript on the server (2026-11-05). "fallback" means
 // the model was unavailable and the server cut by sentence count; the parts work the same way.
-export interface VideoPart extends SummaryPart {
+export interface VideoPart {
+  start_segment_id: string;
+  end_segment_id: string;
+  start_ms: number;
+  end_ms: number;
+  segment_count: number;
   title: string | null;
 }
 

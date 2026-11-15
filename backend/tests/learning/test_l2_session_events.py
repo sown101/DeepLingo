@@ -2,7 +2,7 @@ import asyncio
 from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 from unittest.mock import Mock
-from uuid import UUID, uuid4
+from uuid import uuid4
 
 import pytest
 from fastapi.testclient import TestClient
@@ -13,14 +13,14 @@ from app.modules.identity.api.dependencies import require_authenticated_user
 from app.modules.identity.contracts import CurrentUser
 from app.modules.learning.application.session_events import (
     ExtractedUses, LearnerTurn, SelectedWord, SessionEventsService, SessionText, UseCandidate,
-    TEXT_TTL_SECONDS, confirmed_uses,
+    confirmed_uses,
 )
-from app.modules.learning.infrastructure.session_events import RedisSessionText, SpeakingSessionRepository
+from app.modules.learning.infrastructure.session_events import RedisSessionText
 from app.modules.learning.infrastructure.session_event_queue import CelerySessionEventQueue
 from app.modules.learning.worker import tasks
 from app.modules.learning.application.learned_items import LearnedItem
 from tests.learning.test_realtime_companion import (
-    FakeChannel, TranscriptPiece, TurnComplete, ToolCall, auth, start, service as relay_service,
+    FakeChannel, TranscriptPiece, TurnComplete, ToolCall, auth, service as relay_service,
 )
 from tests.learning.test_companion import OWNER
 
@@ -256,10 +256,10 @@ def test_realtime_queues_analysis_for_a_consented_conversation_and_tracks_prior_
     async def scenario():
         relay=relay_service();processor=Mock();processor.submit.return_value={"session_id":str(uuid4()),"status":"queued"}
         relay.session_events=processor
-        relay.companion.target_catalog=Mock()
+        relay.setup.target_catalog=Mock()
         words=[LearnedItem(str(WORD),"travel","vocabulary","to journey","selected",("travel",))]
-        relay.companion.target_catalog.select.return_value=words
-        relay.companion.focus=Mock();relay.companion.focus.choose.return_value=SimpleNamespace(title="Travel",topic_id=None,items=words)
+        relay.setup.target_catalog.select.return_value=words
+        relay.setup.focus=Mock();relay.setup.focus.choose.return_value=SimpleNamespace(title="Travel",topic_id=None,items=words)
         channel=FakeChannel([auth(),("text",'{"type":"start","entry":"home"}')])
         task=asyncio.create_task(relay.run(channel))
         try:
@@ -286,12 +286,12 @@ def test_realtime_queues_analysis_for_a_consented_conversation_and_tracks_prior_
 
 @pytest.mark.parametrize("interrupted", [False, True])
 def test_barge_in_after_a_partial_spoken_cue_is_assisted_not_independent(interrupted):
-    from app.modules.learning.application.realtime import _Session, Interrupted
+    from app.modules.learning.application.agent.voice import VoiceSession, Interrupted
     from tests.learning.test_companion import USER, ITEM_ID
-    relay=relay_service(); relay.companion.target_catalog=Mock()
-    relay.companion.target_catalog.select.return_value=[LearnedItem(str(WORD),"travel","vocabulary","journey","selected",("travel",))]
-    prepared=relay.companion.prepare_selected(USER,"video",ITEM_ID,[WORD])
-    session=_Session(user=USER,prepared=prepared,day=None,started=0,transient=True)
+    relay=relay_service(); relay.setup.target_catalog=Mock()
+    relay.setup.target_catalog.select.return_value=[LearnedItem(str(WORD),"travel","vocabulary","journey","selected",("travel",))]
+    prepared=relay.setup.prepare_selected(USER,"video",ITEM_ID,[WORD])
+    session=VoiceSession(user=USER,prepared=prepared,day=None,started=0,transient=True)
     channel=FakeChannel([])
     async def scenario():
         task=asyncio.create_task(relay._from_provider(channel,relay.voice.connection,session))
@@ -310,11 +310,11 @@ def test_barge_in_after_a_partial_spoken_cue_is_assisted_not_independent(interru
 
 
 def test_an_incomplete_support_history_cannot_be_used_to_grant_credit():
-    from app.modules.learning.application.realtime import _Session
+    from app.modules.learning.application.agent.voice import VoiceSession
     from tests.learning.test_companion import USER, ITEM_ID
-    relay=relay_service();prepared=relay.companion.prepare(USER,"video",ITEM_ID)
-    session=_Session(user=USER,prepared=prepared,day=None,started=0,transient=True)
-    relay._note_support(session,"x"*301)
+    relay=relay_service();prepared=relay.setup.prepare(USER,"video",ITEM_ID)
+    session=VoiceSession(user=USER,prepared=prepared,day=None,started=0,transient=True)
+    session.note_support("x"*301)
     assert session.support_truncated
 
 

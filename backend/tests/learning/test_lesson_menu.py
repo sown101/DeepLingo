@@ -67,12 +67,25 @@ def test_the_cue_lists_the_keys_and_tells_the_agent_not_to_invent_one():
 
 # --- In a realtime session ---------------------------------------------------------------------
 
+class MenuFacts:
+    """Only the approved-lesson menu of the learner's facts (everything else empty)."""
+
+    def __init__(self, lessons):
+        from tests.learning.test_companion import FakeFacts
+        self.base, self.lessons = FakeFacts(), lessons
+
+    def __getattr__(self, name):
+        return getattr(self.base, name)
+
+    def grammar_menu(self, *args):
+        return self.lessons(*args)
+
 def run(script, *, lessons="default"):
     voice = FakeVoice()
     relay = relay_service(voice=voice)
     relay.signals = FakeErrorTypes()
     if lessons != "default":
-        relay.lessons = lessons
+        relay.facts = MenuFacts(lessons)
     channel = FakeChannel([auth(), start()])
 
     async def scenario():
@@ -121,7 +134,7 @@ def test_a_lesson_nobody_asked_for_is_not_shown_even_with_an_offered_key():
     assert voice.connection.tool_responses[0][2] == {"shown": False}
 
 
-def test_without_the_feature_the_cue_has_no_list_and_a_key_is_ignored():
+def test_without_approved_lessons_the_cue_has_no_list_and_a_key_is_ignored():
     voice, channel = run(["explain", ToolCall("1", "explain_grammar", {**EXPLAIN, "grammar_point": KEY})])
     assert "Reference grammar points" not in voice.connection.texts[0]
     [card] = of_type(channel, "grammar")

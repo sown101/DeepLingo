@@ -10,7 +10,7 @@ from uuid import uuid4
 import pytest
 
 from app.modules.learning.domain.companion import CompanionEntry
-from tests.learning.test_companion import ITEM_ID, OTHER, OWNER, USER, error_of, make_service
+from tests.learning.test_companion import ITEM_ID, OTHER, USER, error_of, make_service
 from tests.learning.test_realtime_companion import (
     FakeChannel, FakeVoice, auth, service as relay_service,
 )
@@ -86,13 +86,13 @@ def test_a_segment_only_makes_sense_for_a_video_conversation():
 def run_start(extra):
     relay = relay_service(voice=FakeVoice())
     seen = {}
-    real = relay.companion.prepare
+    real = relay.setup.prepare
 
     def spy(user, entry, library_item_id, segment_id=None, topic_id=None):
         seen["segment_id"] = segment_id
         return real(user, entry, library_item_id)
 
-    relay.companion.prepare = spy
+    relay.setup.prepare = spy
     start = ("text", json.dumps({"type": "start", "entry": "video", "library_item_id": str(ITEM_ID), **extra}))
     channel = FakeChannel([auth(), start])
 

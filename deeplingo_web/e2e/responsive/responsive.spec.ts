@@ -25,7 +25,7 @@ const SCREENS: Screen[] = [
   { name: "home", path: "/home", signedIn: true },
   { name: "watch", path: `/library/videos/${LIB_ID}/watch`, signedIn: true },
   { name: "notebook", path: "/words/lists", signedIn: true },
-  { name: "all-words", path: "/words", signedIn: true },
+  { name: "level-words", path: "/words?level=0", signedIn: true },
   { name: "word-set", path: "/words/sets/all", signedIn: true },
   { name: "flashcards", path: "/notebook/all/flashcards", signedIn: true },
   { name: "writing", path: "/notebook/all/writing", signedIn: true },
@@ -51,15 +51,20 @@ async function prepare(page: Page, signedIn: boolean): Promise<void> {
   if (signedIn) {
     await seedSession(page);
     await mockBackend(page);
-    // Progress reads pronunciation scores; give it data so the chart layout is visible.
-    await page.route(`**${API}/learner/me/progress/pronunciation**`, (route) =>
+    // Progress reads one endpoint; give it data so the chart layout is visible.
+    await page.route(`**${API}/learner/me/progress**`, (route) =>
       json(route, {
-        days: [
-          { date: "2026-11-05", sessions: 2, pronunciation: 77, accuracy: 80, fluency: 72 },
-          { date: "2026-11-08", sessions: 1, pronunciation: 82, accuracy: 85, fluency: 78 },
-          { date: "2026-11-10", sessions: 3, pronunciation: 88, accuracy: 90, fluency: 84 },
+        language: null, languages: ["en"], utc_offset_minutes: 0, window_days: 365,
+        streak: { current: 3, longest: 5, active_days: 3 },
+        heatmap: [{ date: "2026-11-08", count: 2 }, { date: "2026-11-09", count: 1 }, { date: "2026-11-10", count: 4 }],
+        cards: [{ language_code: "en", total: 6, due: 2, new: 2, learning: 1, review: 2, relearning: 1 }],
+        accuracy: [{ kind: "choice", attempts: 4, correct: 3, accuracy: 75 }],
+        pronunciation: [
+          { date: "2026-11-05", attempts: 2, score: 77 },
+          { date: "2026-11-08", attempts: 1, score: 82 },
+          { date: "2026-11-10", attempts: 3, score: 88 },
         ],
-        weak_words: [{ word: "comfortable", count: 3 }],
+        grammar: { learned: 2, done_correctly: 1 }, regions_completed: 1, speaking: { sessions: 2, minutes: 6 },
       }),
     );
   } else {

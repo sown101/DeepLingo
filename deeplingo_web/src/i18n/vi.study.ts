@@ -7,14 +7,12 @@ export const VI_STUDY: Record<string, string> = {
   "Images": "Hình ảnh",
   "Show reading": "Phiên âm",
   "Counts toward your schedule": "Tính vào lịch ôn",
-  "Extra practice": "Luyện thêm",
   "Multiple choice": "Chọn đáp án",
   "Fill in the blank": "Điền từ",
   "Match pairs": "Ghép cặp",
   "Order the sentence": "Sắp xếp câu",
   "Write the word": "Viết từ",
   "Pronunciation": "Phát âm",
-  "A scheduled review takes the first {n} chosen words.": "Một lượt ôn theo lịch chỉ lấy {n} từ đầu tiên bạn chọn.",
 
   // Shared
   "Options": "Tùy chọn",
@@ -67,7 +65,6 @@ export const VI_STUDY: Record<string, string> = {
 
   // Writing
   "Writing practice": "Tập viết",
-  "Writing practice is for Chinese words. This notebook has none yet.": "Tập viết dành cho từ tiếng Trung. Sổ này chưa có từ nào như vậy.",
   "Free writing": "Viết tự do",
   "Characters in this word": "Các chữ trong từ này",
   "Writing area": "Khung viết",
@@ -81,12 +78,8 @@ export const VI_STUDY: Record<string, string> = {
   // Practice
   "Review": "Ôn tập",
   "Getting your questions ready…": "Đang chuẩn bị câu hỏi…",
-  "These words have nothing to practise this way yet. An example sentence or a meaning is missing.": "Các từ này chưa luyện được theo cách này vì còn thiếu câu ví dụ hoặc nghĩa.",
-  "You finished this practice.": "Bạn đã hoàn thành phiên luyện tập.",
-  "Extra practice does not change your review schedule or word levels.": "Luyện thêm không làm thay đổi lịch ôn hay mức của từ.",
   "Worth another look": "Nên xem lại",
   "Practise again": "Luyện lại",
-  "Continue to scheduled review": "Tiếp tục ôn theo lịch",
   "Skip": "Bỏ qua",
   "Correct": "Chính xác",
   "Not quite": "Chưa đúng",
@@ -99,4 +92,17 @@ export const VI_STUDY: Record<string, string> = {
   "Write the word with this meaning": "Viết từ có nghĩa này",
   "Type the word": "Nhập từ",
   "Say this word out loud": "Đọc to từ này",
+  // The review (owner feedback 2026-11-14): server-graded types, practice-only types and Azure's full result.
+  "Practice only": "Chỉ để luyện",
+  "Put the characters in order": "Sắp xếp các chữ",
+  "Nothing to review this way right now.": "Hiện chưa có gì để ôn theo cách này.",
+  "You finished this review.": "Bạn đã ôn xong.",
+  "Pronunciation and writing are practice: they do not change your review schedule.": "Phát âm và luyện viết chỉ để luyện: không làm thay đổi lịch ôn.",
+  "The answer was not received. Try again.": "Chưa nhận được câu trả lời. Hãy thử lại.",
+  "Pronunciation result": "Kết quả phát âm",
+  "Sounds": "Các âm",
+  "No detail for each sound this time.": "Lần này không có chi tiết từng âm.",
+  "Your latest result": "Kết quả gần nhất",
+  "Your latest result, {date}": "Kết quả gần nhất, {date}",
+  "Your result could not be saved.": "Không lưu được kết quả của bạn.",
 };

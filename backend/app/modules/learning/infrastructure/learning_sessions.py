@@ -22,11 +22,6 @@ class LearningSessionRepository(V3Repository):
         rows = result.data or []
         return LearningSession(**rows[0]) if rows else None
 
-    def create_for_user(self, data: dict) -> LearningSession:
-        result = self.table().insert(data).execute()
-        return LearningSession(**result.data[0])
-
-
     def start_or_resume_known_check_session(
         self, *, user_id: UUID, library_item_id: UUID, video_id: UUID, learning_object_id: UUID,
         concept_id: UUID, language_code: str, support_language_code: str, policy_version: str,
@@ -51,27 +46,6 @@ class LearningSessionRepository(V3Repository):
             row = row[0] if row else {}
         return LearningSession(**row["session"]), bool(row["created"])
 
-    def start_or_resume_example_practice_session(
-        self, *, user_id: UUID, concept_id: UUID, example_sentence_id: UUID, language_code: str,
-        support_language_code: str, policy_version: str, prompt_payload: dict, expected_response_payload: dict,
-    ) -> tuple[LearningSession, bool]:
-        result = self.client.rpc(
-            "start_or_resume_example_practice_session",
-            {
-                "p_user_id": str(user_id),
-                "p_concept_id": str(concept_id),
-                "p_example_sentence_id": str(example_sentence_id),
-                "p_language_code": language_code,
-                "p_support_language_code": support_language_code,
-                "p_policy_version": policy_version,
-                "p_prompt_payload": prompt_payload,
-                "p_expected_response_payload": expected_response_payload,
-            },
-        ).execute()
-        row = result.data
-        if isinstance(row, list):
-            row = row[0] if row else {}
-        return LearningSession(**row["session"]), bool(row["created"])
 
     def open_quick_review_session(self, *, user_id: UUID, language_code: str) -> LearningSession | None:
         """The batch `start_or_resume_quick_review_session` would resume: the same predicate and order."""
@@ -185,19 +159,6 @@ class LearningSessionRepository(V3Repository):
         )
         return [LearningSession(**row) for row in (result.data or [])]
 
-    def list_active_5h_review_for_user_language(
-        self,
-        *,
-        user_id: UUID,
-        language_code: str,
-        policy_version: str,
-    ) -> list[LearningSession]:
-        return [
-            session
-            for session in self.list_active_review_for_user_language(user_id=user_id, language_code=language_code)
-            if isinstance(session.goal, dict) and session.goal.get("session_policy_version") == policy_version
-        ]
-
     def update_status_for_user(self, *, session_id: UUID, user_id: UUID, status: str) -> LearningSession | None:
         result = (
             self.table()
@@ -209,11 +170,3 @@ class LearningSessionRepository(V3Repository):
         rows = result.data or []
         return LearningSession(**rows[0]) if rows else None
 
-    def delete_for_user(self, *, session_id: UUID, user_id: UUID) -> None:
-        (
-            self.table()
-            .delete()
-            .eq("id", str(session_id))
-            .eq("user_id", str(user_id))
-            .execute()
-        )

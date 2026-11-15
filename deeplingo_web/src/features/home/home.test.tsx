@@ -24,6 +24,12 @@ function Where() {
   return <p data-testid="where">{useLocation().pathname + useLocation().search}</p>;
 }
 
+const PROGRESS = {
+  language: null, languages: ["en"], streak: { current: 3, longest: 3, active_days: 3 },
+  calendar: { days: [], active_days: 3, current_streak_days: 3 }, cards: [], accuracy: [], pronunciation: [],
+  grammar: { learned: 0, done_correctly: 0 }, regions_completed: 0, speaking: { sessions: 0, minutes: 0 },
+};
+
 function mount({ items = [REVIEW, WATCH, TOPIC], plan, calendar, yesterday = null }: {
   items?: PlanItem[]; plan?: () => Promise<unknown>; calendar?: () => Promise<unknown>; yesterday?: unknown;
 } = {}) {
@@ -33,7 +39,7 @@ function mount({ items = [REVIEW, WATCH, TOPIC], plan, calendar, yesterday = nul
     dismiss: vi.fn(async (id: string) => ({ ...items.find((entry) => entry.id === id)!, status: "dismissed" })),
   };
   const progress = {
-    loadActivityCalendar: vi.fn(calendar ?? (async () => ({ days: [], active_days: 3, current_streak_days: 3, utc_offset_minutes: 0 }))),
+    loadProgress: vi.fn(calendar ?? (async () => ({ ...PROGRESS }))),
   };
   const words = { list: vi.fn(async () => ({ words: [], summary: null })) };
   render(

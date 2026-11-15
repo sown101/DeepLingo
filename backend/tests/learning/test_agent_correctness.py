@@ -4,11 +4,8 @@ from uuid import uuid4
 
 import pytest
 
-from app.modules.learning.application.speaking_ports import SpeakingPracticeError
-from app.modules.learning.application.speech_transcription import SpeechTranscript
 from app.modules.learning.domain.companion import CompanionEntry
 from tests.learning.test_companion import USER, make_service
-from tests.learning.test_speaking_services_and_api import OWNER, speech
 from tests.learning.test_voice_consent_and_focus import choose, make_chooser
 
 

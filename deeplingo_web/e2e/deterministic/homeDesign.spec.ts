@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { progressBody, recentHeat } from "./progressFixture";
 
 const API = "/api/v1/v3/learner/me";
 const VIDEO = "11111111-1111-4111-8111-111111111111";
@@ -22,17 +23,8 @@ test.beforeEach(async ({ page }) => {
       { id: "aaaaaaaa-0000-4000-8000-000000000002", kind: "video_practice", status: "open", minutes: 6, reason: "Tiếp tục từ chỗ bạn đã dừng.", item_count: null, library_item_id: VIDEO, video_title: "Du lịch Đà Nẵng", companion_entry: null },
       { id: "aaaaaaaa-0000-4000-8000-000000000003", kind: "conversation", status: "open", minutes: 5, reason: "Chọn một chủ đề rồi nói chuyện với mình.", item_count: null, library_item_id: null, video_title: null, companion_entry: "home" },
     ] });
-    if (url.pathname === `${API}/activity-calendar`) {
-      const days = Array.from({ length: 35 }, (_, index) => {
-        const date = new Date(); date.setDate(date.getDate() - 34 + index);
-        const local = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
-        return { date: local, attempts: index % 3 ? index % 7 + 1 : 0 };
-      });
-      return json({ days, active_days: days.filter(day => day.attempts).length, current_streak_days: 3 });
-    }
-    if (url.pathname === `${API}/words`) return json({ words: ["reservation", "itinerary", "check in"].map((text, index) => ({
-      concept_id: `word-${index}`, language_code: "en", text, kind: "word", list: "saved", saved: true, status: "active", rung: [4, 3, 0][index], next_review_at: "2026-01-01T00:00:00Z",
-    })), summary: null });
+    if (url.pathname === `${API}/progress`) return json(progressBody({ heatmap: recentHeat(35),
+      cards: [{ language_code: "en", total: 5, due: 3, new: 1, learning: 1, review: 2, relearning: 1 }] }));
     if (url.pathname.startsWith("/api/")) return json({});
     if (url.origin === "http://localhost:5173") return route.continue();
     return route.abort();
@@ -46,9 +38,8 @@ for (const width of [390, 1180, 1440]) {
       await page.emulateMedia({ colorScheme, reducedMotion: "reduce" });
       await page.goto("/home");
       await expect(page.getByRole("heading", { name: "Trang chủ", level: 1 })).toBeVisible();
-      await expect(page.getByRole("group", { name: "Từ cần ôn" })).toBeVisible();
-      // Three saved words are overdue, so today's bar holds all three.
-      await expect(page.locator(".due-chart .today b")).toHaveText("3");
+      await expect(page.getByRole("group", { name: "Thẻ ôn" })).toBeVisible();
+      await expect(page.getByText("3 thẻ đến hạn")).toBeVisible();
       await expect(page.getByRole("link", { name: "Mở trang Tiến bộ" })).toBeVisible();
       await expect(page.getByText("Du lịch Đà Nẵng", { exact: true })).toBeVisible();
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
@@ -63,7 +54,8 @@ for (const width of [390, 1180, 1440]) {
       expect(await page.locator(".home-design").evaluate(el => getComputedStyle(el).backgroundColor)).toBe(colorScheme === "dark" ? "rgb(0, 0, 0)" : "rgb(242, 242, 247)");
       await page.screenshot({ path: info.outputPath(`home-${width}-${colorScheme}.png`), fullPage: true });
       await page.getByRole("link", { name: "Ôn ngay" }).click();
-      await expect(page).toHaveURL(/\/review\/quick$/);
+      // "Ôn ngay" lands on the learner's language deck (/review/quick redirects there).
+      await expect(page).toHaveURL(/\/review\/en$/);
       await expect(page.locator(".home-design")).toHaveCount(0);
     });
   }

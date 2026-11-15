@@ -48,6 +48,9 @@ LEARNER_ROUTE_ALLOWLIST = {
     ("GET", "/learner/me/library/videos/{library_item_id}/region-questions"),
     ("POST", "/learner/me/library/videos/{library_item_id}/region-questions/{question_id}/answer"),
     ("POST", "/learner/me/library/videos/{library_item_id}/session-summary"),
+    # Phase 3 (2026-11-14): bilingual subtitles and the result card of a study region.
+    ("POST", "/learner/me/library/videos/{library_item_id}/translations"),
+    ("GET", "/learner/me/library/videos/{library_item_id}/regions/{region}/result"),
     # M1 S5: Quick review (counts; server-built batch; answers use the attempt pipeline).
     ("GET", "/learner/me/grammar-review"),
     ("POST", "/learner/me/grammar-review/answers"),
@@ -90,6 +93,12 @@ LEARNER_ROUTE_ALLOWLIST = {
     ("POST", "/learner/me/plan/items/{item_id}/dismiss"),
     # Read-only learner statistics (practice calendar, review forecast, mastery summary).
     ("GET", "/learner/me/activity-calendar"),
+    # Restructure phase 1: the learner's own learning log and study requests (filters and a dismiss only).
+    ("GET", "/learner/me/activity"),
+    # Restructure phase 5: progress of the signed-in learner (language filter and display offset only).
+    ("GET", "/learner/me/progress"),
+    ("GET", "/learner/me/study-requests"),
+    ("POST", "/learner/me/study-requests/{request_id}/dismiss"),
     ("GET", "/learner/me/review-forecast"),
     # Read-only meaning of any selected word or phrase in an owned transcript.
     ("POST", "/learner/me/library/videos/{library_item_id}/lookup"),
@@ -123,16 +132,24 @@ LEARNER_ROUTE_ALLOWLIST = {
     # L1c: lexical coverage of the learner's own videos; the client sends only a Library item id.
     ("GET", "/learner/me/video-coverage"),
     ("GET", "/learner/me/video-coverage/{library_item_id}"),
-    ("GET", "/learner/me/vocabulary-estimate"),
-    ("GET", "/learner/me/profile-snapshot"),
     ("GET", "/learner/me/progress/pronunciation"),
     ("GET", "/learner/me/dictionary/search"),
     ("POST", "/learner/me/library/videos/{library_item_id}/known-checks"),
     ("GET", "/learner/me/words/{concept_id}/examples"),
     ("POST", "/learner/me/words/{concept_id}/examples"),
-    ("POST", "/learner/me/words/{concept_id}/practice"),
+    # Restructure phase 2: review decks per language and grammar in the notebook (selectors and learner input only;
+    # the server grades, schedules and logs).
+    ("GET", "/learner/me/review/decks"),
+    ("GET", "/learner/me/review/{language}/due"),
+    ("POST", "/learner/me/review/answers"),
+    ("POST", "/learner/me/review/answers/pronunciation"),
+    ("GET", "/learner/me/review/cards/{concept_id}/audio"),
+    ("GET", "/learner/me/words/{concept_id}/pronunciation"),
+    ("GET", "/learner/me/grammar/{language}"),
+    ("GET", "/learner/me/grammar/{language}/exercises"),
+    ("POST", "/learner/me/grammar/answers"),
+    ("POST", "/learner/me/grammar/lessons"),
 }
-
 # Backend calls made by the active clients' API adapters
 # (deeplingo_web/src/features/**/*Api.ts, deeplingo_app/lib/features/**/data/api_*.dart).
 CLIENT_CONTRACT = {
@@ -159,6 +176,9 @@ CLIENT_CONTRACT = {
     ("GET", "/learner/me/library/videos/{library_item_id}/region-questions"),
     ("POST", "/learner/me/library/videos/{library_item_id}/region-questions/{question_id}/answer"),
     ("POST", "/learner/me/library/videos/{library_item_id}/session-summary"),
+    # Phase 3 (2026-11-14): bilingual subtitles and the result card of a study region.
+    ("POST", "/learner/me/library/videos/{library_item_id}/translations"),
+    ("GET", "/learner/me/library/videos/{library_item_id}/regions/{region}/result"),
     # M1 S5: Quick review (counts; server-built batch; answers use the attempt pipeline).
     ("GET", "/learner/me/grammar-review"),
     ("POST", "/learner/me/grammar-review/answers"),
@@ -216,18 +236,28 @@ CLIENT_CONTRACT = {
     # L1c: lexical coverage of the learner's own videos; the client sends only a Library item id.
     ("GET", "/learner/me/video-coverage"),
     ("GET", "/learner/me/video-coverage/{library_item_id}"),
-    ("GET", "/learner/me/vocabulary-estimate"),
-    ("GET", "/learner/me/profile-snapshot"),
     ("GET", "/learner/me/progress/pronunciation"),
     ("GET", "/learner/me/dictionary/search"),
     ("POST", "/learner/me/library/videos/{library_item_id}/known-checks"),
     ("GET", "/learner/me/words/{concept_id}/examples"),
     ("POST", "/learner/me/words/{concept_id}/examples"),
-    ("POST", "/learner/me/words/{concept_id}/practice"),
+    # Restructure phase 2: review decks per language and grammar in the notebook (selectors and learner input only;
+    # the server grades, schedules and logs).
+    ("GET", "/learner/me/review/decks"),
+    ("GET", "/learner/me/review/{language}/due"),
+    ("POST", "/learner/me/review/answers"),
+    ("POST", "/learner/me/review/answers/pronunciation"),
+    ("GET", "/learner/me/review/cards/{concept_id}/audio"),
+    ("GET", "/learner/me/words/{concept_id}/pronunciation"),
+    ("GET", "/learner/me/grammar/{language}"),
+    ("GET", "/learner/me/grammar/{language}/exercises"),
+    ("POST", "/learner/me/grammar/answers"),
+    ("POST", "/learner/me/grammar/lessons"),
 }
-
 _ID = "00000000-0000-0000-0000-000000000001"
 REMOVED_ROUTES = [
+    # Restructure phase 2: example practice, replaced by the review engine (no client called it).
+    ("POST", f"/learner/me/words/{_ID}/practice"),
     ("GET", f"/learner/me/relevance/learning-objects/{_ID}"),
     ("GET", "/learner/me/planner/context"),
     ("GET", f"/learner/me/planner/candidates/{_ID}"),

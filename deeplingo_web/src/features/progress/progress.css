@@ -80,3 +80,22 @@
 @media (max-width:1199px) { .progress-metrics { grid-template-columns:repeat(2,minmax(0,1fr)); } }
 @media (max-width:599px) { .progress-metrics { grid-template-columns:minmax(0,1fr); } }
 .progress-metric .progress-dot { background:currentColor; }
+.progress-languages { align-self:flex-start; flex-wrap:wrap; }
+.progress-stages.progress-rows li { grid-template-columns:minmax(0,1fr) auto auto; }
+.progress-rows em { font:400 13px/18px var(--font-sans); font-style:normal; color:var(--label-3); }
+
+/* Cards by state per language, accuracy bars, weakest words, speaking per week. */
+.progress-card--wide { grid-column:1 / -1; }
+.progress-decks { display:grid; gap:var(--space-1); }
+.progress-deck { display:grid; grid-template-columns:minmax(64px,auto) minmax(0,1fr) auto; align-items:center; gap:var(--space-2); }
+.progress-deck span { color:var(--label-2); font:500 14px/18px var(--font-sans); }
+.progress-deck strong { font-variant-numeric:tabular-nums; }
+.progress-accuracy { display:grid; gap:var(--space-2); margin:0; padding:0; list-style:none; }
+.progress-accuracy li { display:grid; gap:6px; }
+.progress-accuracy li > div:first-child { display:grid; grid-template-columns:minmax(0,1fr) auto auto; align-items:baseline; gap:var(--space-1); }
+.progress-accuracy strong { font-variant-numeric:tabular-nums; }
+.progress-meter { height:8px; border-radius:var(--radius-pill); background:var(--fill); overflow:hidden; }
+.progress-meter i { display:block; height:100%; border-radius:var(--radius-pill); background:var(--blue-strong); transform-origin:left; animation:dl-grow-x var(--dur-nav) var(--spring-nav) backwards 160ms; }
+.progress-weak { display:grid; gap:var(--space-1); }
+.progress-weak ul { display:flex; flex-wrap:wrap; gap:var(--space-1); margin:0; padding:0; list-style:none; }
+.progress-weak li { padding:6px 12px; border-radius:var(--radius-pill); background:var(--fill); color:var(--label); font:500 15px/20px var(--font-sans); }

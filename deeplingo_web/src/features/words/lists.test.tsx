@@ -177,7 +177,8 @@ describe("One list screen", () => {
     expect(screen.getByText(/Not found in the dictionary/)).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "Close" }));
     expect(screen.getByRole("link", { name: "Flashcards" })).toHaveAttribute("href", `/notebook/${LIST}/flashcards`);
-    expect(screen.queryByRole("link", { name: "Writing" })).not.toBeInTheDocument(); // English notebook
+    // Writing is for every language: an English word is written after hearing it.
+    expect(screen.getByRole("link", { name: "Writing" })).toHaveAttribute("href", `/notebook/${LIST}/writing`);
     expect(screen.getByRole("link", { name: /Practise with Tata/ })).toHaveAttribute("href", `/agent?mode=voice&practice=roleplay&entry=home&topic=${LIST}`);
     expect(screen.getByRole("link", { name: "Back" })).toHaveAttribute("href", "/words/lists");
     // Opening the notebook writes nothing and asks for no pictures in list view.

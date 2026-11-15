@@ -9,7 +9,6 @@ import { SessionAnalysis } from "./SessionAnalysis";
 import { RoleplaySetup } from "./RoleplaySetup";
 import type { AnalysisReference } from "./sessionAnalysisModels";
 import { localDay, type PlanItem } from "../plan/planModels";
-import type { CompanionEntry } from "./companionModels";
 import { OFFER_PATHS, type OfferKind,
   RealtimeSession,
   realtimeUrl,
@@ -20,10 +19,18 @@ import { OFFER_PATHS, type OfferKind,
   type RealtimeSuggestion,
   type SessionSummary,
   type RealtimeLookup,
+  type SaveWordOffer,
+  type StudyRequestNotice,
+  type OpeningChoice,
+  type TurnPronunciation,
+  speechOnly,
 } from "./realtimeClient";
+import { HintCard, OpeningChoices, PronunciationNote } from "./AgentLiveParts";
 import { T, useT, tr } from "../../i18n/i18n";
 import { Mascot } from "../../design/Mascot";
 import { AgentVoiceStage, type AgentVoicePhase } from "./AgentVoiceStage";
+import { entryFrom } from "./agentConversationParams";
+import { StudyRequestCard } from "./StudyRequestCard";
 import { TranscriptConsentPrompt } from "./TranscriptConsentPrompt";
 
 interface Line {
@@ -32,17 +39,17 @@ interface Line {
 }
 
 type Card =
-  | { kind: "hint"; hint: RealtimeHint }
   | { kind: "suggestions"; items: RealtimeSuggestion[] }
   | { kind: "natural"; items: RealtimeSuggestion[] }
   | { kind: "grammar"; grammar: GrammarExplanation }
   | { kind: "correction"; correction: RealtimeCorrection }
-  | { kind: "lookup"; lookup: RealtimeLookup };
+  | { kind: "lookup"; lookup: RealtimeLookup }
+  | { kind: "study_request"; request: StudyRequestNotice }
+  | { kind: "save_word"; offer: SaveWordOffer };
 
 const OFFER_LABEL: Record<OfferKind, string> = { review: "Review", grammar: "Grammar", notebook: "Notebook" };
 
 const SEND_INTERVAL_MS = 100;
-const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export function realtimeErrorMessage(code: string): string {
   switch (code) {
@@ -80,14 +87,6 @@ const END_REASON: Record<string, string> = {
   invalid_audio: "The microphone sent audio we could not use.",
 };
 
-export function entryFrom(params: URLSearchParams): { entry: CompanionEntry; item: string | null } | null {
-  const entry = params.get("entry") ?? "home";
-  if (entry === "video") {
-    const item = params.get("item") ?? "";
-    return UUID_RE.test(item) ? { entry, item } : null;
-  }
-  return entry === "home" || entry === "review" ? { entry, item: null } : null;
-}
 
 // Transcription arrives in pieces; consecutive pieces from the same speaker form one line.
 function appendLine(lines: Line[], role: Line["role"], text: string): Line[] {
@@ -96,6 +95,14 @@ function appendLine(lines: Line[], role: Line["role"], text: string): Line[] {
     return [...lines.slice(0, -1), { role, text: last.text + text }];
   }
   return [...lines, { role, text: text.trimStart() }];
+}
+
+/** The lines a learner may read: speech only, so a marker or a silence never shows as a line. */
+function visibleLines(lines: Line[]): Line[] {
+  return lines.flatMap(line => {
+    const text = speechOnly(line.text);
+    return text.trim() ? [{ ...line, text }] : [];
+  });
 }
 
 /** The agent on the watch screen: it talks about the part being watched, and the video waits for the learner. */
@@ -143,6 +150,9 @@ export function RealtimeScreen({ watching, fullPage = false, topicPicker = false
   const [remaining, setRemaining] = useState<number | null>(null);
   const [ended, setEnded] = useState<{ reason: string; followUps: PlanItem[]; analysis?: AnalysisReference; summary?: SessionSummary } | null>(null);
   const [helpStep, setHelpStep] = useState(0);
+  const [hint, setHint] = useState<RealtimeHint | null>(null);
+  const [choices, setChoices] = useState<OpeningChoice[]>([]);
+  const [pronunciation, setPronunciation] = useState<TurnPronunciation[]>([]);
   const [tasks, setTasks] = useState<PlanItem[]>([]);
   const [offer, setOffer] = useState<OfferKind | null>(null);
   const session = useRef<RealtimeSession | null>(null);
@@ -190,6 +200,8 @@ export function RealtimeScreen({ watching, fullPage = false, topicPicker = false
       case "transcript":
         if (event.role === "learner") {
           setHelpStep(0); // a new question starts the ladder again
+          setHint(null);
+          setChoices([]);
           watching?.onTalk(); // the video waits while the learner speaks, even if it was started again
         }
         setLines((current) => appendLine(current, event.role, event.text));
@@ -211,8 +223,14 @@ export function RealtimeScreen({ watching, fullPage = false, topicPicker = false
         setTopic(event.title);
         break;
       case "hint":
-        setCards((current) => [...current, { kind: "hint", hint: event.hint }]);
+        setHint(event.hint); // one card that grows: each step replaces the one before
         setHelpStep(event.hint.level);
+        break;
+      case "choices":
+        setChoices(event.items);
+        break;
+      case "pronunciation":
+        setPronunciation((current) => [...current.filter(item => item.turn !== event.score.turn), event.score]);
         break;
       case "suggestions":
         setCards((current) => [...current, { kind: "suggestions", items: event.items }]);
@@ -229,11 +247,19 @@ export function RealtimeScreen({ watching, fullPage = false, topicPicker = false
       case "looked_up":
         setCards((current) => [...current, { kind: "lookup", lookup: event.lookup }]);
         break;
+      case "study_request":
+        setCards((current) => [...current, { kind: "study_request", request: event.request }]);
+        break;
+      case "save_word":
+        setCards((current) => [...current, { kind: "save_word", offer: event.offer }]);
+        break;
       case "ended":
         serverEnded.current = true;
         setEnded({ reason: event.reason, followUps: event.follow_ups, analysis: event.analysis,
           summary: event.summary });
         setPhase("ended");
+        setHint(null);
+        setChoices([]);
         stopMedia();
         break;
       case "error":
@@ -257,6 +283,9 @@ export function RealtimeScreen({ watching, fullPage = false, topicPicker = false
     onMicError?.(false);
     setLines([]);
     setCards([]);
+    setHint(null);
+    setChoices([]);
+    setPronunciation([]);
     setHelpStep(0);
     setTasks([]);
     setOffer(null);
@@ -340,6 +369,7 @@ export function RealtimeScreen({ watching, fullPage = false, topicPicker = false
   }
 
   const live = phase === "live";
+  const shownLines = visibleLines(lines);
   const permissions = <>
       {topicPicker && !live ? <>
         {scenarios.isPending ? <p role="status"><T>Loading situations…</T></p> : null}
@@ -372,20 +402,25 @@ export function RealtimeScreen({ watching, fullPage = false, topicPicker = false
       ) : null}
 
   </>;
-  const feedback = <>
-      {cards.length > 0 ? (
+  // The hint card is shown once: on the stage in the full page, so its details list leaves it out.
+  const feedback = (withHint: boolean) => <>
+      {(withHint && hint) || cards.length > 0 ? (
         <section className="stack" aria-label={t("Help from the companion")}>
+          {withHint && hint ? <HintCard hint={hint} /> : null}
           {cards.map((card, index) => <HelpCard key={index} card={card} />)}
         </section>
       ) : null}
 
-      {lines.length > 0 ? (
+      {shownLines.length > 0 ? (
         <section className="stack" aria-label={t("Transcript")} aria-live="polite">
-          {lines.map((line, index) => (
-            <p key={index} className={line.role === "learner" ? "" : "muted"}>
+          {shownLines.map((line, index) => {
+            const turn = line.role === "learner" ? shownLines.slice(0, index + 1).filter(item => item.role === "learner").length : 0;
+            const score = pronunciation.find(item => item.turn === turn);
+            return <p key={index} className={line.role === "learner" ? "" : "muted"}>
               <strong>{line.role === "learner" ? <T>You</T> : <T>Companion</T>}:</strong> {line.text.trim()}
-            </p>
-          ))}
+              {score ? <PronunciationNote score={score} /> : null}
+            </p>;
+          })}
         </section>
       ) : null}
 
@@ -402,28 +437,28 @@ export function RealtimeScreen({ watching, fullPage = false, topicPicker = false
       ) : null}  </>;
   if (fullPage) {
     const saved = previewWords.data?.words.filter(word => word.saved && word.status === "active").slice(0, 5) ?? [];
-    const latestCard = cards.at(-1);
-    const latestHint = [...cards].reverse().find(card => card.kind === "hint");
-    const activeHint = helpStep > 0 && latestHint?.kind === "hint" ? latestHint.hint : null;
+    // The latest help card; a notebook notice keeps the correction it came from in view.
+    const [previousCard, latestCard] = [cards.at(-2), cards.at(-1)];
+    const activeHint = helpStep > 0 ? hint : null;
     const hintWord = activeHint?.items[0]?.text ?? null;
-    const regular = new URLSearchParams(params);
-    regular.set("mode", "conversation");
-    if (topicId) regular.set("topic", topicId);
-    if (topicPicker) { regular.set("scenario", scenarioId); regular.set("swap", swapRoles ? "1" : "0"); }
+    const latestScore = pronunciation.at(-1);
     return <AgentVoiceStage phase={phase} paused={paused} remaining={remaining} words={saved}
       wordsLoading={previewWords.isPending} wordsFailed={previewWords.isError}
       permissions={permissions} actions={!ended && (tasks.length || offer) ? <div className="agent-actions">
         <FollowUpList items={tasks} />
         {offer ? <Link className="dl-btn dl-btn--primary" to={OFFER_PATHS[offer]}><T>{OFFER_LABEL[offer]}</T></Link> : null}
       </div> : null} error={error} canStart={granted && !consentQuery.isError && scenarioReady}
-      utterance={activeHint?.question ?? lines.at(-1)?.text.trim() ?? null}
-      hint={activeHint && activeHint.level >= 3 ? activeHint.model_sentence ?? activeHint.frame
-        : activeHint && activeHint.level >= 2 ? activeHint.frame
-        : hintWord ? t("Try using {word}", { word: hintWord }) : null}
+      utterance={shownLines.at(-1)?.text.trim() ?? null}
+      choices={choices.length > 0 ? <OpeningChoices choices={choices} onChoose={choice => { setChoices([]); session.current?.choose(choice.id); }} /> : null}
+      pronunciation={latestScore ? <PronunciationNote score={latestScore} /> : null}
       hintWord={hintWord} helping={activeHint !== null}
-      helpCard={latestCard && latestCard.kind !== "hint" ? <HelpCard card={latestCard} /> : null}
-      errorActions={<Link className="dl-btn dl-btn--plain" to={`/agent?${regular}`}><T>Use recorded turns</T></Link>}
-      feedback={ended ? <div className="agent-feedback">{feedback}</div> : null}
+      helpCard={activeHint || latestCard ? <>
+        {activeHint ? <HintCard hint={activeHint} /> : null}
+        {latestCard?.kind === "study_request" && previousCard ? <HelpCard card={previousCard} /> : null}
+        {latestCard ? <HelpCard card={latestCard} /> : null}
+      </> : null}
+      errorActions={onFallback ? <button type="button" className="dl-btn dl-btn--plain" onClick={() => { stopMedia(); session.current?.close(); onFallback(); }}><T>Type or record instead</T></button> : null}
+      feedback={ended ? <div className="agent-feedback">{feedback(false)}</div> : null}
       helpLabel={t(helpStep === 0 ? "Hint" : helpStep === 1 ? "More help" : "Show a full example")}
       onStart={() => void start()} onPause={() => { muted.current = !muted.current; setPaused(muted.current); }}
       onEnd={() => { stopMedia(); session.current?.end(); }} onHelp={() => session.current?.help()}
@@ -432,7 +467,7 @@ export function RealtimeScreen({ watching, fullPage = false, topicPicker = false
         <button type="button" className="dl-btn dl-btn--secondary dl-btn--sm" onClick={() => session.current?.suggest()}><T>Ideas</T></button>
         <button type="button" className="dl-btn dl-btn--secondary dl-btn--sm" onClick={() => session.current?.explain()}><T>Explain</T></button>
         <button type="button" className="dl-btn dl-btn--secondary dl-btn--sm" onClick={() => session.current?.natural()}><T>Sound natural</T></button>
-        {cards.length || lines.length ? <details><summary><T>Conversation details</T></summary>{feedback}</details> : null}
+        {cards.length || shownLines.length ? <details><summary><T>Conversation details</T></summary>{feedback(false)}</details> : null}
       </>} />;
   }
   return (
@@ -449,8 +484,7 @@ export function RealtimeScreen({ watching, fullPage = false, topicPicker = false
       </div>
       {topic ? <p className="muted"><T topic={topic}>{"Topic: {topic}"}</T></p> : null}
       {!compact ? <p className="muted small">
-        <T>Speak freely and the agent answers right away. Saved words you use correctly can update your word progress; nothing else here changes your scores. Use headphones so the agent does not hear itself.</T>{" "}
-        <Link to="/companion"><T>Regular conversation</T></Link>
+        <T>Speak freely and the agent answers right away. Saved words you use correctly can update your word progress; nothing else here changes your scores. Use headphones so the agent does not hear itself.</T>
       </p> : null}
 
       {error ? <p className="error" role="alert">{error}</p> : null}
@@ -477,7 +511,8 @@ export function RealtimeScreen({ watching, fullPage = false, topicPicker = false
         )}
       </div>
 
-      {feedback}
+      {live && choices.length > 0 ? <OpeningChoices choices={choices} onChoose={choice => { setChoices([]); session.current?.choose(choice.id); }} /> : null}
+      {feedback(true)}
     </div>
   );
 }
@@ -509,8 +544,25 @@ function SummaryCard({ summary }: { summary: SessionSummary }) {
   );
 }
 
+function SaveWordCard({ offer }: { offer: SaveWordOffer }) {
+  const { words } = useContainer();
+  const save = useMutation({ mutationFn: () => words.save({ source: "dictionary", language_code: offer.language_code,
+    entry_id: offer.entry_id, sense_id: offer.sense_id }) });
+  return (
+    <div className="card stack">
+      <strong>{offer.headword}</strong>
+      {offer.meaning ? <p className="small">{offer.meaning}</p> : null}
+      {save.isSuccess ? <p className="small" role="status"><T>Saved to your notebook.</T></p>
+        : <button type="button" className="dl-btn dl-btn--secondary dl-btn--sm" disabled={save.isPending} onClick={() => save.mutate()}><T>Save to notebook</T></button>}
+      {save.isError ? <p className="error small" role="alert"><T>That could not be saved. Please try again.</T></p> : null}
+    </div>
+  );
+}
+
 function HelpCard({ card }: { card: Card }) {
   const t = useT();
+  if (card.kind === "study_request") return <StudyRequestCard request={card.request} />;
+  if (card.kind === "save_word") return <SaveWordCard offer={card.offer} />;
   if (card.kind === "grammar") {
     return (
       <section className="card stack" aria-label={t("Grammar explanation")}>
@@ -537,21 +589,6 @@ function HelpCard({ card }: { card: Card }) {
         <strong><T>Try saying it this way</T></strong>
         <p><s>{quote}</s> → {suggestion}</p>
         <p className="muted small">{note}</p>
-      </div>
-    );
-  }
-  if (card.kind === "hint") {
-    const { question, frame, frame_reason, model_sentence, items } = card.hint;
-    return (
-      <div className="card stack">
-        <strong><T>Hint</T></strong>
-        {question ? <p>{question}</p> : null}
-        {items.length > 0 ? (
-          <p className="small">{items.map((item) => item.meaning ? `${item.text} (${item.meaning})` : item.text)
-            .join(", ")}</p>
-        ) : null}
-        {frame ? <p>{frame}{frame_reason ? <span className="muted small"> — {frame_reason}</span> : null}</p> : null}
-        {model_sentence ? <p className="muted"><T model_sentence={model_sentence}>{"Example: {model_sentence}"}</T></p> : null}
       </div>
     );
   }

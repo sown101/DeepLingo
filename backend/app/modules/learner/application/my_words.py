@@ -13,6 +13,8 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from app.kernel.region_ids import split_region_id
+from app.modules.activity.contracts import log_activity
 from app.modules.content.contracts import Concept
 from app.modules.identity.contracts import CurrentUser
 from app.modules.learner.application.ports import ConceptListReader, LanguagePreferenceStore
@@ -40,6 +42,7 @@ class SaveFromLookup(BaseModel):
     end_codepoint: int = Field(gt=0)
     sense_id: str | None = Field(default=None, max_length=80)
     acknowledge_above_level: bool = False
+    region_id: str | None = Field(default=None, max_length=80)  # the study region it was looked up in
 
 
 class SaveFromDictionary(BaseModel):
@@ -59,6 +62,7 @@ class SaveFromOccurrence(BaseModel):
     library_item_id: UUID
     learning_object_id: UUID
     acknowledge_above_level: bool = False
+    region_id: str | None = Field(default=None, max_length=80)  # the study region it was tapped in
 
 
 SaveWordRequest = Annotated[SaveFromLookup | SaveFromDictionary | SaveFromOccurrence,
@@ -129,11 +133,18 @@ class VideoWordLinks(Protocol):
     def add(self, user_id: UUID, library_item_id: UUID, concept_id: UUID) -> None: ...
 
 
+def _region_source(request) -> dict:
+    """A word saved from a lookup in a study region counts for that region's result."""
+    region = getattr(request, "region_id", None)
+    return {"source_type": "video_region", "source_id": region} if split_region_id(region or "") else {}
+
+
 class MyWordsService:
     def __init__(self, *, saved: SavedConceptStore, known: KnownConceptStore, resolver: WordConceptResolver,
                  concepts: ConceptListReader, reviews: NextReviewReader,
                  preferences: LanguagePreferenceStore, targets: WordTargetsService | None = None,
-                 video_words: VideoWordLinks | None = None, readings=None):
+                 video_words: VideoWordLinks | None = None, readings=None, learning_log=None):
+        self.learning_log = learning_log  # the learning log (activity module); None = not recording
         self.readings = readings
         self.video_words = video_words
         self.targets = targets
@@ -193,6 +204,11 @@ class MyWordsService:
         else:
             saved = SavedWord(**self.saved.save(user.id, concept_id=concept.id, save_source=source.value,
                                                 source_learning_object_id=occurrence))
+        # One fact per word however often it is saved again or the request is retried.
+        log_activity(self.learning_log, user_id=user.id, language_code=concept.language_code,
+                     client_event_id=f"word_saved:{concept.id}", kind="word_saved", outcome="done",
+                     item_type="concept", item_id=str(concept.id), detail={"save_source": source.value},
+                     **_region_source(request))
         known = self.known.concept_ids_for(user.id, [concept.id])
         return self._views([saved], [], {concept.id: concept}, user, known_ids=known)[0]
 

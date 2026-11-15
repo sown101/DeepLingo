@@ -2,6 +2,7 @@ from typing import NamedTuple
 
 from app.kernel.activity_types import ActivityType
 from app.modules.learning.contracts import LearningSession
+from app.modules.review.domain.grades import grade_for_result
 from app.modules.review.domain.models import (
     NoReviewUpdateReason,
     ReviewGrade,
@@ -97,10 +98,9 @@ class ReviewUpdatePolicy:
         )
 
 def _binary_score_to_grade(score: float | None) -> ReviewGrade | None:
-    if score == 1:
-        return ReviewGrade.GOOD
-    if score == 0:
-        return ReviewGrade.AGAIN
+    # Stored-session answers carry no hint or timing: they map like any plain right or wrong answer.
+    if score in (0, 1):
+        return grade_for_result(correct=score == 1)
     return None
 
 

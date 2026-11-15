@@ -17,7 +17,7 @@ const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-
 export function allowedQuickReviewRequest(method, pathname) {
   if (method === "GET" && [
     "/learner/me/language-profile", "/languages", "/learner/me/library/videos",
-    "/learner/me/continue-learning", "/learner/me/activity-calendar", "/learner/me/quick-review",
+    "/learner/me/continue-learning", "/learner/me/progress", "/learner/me/quick-review",
     "/learner/me/lists",
   ].includes(pathname)) return true;
   if (method === "GET" && /^\/learner\/me\/quick-review\/sessions\/[^/]+\/next$/.test(pathname)) return true;

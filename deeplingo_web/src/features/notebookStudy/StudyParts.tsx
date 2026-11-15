@@ -61,8 +61,9 @@ export function SpeedSlider({ speed, onChange }: { speed: number; onChange: (spe
   </>;
 }
 
-/** Back on the left, the title in the middle, and an Options popover on the right when `options` is given. */
-export function StudyHeader({ scope, title, options }: { scope: NotebookScope; title: string; options?: ReactNode }) {
+/** Back on the left, the title in the middle, and an Options popover on the right when `options` is given. `back` is
+ * the scope to return to, or a path. */
+export function StudyHeader({ scope, back, title, options }: { scope?: NotebookScope; back?: string; title: string; options?: ReactNode }) {
   const [open, setOpen] = useState(false);
   const wrap = useRef<HTMLDivElement>(null);
   useEscape(() => setOpen(false), open);
@@ -74,7 +75,7 @@ export function StudyHeader({ scope, title, options }: { scope: NotebookScope; t
   }, [open]);
   return (
     <header className="st-bar">
-      <Link className="st-pill st-bar-back" to={scopeHref(scope)}><Icon name="back" /><T>Back</T></Link>
+      <Link className="st-pill st-bar-back" to={back ?? scopeHref(scope ?? "all")}><Icon name="back" /><T>Back</T></Link>
       <h1>{title}</h1>
       {options ? (
         <div className="nb-pop-wrap st-bar-opts" ref={wrap}>

@@ -44,6 +44,7 @@ for (const scenario of [{ language: "en", word: "share", width: 1280, leave: fal
         else if (path.endsWith("/learner/me/library/videos")) body = [];
         else if (path.endsWith("/learner/me/words")) body = { words: [], summary: null };
         else if (path.endsWith("/learner/me/lists") || path.endsWith("/learner/me/word-sets")) body = [];
+      else if (path.endsWith("/learner/me/review/decks")) body = { decks: [] };
         else { unexpected.push(path); return route.abort(); }
         return route.fulfill({ contentType: "application/json", body: JSON.stringify(body) });
       }

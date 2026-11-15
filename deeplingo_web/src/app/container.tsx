@@ -15,6 +15,7 @@ import { WordListsApi } from "../features/words/listsApi";
 import type { NotebookApi } from "../features/words/notebookApi";
 import { CoverageApi } from "../features/coverage/coverageApi";
 import { PlanApi } from "../features/plan/planApi";
+import { ReviewApi } from "../features/review/reviewApi";
 
 export interface AppContainer {
   config: AppConfig;
@@ -32,6 +33,7 @@ export interface AppContainer {
   notebook: NotebookApi;
   coverage: CoverageApi;
   plan: PlanApi;
+  review: ReviewApi;
 }
 
 // Only the Notebook pages use this API, so its code stays out of the first download.
@@ -69,6 +71,7 @@ export function buildContainer(
     notebook: lazyNotebook(client),
     coverage: new CoverageApi(client),
     plan: new PlanApi(client),
+    review: new ReviewApi(client),
   };
 }
 

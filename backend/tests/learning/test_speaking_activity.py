@@ -3,16 +3,13 @@
 Only that a session happened is recorded (when, language, which kind, how long): no content."""
 import asyncio
 from datetime import UTC, datetime, timedelta
-from types import SimpleNamespace
 from unittest.mock import Mock
-from uuid import uuid4
 
 import pytest
 
 from app.modules.assessment.application.activity_calendar import ActivityCalendarService
 from app.modules.identity.contracts import CurrentUser
 from app.modules.learning.infrastructure.speaking_activity import SpeakingActivityRepository
-from tests.learning.speaking_fixtures import pcm_tone
 from tests.learning.test_companion import OWNER
 from tests.learning.test_realtime_companion import (
     FakeChannel, FakeVoice, TranscriptPiece, TurnComplete, auth, service as relay_service, start,

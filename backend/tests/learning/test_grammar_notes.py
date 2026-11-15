@@ -2,7 +2,6 @@
 up, from fixed text (no model call), in the support language."""
 import asyncio
 
-import pytest
 
 from app.modules.learner.contracts import ERROR_TYPE_CODES
 from app.modules.learning.domain.grammar_notes import grammar_notes

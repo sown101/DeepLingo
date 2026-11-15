@@ -48,6 +48,7 @@ function shelfContainer(overrides: { lists?: object; words?: MyWord[]; sets?: un
       }),
     },
     notebook: { sets: vi.fn(async () => overrides.sets ?? [{ key: "hsk1", languageCode: "zh", name: "HSK 1", wordCount: 504 }, { key: "a1", languageCode: "en", name: "A1", wordCount: 600 }]) },
+    review: { decks: vi.fn(async () => [{ languageCode: "en", dueCount: 1, newCount: 2, totalCount: 3 }]) },
   };
 }
 
@@ -76,15 +77,14 @@ function mount(container: unknown, path = "/words/lists") {
 const past = "2026-01-01T00:00:00Z";
 
 describe("Notebook shelf", () => {
-  it("shows the learning language first with the All words count and each notebook", async () => {
+  it("shows the learning language first and each notebook, with no All words entry", async () => {
     mount(shelfContainer({ words: [word("a"), word("b"), word("c", { saved: false })] }));
     const headings = (await screen.findAllByRole("heading", { level: 2 })).map(heading => heading.textContent);
     await screen.findByText("Apple");
     expect((await screen.findAllByRole("heading", { level: 2 })).map(heading => heading.textContent).filter(text => text === "English" || text?.includes("·"))).toEqual(["English", "中文 · Chinese"]);
-    expect(headings).toContain("Personal");
-    const all = await screen.findByRole("link", { name: /All words/ });
-    expect(all).toHaveAttribute("href", "/words");
-    await waitFor(() => expect(all).toHaveTextContent("2 words"));
+    // Owner decision 2026-11-14: the All words page is not needed.
+    expect(headings).not.toContain("Personal");
+    expect(screen.queryByRole("link", { name: /All words/ })).not.toBeInTheDocument();
     expect(screen.getByRole("link", { name: /HSK notes/ })).toHaveAttribute("href", "/words/lists/zh-1");
     expect(document.querySelectorAll(".notebook-tile")).toHaveLength(3);
   });
@@ -106,17 +106,17 @@ describe("Notebook shelf", () => {
     expect(screen.getByText("words", { selector: "small" }).parentElement).toHaveTextContent("4");
   });
 
-  it("opens the review setup with the due words preselected, and is disabled when none are due", async () => {
+  it("opens the review settings with the due words chosen, keeps a deck per language, and is disabled when nothing is due", async () => {
     const { unmount } = mount(shelfContainer({ words: [word("a")] }));
     expect(await screen.findByRole("button", { name: "Review now 0 words" })).toBeDisabled();
     unmount();
     mount(shelfContainer({ words: [word("due1", { nextReviewAt: past }), word("later", { nextReviewAt: "2999-01-01T00:00:00Z" })] }));
+    expect(await screen.findByRole("link", { name: "Review English: 1 due, 2 new" })).toHaveAttribute("href", "/review/en");
     await userEvent.click(await screen.findByRole("button", { name: "Review now 1 words" }));
     expect(within(screen.getByRole("dialog", { name: "review setup" })).getByText("all|due1|due1")).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "close review" }));
     expect(screen.queryByRole("dialog", { name: "review setup" })).not.toBeInTheDocument();
   });
-
   it("keeps the notebooks when the words fail to load", async () => {
     mount(shelfContainer({ wordsFail: true }));
     expect(await screen.findByText("Your words could not be loaded.")).toBeInTheDocument();
@@ -182,18 +182,19 @@ describe("Notebook shelf", () => {
   });
 
   it("shows grammar in place of the notebooks, opens a lesson and practises it without leaving the page", async () => {
-    const question = { id: "en.a1.be.1", grammar_key: "en.a1.be", prompt: "She ___ a teacher.",
+    const exercise = { id: "en.a1.be.1", grammarKey: "en.a1.be", prompt: "She ___ a teacher.",
       options: ["a", "b", "c", "d"].map(id => ({ id, text: `Option ${id}` })) };
-    const catalog = { language: "en", support_language: "vi", levels: ["A1", "A2"], bank_hash: "a".repeat(64),
-      topics: [{ key: "verbs", title: "Verbs" }],
+    const point = (key: string, title: string, attempts: number, correct: number, lesson: unknown = null) => ({ key, title, topicKey: "verbs",
+      lesson, exerciseCount: 4, attempts, correctCount: correct, incorrectCount: attempts - correct, lessonLearnedAt: null });
+    const overview = { languageCode: "en", levels: ["A1", "A2"], level: "A1", topics: [{ key: "verbs", title: "Verbs" }], redo: [],
       points: [
-        { key: "en.a1.be", title: "The verb be", topic_key: "verbs", correct_count: 3, incorrect_count: 1,
-          lesson: { summary: "Be links a subject to a description.", rules: ["I am, you are, she is"], examples: [{ text: "She is a teacher.", meaning: "Cô ấy là giáo viên." }] } },
-        { key: "en.a1.have", title: "Have got", topic_key: "verbs", correct_count: 0, incorrect_count: 0 },
-      ], questions: [] };
-    const get = vi.fn(async (_path: string, options?: { query?: Record<string, string> }) =>
-      options?.query?.grammar_key ? { ...catalog, questions: [question] } : catalog);
-    mount({ ...shelfContainer(), client: { get, post: vi.fn() } });
+        point("en.a1.be", "The verb be", 4, 3, { summary: "Be links a subject to a description.", rules: ["I am, you are, she is"],
+          examples: [{ text: "She is a teacher.", meaning: "Cô ấy là giáo viên." }], mistakes: [] }),
+        point("en.a1.have", "Have got", 0, 0),
+      ] };
+    const review = { decks: vi.fn(async () => []), grammar: vi.fn(async () => overview), grammarExercises: vi.fn(async () => [exercise]),
+      grammarLessonLearned: vi.fn(async () => undefined) };
+    mount({ ...shelfContainer(), review });
     expect(await screen.findByRole("link", { name: /Practise with Tata/ })).toHaveAttribute("href", "/agent?mode=voice&entry=home");
     expect(screen.getByRole("link", { name: /Words from videos/ })).toHaveAttribute("href", "/home");
     await userEvent.click(screen.getByRole("button", { name: "Grammar" }));
@@ -201,6 +202,7 @@ describe("Notebook shelf", () => {
     expect(await screen.findByRole("heading", { name: "Verbs" })).toBeInTheDocument();
     expect(screen.getAllByText("1/2")).toHaveLength(2);
     expect(screen.getByText("3 correct, 1 wrong")).toBeInTheDocument();
+    expect(review.grammar).toHaveBeenCalledWith("en", undefined);
     expect(screen.queryByRole("button", { name: "Create notebook" })).not.toBeInTheDocument();
     expect(screen.queryByText(/^at \//)).not.toBeInTheDocument();
 
@@ -209,16 +211,17 @@ describe("Notebook shelf", () => {
     expect(screen.getByRole("heading", { name: "The verb be" })).toBeInTheDocument();
     expect(screen.getByText("She is a teacher.")).toBeInTheDocument();
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Mark the lesson as learned" }));
+    await waitFor(() => expect(review.grammarLessonLearned).toHaveBeenCalledWith("en", "en.a1.be", expect.any(String)));
     await userEvent.click(screen.getByRole("button", { name: "Practise this point" }));
 
     expect(await screen.findByText("She ___ a teacher.")).toBeInTheDocument();
-    expect(get).toHaveBeenLastCalledWith("/learner/me/grammar-review", { query: { level: "A1", grammar_key: "en.a1.be" } });
+    expect(review.grammarExercises).toHaveBeenLastCalledWith("en", { grammarKey: "en.a1.be" });
     expect(screen.queryByText(/^at \//)).not.toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "Back to grammar points" }));
     expect(screen.getByRole("heading", { name: "Verbs" })).toBeInTheDocument();
   });
 });
-
 function setPage(offset: number, count: number, total = 120) {
   return {
     key: "hsk1", languageCode: "zh", name: "HSK 1", wordCount: total, offset,

@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { progressBody } from "./progressFixture";
 
 const API = "/api/v1/v3/learner/me";
 const VIDEO = "11111111-1111-4111-8111-111111111111";
@@ -17,21 +18,24 @@ async function fixture(page: Page) {
     const url = new URL(route.request().url()), path = url.pathname;
     const json = (body: unknown) => route.fulfill({ contentType: "application/json", body: JSON.stringify(body) });
     if (path.startsWith("/api/")) {
-      if (route.request().method() !== "GET") writes.push({ path, body: route.request().postDataJSON() });
+      if (route.request().method() !== "GET" && !path.endsWith("/translations")) writes.push({ path, body: route.request().postDataJSON() });
       if (path === `${API}/language-profile`) return json({ learning_language: "en", support_language: "vi", declared_level: null, is_complete: true });
       if (path === `${API}/words`) return json({ words: [{ concept_id: WORD, language_code: "en", text: "reservation", gloss: "a booking", kind: "word",
         saved: true, explicit: true, list: "saved", status: "active", rung: 0, save_source: "manual", next_review_at: null }], summary: null });
       if (path === `${API}/lists` || path === `${API}/library/videos` || path === `${API}/word-sets`) return json([]);
       if (path === `${API}/quick-review/skips`) return json({ concept_ids: [], words: [] });
       if (path === `${API}/speaking-sessions`) return json({ sessions: [], next_cursor: null });
-      if (path === `${API}/activity-calendar`) return json({ days: [], active_days: 0, current_streak_days: 0 });
-      if (path === `${API}/vocabulary-estimate`) return json([]);
+      if (path === `${API}/progress`) return json(progressBody());
       if (path === `${API}/agent/consent`) return json({ status: "granted", decided_at: "2026-10-31T01:00:00Z" });
       if (path === `${API}/agent/transcripts/consent`) return json({ status: "revoked", decided_at: "2026-11-07T01:00:00Z", active: false });
       if (path === `${API}/agent/transcripts`) return json({ transcripts: [], next_before: null });
-      if (path === `${API}/grammar-review`) return json({ language: "en", support_language: "vi", levels: ["A1"], bank_hash: "a".repeat(64),
-        topics: [{ key: "be", title: "To be" }], points: [{ key: "be.present", title: "Present tense", topic_key: "be", correct_count: 1, incorrect_count: 0 }], questions: [] });
+      if (path === `${API}/review/decks`) return json({ decks: [] });
+      if (path === `${API}/grammar/en`) return json({ language_code: "en", support_language: "vi", levels: ["A1"], level: "A1",
+        topics: [{ key: "be", title: "To be" }], points: [{ key: "be.present", title: "Present tense", topic_key: "be", lesson: null, exercise_count: 2,
+          attempts: 1, correct_count: 1, incorrect_count: 0, lesson_learned_at: null, last_correct_at: null }], redo: [] });
       if (path.endsWith("/examples")) return json({ examples: [] });
+      // Subtitle translations are shared content, not learner state; the study region spec covers them.
+      if (path === `${API}/library/videos/${VIDEO}/translations`) return json({ status: "not_needed", language_code: null, translated: 0 });
       if (path === `${API}/library/videos/${VIDEO}/playback`) return json({ library_item_id: VIDEO, video_id: VIDEO, provider: "youtube", external_video_id: "jNQXAC9IVRw", title: "Video title", language_code: "en", duration_ms: 30000 });
       if (path === `${API}/library/videos/${VIDEO}/transcript`) return json({ library_item_id: VIDEO, language_code: "en", translation_language_code: "vi", segments: [{
         segment_id: SEGMENT, sequence: 1, text: "I need a reservation.", start_ms: 0, end_ms: 5000, translation: null, romanizations: [], learning_objects: [],
@@ -89,7 +93,7 @@ for (const width of [390, 1180, 1440]) for (const theme of ["light", "dark"] as 
     const dock = await page.locator(".agent-launcher").boundingBox();
     expect(Math.abs(dock!.x + dock!.width / 2 - width / 2)).toBeLessThan(1);
     if (width >= 700) expect((await page.locator(".topbar").boundingBox())!.width).toBeLessThanOrEqual(960);
-    await page.goto("/words");
+    await page.goto("/words?level=0");
     await expect(page.getByText("reservation", { exact: true })).toBeVisible();
     await expect(page.getByRole("link", { name: "Set your level in Profile" })).toHaveCount(0);
     await page.screenshot({ path: info.outputPath("words.png"), fullPage: true });

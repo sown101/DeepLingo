@@ -46,6 +46,17 @@ export class CompanionApi {
     );
   }
 
+  /** A typed turn, when the microphone is unavailable: the same conversation, without audio. */
+  async turnText(sessionTicket: string, text: string): Promise<CompanionTurn> {
+    const form = new FormData();
+    form.append("session_ticket", sessionTicket);
+    form.append("text", text);
+    form.append("day", localDay());
+    return parseCompanionTurn(
+      await this.client.postForm<unknown>("/learner/me/companion/turns", form, { timeoutMs: TURN_TIMEOUT_MS }),
+    );
+  }
+
   /** The learner left: the server closes the conversation and adds its follow-ups to today's plan. */
   async finish(sessionTicket: string): Promise<CompanionFeedback> {
     const form = new FormData();

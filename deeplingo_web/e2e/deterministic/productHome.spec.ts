@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { progressBody } from "./progressFixture";
 import { verifyProductHome } from "../../scripts/m1_runtime_helpers.mjs";
 
 const API = "/api/v1/v3/learner/me";
@@ -15,12 +16,12 @@ for (const state of ["populated", "empty", "without-video"] as const) {
     await fixture(page, state);
     await verifyProductHome(page, "http://localhost:5173");
     await expect(page.getByRole("group", { name: "Activity", exact: true })).toBeVisible();
-    await expect(page.getByRole("group", { name: "Words to review", exact: true })).toBeVisible();
+    await expect(page.getByRole("group", { name: "Cards", exact: true })).toBeVisible();
     await expect(page.getByRole("heading", { name: "Continue learning", exact: true })).toHaveCount(0);
   });
 }
 
-for (const projection of ["plan", "activity-calendar", "words"] as const) {
+for (const projection of ["plan", "progress"] as const) {
   test(`live Home proof fails closed when the ${projection} projection is unavailable`, async ({ page }) => {
     await fixture(page, "populated", projection);
     await expect(verifyProductHome(page, "http://localhost:5173")).rejects.toThrow("Home projection unavailable");
@@ -51,14 +52,12 @@ async function fixture(page: import("@playwright/test").Page, state: string, fai
     if (url.pathname === `${API}/library/videos`) return json([]);
     if (url.pathname === `${API}/plan`) return json({ plan_id: "home-fixture", day: "2026-11-02", language_code: "en", intro: "Fixture", items:
       state === "empty" ? [] : state === "without-video" ? [item(1, "review")] : [item(1, "video_practice"), item(2, "review"), item(3, "review", "dismissed")] });
-    if (url.pathname === `${API}/activity-calendar`) {
+    if (url.pathname === `${API}/progress`) {
       const now = new Date();
       const date = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
-      return json({ days: [{ date, attempts: state === "empty" ? 0 : 7 }], active_days: state === "empty" ? 0 : 1, current_streak_days: state === "empty" ? 0 : 1 });
+      return json(progressBody({ heatmap: state === "empty" ? [] : [{ date, count: 7 }],
+        cards: state === "empty" ? [] : [{ language_code: "en", total: 5, due: 4, new: 1, learning: 1, review: 2, relearning: 1 }] }));
     }
-    if (url.pathname === `${API}/words`) return json({ words: state === "empty" ? [] : ["airport", "ticket", "visit", "extra", "paused"].map((text, i) => ({
-      concept_id: `word-${i}`, text, language_code: "en", kind: "word", list: "saved", saved: true, status: i === 4 ? "suspended" : "active", rung: i,
-    })), summary: null });
     throw new Error("Unexpected API path in Home proof fixture");
   });
 }

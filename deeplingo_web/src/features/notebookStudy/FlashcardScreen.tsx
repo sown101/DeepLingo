@@ -226,7 +226,7 @@ function FlashcardDeck({ scope, cards, patch, onRestart }: {
     );
   }
 
-  const say = () => void audio.play(card.languageCode, card.text, speed);
+  const say = () => void audio.play(card.languageCode, card.text, speed, card.conceptId);
   const heart = (visible: boolean, side: string) => (
     <button type="button" className={`st-corner ${side}${card.favorite ? " on" : ""}`} tabIndex={visible ? 0 : -1} aria-pressed={card.favorite}
       aria-label={t("Favorite")} onClick={() => void savePersonal({ favorite: !card.favorite }, { favorite: !card.favorite })}><Icon name="heart" /></button>

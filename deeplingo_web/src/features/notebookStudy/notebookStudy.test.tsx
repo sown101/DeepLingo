@@ -6,16 +6,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ContainerProvider, type AppContainer } from "../../app/container";
 import { ApiError } from "../../lib/api/errors";
 import { startPcmRecorder } from "../../lib/audio/pcmRecorder";
-import type { ApiClient } from "../../lib/api/apiClient";
-import { LearningSessionApi } from "../learningSession/learningSessionApi";
-import { QuickReviewScreen } from "../learningSession/QuickReviewScreen";
 import { FlashcardScreen } from "./FlashcardScreen";
 import { PracticeScreen } from "./PracticeScreen";
 import { PronounceDialog } from "./PronounceDialog";
 import { ReviewSetupSheet } from "./ReviewSetupSheet";
 import { WritingScreen } from "./WritingScreen";
-import { buildQuestions, reviewHref, sentenceParts, typedMatches, type PracticeRouteState } from "./studySession";
+import { readReviewParams, reviewHref, reviewItems, serverTypes } from "./studySession";
 import type { StudyWord } from "./studyTypes";
+import type { Answer, AnswerResult, PronunciationAssessment, ReviewCard } from "../review/reviewModels";
 
 const hanzi = vi.hoisted(() => ({
   options: null as null | Record<string, (...args: unknown[]) => void>,
@@ -198,38 +196,29 @@ describe("review setup", () => {
   const flipSwitch = (name: string) => userEvent.click(screen.getByRole("button", { name }));
   const where = () => screen.findByTestId("where");
 
-  it("sends schedule types to the server-graded review with the chosen words", async () => {
+  it("starts the language's review with the chosen words, Multiple choice and the way back", async () => {
     open();
     await flipSwitch("Start");
-    expect((await where()).textContent).toBe("/review/quick?mode=review&group_id=nb1&concept_ids=a");
+    expect((await where()).textContent).toBe("/review/en?types=choice&concepts=a&back=%2Fwords%2Flists%2Fnb1");
   });
 
-  it("asks for cloze when only Fill in the blank is on", async () => {
-    open();
-    await flipSwitch("Multiple choice");
-    await flipSwitch("Fill in the blank");
-    await flipSwitch("Start");
-    expect((await where()).textContent).toBe("/review/quick?mode=review&question_type=cloze&group_id=nb1&concept_ids=a");
-  });
-
-  it("sends any extra type to practice and keeps the server review for the end", async () => {
-    open();
+  it("mixes the chosen types, and keeps the display choices", async () => {
+    open("level-2");
     await flipSwitch("Match pairs");
+    await flipSwitch("Order the sentence");
+    await flipSwitch("Pronunciation");
+    await flipSwitch("Write the word");
+    await flipSwitch("Show the answer right away");
+    await flipSwitch("Images");
     await flipSwitch("Start");
-    const target = await where();
-    expect(target.textContent).toBe("/notebook/nb1/practice");
-    const state = JSON.parse(target.dataset.state!) as PracticeRouteState;
-    expect(state.conceptIds).toEqual(["a"]);
-    expect(state.types).toEqual(["match"]);
-    expect(state.reviewHref).toBe("/review/quick?mode=review&group_id=nb1&concept_ids=a");
+    expect((await where()).textContent).toBe(
+      "/review/en?types=choice%2Cmatch%2Corder%2Cspeak%2Cwrite&concepts=a&answer=0&images=0&back=%2Fwords%3Flevel%3D2");
   });
 
-  it("offers no server review when only extra practice is on", async () => {
+  it("says which types move the schedule and which are practice only", () => {
     open();
-    await flipSwitch("Multiple choice");
-    await flipSwitch("Write the word");
-    await flipSwitch("Start");
-    expect((JSON.parse((await where()).dataset.state!) as PracticeRouteState).reviewHref).toBeNull();
+    expect(screen.getByRole("heading", { name: "Counts toward your schedule" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Practice only" })).toBeInTheDocument();
   });
 
   it("cannot start with no words or no type", async () => {
@@ -241,129 +230,141 @@ describe("review setup", () => {
     expect(screen.getByRole("button", { name: "Start" })).toBeDisabled();
   });
 
-  it("keeps a chosen list within the server's limit, and drops the filter for a whole notebook", () => {
+  it("keeps a chosen list within the server's limit and reads a link back", () => {
     const ids = Array.from({ length: 60 }, (_, i) => `id${i}`);
-    expect(reviewHref("level-2", ids, "mcq", true).match(/concept_ids/g)).toHaveLength(50);
-    expect(reviewHref("nb1", ids, "mcq", false).match(/concept_ids/g)).toHaveLength(50);
-    expect(reviewHref("nb1", ids, "mcq", true)).toBe("/review/quick?mode=review&group_id=nb1");
-    expect(reviewHref("level-2", ["x"], "mcq", false)).toBe("/review/quick?mode=review&concept_ids=x");
-    expect(reviewHref("nb1", ["x"], "cloze", false)).toBe("/review/quick?mode=review&question_type=cloze&group_id=nb1&concept_ids=x");
-    expect(reviewHref("nb1", ["x"], "both", false)).toBe("/review/quick?mode=review&then=cloze&group_id=nb1&concept_ids=x");
+    const href = reviewHref("en", ids, ["choice"], { showAnswer: true, images: true, reading: true }, "/words/lists");
+    const params = new URLSearchParams(href.split("?")[1]);
+    expect(readReviewParams(params).conceptIds).toHaveLength(50);
+    expect(readReviewParams(new URLSearchParams("types=bogus")).types).toEqual(["choice"]);
+    expect(readReviewParams(new URLSearchParams("reading=0")).display).toEqual({ showAnswer: true, images: true, reading: false });
   });
 });
 
-describe("server-graded review with chosen words", () => {
-  it("passes the chosen words from the URL into the session start", async () => {
-    const startQuickReview = vi.fn(async () => { throw new ApiError("conflict", 409, { code: "quick_review_empty" }); });
-    const api = { ...fakes(), learningSession: { startQuickReview, nextQuickReview: vi.fn(), attempts: { submitAnswer: vi.fn() } } };
-    mount(api as unknown as Fakes, <QuickReviewScreen />, "/review/quick?mode=review&group_id=nb1&concept_ids=a&concept_ids=b", "/review/quick");
-    await waitFor(() => expect(startQuickReview).toHaveBeenCalledWith("nb1", "mcq", ["a", "b"]));
-  });
-
-  it("sends each chosen word as a repeated concept_ids parameter", async () => {
-    const post = vi.fn(async () => ({ session_id: "11111111-1111-1111-1111-111111111111", status: "active", activity_count: 1, created: true, next_session_activity_id: "22222222-2222-2222-2222-222222222222" }));
-    await new LearningSessionApi({ post } as unknown as ApiClient).startQuickReview("nb1", "cloze", ["a", "b"]).catch(() => undefined);
-    expect(post).toHaveBeenCalledWith("/learner/me/quick-review/sessions?group_id=nb1&question_type=cloze&concept_ids=a&concept_ids=b", {});
-  });
+const card = (conceptId: string, text: string, exercise: ReviewCard["exercise"]): ReviewCard => ({ conceptId, text, reading: null, isNew: false, exercise });
+const result = (conceptId: string, correct: boolean, expected: string, extra: Partial<AnswerResult> = {}): AnswerResult => ({
+  conceptId, correct, outcome: correct ? "correct" : "incorrect", grade: correct ? "good" : "again", scheduled: true,
+  nextReviewAt: null, expected, duplicate: false, assessment: null, ...extra,
 });
+const ASSESSMENT: PronunciationAssessment = {
+  band: "good", scores: { pronunciation: 82, accuracy: 80, fluency: 90, completeness: 100, prosody: 64 },
+  words: [{ word: "airport", accuracy: 74, error_type: "mispronunciation", phonemes: [{ phoneme: "ɛ", accuracy: 95 }, { phoneme: "ɹ", accuracy: 41 }] }],
+};
 
-describe("extra practice", () => {
-  const state = (over: Partial<PracticeRouteState>): PracticeRouteState => ({
-    conceptIds: ["a"], types: ["write"], display: { showAnswer: true, images: false, reading: true }, reviewHref: null, ...over,
-  });
-  const open = (api: Fakes, session: PracticeRouteState) =>
-    mount(api, <PracticeScreen />, { pathname: "/notebook/nb1/practice", state: session }, "/notebook/:scope/practice");
-  const nothingWritten = (api: Fakes) => {
-    expect(api.notebook.rateMemory).not.toHaveBeenCalled();
-    expect(api.notebook.setPersonal).not.toHaveBeenCalled();
-    expect(api.words.writeExample).not.toHaveBeenCalled();
+function reviewFakes(cards: ReviewCard[], grade: (request: { conceptId: string; answer: Answer }) => AnswerResult) {
+  const api = fakes();
+  return {
+    ...api,
+    review: {
+      due: vi.fn(async () => ({ languageCode: "en", dueCount: cards.length, newCount: 0, cards })),
+      answer: vi.fn(async (request: { conceptId: string; answer: Answer }) => grade(request)),
+      answerPronunciation: vi.fn(async (request: { conceptId: string }) => result(request.conceptId, true, "airport", { scheduled: false, assessment: ASSESSMENT })),
+      audioUrl: vi.fn(async () => "blob:card"),
+      latestPronunciation: vi.fn(async () => null),
+    },
   };
+}
+const openReview = (api: object, query: string) =>
+  mount(api as unknown as Fakes, <PracticeScreen />, `/review/en?${query}`, "/review/:language");
 
-  it("grades on the client, writes nothing and says so on the summary", async () => {
-    const api = fakes();
-    open(api, state({ reviewHref: "/review/quick?mode=review&concept_ids=a" }));
-    await userEvent.type(await screen.findByRole("textbox", { name: "Type the word" }), "Airport");
-    await userEvent.click(screen.getByRole("button", { name: "Check" }));
-    expect(screen.getByText("Correct")).toBeInTheDocument();
-    await userEvent.click(screen.getByRole("button", { name: "Continue" }));
-    expect(await screen.findByText("1/1")).toBeInTheDocument();
-    expect(screen.getByText("Extra practice does not change your review schedule or word levels.")).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Continue to scheduled review" })).toHaveAttribute("href", "/review/quick?mode=review&concept_ids=a");
-    nothingWritten(api);
+describe("review", () => {
+  beforeEach(() => {
+    window.HTMLMediaElement.prototype.play = vi.fn(async () => undefined);
+    window.HTMLMediaElement.prototype.pause = vi.fn();
   });
 
-  it("shows the answer after a wrong try, and offers no server review when none was chosen", async () => {
-    const api = fakes();
-    open(api, state({}));
-    await userEvent.type(await screen.findByRole("textbox", { name: "Type the word" }), "train");
-    await userEvent.click(screen.getByRole("button", { name: "Check" }));
-    expect(screen.getByText("Not quite · Answer: airport — san bay")).toBeInTheDocument();
+  it("asks the server for the chosen words and types, sends the picked option and marks the server's answer", async () => {
+    const cards = [card("a", "airport", { type: "choice", text: "airport", reading: null, sentence: null, options: ["san bay", "cay cau", "dam may"] })];
+    const api = reviewFakes(cards, (request) => result(request.conceptId, false, "san bay"));
+    openReview(api, "types=choice&concepts=a,b&back=%2Fwords%2Flists%2Fnb1");
+    await userEvent.click(await screen.findByRole("button", { name: "cay cau" }));
+    expect(api.review.due).toHaveBeenCalledWith("en", ["choice", "listening"], ["a", "b"]);
+    expect(api.review.answer).toHaveBeenCalledWith(expect.objectContaining({ conceptId: "a", exerciseType: "choice", answer: { option: "cay cau" }, passId: expect.stringMatching(/^pass-/) }));
+    expect(await screen.findByText("Not quite · Answer: san bay")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "san bay" })).toHaveClass("good");
+    expect(screen.getByRole("button", { name: "cay cau" })).toHaveClass("bad");
     await userEvent.click(screen.getByRole("button", { name: "Continue" }));
     expect(await screen.findByText("0/1")).toBeInTheDocument();
-    expect(screen.queryByRole("link", { name: "Continue to scheduled review" })).not.toBeInTheDocument();
-    nothingWritten(api);
+    expect(screen.getByText("airport")).toBeInTheDocument(); // worth another look
+    expect(screen.getByRole("link", { name: "Back to notebook" })).toHaveAttribute("href", "/words/lists/nb1");
   });
 
-  it("reads examples without seeding, and skips words that have none", async () => {
-    const api = fakes();
-    open(api, state({ types: ["order"], conceptIds: ["a"] }));
-    expect(await screen.findByText(/nothing to practise/)).toBeInTheDocument();
-    expect(api.words.examples).toHaveBeenCalledWith("a", true);
-    nothingWritten(api);
+  it("hides the right answer when the learner turned that off", async () => {
+    const cards = [card("a", "airport", { type: "listening", options: ["airport", "bridge"] })];
+    const api = reviewFakes(cards, (request) => result(request.conceptId, false, "airport"));
+    openReview(api, "types=choice&answer=0");
+    await userEvent.click(await screen.findByRole("button", { name: "Listen" }));
+    expect(api.review.audioUrl).toHaveBeenCalledWith("a");
+    await userEvent.click(screen.getByRole("button", { name: "bridge" }));
+    expect(await screen.findByText("Not quite")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "airport" })).not.toHaveClass("good");
   });
 
-  it("completes a sentence by moving its parts", async () => {
-    const api = fakes();
-    api.words.examples.mockResolvedValue([{ id: "e", text: "The airport is big.", startCodepoint: null, endCodepoint: null, translation: "San bay lon",
-      sourceKind: "dictionary", aiGenerated: false, sourceName: null, licenseName: null, licenseUrl: null, sourceUrl: null, author: null }] as never);
-    open(api, state({ types: ["order"] }));
+  it("matches pairs on one board, each pairing graded by the server as the meaning chosen for that word", async () => {
+    const cards = [
+      card("a", "airport", { type: "match", text: "airport", reading: null, meaning: "san bay" }),
+      card("b", "bridge", { type: "match", text: "bridge", reading: null, meaning: "cay cau" }),
+    ];
+    const meanings: Record<string, string> = { a: "san bay", b: "cay cau" };
+    const api = reviewFakes(cards, (request) => result(request.conceptId, (request.answer as { option: string }).option === meanings[request.conceptId], meanings[request.conceptId]));
+    openReview(api, "types=match");
+    expect(await screen.findByText("1/1")).toBeInTheDocument();
+    const words = screen.getByRole("group", { name: "Words" });
+    const right = screen.getByRole("group", { name: "Meanings" });
+    await userEvent.click(within(words).getByRole("button", { name: "airport" }));
+    await userEvent.click(within(right).getByRole("button", { name: "cay cau" }));
+    expect(await screen.findByText(/do not match/)).toBeInTheDocument();
+    for (const [left, meaning] of [["airport", "san bay"], ["bridge", "cay cau"]]) {
+      await userEvent.click(within(words).getByRole("button", { name: left }));
+      await userEvent.click(within(right).getByRole("button", { name: meaning }));
+    }
+    expect(api.review.answer.mock.calls.map(([request]) => [request.conceptId, (request as unknown as { exerciseType: string }).exerciseType, request.answer]))
+      .toEqual([["a", "match", { option: "cay cau" }], ["a", "match", { option: "san bay" }], ["b", "match", { option: "cay cau" }]]);
+    await userEvent.click(screen.getByRole("button", { name: "Continue" }));
+    expect(await screen.findByText("1/2")).toBeInTheDocument();
+  });
+
+  it("puts a sentence in order and sends it joined", async () => {
+    const cards = [card("a", "airport", { type: "order", kind: "sentence", parts: ["big", "The", "airport", "is"], meaning: "san bay" })];
+    const api = reviewFakes(cards, (request) => result(request.conceptId, true, "The airport is big"));
+    openReview(api, "types=order");
     const bank = await screen.findByTestId("order-bank");
+    expect(screen.getByRole("button", { name: "Check" })).toBeDisabled();
     for (const part of ["The", "airport", "is", "big"]) await userEvent.click(within(bank).getByRole("button", { name: part }));
     await userEvent.click(screen.getByRole("button", { name: "Check" }));
-    expect(screen.getByText("Correct")).toBeInTheDocument();
-    nothingWritten(api);
+    expect(await screen.findByText("Correct")).toBeInTheDocument();
+    expect(api.review.answer).toHaveBeenCalledWith(expect.objectContaining({ exerciseType: "order", answer: { text: "The airport is big" } }));
   });
 
-  it("matches pairs and counts a wrong pair against the question", async () => {
-    const api = fakes();
-    open(api, state({ types: ["match"], conceptIds: ["a", "b"] }));
-    const words = await screen.findAllByRole("group", { name: "Words" });
-    const meanings = screen.getByRole("group", { name: "Meanings" });
-    await userEvent.click(within(words[0]).getByRole("button", { name: "airport" }));
-    await userEvent.click(within(meanings).getByRole("button", { name: "cay cau" }));
-    expect(screen.getByRole("status")).toHaveTextContent("do not match");
-    for (const [left, right] of [["airport", "san bay"], ["bridge", "cay cau"], ["cloud", "dam may"]]) {
-      await userEvent.click(within(words[0]).getByRole("button", { name: left }));
-      await userEvent.click(within(meanings).getByRole("button", { name: right }));
-    }
+  it("writes the word and says on the summary that writing and pronunciation do not move the schedule", async () => {
+    const cards = [card("a", "airport", { type: "writing", script: "letters", length: 7, meaning: "san bay" })];
+    const api = reviewFakes(cards, (request) => result(request.conceptId, true, "airport", { scheduled: false }));
+    openReview(api, "types=write");
+    await userEvent.type(await screen.findByRole("textbox", { name: "Type the word" }), "Airport");
     await userEvent.click(screen.getByRole("button", { name: "Check" }));
-    expect(screen.getByText("Not quite")).toBeInTheDocument();
-    nothingWritten(api);
+    expect(await screen.findByText("Correct")).toBeInTheDocument();
+    expect(api.review.answer).toHaveBeenCalledWith(expect.objectContaining({ exerciseType: "writing", answer: { text: "Airport" } }));
+    await userEvent.click(screen.getByRole("button", { name: "Continue" }));
+    expect(await screen.findByText("Pronunciation and writing are practice: they do not change your review schedule.")).toBeInTheDocument();
   });
 
-  it("asks what to practise when opened without a chosen session", async () => {
-    const api = fakes();
-    mount(api, <PracticeScreen />, "/notebook/nb1/practice", "/notebook/:scope/practice");
-    expect(await screen.findByRole("dialog", { name: "Review settings" })).toBeInTheDocument();
+  it("says plainly when there is nothing to review", async () => {
+    openReview(reviewFakes([], () => result("x", true, "x")), "types=order");
+    expect(await screen.findByText("Nothing to review this way right now.")).toBeInTheDocument();
   });
 
-  it("splits sentences and accepts either written form", () => {
-    expect(sentenceParts("Don't go, please!", "en")).toEqual(["Don't", "go", "please"]);
-    expect(sentenceParts("我喜欢。", "zh").join("")).toBe("我喜欢");
-    expect(typedMatches(" Airport. ", word("a", "airport", null))).toBe(true);
-    expect(typedMatches("學", word("x", "学", null, { traditional: "學" }))).toBe(true);
-    expect(typedMatches("", word("a", "airport", null))).toBe(false);
-  });
-
-  it("gives a word another type when it cannot make the one in turn", () => {
-    const questions = buildQuestions([word("a", "airport", "san bay")], [], ["order", "speak"], new Map());
-    expect(questions.map((question) => question.kind)).toEqual(["speak", "speak"]);
+  it("gathers match cards into boards of up to four, a last single pair joining the board before", () => {
+    const match = (id: string) => card(id, id, { type: "match", text: id, reading: null, meaning: `m-${id}` });
+    const other = card("x", "x", { type: "listening", options: ["x", "y"] });
+    const items = reviewItems([match("1"), other, match("2"), match("3"), match("4"), match("5")], () => 0);
+    expect(items.map((item) => (item.kind === "match" ? item.cards.map((entry) => entry.conceptId).join("") : item.id))).toEqual(["12345", "x"]);
+    expect(serverTypes(["choice", "speak"])).toEqual(["choice", "listening", "pronunciation"]);
   });
 });
 
 describe("pronunciation", () => {
   const list = [word("a", "airport", "san bay"), word("b", "bridge", "cay cau")];
   const recorder = (seconds = 1) => ({ takeChunk: vi.fn(), stop: vi.fn(() => new Int16Array(16_000 * seconds)), dispose: vi.fn() });
+  const speakFakes = () => reviewFakes([], () => result("x", true, "x"));
 
   beforeEach(() => {
     URL.createObjectURL = vi.fn(() => "blob:attempt");
@@ -374,7 +375,7 @@ describe("pronunciation", () => {
     const mic = recorder();
     vi.mocked(startPcmRecorder).mockResolvedValue(mic);
     const onClose = vi.fn();
-    mount(fakes(), <PronounceDialog words={list} onClose={onClose} />, "/p", "/p");
+    mount(speakFakes() as unknown as Fakes, <PronounceDialog words={list} onClose={onClose} />, "/p", "/p");
     await userEvent.click(screen.getByRole("button", { name: "Start recording" }));
     await screen.findByRole("button", { name: "Stop recording" });
     await userEvent.click(screen.getByRole("button", { name: "Close" }));
@@ -386,7 +387,7 @@ describe("pronunciation", () => {
     const mic = recorder();
     vi.mocked(startPcmRecorder).mockResolvedValue(mic);
     const onClose = vi.fn();
-    const view = mount(fakes(), <PronounceDialog words={list} onClose={onClose} />, "/p", "/p");
+    const view = mount(speakFakes() as unknown as Fakes, <PronounceDialog words={list} onClose={onClose} />, "/p", "/p");
     await userEvent.click(screen.getByRole("button", { name: "Start recording" }));
     await screen.findByRole("button", { name: "Stop recording" });
     await userEvent.keyboard("{Escape}");
@@ -396,26 +397,50 @@ describe("pronunciation", () => {
     expect(mic.dispose.mock.calls.length).toBeGreaterThanOrEqual(1);
   });
 
-  it("scores the attempt with the word's language and offers replay", async () => {
+  it("assesses the saved word by id and shows every Azure score, each sound and the replay", async () => {
     vi.mocked(startPcmRecorder).mockResolvedValue(recorder());
-    const api = fakes();
-    mount(api, <PronounceDialog words={list} initialIndex={1} onClose={() => undefined} />, "/p", "/p");
+    const api = speakFakes();
+    mount(api as unknown as Fakes, <PronounceDialog words={list} initialIndex={1} onClose={() => undefined} />, "/p", "/p");
     await userEvent.click(screen.getByRole("button", { name: "Start recording" }));
     await userEvent.click(await screen.findByRole("button", { name: "Stop recording" }));
-    expect(await screen.findByText(/Pronunciation score: 82/)).toBeInTheDocument();
-    expect(screen.getByText(/Good job/)).toBeInTheDocument();
-    expect(api.notebook.assessPronunciation).toHaveBeenCalledWith("en", "bridge", expect.any(Blob));
+    const shown = await screen.findByRole("region", { name: "Pronunciation result" });
+    expect(within(shown).getByRole("img", { name: "Pronunciation 82 out of 100" })).toBeInTheDocument();
+    expect(within(shown).getByText("Good job")).toBeInTheDocument();
+    for (const name of ["Accuracy", "Fluency", "Completeness", "Intonation"]) expect(within(shown).getByText(name)).toBeInTheDocument();
+    expect(within(shown).getByText("Mispronounced · 74/100")).toBeInTheDocument();
+    expect(within(shown).getByText("ɹ")).toBeInTheDocument();
+    expect(api.review.answerPronunciation).toHaveBeenCalledWith(expect.objectContaining({ conceptId: "b", languageCode: "en", passId: null }), expect.any(Blob));
     expect(screen.getByRole("button", { name: "Replay your attempt" })).toBeEnabled();
+  });
+
+  it("shows the word's latest stored result before a new attempt", async () => {
+    const api = speakFakes();
+    api.review.latestPronunciation.mockResolvedValue({ score: 82, band: "good", at: "2026-11-13T10:00:00Z", assessment: ASSESSMENT } as never);
+    mount(api as unknown as Fakes, <PronounceDialog words={list} onClose={() => undefined} />, "/p", "/p");
+    expect(await screen.findByText(/Your latest result/)).toBeInTheDocument();
+    expect(api.review.latestPronunciation).toHaveBeenCalledWith("a");
   });
 
   it("explains a missing voice consent", async () => {
     vi.mocked(startPcmRecorder).mockResolvedValue(recorder());
-    const api = fakes();
-    api.notebook.assessPronunciation.mockRejectedValueOnce(new ApiError("conflict", 409, { code: "voice_consent_required" }));
-    mount(api, <PronounceDialog words={list} onClose={() => undefined} />, "/p", "/p");
+    const api = speakFakes();
+    api.review.answerPronunciation.mockRejectedValueOnce(new ApiError("conflict", 409, { code: "voice_consent_required" }));
+    mount(api as unknown as Fakes, <PronounceDialog words={list} onClose={() => undefined} />, "/p", "/p");
     await userEvent.click(screen.getByRole("button", { name: "Start recording" }));
     await userEvent.click(await screen.findByRole("button", { name: "Stop recording" }));
     expect(await screen.findByRole("alert")).toHaveTextContent("Allow voice processing");
+  });
+});
+
+describe("word audio", () => {
+  it("reads a saved word by its id when the dictionary has no audio for it", async () => {
+    const api = reviewFakes([], () => result("x", true, "x"));
+    api.notebook.audioUrl.mockRejectedValueOnce(new ApiError("not_found", 404, { code: "word_not_in_dictionary" }));
+    window.HTMLMediaElement.prototype.play = vi.fn(async () => undefined);
+    mount(api as unknown as Fakes, <PronounceDialog words={[word("a", "book club", "câu lạc bộ sách")]} onClose={() => undefined} />, "/p", "/p");
+    await userEvent.click(screen.getByRole("button", { name: "Listen" }));
+    await waitFor(() => expect(api.review.audioUrl).toHaveBeenCalledWith("a"));
+    expect(screen.queryByText("Audio is not available for this word.")).not.toBeInTheDocument();
   });
 });
 
@@ -425,7 +450,7 @@ describe("writing", () => {
     { ...listWord("b", "狗", "con cho"), reading: "gǒu" },
   ];
   const zhFakes = () => {
-    const api = fakes();
+    const api = reviewFakes([], (request) => result(request.conceptId, true, "妈妈", { scheduled: false }));
     api.lists.detail.mockResolvedValue({ id: "nb1", languageCode: "zh", name: "Han", words: zh, waiting: [] } as never);
     return api;
   };
@@ -433,7 +458,7 @@ describe("writing", () => {
     quiz: vi.fn(async (options: { onComplete?: () => void }) => { hanzi.options = options as never; }),
     cancelQuiz: vi.fn(), hideCharacter: vi.fn(), hideOutline: vi.fn(), showOutline: vi.fn(), animateCharacter: vi.fn(),
   });
-  const open = (api: Fakes) => mount(api, <WritingScreen />, "/notebook/nb1/writing", "/notebook/:scope/writing");
+  const open = (api: object) => mount(api as unknown as Fakes, <WritingScreen />, "/notebook/nb1/writing", "/notebook/:scope/writing");
 
   afterEach(() => hanzi.create.mockReset());
 
@@ -447,16 +472,19 @@ describe("writing", () => {
     expect(active.quiz).toHaveBeenCalledTimes(2);
   });
 
-  it("steps to the next character of the word, then says it is finished", async () => {
+  it("steps to the next character, then says it is finished and sends the word with its mistakes", async () => {
     const active = writer();
     hanzi.create.mockReturnValue(active);
-    open(zhFakes());
+    const api = zhFakes();
+    open(api);
     await waitFor(() => expect(active.quiz).toHaveBeenCalledTimes(1));
-    hanzi.options!.onComplete();
+    hanzi.options!.onComplete({ totalMistakes: 2 });
     await waitFor(() => expect(hanzi.create).toHaveBeenCalledTimes(2), { timeout: 1500 });
     await waitFor(() => expect(active.quiz).toHaveBeenCalledTimes(2));
-    hanzi.options!.onComplete();
+    hanzi.options!.onComplete({ totalMistakes: 1 });
     expect(await screen.findByText(/Every stroke/)).toBeInTheDocument();
+    await waitFor(() => expect(api.review.answer).toHaveBeenCalledWith(expect.objectContaining({
+      conceptId: "a", languageCode: "zh", exerciseType: "writing", passId: null, answer: { text: "妈妈", mistakes: 3 }, hintUsed: false })));
   });
 
   it("offers a retry when a character's data cannot be loaded", async () => {
@@ -473,9 +501,15 @@ describe("writing", () => {
     await waitFor(() => expect(hanzi.create).toHaveBeenCalledTimes(2));
   });
 
-  it("is for Chinese only", async () => {
-    open(fakes());
-    expect(await screen.findByText(/for Chinese words/)).toBeInTheDocument();
+  it("writes an English word after hearing it, checked on the server", async () => {
+    const api = reviewFakes([], (request) => result(request.conceptId, false, "airport", { scheduled: false }));
+    open(api);
+    await userEvent.type(await screen.findByRole("textbox", { name: "Type the word" }), "airpot");
+    await userEvent.click(screen.getByRole("button", { name: "Check" }));
+    expect(await screen.findByText("Not quite · Answer: airport")).toBeInTheDocument();
+    expect(api.review.answer).toHaveBeenCalledWith(expect.objectContaining({ conceptId: "a", exerciseType: "writing", answer: { text: "airpot", ignore_accents: false } }));
     expect(hanzi.create).not.toHaveBeenCalled();
+    await userEvent.click(screen.getByRole("button", { name: "Next word" }));
+    expect(screen.getByRole("textbox", { name: "Type the word" })).toHaveValue("");
   });
 });

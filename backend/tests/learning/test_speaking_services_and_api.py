@@ -1,4 +1,3 @@
-from datetime import UTC, datetime
 from types import SimpleNamespace
 from unittest.mock import Mock
 from uuid import uuid4
@@ -14,14 +13,13 @@ from app.bootstrap.wiring.speaking import (
 from app.platform.rate_limit import SlidingWindowLimiter
 from app.modules.identity.contracts import CurrentUser
 from app.main import app
-from app.modules.learning.application.learned_items import LearnedItem, LearnedItemCatalog
+from app.modules.learning.application.learned_items import LearnedItemCatalog
 from app.modules.learning.application.shadowing import ShadowingPracticeService
 from app.modules.learning.application.speaking_ports import (
     NoSpeechDetected,
     SpeakingPracticeError,
     SpeechProviderFailure,
 )
-from app.modules.learning.application.speech_transcription import SpeechTranscript
 from app.modules.learning.domain.speaking import (
     PronunciationErrorType,
     PronunciationResult,
@@ -211,7 +209,7 @@ class FakeShadowing:
     def __init__(self):
         self.calls = []
 
-    def assess(self, user, library_item_id, segment_id, audio):
+    def assess(self, user, library_item_id, segment_id, audio, region_id=None):
         self.calls.append((user.id, library_item_id, segment_id, audio.duration_ms))
         if segment_id.int == 0:
             raise SpeakingPracticeError("not_found", "segment_not_found", "Sentence not found.")

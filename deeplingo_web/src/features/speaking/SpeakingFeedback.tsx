@@ -10,7 +10,7 @@ export const BAND_COPY: Record<FeedbackBand, { title: string; hint: string }> = 
   retry: { title: "Let's try again", hint: "Play the original, then repeat slowly and clearly." },
 };
 
-const ERROR_LABELS: Record<SpeakingWord["error_type"], string> = {
+export const ERROR_LABELS: Record<SpeakingWord["error_type"], string> = {
   none: "Good",
   mispronunciation: "Mispronounced",
   omission: "Missed",

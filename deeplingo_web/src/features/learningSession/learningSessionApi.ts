@@ -1,65 +1,10 @@
 import type { ApiClient } from "../../lib/api/apiClient";
 import { ApiError } from "../../lib/api/errors";
-import type {
-  ActivityExecutionResult,
-  VideoLearningSessionNext,
-  VideoLearningSessionStart,
-} from "../../lib/api/dto";
-import { parseActivityResult, type ParsedActivity } from "../shared/activities/activityModels";
-import {
-  parseQuickReviewPreview,
-  parseVideoSessionStart,
-  parseVideoSessionNext,
-  QUICK_REVIEW_MAX_ACTIVITIES,
-  type QuickReviewPreview,
-} from "./learningSessionModels";
-import { ActivityAttemptApi } from "../shared/activities/activityAttemptApi";
 
+// Words the learner took out of review (the "skip" list the Flutter app still writes). The review decks leave these
+// words out; the notebook can bring one back. Quick review sessions themselves are gone from the web (phase 2).
 export class LearningSessionApi {
-  readonly attempts: ActivityAttemptApi;
-
-  constructor(private readonly client: ApiClient) {
-    this.attempts = new ActivityAttemptApi(client);
-  }
-
-  // "I know this": a short check on one occurrence, run like video practice.
-  async startKnownCheck(libraryItemId: string, learningObjectId: string): Promise<VideoLearningSessionStart> {
-    this.attempts.setContext("known:" + learningObjectId);
-    const raw = await this.client.post<unknown>(
-      `/learner/me/library/videos/${libraryItemId}/known-checks`,
-      { learning_object_id: learningObjectId },
-    );
-    const result = parseVideoSessionStart(raw);
-    this.attempts.setContext("known:" + learningObjectId, result.session_id);
-    return result;
-  }
-
-  // M1 S5: resume the open Quick review batch, or let the server build one.
-  // `conceptIds` narrows the batch to words the learner chose (at most 50); absent means every eligible word.
-  async startQuickReview(groupId?: string, questionType: "mcq" | "cloze" = "mcq", conceptIds?: string[]): Promise<VideoLearningSessionStart> {
-    const context = (groupId ? `quick-review:${groupId}` : "quick-review") + (questionType === "cloze" ? ":cloze" : "") + (conceptIds?.length ? ":picked" : "");
-    this.attempts.setContext(context);
-    const params = new URLSearchParams(groupId ? { group_id: groupId } : {});
-    if (questionType === "cloze") params.set("question_type", questionType);
-    conceptIds?.forEach((id) => params.append("concept_ids", id));
-    const query = params.size ? `?${params}` : "";
-    const raw = await this.client.post<unknown>(`/learner/me/quick-review/sessions${query}`, {});
-    const result = parseVideoSessionStart(raw, QUICK_REVIEW_MAX_ACTIVITIES);
-    this.attempts.setContext(context, result.session_id);
-    return result;
-  }
-
-  // M1 S7d: "Bỏ mục này". Only selectors; the server records the skip and closes the question.
-  async skipQuickReviewItem(sessionId: string, activityId: string): Promise<{ conceptId: string; questionClosed: boolean }> {
-    const raw = await this.client.post<unknown>(
-      `/learner/me/quick-review/sessions/${sessionId}/activities/${activityId}/skip`, {},
-    );
-    const r = raw && typeof raw === "object" ? (raw as Record<string, unknown>) : null;
-    if (!r || typeof r.concept_id !== "string" || typeof r.question_closed !== "boolean") {
-      throw new ApiError("parse", null, { message: "Invalid skip response" });
-    }
-    return { conceptId: r.concept_id, questionClosed: r.question_closed };
-  }
+  constructor(private readonly client: ApiClient) {}
 
   // The skipped words, including ones only looked up (never saved), so each can be added back.
   async listQuickReviewSkips(): Promise<{ conceptIds: string[]; words: { conceptId: string; text: string }[] }> {
@@ -80,32 +25,4 @@ export class LearningSessionApi {
   async restoreQuickReviewWord(conceptId: string): Promise<void> {
     await this.client.request<unknown>("DELETE", `/learner/me/quick-review/skips/${encodeURIComponent(conceptId)}`);
   }
-
-  async previewQuickReview(groupId?: string, questionType: "mcq" | "cloze" = "mcq"): Promise<QuickReviewPreview> {
-    const params = new URLSearchParams(groupId ? { group_id: groupId } : {});
-    if (questionType === "cloze") params.set("question_type", questionType);
-    const query = params.size ? `?${params}` : "";
-    return parseQuickReviewPreview(await this.client.get<unknown>(`/learner/me/quick-review${query}`));
-  }
-
-  // Practice and known checks: this next may generate the activity on the server.
-  async next(sessionId: string): Promise<{ state: VideoLearningSessionNext; activity: ParsedActivity | null }> {
-    return decodeNext(await this.client.get<unknown>(
-      `/learner/me/video-learning-sessions/${sessionId}/next`,
-      { timeoutMs: 45_000 },
-    ));
-  }
-
-  // M1 Quick review: the next stored question of the batch; the server generates nothing here.
-  async nextQuickReview(sessionId: string): Promise<{ state: VideoLearningSessionNext; activity: ParsedActivity | null }> {
-    return decodeNext(await this.client.get<unknown>(`/learner/me/quick-review/sessions/${sessionId}/next`),
-      QUICK_REVIEW_MAX_ACTIVITIES);
-  }
-}
-
-export type { ActivityExecutionResult };
-
-function decodeNext(raw: unknown, maxActivities?: number): { state: VideoLearningSessionNext; activity: ParsedActivity | null } {
-  const state = parseVideoSessionNext(raw, maxActivities);
-  return { state, activity: state.current_activity !== null ? parseActivityResult(state.current_activity) : null };
 }

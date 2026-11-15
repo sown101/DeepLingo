@@ -88,11 +88,6 @@ class SavedConceptRepository(V3Repository):
                 .gte("activated_at", since.isoformat()).limit(MAX_LISTED).execute().data or [])
         return len(rows)
 
-    def list_backlog(self, user_id: UUID, *, language_code: str, limit: int) -> list[dict]:
-        return (self.table().select(TARGET_COLUMNS).eq("user_id", str(user_id)).eq("language_code", language_code)
-                .eq("status", "backlog").order("priority", desc=True).order("created_at")
-                .limit(limit).execute().data or [])
-
     def set_rung(self, user_id: UUID, *, concept_id: UUID, rung: int) -> None:
         (self.table().update({"rung": rung}).eq("user_id", str(user_id)).eq("concept_id", str(concept_id))
          .neq("rung", rung).execute())

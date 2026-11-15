@@ -17,7 +17,7 @@ const importedWord = {
 };
 
 describe("words imported from a named list", () => {
-  it("renders the real API source in My words instead of a load error", async () => {
+  it("renders the real API source on a level page instead of a load error", async () => {
     const get = vi.fn(async () => ({ words: [importedWord], summary: null }));
     const words = new WordsApi({ get } as unknown as ApiClient);
     const container = {
@@ -31,7 +31,7 @@ describe("words imported from a named list", () => {
     } as unknown as AppContainer;
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     render(
-      <MemoryRouter>
+      <MemoryRouter initialEntries={["/words?level=0"]}>
         <QueryClientProvider client={client}>
           <ContainerProvider container={container}><MyWordsScreen /></ContainerProvider>
         </QueryClientProvider>

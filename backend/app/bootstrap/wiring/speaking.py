@@ -16,17 +16,18 @@ from uuid import UUID
 import httpx
 from fastapi import HTTPException, status
 
+from app.bootstrap.wiring.activity import build_activity_service
 from app.platform.rate_limit import SlidingWindowLimiter
 from app.platform.config import settings
 from app.platform.supabase import supabase_service
 from app.bootstrap.wiring.content import get_looked_up_word_recorder, get_word_concept_service
-from app.modules.learning.application.companion_ports import DictionarySense, DictionaryWord
+from app.modules.learning.application.agent.ports import DictionarySense, DictionaryWord
 from app.modules.learning.domain.companion import RegionLine, StudyRegionContext
 from app.modules.content.domain.workspace import MAX_REGION_SEGMENTS
 from app.modules.content.infrastructure.repositories.learner_video_workspaces import (
     LearnerVideoWorkspaceRepository,
 )
-from app.modules.learning.application.companion import CompanionService
+from app.modules.learning.application.agent.text import TextChannel
 from app.modules.learning.application.study_plan import ConversationFollowUpService
 from app.modules.learning.infrastructure.study_plans import StudyPlanRepository
 from app.modules.learning.application.learned_items import LearnedItemCatalog
@@ -62,6 +63,8 @@ SPEAKING_LIMITS = {
     "shadowing": (30, 300.0),
     "companion_start": (30, 3600.0),
     "companion_turn": (200, 3600.0),
+    # A word read aloud (dictionary or saved card). The notebook can read a page of words in a row.
+    "word_audio": (120, 300.0),
 }
 
 
@@ -114,7 +117,7 @@ def _practice_log(client):
     return PracticeLogService(
         library=LearnerVideoRepository(client), videos=VideoRepository(client),
         transcripts=VideoTranscriptRepository(client), segments=TranscriptSegmentRepository(client),
-        events=PracticeEventRepository(client),
+        events=PracticeEventRepository(client), learning_log=build_activity_service(client),
     )
 
 
@@ -137,7 +140,7 @@ class _RegionQuestions:
         except LearnerLibraryError as exc:
             raise PracticeLogError(exc.status_code, exc.code, str(exc)) from exc
         return CurrentRegionQuestionSet(
-            status=current.status, transcript_id=current.transcript_id,
+            status=current.status, transcript_id=current.transcript_id, region_id=current.region_id,
             questions=tuple(RegionQuestionItem(
                 id=row.id, position=row.position, question=row.question, options=tuple(row.options),
                 correct_index=row.correct_index, evidence_segment_id=row.evidence_segment_id,
@@ -166,6 +169,13 @@ def get_session_summary_service():
     )
 
 
+def get_region_result_service():
+    """The result card of a study region, read back from the learning log."""
+    from app.modules.learning.application.region_result import RegionResultService
+    client = _require_database()
+    return RegionResultService(library=LearnerVideoRepository(client), activity=build_activity_service(client))
+
+
 def get_region_question_service():
     """M1 S6: region comprehension questions; answers go to the practice log only."""
     from app.bootstrap.wiring.content import get_video_workspace_service
@@ -173,7 +183,9 @@ def get_region_question_service():
     from app.modules.learning.infrastructure.practice_events import PracticeEventRepository
     client = _require_database()
     return RegionQuestionService(questions=_RegionQuestions(get_video_workspace_service()),
-                                 events=PracticeEventRepository(client))
+                                 events=PracticeEventRepository(client),
+                                 transcripts=VideoTranscriptRepository(client),
+                                 learning_log=build_activity_service(client))
 
 
 # Dictation checks and lookups are small; bound runaway client loops only.
@@ -197,7 +209,7 @@ def get_shadowing_practice_service() -> ShadowingPracticeService:
         practice_log=_practice_log(client),
         activity=SpeakingActivityRepository(client),
         scores=PronunciationScoreRepository(client),
-        consent=get_agent_signals_service(),
+        consent=get_agent_signals_service(), learning_log=build_activity_service(client),
     )
 
 
@@ -214,7 +226,8 @@ def _word_speech_service():
     client = _require_database()
     return WordSpeechService(dictionary=DictionaryEntryRepository(client), synthesizer=_speech_synthesizer(),
                              assessor=_pronunciation_assessor(), consent=get_agent_signals_service(),
-                             activity=SpeakingActivityRepository(client), scores=PronunciationScoreRepository(client))
+                             activity=SpeakingActivityRepository(client), scores=PronunciationScoreRepository(client),
+                             learning_log=build_activity_service(client))
 
 
 def companion_ticket_secret() -> bytes | None:
@@ -223,37 +236,6 @@ def companion_ticket_secret() -> bytes | None:
         return None
     # Domain-separated from the base speaking secret so the two can never be confused.
     return hmac.new(base_secret, b"deeplingo/speaking-companion-ticket/v1", hashlib.sha256).digest()
-
-
-_BRIEF_SECONDS = 300
-_BRIEF_MAX_ENTRIES = 1000
-_brief_cache: dict[tuple, tuple[float, str]] = {}
-
-
-def _learner_profile_brief():
-    """(user_id, language_code) -> the learner profile brief for a prompt (counts and closed codes only).
-
-    Cached for a few minutes per learner and language so a conversation does not rebuild the picture on every turn.
-    """
-    import time
-
-    from app.bootstrap.wiring.learner_profile import get_learner_profile_snapshot_service
-    from app.modules.identity.contracts import CurrentUser
-
-    service = get_learner_profile_snapshot_service()
-
-    def brief(user_id, language_code):
-        key, now = (user_id, language_code), time.monotonic()
-        cached = _brief_cache.get(key)
-        if cached is not None and now - cached[0] < _BRIEF_SECONDS:
-            return cached[1]
-        text = service.snapshot(CurrentUser(id=user_id), language_code).brief()
-        if len(_brief_cache) >= _BRIEF_MAX_ENTRIES:
-            _brief_cache.clear()
-        _brief_cache[key] = (now, text)
-        return text
-
-    return brief
 
 
 @lru_cache(maxsize=1)
@@ -288,7 +270,7 @@ class _DictionaryLookup:
         ) for entry in self.words.search(language_code=language_code, query=word)]
 
 
-class _CompanionLookups:
+class CompanionLookups:
     """M1 S7d: records an unambiguous companion lookup through the content module's recorder."""
 
     def __init__(self, recorder):
@@ -392,7 +374,7 @@ class _VideoTopics:
         return {key: title for key, (_, title) in found.items()}
 
 
-def get_companion_service() -> CompanionService:
+def get_companion_service() -> TextChannel:
     from app.bootstrap.wiring.learner import get_agent_signals_service
     from app.bootstrap.wiring.session_events import get_session_events_service
     from app.modules.learning.infrastructure.speaking_activity import SpeakingActivityRepository
@@ -414,7 +396,8 @@ def get_companion_service() -> CompanionService:
             segments=TranscriptSegmentRepository(client),
         ),
     )
-    return CompanionService(
+    from app.bootstrap.wiring.agent import agent_channels, get_context_builder, get_learner_facts
+    return TextChannel(
         consent=get_agent_signals_service(), session_events=get_session_events_service(),
         pronunciation=_pronunciation_assessor(), activity=SpeakingActivityRepository(client),
         preferences=UserLanguagePreferenceRepository(client),
@@ -441,9 +424,9 @@ def get_companion_service() -> CompanionService:
         transcriber=SpeechTranscriber(audio_model) if audio_model is not None else None,
         synthesizer=_speech_synthesizer(),
         tickets=_companion_ticket_codec(),
-        word_lookup=_DictionaryLookup(get_word_concept_service()) if settings.COMPANION_AGENT_TOOLS else None,
-        lookups=_CompanionLookups(get_looked_up_word_recorder()) if settings.COMPANION_AGENT_TOOLS else None,
-        profile_brief=_learner_profile_brief() if settings.COMPANION_PROFILE_BRIEF else None,
+        word_lookup=_DictionaryLookup(get_word_concept_service()),
+        lookups=CompanionLookups(get_looked_up_word_recorder()),
+        facts=get_learner_facts(), context_builder=get_context_builder(), enabled="text" in agent_channels(),
         follow_ups=ConversationFollowUpService(
             preferences=UserLanguagePreferenceRepository(client), library=LearnerVideoRepository(client),
             videos=VideoRepository(client),
@@ -452,4 +435,5 @@ def get_companion_service() -> CompanionService:
         ),
         regions=_study_regions(client),
         practice=_practice_log(client),
+        learning_log=build_activity_service(client),
     )

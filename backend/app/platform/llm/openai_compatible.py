@@ -15,7 +15,6 @@ from app.platform.config import settings
 from app.platform.llm.ledger import record_usage
 from app.platform.llm.usage import current_usage_scope
 from app.platform.llm.port import (
-    LLMProvider,
     LLMProviderError,
     LLMProviderFailureCategory,
     TStructuredResponse,

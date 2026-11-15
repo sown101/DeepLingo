@@ -8,7 +8,7 @@ import { Mascot } from "../design/Mascot";
 import { PrimaryNavigation } from "./PrimaryNavigation";
 import { Icon } from "../design/Icon";
 import "./navigation.css";
-import { AgentPanelContext } from "./AgentPanelContext";
+import { AgentPanelContext, type AgentLauncherContext } from "./AgentPanelContext";
 import type { CompanionPhase } from "../features/companion/CompanionConversation";
 import { agentConversationParams } from "../features/companion/agentConversationParams";
 
@@ -29,11 +29,15 @@ export function AppShell() {
   const [agentHost, setAgentHost] = useState<HTMLDivElement | null>(null);
   const [videoPhase, setVideoPhase] = useState<CompanionPhase>("ready");
   const [agentSegmentId, setAgentSegmentId] = useState<string | null>(null);
-  const panelContext = useMemo(() => ({ host: agentHost, onPhaseChange: setVideoPhase, onSegmentChange: setAgentSegmentId }), [agentHost]);
+  const [launcher, setLauncher] = useState<AgentLauncherContext | null>(null);
+  const panelContext = useMemo(() => ({
+    host: agentHost, onPhaseChange: setVideoPhase, onSegmentChange: setAgentSegmentId, onLauncherChange: setLauncher,
+  }), [agentHost]);
   const onAgentPage = location.pathname === "/agent";
   // Study screens stand alone, as in the approved design; the bar would cover their controls.
   const showAgentLauncher = !onAgentPage && !location.pathname.startsWith("/notebook/");
-  const agentParams = agentConversationParams(location.pathname, location.search, agentSegmentId);
+  // A screen with context (the watch page's study part) names it on the launcher and opens Tata there.
+  const agentParams = agentConversationParams(location.pathname, location.search, launcher?.segmentId ?? agentSegmentId);
 
   function closeAgent() {
     setAgentOpen(false);
@@ -131,9 +135,12 @@ export function AppShell() {
         </Suspense> : null}
       </div></AgentPanelContext.Provider>
       {showAgentLauncher ? <div className="agent-launcher dl-agent dl-glass" role="group" aria-label="Tata">
-        <NavLink to={`/agent?${agentParams}`} className="ag-open" aria-label={t("Talk with Tata")} title={t("Open agent page")}>
+        <NavLink to={`/agent?${agentParams}`} className="ag-open" aria-label={launcher?.title ?? t("Talk with Tata")} title={t("Open agent page")}>
           <span className="agent-face"><Mascot className="dl-dock-mascot" /></span>
-          <span className="dl-agent__txt"><span className="dl-agent__title"><T>Talk with Tata</T></span><span className="dl-agent__sub"><T>Tap to talk with your agent</T></span></span>
+          <span className="dl-agent__txt">
+            <span className="dl-agent__title">{launcher?.title ?? <T>Talk with Tata</T>}</span>
+            <span className="dl-agent__sub">{launcher?.subtitle ?? <T>Tap to talk with your agent</T>}</span>
+          </span>
         </NavLink>
         <button ref={launcherRef} type="button" className="dl-icon-btn dl-icon-btn--primary" aria-label={t("Open agent")}
           aria-expanded={agentOpen} aria-controls="agent-panel" aria-keyshortcuts="Control+L Meta+L" onClick={() => setAgentOpen(true)}>

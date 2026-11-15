@@ -3,10 +3,7 @@ from unittest.mock import Mock
 from uuid import UUID, uuid4
 
 import pytest
-from fastapi.testclient import TestClient
 
-from app.bootstrap.wiring.identity import get_jwt_verifier
-from app.bootstrap.wiring.learning import get_video_learning_service
 from app.modules.learning.application.views import (
     ActivityExecution,
     ActivityExecutionResult,
@@ -18,14 +15,13 @@ from app.modules.identity.contracts import CurrentUser
 from app.modules.content.domain.knowledge import Concept, ConceptType, LearningObject
 from app.kernel.activity_types import ActivityType
 from app.modules.learning.domain.session import LearningSession, SessionActivity
-from app.modules.content.domain.catalog import Language, TranscriptSegment, Video, VideoTranscript
+from app.modules.content.domain.catalog import TranscriptSegment, Video, VideoTranscript
 from app.modules.learner.domain.models import UserLanguagePreference
 from app.modules.learning.application.video_learning import (
     VIDEO_LEARNING_POLICY_VERSION,
     VideoLearningSessionError,
     VideoLearningSessionService,
 )
-from app.main import app
 
 
 USER = UUID("11111111-1111-1111-1111-111111111111")

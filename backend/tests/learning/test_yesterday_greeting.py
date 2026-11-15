@@ -2,11 +2,8 @@
 how long, and which words to use again. It is built from counts and word names only (never what the learner
 said), by the server from its own session facts."""
 from datetime import UTC, date, datetime, timedelta
-from types import SimpleNamespace
 from unittest.mock import Mock
-from uuid import uuid4
 
-import pytest
 
 from app.modules.learning.application.study_plan import YesterdaySpeaking, summarize_yesterday
 from app.modules.learning.infrastructure.speaking_activity import SpeakingActivityRepository

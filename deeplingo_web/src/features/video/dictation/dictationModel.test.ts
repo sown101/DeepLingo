@@ -39,4 +39,27 @@ describe("dictation model", () => {
     expect(diffAnswer(["a"], []).map((item) => item.kind)).toEqual(["missing"]);
     expect(isPerfect(diffAnswer([], []))).toBe(false);
   });
+
+  // Owner report 2026-11-14: "I was taking it too personally" typed for this sentence showed "1 of 6 words right".
+  // Graded against its own sentence the answer is perfect: the 1 of 6 came from grading it against a neighbouring
+  // sentence, which the offset clip had played (see clipTiming).
+  it("grades a typed answer without the final full stop as perfect", () => {
+    const expected = dictationTokens("I was taking it too personally.", false);
+    const answered = dictationTokens("I was taking it too personally", false);
+    expect(expected).toHaveLength(6);
+    expect(isPerfect(diffAnswer(expected, answered))).toBe(true);
+    expect(correctCount(diffAnswer(expected, dictationTokens("i WAS taking it, too personally!", false)))).toBe(6);
+    const neighbour = diffAnswer(dictationTokens("So what did you say to her?", false), answered);
+    expect(correctCount(neighbour)).toBeLessThan(2);
+  });
+
+  it("grades Chinese per character, ignoring full-width punctuation and spaces", () => {
+    const expected = dictationTokens("我太把它当回事了。", true);
+    expect(expected).toHaveLength(8);
+    expect(isPerfect(diffAnswer(expected, dictationTokens("我太把它当回事了", true)))).toBe(true);
+    expect(isPerfect(diffAnswer(expected, dictationTokens("我 太把它 当回事了！", true)))).toBe(true);
+    const items = diffAnswer(expected, dictationTokens("我太把他当回事了", true));
+    expect(correctCount(items)).toBe(7);
+    expect(items.filter((item) => item.kind === "wrong")).toEqual([{ kind: "wrong", expected: "它", answered: "他" }]);
+  });
 });

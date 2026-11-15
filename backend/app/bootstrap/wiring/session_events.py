@@ -1,4 +1,4 @@
-"""Composition of L2 post-session extraction; disabled until migration and runtime approval."""
+"""Composition of L2 post-session extraction: on when its non-persistent Redis instance is configured."""
 from functools import lru_cache
 
 from redis import Redis
@@ -18,7 +18,7 @@ from app.platform.config import settings
 
 @lru_cache(maxsize=1)
 def get_session_events_service():
-    if not settings.COMPANION_SESSION_EVENTS_ENABLED or not settings.COMPANION_SESSION_TEXT_REDIS_URL:
+    if not settings.COMPANION_SESSION_TEXT_REDIS_URL:
         return None
     redis = Redis.from_url(settings.COMPANION_SESSION_TEXT_REDIS_URL, decode_responses=True,
                            socket_connect_timeout=2, socket_timeout=2)

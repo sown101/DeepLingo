@@ -10,6 +10,7 @@ import { useModalDialog } from "../../lib/modalA11y";
 import { dueWords } from "../home/HomeEvidence";
 import { ReviewSetupSheet } from "../notebookStudy/ReviewSetupSheet";
 import type { StudyWord } from "../notebookStudy/studyTypes";
+import { ReviewDecks } from "../review/ReviewDecks";
 import { listErrorCode, type ListSummary } from "./listsModels";
 import type { WordSet } from "./notebookApi";
 import type { MyWord } from "./wordsModels";
@@ -57,11 +58,12 @@ export function WordListsScreen() {
   return (
     <section className="shelf-page">
       <h1 className="sr-only"><T>Notebooks</T></h1>
-      {tab === "grammar" ? <GrammarShelf toggle={toggle} /> : (
+      {tab === "grammar" ? <GrammarShelf toggle={toggle} language={language} /> : (
         <div className="shelf-grid">
           <div className="shelf-col">
             {toggle}
-            <WordChart words={wordsQuery.data?.words ?? null} failed={wordsQuery.isError} onRetry={() => void wordsQuery.refetch()} />
+            <WordChart words={wordsQuery.data?.words ?? null} language={language} failed={wordsQuery.isError} onRetry={() => void wordsQuery.refetch()} />
+            <ReviewDecks />
             <Link className="shelf-banner" to="/agent?mode=voice&entry=home">
               <Mascot state="listen" />
               <strong><T>Practise with Tata</T></strong>
@@ -82,7 +84,6 @@ export function WordListsScreen() {
             loading={listsQuery.isLoading || profileQuery.isLoading}
             failed={listsQuery.isError || profileQuery.isError}
             onRetry={() => void (profileQuery.isError ? profileQuery.refetch() : listsQuery.refetch())}
-            savedCount={wordsQuery.data ? wordsQuery.data.words.filter(word => word.saved).length : null}
           />
         </div>
       )}
@@ -120,7 +121,7 @@ function ringBackground(parts: { tone: string; n: number }[], total: number): st
   return `conic-gradient(${stops.join(",")})`;
 }
 
-function WordChart({ words, failed, onRetry }: { words: MyWord[] | null; failed: boolean; onRetry: () => void }) {
+function WordChart({ words, language, failed, onRetry }: { words: MyWord[] | null; language: string | null; failed: boolean; onRetry: () => void }) {
   const t = useT();
   const navigate = useNavigate();
   const [view, setView] = useState<"bar" | "donut">("bar");
@@ -171,7 +172,7 @@ function WordChart({ words, failed, onRetry }: { words: MyWord[] | null; failed:
         </div>
       </div>
     )}
-    <button type="button" className="shelf-due" disabled={due.length === 0} onClick={() => setReviewing(true)}>
+    <button type="button" className="shelf-due" disabled={due.length === 0 || !language} onClick={() => setReviewing(true)}>
       <T>Review now</T>{" "}<b>{due.length}</b>{" "}<T>words</T>
       <Mascot state="happy" />
     </button>
@@ -194,8 +195,8 @@ function languageGroups(lists: ListSummary[], learning: string | null) {
   return codes.map(code => ({ code, lists: lists.filter(list => list.languageCode === code) }));
 }
 
-function Shelf({ language, lists, loading, failed, onRetry, savedCount }: {
-  language: string | null; lists: ListSummary[] | null; loading: boolean; failed: boolean; onRetry: () => void; savedCount: number | null;
+function Shelf({ language, lists, loading, failed, onRetry }: {
+  language: string | null; lists: ListSummary[] | null; loading: boolean; failed: boolean; onRetry: () => void;
 }) {
   const t = useT();
   const [order, setOrder] = useState<SortOrder>("new");
@@ -234,18 +235,6 @@ function Shelf({ language, lists, loading, failed, onRetry, savedCount }: {
         <button type="button" className="nb-btn" onClick={onRetry}><T>Retry</T></button>
       </div>
     ) : null}
-
-    <section className="shelf-card shelf-sec" aria-labelledby="shelf-personal">
-      <h2 id="shelf-personal" className="shelf-title"><T>Personal</T></h2>
-      <ul className="shelf-tiles">
-        <li>
-          <Link className="shelf-tile" to="/words">
-            <strong><T>All words</T></strong>
-            {savedCount === null ? null : <small><Icon name="book" />{t("{n} words", { n: savedCount })}</small>}
-          </Link>
-        </li>
-      </ul>
-    </section>
 
     {languageGroups(lists ?? [], language).map(group => (
       <section key={group.code} className="shelf-card shelf-sec shelf-group" aria-labelledby={`shelf-${group.code}`}>

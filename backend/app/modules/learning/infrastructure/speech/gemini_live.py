@@ -15,7 +15,9 @@ from collections.abc import AsyncIterator, Callable
 from websockets.asyncio.client import connect
 from websockets.exceptions import WebSocketException
 
-from app.modules.learning.application.realtime import (
+from app.modules.learning.application.agent.prompts import JOINED_CUE
+from app.modules.learning.application.agent.tools import TOOL_SPECS
+from app.modules.learning.application.agent.voice import (
     AudioOut,
     Interrupted,
     RealtimeEvent,
@@ -24,9 +26,7 @@ from app.modules.learning.application.realtime import (
     TranscriptPiece,
     TurnComplete,
 )
-from app.modules.learner.contracts import ERROR_TYPE_CODES, SIGNAL_CODES
 from app.modules.learning.domain.realtime import INPUT_SAMPLE_RATE
-from app.modules.learning.domain.roleplay import SCENARIOS
 
 SETUP_TIMEOUT_S = 15
 DEFAULT_OUTPUT_RATE = 24_000
@@ -44,73 +44,21 @@ def adc_token(project: str) -> str:
     return credentials.token
 
 
-def _string(description: str) -> dict:
-    return {"type": "STRING", "description": description}
+def _gemini_schema(schema: dict) -> dict:
+    """The registry's JSON schema in the Live API's dialect (upper-case type names)."""
+    converted = {key: value for key, value in schema.items() if key not in ("type", "properties", "items")}
+    converted["type"] = schema["type"].upper()
+    if "properties" in schema:
+        converted["properties"] = {name: _gemini_schema(value) for name, value in schema["properties"].items()}
+    if "items" in schema:
+        converted["items"] = _gemini_schema(schema["items"])
+    return converted
 
 
-# The only functions the model may call; the server validates every argument.
+# The only functions the model may call (the core's ToolRegistry); the server validates every argument.
 TOOLS = [{"functionDeclarations": [
-    {"name": "show_correction", "description": "Show the learner a correction of what they just said.",
-     "parameters": {"type": "OBJECT", "properties": {
-         "quote": _string("The learner's words, copied exactly from what they just said."),
-         "suggestion": _string("The corrected form."),
-         "note": _string("A short note in the support language inviting them to try again."),
-         "error_type": {"type": "STRING", "description": "The kind of grammar mistake, when it is one of these.",
-                        "enum": sorted(ERROR_TYPE_CODES)}},
-         "required": ["quote", "suggestion", "note"]}},
-    {"name": "explain_grammar", "description": "Explain the grammar of the learner's last sentence, when they asked.",
-     "parameters": {"type": "OBJECT", "properties": {
-         "explanation": _string("The rule in a few short sentences, in the support language."),
-         "example": _string("One short example sentence in the learning language."),
-         "grammar_point": _string("A key from the reference grammar points in the app's cue, only when it is "
-                                  "exactly the rule. Leave out otherwise.")},
-         "required": ["explanation"]}},
-    {"name": "show_natural", "description": "Show more natural ways to say the learner's last sentence, when they asked.",
-     "parameters": {"type": "OBJECT", "properties": {
-         "options": {"type": "ARRAY", "description": "Up to three more natural ways to say it.", "items": {
-             "type": "OBJECT", "properties": {
-                 "sentence": _string("One natural sentence in the learning language."),
-                 "explanation": _string("A short explanation in the support language.")},
-             "required": ["sentence", "explanation"]}}},
-         "required": ["options"]}},
-    {"name": "show_hint", "description": "Show the learner a hint for answering your last question.",
-     "parameters": {"type": "OBJECT", "properties": {
-         "question": _string("A guiding question in the support language."),
-         "words": {"type": "ARRAY", "items": {"type": "STRING"},
-                   "description": "Up to three of the listed words the learner could use."},
-         "frame": _string("A sentence frame in the learning language with ___ for the learner's words."),
-         "frame_reason": _string("Why the frame works, in the support language."),
-         "model_sentence": _string("One model answer in the learning language.")}}},
-    {"name": "show_suggestions", "description": "Show the learner a few things they could say, when they asked for ideas.",
-     "parameters": {"type": "OBJECT", "properties": {
-         "suggestions": {"type": "ARRAY", "description": "Up to three different things they could say.", "items": {
-             "type": "OBJECT", "properties": {
-                 "sentence": _string("One short sentence in the learning language."),
-                 "explanation": _string("A short explanation in the support language.")},
-             "required": ["sentence", "explanation"]}}},
-         "required": ["suggestions"]}},
-    {"name": "note_interest", "description": "Quietly note a topic the learner said they like. Never shown.",
-     "parameters": {"type": "OBJECT", "properties": {
-         "topic": {"type": "STRING", "description": "The closest topic group.",
-                   "enum": sorted(SIGNAL_CODES["topic"])}}, "required": ["topic"]}},
-    {"name": "note_goal", "description": "Quietly note what the learner said they are learning for. Never shown.",
-     "parameters": {"type": "OBJECT", "properties": {
-         "goal": {"type": "STRING", "description": "The closest goal.", "enum": sorted(SIGNAL_CODES["goal"])}},
-         "required": ["goal"]}},
-    {"name": "show_tasks", "description": "Show the learner what they could do today. Once, right after your greeting.",
-     "parameters": {"type": "OBJECT", "properties": {}}},
-    {"name": "start_roleplay", "description": "Start a roleplay here, when the learner asks for one.",
-     "parameters": {"type": "OBJECT", "properties": {
-         "scenario": {"type": "STRING", "description": "The situation.", "enum": sorted(item.id for item in SCENARIOS)},
-         "swap_roles": {"type": "BOOLEAN", "description": "True when the learner wants the other role."}},
-         "required": ["scenario"]}},
-    {"name": "offer_activity", "description": "Show a button to another screen, when the learner asks for that activity.",
-     "parameters": {"type": "OBJECT", "properties": {
-         "kind": {"type": "STRING", "enum": ["grammar", "notebook", "review"]}}, "required": ["kind"]}},
-    {"name": "lookup_word", "description": "Look up the dictionary meaning of a word the learner asked about.",
-     "parameters": {"type": "OBJECT", "properties": {
-         "word": _string("The word exactly as the learner said it.")}, "required": ["word"]}},
-]}]
+    {"name": spec.name, "description": spec.description, "parameters": _gemini_schema(spec.parameters)}
+    for spec in TOOL_SPECS]}]
 
 
 def parse_server_message(message: dict) -> list[RealtimeEvent]:
@@ -219,7 +167,6 @@ class GeminiLiveVoice:
             raise RealtimeUnavailable("provider setup refused")
         connection = GeminiLiveConnection(ws)
         # The companion speaks first, as in the turn-based mode.
-        await ws.send(json.dumps({"clientContent": {"turns": [{"role": "user", "parts": [{"text":
-            "(The learner just joined. Greet them briefly and ask one easy question about the topic.)"}]}],
-            "turnComplete": True}}))
+        await ws.send(json.dumps({"clientContent": {"turns": [{"role": "user", "parts": [{"text": JOINED_CUE}]}],
+                                                    "turnComplete": True}}))
         return connection

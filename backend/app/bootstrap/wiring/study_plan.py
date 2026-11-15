@@ -10,7 +10,7 @@ from fastapi import Depends
 from app.bootstrap.wiring.clients import service_client
 from app.bootstrap.wiring.content import get_video_workspace_service
 from app.bootstrap.wiring.learner import get_agent_signals_service, get_my_words_service
-from app.bootstrap.wiring.realtime import PersonalizationSignals
+from app.bootstrap.wiring.agent import PersonalizationSignals
 from app.bootstrap.wiring.review import get_review_forecast_service
 from app.bootstrap.wiring.speaking import _language_model
 from app.modules.content.infrastructure.repositories.learner_videos import LearnerVideoRepository

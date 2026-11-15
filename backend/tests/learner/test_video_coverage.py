@@ -223,13 +223,6 @@ def test_the_vocabulary_estimate_is_empty_without_profiled_videos_and_never_show
     assert service().vocabulary(OTHER) == []
 
 
-def test_the_vocabulary_route_needs_a_signed_in_learner_and_ignores_an_identity_query(api):
-    url = "/api/v1/v3/learner/me/vocabulary-estimate"
-    assert api.client.get(url).status_code == 401
-    body = api.client.get(f"{url}?user_id={uuid4()}", headers=api.headers).json()
-    assert body == [{"language_code": "en", "is_estimate": True, "known_words": 4, "library_words": 5, "videos": 1}]
-
-
 def test_without_a_declared_level_the_library_shows_no_coverage_label_instead_of_a_false_zero():
     # Live check 2026-11-06: with no level, common words counted as unknown and every video read "Hard, 0%".
     ids = [uuid4(), uuid4()]

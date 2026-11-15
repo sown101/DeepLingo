@@ -14,10 +14,11 @@ from uuid import UUID, uuid4
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from app.modules.activity.contracts import log_activity
+from app.modules.learning.application.region_source import region_source
 from app.modules.learning.domain.practice_log import (
     MAX_ANSWER_CHARS,
     MAX_LOOKUP_CHARS,
-    RECENT_EVENTS,
     PracticeEvent,
     PracticeKind,
     PracticeOrigin,
@@ -44,8 +45,6 @@ class PracticeEventStore(Protocol):
         """Insert once by ID; (stored event, created). Raises PracticeEventConflict on ID reuse."""
         ...
 
-    def recent(self, *, user_id: UUID, library_item_id: UUID, limit: int) -> list[PracticeEvent]: ...
-
     def since(self, *, user_id: UUID, library_item_id: UUID, after: datetime, limit: int) -> list[PracticeEvent]:
         """M1 S7: events after `after`, newest first."""
         ...
@@ -61,6 +60,7 @@ class DictationEventRequest(_Strict):
     level: Literal["easy", "hard"]
     answer: str = Field(max_length=MAX_ANSWER_CHARS)
     hint_shown: bool = False
+    region_id: str | None = Field(default=None, max_length=80)  # the study region practised in (for the learning log)
 
 
 class LookupEventRequest(_Strict):
@@ -68,6 +68,7 @@ class LookupEventRequest(_Strict):
     segment_id: UUID
     start_codepoint: int = Field(ge=0)
     end_codepoint: int = Field(gt=0)
+    region_id: str | None = Field(default=None, max_length=80)
 
 
 class PracticeEventView(_Strict):
@@ -80,7 +81,8 @@ class PracticeEventView(_Strict):
 
 
 class PracticeLogService:
-    def __init__(self, *, library, videos, transcripts, segments, events: PracticeEventStore):
+    def __init__(self, *, library, videos, transcripts, segments, events: PracticeEventStore, learning_log=None):
+        self.learning_log = learning_log  # the learning log (activity module); None = not recording
         self.library = library
         self.videos = videos
         self.transcripts = transcripts
@@ -95,6 +97,17 @@ class PracticeLogService:
             id=request.id, user_id=user.id, library_item_id=library_item_id, kind=PracticeKind.DICTATION_CHECKED,
             origin=PracticeOrigin.OBSERVED, transcript_id=track.id, segment_id=segment.id, payload=summary,
         ))
+        total, correct = stored.payload.get("total") or 0, stored.payload.get("correct") or 0
+        log_activity(
+            self.learning_log, user_id=user.id, language_code=track.language_code,
+            client_event_id=f"dictation:{request.id}", kind="dictation",
+            outcome="correct" if total and correct == total and not stored.payload.get("extra")
+            else "partial" if correct else "incorrect",
+            item_type="segment", item_id=str(segment.id), source_type="video_region",
+            source_id=region_source(self.segments, segment, library_item_id, request.region_id),
+            score=round(100 * correct / total, 1) if total else None,
+            detail={"total": total, "correct": correct, "missed": list(stored.payload.get("missed", [])),
+                    "level": stored.payload.get("level")})
         return PracticeEventView(id=stored.id, kind=stored.kind.value, status="created" if created else "reused",
                                  total=stored.payload.get("total"), correct=stored.payload.get("correct"),
                                  missed=list(stored.payload.get("missed", [])))
@@ -112,6 +125,12 @@ class PracticeLogService:
             origin=PracticeOrigin.OBSERVED, transcript_id=track.id, segment_id=segment.id,
             payload={"text": text, "start_codepoint": request.start_codepoint, "end_codepoint": request.end_codepoint},
         ))
+        log_activity(
+            self.learning_log, user_id=user.id, language_code=track.language_code,
+            client_event_id=f"lookup:{request.id}", kind="lookup", outcome="done", item_type="segment",
+            item_id=str(segment.id), source_type="video_region",
+            source_id=region_source(self.segments, segment, library_item_id, request.region_id),
+            detail={"text": text})
         return PracticeEventView(id=stored.id, kind=stored.kind.value, status="created" if created else "reused")
 
     def record_shadowing(self, *, user_id: UUID, library_item_id: UUID, transcript_id: UUID,
@@ -154,9 +173,6 @@ class PracticeLogService:
             self.events.record(event)
         except Exception as exc:
             logger.warning("practice log %s not recorded error=%s", event.kind.value, type(exc).__name__)
-
-    def recent(self, *, user_id: UUID, library_item_id: UUID, limit: int = RECENT_EVENTS) -> list[PracticeEvent]:
-        return self.events.recent(user_id=user_id, library_item_id=library_item_id, limit=min(limit, RECENT_EVENTS))
 
     def _record(self, event: PracticeEvent) -> tuple[PracticeEvent, bool]:
         try:

@@ -140,16 +140,6 @@ class WordTargetsService:
 
     # --- Events and the ladder -------------------------------------------------------------
 
-    def record_event(self, user_id: UUID, concept_id: UUID, *, kind: EventKind, outcome: Outcome, event_key: str,
-                     occurred_at: datetime | None = None, context_key: str | None = None, quote: str | None = None,
-                     error_type: str | None = None, judge: dict | None = None) -> int | None:
-        """Stores one event (idempotent by key) and refreshes the stored rung; returns the rung, or None when
-        the Concept is not one of the learner's targets (the event is still kept)."""
-        when = occurred_at or self.clock()
-        self.events.record(user_id, concept_id=concept_id, kind=kind.value, outcome=outcome.value, event_key=event_key,
-                           occurred_at=when, context_key=context_key, quote=quote, error_type=error_type, judge=judge)
-        return self._refresh_rung(user_id, concept_id)
-
     def _refresh_rung(self, user_id: UUID, concept_id: UUID) -> int | None:
         if self.targets.get(user_id, concept_id) is None:
             return None

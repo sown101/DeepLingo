@@ -15,6 +15,7 @@ from typing import Any
 from uuid import UUID, uuid4
 
 from app.kernel.activity_types import ActivityType
+from app.modules.activity.contracts import log_activity
 from app.modules.assessment.application.ports import (
     ActivityAlreadyAnswered,
     ActivityExecutionPort,
@@ -86,7 +87,9 @@ class ActivityAnswerService:
         concepts: ConceptReader | None = None,
         review_scheduler: ReviewSchedulingPort | None = None,
         rung: RungRefresher | None = None,
+        learning_log=None,
     ):
+        self.learning_log = learning_log  # the learning log (activity module); None = not recording
         self.execution_service = execution_service
         self.attempts = attempts
         self.sessions = sessions
@@ -141,8 +144,28 @@ class ActivityAnswerService:
                 raise AnswerError("attempt_persistence_unavailable") from exc
             if answer.status == "created" and is_quick_review(session) and self.rung is not None:
                 self.rung.refresh_rung(current_user.id, concept_id)
+            self._log(current_user, submission, activity, session, concept_id, answer)
             return answer
         raise AnswerError("attempt_persistence_unavailable") from last_conflict
+
+    def _log(self, current_user: CurrentUser, submission: AttemptSubmission, activity: SessionActivity,
+             session: LearningSession, concept_id: UUID, answer: GradedAnswer) -> None:
+        """One log row per answered activity; the same submission_id (a retry, a replay) never adds a second."""
+        if self.learning_log is None or self.concepts is None:
+            return
+        kind = {ActivityType.MCQ: "choice", ActivityType.CLOZE: "cloze"}.get(activity.activity_type, "dictation")
+        try:
+            concept = self.concepts.get_by_id(concept_id)
+        except Exception:
+            return
+        if concept is None:
+            return
+        log_activity(self.learning_log, user_id=current_user.id, language_code=concept.language_code,
+                     client_event_id=f"answer:{submission.submission_id}", kind=kind,
+                     outcome="correct" if answer.outcome == "correct" else "incorrect", item_type="concept",
+                     item_id=str(concept_id), score=round(answer.score * 100, 1),
+                     source_type="review_deck" if is_quick_review(session) else None,
+                     source_id=str(session.id) if is_quick_review(session) else None)
 
     def _commit(
         self,

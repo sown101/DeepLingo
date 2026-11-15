@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { progressBody } from "./progressFixture";
 import { VI } from "../../src/i18n/vi";
 
 const API = "/api/v1/v3/learner/me";
@@ -39,26 +40,37 @@ async function fixture(page: Page, signedIn: boolean) {
       ]);
       if (url.pathname === `${API}/words`) return json({ words, summary: null });
       if (url.pathname === `${API}/quick-review/skips`) return json({ concept_ids: [], words: [] });
+      if (url.pathname === `${API}/review/decks`) return json({ decks: [{ language_code: "en", due_count: 2, new_count: 1, total_count: 3 }] });
+      if (url.pathname === `${API}/review/en/due`) {
+        const mode = url.searchParams.get("mode");
+        const exercise = mode === "flashcard" ? { type: "flashcard", prompt: { text: "reservation", reading: null, meaning: "đặt chỗ", sentence: null } }
+          : mode === "cloze" ? { type: "cloze", prompt: { sentence: "I would like to make a ____.", meaning: "đặt chỗ",
+            source: { text: "I would like to make a ____.", origin: "video", library_item_id: VIDEO, start_ms: 0 } } }
+          : { type: "choice", prompt: { text: "reservation", reading: null, sentence: "I would like to make a reservation.", options: ["đặt chỗ", "hành trình", "hành lý"] } };
+        return json({ language_code: "en", due_count: 1, new_count: 0, cards: [{ concept_id: "c0000000-0000-4000-8000-000000000001", text: "reservation",
+          reading: null, is_new: false, due_at: "2026-10-31T00:00:00Z", exercise }] });
+      }
+      if (url.pathname === `${API}/grammar/en`) return json({ language_code: "en", support_language: "vi", levels: ["A1"], level: "A1",
+        topics: [{ key: "verbs", title: "Động từ" }], points: [{ key: "en.a1.be", title: "Động từ be", topic_key: "verbs", lesson: null,
+          exercise_count: 4, attempts: 2, correct_count: 1, incorrect_count: 1, lesson_learned_at: null, last_correct_at: null }], redo: [] });
       if (url.pathname === `${API}/lists`) return json(groups);
       if (url.pathname === `${API}/lists/${GROUP}`) return json({ ...groups[0], words, waiting: [] });
       if (url.pathname.endsWith("/examples")) return json({ examples: [] });
       if (url.pathname === `${API}/library/videos`) return json([video]);
       if (url.pathname === `${API}/video-coverage`) return json([]);
-      if (url.pathname === `${API}/vocabulary-estimate`) return json([{ language_code: "en", is_estimate: true, known_words: 1234, library_words: 2000, videos: 3 }]);
       if (url.pathname === `${API}/speaking-sessions`) return json({ sessions: [], next_cursor: null });
-      if (url.pathname === `${API}/activity-calendar`) return json({ days: [
-        { date: "2026-10-26", attempts: 3 }, { date: "2026-10-31", attempts: 5 },
-      ], active_days: 2, current_streak_days: 1 });
+      if (url.pathname === `${API}/progress`) return json(progressBody({ heatmap: [
+        { date: "2026-10-26", count: 3 }, { date: "2026-10-31", count: 5 },
+      ], pronunciation: [
+        { date: "2026-10-20", score: 62, attempts: 1 }, { date: "2026-10-24", score: 71, attempts: 2 },
+        { date: "2026-10-28", score: 68, attempts: 1 }, { date: "2026-10-31", score: 83, attempts: 1 },
+      ] }));
       if (url.pathname === `${API}/companion/sessions`) return json({
         session_ticket: "synthetic.ticket", expires_at: "2026-11-01T01:00:00Z", turn: 0, max_turns: 20, finished: false,
         language_code: "en", support_language_code: "vi", entry: "home", library_item_id: null, topic: "Du lịch",
         learner_transcript: null, reply: "Where would you like to travel?", reply_support: "Bạn muốn đi du lịch ở đâu?",
         hints: { question: null, items: [], frame: null, model_sentence: null }, correction: null, used_items: [], next: "continue", audio: null, audio_status: "unavailable",
       });
-      if (url.pathname === `${API}/progress/pronunciation`) return json({ days: [
-        { date: "2026-10-20", pronunciation: 62, accuracy: 70, fluency: 58, sessions: 1 }, { date: "2026-10-24", pronunciation: 71, accuracy: 74, fluency: 66, sessions: 2 },
-        { date: "2026-10-28", pronunciation: 68, accuracy: 72, fluency: 70, sessions: 1 }, { date: "2026-10-31", pronunciation: 83, accuracy: 85, fluency: 78, sessions: 1 },
-      ], weak_words: ["reservation", "itinerary"] });
       if (url.pathname === `${API}/agent/consent`) return json({ status: "granted", decided_at: "2026-10-31T01:00:00Z" });
       if (url.pathname === `${API}/agent/signals`) return json({ signals: [] });
       if (url.pathname === `${API}/library/videos/${VIDEO}/playback`) return json({ library_item_id: VIDEO, video_id: VIDEO, provider: "youtube", external_video_id: "jNQXAC9IVRw", title: video.title, language_code: "en", duration_ms: video.duration_ms });
@@ -81,10 +93,10 @@ const screens = [
   { name: "signup", path: "/signin?mode=signup", heading: "Create your account", signedIn: false },
   { name: "notebooks", path: "/words/lists", heading: "Notebooks", signedIn: true },
   { name: "notebook", path: `/words/lists/${GROUP}`, heading: "Du lịch", signedIn: true },
-  { name: "words", path: "/words", heading: "All words", signedIn: true },
-  { name: "review", path: "/review/quick?mode=familiarize", heading: "Flashcards", signedIn: true },
-  { name: "learn", path: `/review/quick?mode=review&group_id=${GROUP}`, heading: "Learn", signedIn: true },
-  { name: "fill", path: `/review/quick?mode=review&question_type=cloze&group_id=${GROUP}`, heading: "Fill in the blank", signedIn: true },
+  { name: "words", path: "/words?level=0", heading: "Level: {name}", signedIn: true },
+  { name: "review", path: "/review/en?types=choice", heading: "Review", signedIn: true },
+  { name: "flashcards", path: `/notebook/${GROUP}/flashcards`, heading: "Flashcard", signedIn: true },
+  { name: "writing", path: `/notebook/${GROUP}/writing`, heading: "Writing practice", signedIn: true },
   { name: "grammar", path: "/words/lists?tab=grammar", heading: "Notebooks", signedIn: true },
   { name: "progress", path: "/progress", heading: "Progress", signedIn: true },
   { name: "profile", path: "/account", heading: "Profile", signedIn: true },
@@ -101,8 +113,10 @@ for (const screen of screens) for (const width of [390, 1180, 1440, 2000]) for (
     const errors: string[] = [];
     page.on("pageerror", error => errors.push(error.message));
     await page.goto(screen.path);
-    await expect(page.getByRole("heading", { name: VI[screen.heading] ?? screen.heading, level: 1 }).first()).toBeVisible();
-    if (screen.name === "review") await expect(page.getByRole("button", { name: VI["Flip card"] })).toBeVisible();
+    const heading = (VI[screen.heading] ?? screen.heading).replace("{name}", VI.Seen);
+    await expect(page.getByRole("heading", { name: heading, level: 1 }).first()).toBeVisible();
+    if (screen.name === "review") await expect(page.locator(".st-card")).toBeVisible();
+    if (screen.name === "flashcards") await expect(page.getByTestId("flashcard")).toBeVisible();
     if (screen.name === "notebooks") await expect(page.locator(".notebook-tile")).toHaveCount(4);
     if (screen.name === "profile") await expect(page.getByRole("button", { name: VI["Save profile"] })).toBeVisible();
     if (screen.name === "video") await expect(page.getByText("I would like to make a reservation.", { exact: true })).toBeVisible();

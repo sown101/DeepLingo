@@ -1,12 +1,13 @@
 import { expect, test } from "@playwright/test";
 
 for (const language of ["en", "zh"]) {
-  test(`grammar review ${language}: private results through explicit stored-answer requests`, async ({ page }) => {
+  test(`notebook grammar ${language}: server-graded exercises, private results and the redo list`, async ({ page }) => {
     if (language === "zh") await page.setViewportSize({ width: 390, height: 844 });
     const errors: string[] = []; page.on("pageerror", error => errors.push(error.message));
     const writes: Record<string, unknown>[] = [];
     const level = language === "en" ? "A1" : "HSK1";
-    const question = { id: `${language}.test.1`, grammar_key: `${language}.test`,
+    const key = `${language}.${level.toLowerCase()}.test`;
+    const exercise = { id: `${key}.1`, grammar_key: key, type: "choice",
       prompt: language === "en" ? "Synthetic English question" : "测试题",
       options: ["a", "b", "c", "d"].map(id => ({ id, text: `Option ${id}` })) };
     const session = { access_token: "grammar-dummy-jwt.header.token", token_type: "bearer", expires_in: 3600,
@@ -23,17 +24,23 @@ for (const language of ["en", "zh"]) {
         if (path === "/learner/me/language-profile") return json({ learning_language: language, support_language: "vi", is_complete: true });
         if (path === "/learner/me/lists") return json([]);
         if (path === "/learner/me/words") return json({ words: [], summary: null });
-        if (path === "/learner/me/grammar-review") return json({ language, support_language: "vi", levels: [level],
-          bank_hash: "a".repeat(64), topics: [{ key: "test", title: "Test topic" }],
-          points: [{ key: question.grammar_key, title: "Test point", topic_key: "test", correct_count: writes.length, incorrect_count: 0 }],
-          questions: url.searchParams.has("level") ? [question] : [] });
-        if (route.request().method() !== "GET") {
-          writes.push(route.request().postDataJSON());
-          expect(path).toBe("/learner/me/grammar-review/answers");
-          const body = writes[writes.length - 1];
-          expect(Object.keys(body).sort()).toEqual(["attempt_id", "bank_hash", "question_id", "selected_option_id"]);
-          return json({ attempt_id: body.attempt_id, question_id: body.question_id, is_correct: true,
-            correct_option_id: "a", explanation: "Stored grammar explanation" });
+        if (path === "/learner/me/review/decks") return json({ decks: [] });
+        if (path === `/learner/me/grammar/${language}`) return json({ language_code: language, support_language: "vi", levels: [level],
+          level, topics: [{ key: "test", title: "Test topic" }],
+          points: [{ key, title: "Test point", topic_key: "test", lesson: null, exercise_count: 1, attempts: writes.length,
+            correct_count: writes.length, incorrect_count: 0, lesson_learned_at: null, last_correct_at: null }],
+          redo: writes.length ? [] : [{ request_id: "r-1", grammar_key: key, title: "Test point", level, reason: "Said it wrong",
+            created_at: "2026-11-14T00:00:00Z" }] });
+        if (path === `/learner/me/grammar/${language}/exercises`) {
+          expect(url.searchParams.get("grammar_key")).toBe(key);
+          return json({ language_code: language, grammar_key: key, exercises: [exercise] });
+        }
+        if (route.request().method() === "POST" && path === "/learner/me/grammar/answers") {
+          const body = route.request().postDataJSON();
+          writes.push(body);
+          expect(Object.keys(body).sort()).toEqual(["client_event_id", "exercise_id", "language_code", "option_id"]);
+          return json({ client_event_id: body.client_event_id, exercise_id: body.exercise_id, grammar_key: key, correct: true,
+            correct_option_id: "a", explanation: "Stored grammar explanation", redo_closed: 1, duplicate: false });
         }
         return route.fulfill({ status: 404, body: "{}", contentType: "application/json" });
       }
@@ -41,11 +48,13 @@ for (const language of ["en", "zh"]) {
     });
     await page.goto("/words/lists?tab=grammar");
     await expect(page.getByRole("heading", { name: "Test topic" })).toBeVisible();
+    await expect(page.getByText("Said it wrong")).toBeVisible();
     expect(writes).toHaveLength(0);
-    await page.getByRole("button", { name: "Practise now" }).click();
+    await page.getByRole("button", { name: "Redo", exact: true }).click();
     await page.getByLabel("Option a").check();
     await page.getByRole("button", { name: "Check" }).click();
     await expect(page.getByText("Stored grammar explanation")).toBeVisible();
+    await expect(page.getByText("Removed from your redo list.")).toBeVisible();
     await page.getByRole("button", { name: "Next question" }).click();
     await expect(page.getByText("Practice round complete.")).toBeVisible();
     await expect(page).toHaveURL(/\/words\/lists\?tab=grammar$/);
