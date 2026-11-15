@@ -5,7 +5,7 @@ import { useContainer } from "../../app/container";
 import { Icon } from "../../design/notebookIcons";
 import { Mascot } from "../../design/Mascot";
 import { T, tr, useT } from "../../i18n/i18n";
-import type { MemoryRating, SelfUsage } from "../words/notebookApi";
+import type { MemoryRating } from "../words/notebookApi";
 import { useWordAudio } from "../words/useWordAudio";
 import { ExampleSource, ScopeState, SpeedSlider, StudyDialog, StudyHeader, StudyMessage, StudySwitch } from "./StudyParts";
 import { scopeHref, shortGloss } from "./studySession";
@@ -15,11 +15,6 @@ const MEMORY: { value: MemoryRating; title: string; icon: "close" | "question" |
   { value: "not_yet", title: "Not yet", icon: "close", tone: "x" },
   { value: "unsure", title: "Unsure", icon: "question", tone: "q" },
   { value: "remembered", title: "Remembered", icon: "check", tone: "ok" },
-];
-const USAGE: { value: SelfUsage; title: string }[] = [
-  { value: "not_yet", title: "Not yet" },
-  { value: "with_help", title: "With a hint" },
-  { value: "on_my_own", title: "On my own" },
 ];
 const SWIPE_DISTANCE = 110;
 const DRAG_START = 6;
@@ -154,7 +149,7 @@ function FlashcardDeck({ scope, cards, patch, onRestart }: {
     advance();
   }
 
-  async function savePersonal(change: { self_usage?: SelfUsage; favorite?: boolean; note?: string | null }, local: Partial<ScopeWord>): Promise<boolean> {
+  async function savePersonal(change: { favorite?: boolean; note?: string | null }, local: Partial<ScopeWord>): Promise<boolean> {
     if (!card || busy) return false;
     setBusy(true);
     setError(null);
@@ -232,7 +227,6 @@ function FlashcardDeck({ scope, cards, patch, onRestart }: {
       aria-label={t("Favorite")} onClick={() => void savePersonal({ favorite: !card.favorite }, { favorite: !card.favorite })}><Icon name="heart" /></button>
   );
   const position = <div className="st-corner-count">{index + 1} / {cards.length}</div>;
-  const usage = USAGE.find((item) => item.value === card.selfUsage);
   const count = (rating: MemoryRating) => Object.values(ratings).filter((value) => value === rating).length;
 
   return (
@@ -259,7 +253,6 @@ function FlashcardDeck({ scope, cards, patch, onRestart }: {
                 <button type="button" tabIndex={flipped ? 0 : -1} aria-label={t("Listen")} onClick={say}><Icon name="sound" /></button>
               </div>
               <div className="st-fc-mean">{card.gloss}</div>
-              {usage ? <span className="st-usage-tag"><T level={t(usage.title)}>{"Can use: {level}"}</T></span> : null}
               {example ? <>
                 <div className="nb-sep st-fill" />
                 <div className="st-example">
@@ -275,14 +268,6 @@ function FlashcardDeck({ scope, cards, patch, onRestart }: {
             </div>
           </div>
         </div>
-      </div>
-
-      <div className={`st-fc-usage${flipped ? "" : " hidden"}`} role="group" aria-label={t("Can use")} aria-hidden={!flipped}>
-        <span><T>Can use</T></span>
-        {USAGE.map((item) => (
-          <button key={item.value} type="button" className="st-usage" tabIndex={flipped ? 0 : -1} aria-pressed={card.selfUsage === item.value} disabled={busy}
-            onClick={() => { if (card.selfUsage !== item.value) void savePersonal({ self_usage: item.value }, { selfUsage: item.value }); }}>{t(item.title)}</button>
-        ))}
       </div>
 
       <div className="st-fc-tools">

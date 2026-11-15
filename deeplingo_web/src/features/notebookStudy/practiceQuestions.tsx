@@ -131,7 +131,7 @@ export function WriteQuestion({ exercise, languageCode, reading, locked, imageSl
 }) {
   const t = useT();
   const [typed, setTyped] = useState("");
-  const cue = exercise.meaning ?? (exercise.script === "strokes" ? exercise.reading : null);
+  const cue = exercise.meaning ?? exercise.reading;
   return <>
     <div className="st-q-title"><T>Write the word with this meaning</T></div>
     {imageSlot}
@@ -139,7 +139,7 @@ export function WriteQuestion({ exercise, languageCode, reading, locked, imageSl
       <div>{cue}</div>
       <button type="button" className="nb-round" aria-label={t("Listen")} onClick={onListen}><Icon name="sound" /></button>
     </div>
-    {exercise.script === "strokes" && reading && exercise.reading && exercise.meaning ? <div className="st-reading">{exercise.reading}</div> : null}
+    {reading && exercise.reading && exercise.meaning ? <div className="st-reading">{exercise.reading}</div> : null}
     <input className="nb-input" autoFocus value={typed} disabled={locked} placeholder={t("Type the word")} aria-label={t("Type the word")} lang={languageCode}
       onChange={(event) => { setTyped(event.target.value); onReady(event.target.value.trim() ? { text: event.target.value.trim() } : null); }} />
   </>;

@@ -32,7 +32,6 @@ export interface MyWord {
   traditional: string | null;
   note: string | null;
   favorite: boolean;
-  selfUsage: "not_yet" | "with_help" | "on_my_own" | null;
   priority: number;
   levelLabel: string | null;
   rung: number;
@@ -129,7 +128,6 @@ export function parseMyWord(raw: unknown): MyWord {
     traditional: optionalText(r.traditional),
     note: optionalText(r.note),
     favorite: r.favorite === true,
-    selfUsage: r.self_usage === "not_yet" || r.self_usage === "with_help" || r.self_usage === "on_my_own" ? r.self_usage : null,
   };
 }
 

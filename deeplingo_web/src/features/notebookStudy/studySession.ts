@@ -59,6 +59,13 @@ export function readReviewParams(params: URLSearchParams) {
 
 export const serverTypes = (types: ReviewType[]): ServerType[] => types.flatMap((type) => SERVER_TYPES[type]);
 
+const HAN = /\p{Script=Han}/u;
+/** The Han characters of a word (empty for any other script). */
+export const hanziOf = (word: StudyWord) => [...word.text].filter((character) => HAN.test(character));
+/** Only a Chinese or Japanese word made wholly of Han characters has writing practice. */
+export const isHanWord = (word: StudyWord) => /^(zh|ja)\b/.test(word.languageCode) && hanziOf(word).length > 0
+  && hanziOf(word).length === [...word.text.replace(/\s/g, "")].length;
+
 export const shortGloss = (word: StudyWord) => word.gloss?.split(";")[0].trim() ?? "";
 
 export function shuffled<Item>(items: readonly Item[], random: () => number = Math.random): Item[] {

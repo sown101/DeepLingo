@@ -12,7 +12,7 @@ from app.platform.persistence import V3Repository
 
 MAX_LISTED = 2000
 TARGET_COLUMNS = ("id,concept_id,save_source,created_at,status,explicit,priority,level_label,rung,activated_at,"
-                  "language_code,note,favorite,self_usage")
+                  "language_code,note,favorite")
 
 
 class SavedConceptRepository(V3Repository):

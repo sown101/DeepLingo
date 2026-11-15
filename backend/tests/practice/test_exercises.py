@@ -72,16 +72,14 @@ def test_pronunciation_is_graded_by_azures_band():
     assert grade_pronunciation(LEAVE, band="retry", score=30).correct is False
 
 
-def test_writing_han_characters_by_stroke_and_any_other_script_from_memory():
+def test_writing_is_by_stroke_for_han_characters_and_unavailable_for_latin_script():
     strokes = generate("writing", NIHAO, seed="s", **POOLS)
     assert strokes.prompt["script"] == "strokes" and strokes.prompt["characters"] == "你好"
     assert grade("writing", NIHAO, {"text": "你好", "mistakes": 3}).detail["mistakes"] == 3
-    letters = build("writing")
-    assert letters.prompt == {"script": "letters", "length": 5, "meaning": "rời đi"}
-    assert grade("writing", LEAVE, {"text": "Leave"}).correct is True
-    accented = word("café", "fr", meaning="cà phê")
-    assert grade("writing", accented, {"text": "cafe"}).correct is False
-    assert grade("writing", accented, {"text": "cafe", "ignore_accents": True}).correct is True
+    with pytest.raises(ExerciseUnavailable):
+        build("writing")
+    with pytest.raises(ExerciseUnavailable):
+        grade("writing", LEAVE, {"text": "Leave"})
 
 
 def test_an_exercise_that_cannot_be_built_falls_back_to_choice_then_flashcard():

@@ -7,7 +7,7 @@ import { Mascot } from "../../design/Mascot";
 import { T, useT, tr } from "../../i18n/i18n";
 import { PronounceDialog } from "../notebookStudy/PronounceDialog";
 import { ReviewSetupSheet } from "../notebookStudy/ReviewSetupSheet";
-import { scopePath } from "../notebookStudy/studySession";
+import { isHanWord, scopePath } from "../notebookStudy/studySession";
 import { listErrorCode, type ListSummary, type WaitingLine } from "./listsModels";
 import { AddWordDialog } from "./notebook/AddWordDialog";
 import { ConfirmDialog } from "./notebook/ConfirmDialog";
@@ -191,7 +191,7 @@ export function NotebookPage({ scope, title, languageCode, words: source, listId
         <div className="nbp-study">
           <button type="button" disabled={empty} onClick={() => setModal({ kind: "review" })}><span><T>Review</T></span><Icon name="folder" /></button>
           <button type="button" className="mic" disabled={empty} onClick={() => setModal({ kind: "pronounce", index: 0 })}><span><T>Pronunciation</T></span><Icon name="mic" /></button>
-          <Link className="pen" to={scopePath(scope, "writing")}><span><T>Writing</T></span><Icon name="pen" /></Link>
+          {study.some(isHanWord) ? <Link className="pen" to={scopePath(scope, "writing")}><span><T>Writing</T></span><Icon name="pen" /></Link> : null}
           <Link className="flash" to={scopePath(scope, "flashcards")}><span><T>Flashcards</T></span><Icon name="cards" /></Link>
         </div>
         <Link className="nbp-banner" to={tata}>

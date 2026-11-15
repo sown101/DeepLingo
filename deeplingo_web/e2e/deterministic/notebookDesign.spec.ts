@@ -15,7 +15,7 @@ function rows(language_code: string, idTail: string, entries: Entry[]) {
     concept_id: `${index + 10}${idTail}`, language_code, text, gloss, reading, traditional, kind: "word",
     list: "saved", saved: true, save_source: "manual", explicit: true, status: index === 4 ? "suspended" : "active", rung: index % 5,
     level_label: language_code === "zh" ? "HSK 3" : "B1", above_level: false, note: index === 1 ? "Ghi nhớ cách dùng" : null, favorite: index === 0,
-    self_usage: null, next_review_at: index < 5 ? "2026-01-01T00:00:00Z" : null,
+    next_review_at: index < 5 ? "2026-01-01T00:00:00Z" : null,
   }));
 }
 
@@ -74,7 +74,7 @@ function dueCard(word: (typeof allWords)[number], type: string) {
     : type === "order"
       ? { type: "order", prompt: { kind: "characters", parts: [...word.text].reverse(), meaning: word.gloss } }
       : type === "writing"
-        ? { type: "writing", prompt: { script: "letters", length: word.text.length, meaning: word.gloss } }
+        ? { type: "writing", prompt: { script: "strokes", characters: word.text, reading: word.reading, meaning: word.gloss } }
         : { type: "choice", prompt: { text: word.text, reading: word.reading, sentence: null, options: [word.gloss, "cà phê", "máy bay"].filter((item, index, all) => all.indexOf(item) === index) } };
   return { concept_id: word.concept_id, text: word.text, reading: word.reading, is_new: false, due_at: "2026-01-01T00:00:00Z", exercise };
 }
@@ -243,8 +243,8 @@ test("a notebook can be searched without tone marks, sorted and shown without me
   }
   await page.goto(`/words/lists/${GROUP}`);
   await expect(tiles).toHaveCount(english.length);
-  // Writing is for every language (restructure phase 2): an English word is written after hearing it.
-  await expect(page.locator(".nbp-study").getByRole("link", { name: "Writing" })).toHaveCount(1);
+  // Writing is for Chinese and Japanese characters only: an English notebook has no Writing tile.
+  await expect(page.locator(".nbp-study").getByRole("link", { name: "Writing" })).toHaveCount(0);
   await search.fill("dat cho");
   await expect(tiles).toHaveCount(1);
   await expect(tiles.first()).toContainText("reservation");
@@ -372,7 +372,7 @@ test("a word found in the dictionary is saved and put in this notebook", async (
   expect(bodies[0]).toEqual({ source: "dictionary", language_code: "en", entry_id: "e1", sense_id: "s1" });
 });
 
-test("a flashcard flips, saves a Can use mark and a Memory rating, then shows the next card", async ({ page }) => {
+test("a flashcard flips, rates Memory one card later, and has no Can use rating", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   const { writes, bodies } = await fixture(page);
   await page.goto(`/words/lists/${HSK}`);
@@ -391,24 +391,20 @@ test("a flashcard flips, saves a Can use mark and a Memory rating, then shows th
   await expect(back).toContainText("xué xí");
   await expect(back).toContainText(EXAMPLE);
   await shot(page, "flashcard-back");
-  const usage = page.getByRole("group", { name: "Can use" }).getByRole("button", { name: "On my own" });
-  await usage.click();
-  await expect(usage).toHaveAttribute("aria-pressed", "true");
+  await expect(page.getByRole("group", { name: "Can use" })).toHaveCount(0);
   const id = chinese[0].concept_id;
-  expect(writes).toEqual([`PUT /words/${id}/personal`]);
-  expect(bodies).toEqual([{ self_usage: "on_my_own" }]);
   await page.getByRole("group", { name: "Memory" }).getByRole("button", { name: "Remembered" }).click();
   await expect(position).toHaveText(`2 / ${chinese.length}`);
   await expect(card.locator(".st-face").first()).toContainText("汉语");
   await expect(card).not.toHaveClass(/flip/);
   await expect(page.getByText("Remembered 1")).toBeVisible();
   // The rating waits until the next card is rated, so one step back can still take it back.
-  expect(writes).toEqual([`PUT /words/${id}/personal`]);
+  expect(writes).toEqual([]);
   await shot(page, "flashcard-next-card");
   await page.getByRole("group", { name: "Memory" }).getByRole("button", { name: "Not yet" }).click();
   await expect(position).toHaveText(`3 / ${chinese.length}`);
-  await expect.poll(() => writes).toEqual([`PUT /words/${id}/personal`, `POST /words/${id}/memory-rating`]);
-  expect(bodies).toEqual([{ self_usage: "on_my_own" }, { rating: "remembered" }]);
+  await expect.poll(() => writes).toEqual([`POST /words/${id}/memory-rating`]);
+  expect(bodies).toEqual([{ rating: "remembered" }]);
 });
 
 test("on a phone the Tata bar shrinks while scrolling down and returns on the way up", async ({ page }) => {
@@ -443,14 +439,41 @@ test("a dialog's entrance motion is switched off when the device asks for reduce
 });
 
 // For looking at the screens; the study flows themselves are covered by notebookStudy.test.tsx.
-for (const width of [390, 1440]) {
-  test(`screenshot of the writing screen, ${width}px`, async ({ page }) => {
+for (const width of [1440, 390]) {
+  test(`the Chinese writing screen follows the Hanzii layout, ${width}px`, async ({ page }) => {
     await page.setViewportSize({ width, height: 900 });
     const { writes } = await fixture(page);
     await page.goto(`/notebook/${HSK}/writing`);
     await expect(page.getByRole("heading", { name: "Writing practice" })).toBeVisible();
     await expect(page.locator(".st-wr-writer svg")).toBeAttached();
     await expect(page.getByRole("alert")).toHaveCount(0);
+
+    // The left card: the character with its reading and the Free writing switch, a square box, three round buttons.
+    const main = page.locator(".st-wr-main");
+    await expect(main.locator(".st-wr-char")).toHaveText("学");
+    await expect(main.locator(".st-wr-reading")).toHaveText("xué");
+    await expect(main.getByRole("button", { name: "Free writing" })).toBeVisible();
+    const box = await page.locator(".st-wr-grid").boundingBox();
+    expect(Math.abs(box!.width - box!.height)).toBeLessThan(1);
+    await expect(main.locator(".st-wr-lines")).toBeAttached();
+    await expect(main.locator(".st-wr-tools button")).toHaveCount(3);
+    for (const name of ["Show stroke order", "Erase", "Show template"]) await expect(main.getByRole("button", { name })).toBeVisible();
+
+    // The right column: a search box and one small tile per character, the current one highlighted.
+    const characters = [...new Set(chinese.flatMap(word => [...word.text]))];
+    const tiles = page.locator(".st-wr-list button");
+    await expect(tiles).toHaveCount(characters.length);
+    await expect(tiles.first()).toHaveAttribute("aria-current", "true");
+    await expect(tiles.first()).toHaveText("xué学");
+    const sideBox = await page.locator(".st-wr-side").boundingBox();
+    const mainBox = await main.boundingBox();
+    if (width >= 1000) expect(sideBox!.x).toBeGreaterThanOrEqual(mainBox!.x + mainBox!.width);
+    else expect(sideBox!.y).toBeGreaterThanOrEqual(mainBox!.y + mainBox!.height - 1);
+    await expect(page.getByRole("searchbox", { name: "Find a character" }).or(page.getByRole("textbox", { name: "Find a character" }))).toBeVisible();
+
+    await tiles.nth(2).click();
+    await expect(main.locator(".st-wr-char")).toHaveText(characters[2]);
+    await expect(tiles.nth(2)).toHaveAttribute("aria-current", "true");
     expect(await noOverflow(page)).toBe(true);
     expect(writes).toEqual([]);
     await shot(page, `writing-${width}`);

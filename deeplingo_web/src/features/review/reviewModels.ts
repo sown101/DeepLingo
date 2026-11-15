@@ -13,8 +13,7 @@ export type Exercise =
   | { type: "match"; text: string; reading: string | null; meaning: string }
   | { type: "order"; kind: "sentence" | "characters"; parts: string[]; meaning: string | null }
   | { type: "pronunciation"; text: string; reading: string | null; meaning: string | null }
-  | { type: "writing"; script: "strokes"; characters: string; reading: string | null; meaning: string | null }
-  | { type: "writing"; script: "letters"; length: number; meaning: string };
+  | { type: "writing"; script: "strokes"; characters: string; reading: string | null; meaning: string | null };
 
 export interface ReviewCard { conceptId: string; text: string; reading: string | null; isNew: boolean; exercise: Exercise }
 
@@ -98,9 +97,6 @@ export function parseExercise(raw: unknown): Exercise {
       if (prompt.script === "strokes" && isText(prompt.characters)) {
         return { type: "writing", script: "strokes", characters: prompt.characters, reading: optionalText(prompt.reading),
           meaning: optionalText(prompt.meaning) };
-      }
-      if (prompt.script === "letters" && isCount(prompt.length) && isText(prompt.meaning)) {
-        return { type: "writing", script: "letters", length: prompt.length, meaning: prompt.meaning };
       }
       return fail("writing");
     default:

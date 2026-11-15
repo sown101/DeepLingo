@@ -49,7 +49,7 @@ def test_mixed_mode_cycles_through_the_exercise_types():
     cards = [word(f"w{index}", meaning=f"nghĩa số {index}", sentence=f"Say w{index} here.") for index in range(5)]
     env = make_review(cards)
     types = [card["exercise"]["type"] for card in env.service.due(USER, "en")["cards"]]
-    assert sorted(types) == sorted(["choice", "listening", "cloze", "writing", "flashcard"])
+    assert sorted(types) == sorted(["choice", "listening", "cloze", "flashcard", "choice"])
 
 
 @pytest.mark.parametrize("kind", ["flashcard", "choice", "listening", "cloze", "match", "order"])
@@ -164,13 +164,20 @@ def test_pronunciation_is_scored_by_azure_logged_with_its_whole_result_and_never
 
 def test_writing_is_graded_and_logged_but_never_moves_the_schedule():
     """Owner decision 2026-11-14: only Review (Ôn tập) and Flashcard change FSRS; writing is practice."""
-    env = make_review([EN])
-    result = env.service.answer(answer(EN, "writing"))
+    env = make_review([ZH])
+    result = env.service.answer(answer(ZH, "writing"))
     assert (result["correct"], result["scheduled"]) == (True, False)
     assert env.store.states == {} and env.store.events == []
     assert len(env.log.of("writing")) == 1
     # A later scheduled answer in the same pass still moves the card once.
-    assert env.service.answer(answer(EN, "choice"))["scheduled"] is True
+    assert env.service.answer(answer(ZH, "choice"))["scheduled"] is True
+
+
+def test_writing_a_latin_script_word_is_unavailable():
+    env = make_review([EN])
+    with pytest.raises(PracticeError) as error:
+        env.service.answer(answer(EN, "writing"))
+    assert error.value.code == "exercise_unavailable" and env.log.of("writing") == []
 
 
 def test_review_settings_take_the_chosen_types_in_turn_and_never_another_type():

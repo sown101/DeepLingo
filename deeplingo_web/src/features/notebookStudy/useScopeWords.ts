@@ -1,12 +1,9 @@
 import { useCallback } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useContainer } from "../../app/container";
-import type { SelfUsage } from "../words/notebookApi";
 import type { NotebookScope, StudyWord } from "./studyTypes";
 
-export interface ScopeWord extends StudyWord {
-  selfUsage: SelfUsage | null;
-}
+export type ScopeWord = StudyWord;
 
 const EMPTY: ScopeWord[] = [];
 
@@ -23,7 +20,7 @@ export function useScopeWords(scope: NotebookScope) {
         const detail = await lists.detail(scope);
         return detail.words.map((word) => ({
           conceptId: word.conceptId, languageCode: detail.languageCode, text: word.text, traditional: word.traditional,
-          reading: word.reading, gloss: word.gloss, note: word.note, favorite: word.favorite, selfUsage: word.selfUsage,
+          reading: word.reading, gloss: word.gloss, note: word.note, favorite: word.favorite,
         }));
       }
       const profile = await onboarding.loadProfile();
@@ -33,7 +30,7 @@ export function useScopeWords(scope: NotebookScope) {
         .filter((word) => word.saved && (rung === null || (rung === 4 ? word.rung >= 4 : word.rung === rung)))
         .map((word) => ({
           conceptId: word.conceptId, languageCode: word.languageCode, text: word.text, traditional: word.traditional,
-          reading: word.reading, gloss: word.gloss, note: word.note, favorite: word.favorite, selfUsage: word.selfUsage,
+          reading: word.reading, gloss: word.gloss, note: word.note, favorite: word.favorite,
         }));
     },
   });

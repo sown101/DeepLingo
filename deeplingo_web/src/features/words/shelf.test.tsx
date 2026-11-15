@@ -28,7 +28,7 @@ function word(id: string, overrides: Partial<MyWord> = {}): MyWord {
   return {
     conceptId: id, languageCode: "en", text: id, kind: "word", gloss: null, list: "saved", saved: true, saveSource: "manual",
     addedAt: null, nextReviewAt: null, status: "active", explicit: true, reading: null, traditional: null, note: null,
-    favorite: false, selfUsage: null, priority: 0, levelLabel: null, rung: 0, aboveLevel: false, ...overrides,
+    favorite: false, priority: 0, levelLabel: null, rung: 0, aboveLevel: false, ...overrides,
   };
 }
 
