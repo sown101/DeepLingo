@@ -166,8 +166,9 @@ for (const scenario of SCENARIOS) {
     await expect(card).toContainText("Average score 80, 1 attempts");
     await expect(card).toContainText("1 of 1 right");
     await expect(card.getByText("New words saved")).toBeVisible();
-    await expect(card.getByRole("link", { name: "Talk about this part with Tata" }))
-      .toHaveAttribute("href", `/agent?mode=voice&entry=video&item=${ITEM}&segment=${region.start}`);
+    await expect(card.getByRole("link")).toHaveCount(0);
+    await expect(page.locator(".agent-launcher").getByRole("link", { name: /^Talk about part \d+$/ }))
+      .toHaveAttribute("href", new RegExp(`^/agent\\?mode=voice&entry=video&item=${ITEM}&segment=`));
     expect(unexpected).toEqual([]);
     expect(errors).toEqual([]);
   });

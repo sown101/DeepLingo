@@ -480,8 +480,7 @@ describe("part result", () => {
     expect(screen.getByText("1 of 2 right")).toBeInTheDocument();
     expect(screen.getByText("New words saved")).toBeInTheDocument();
     expect(within(screen.getByRole("heading", { name: /^Result for / }).closest("section")!).queryByText("Shadowing")).toBeNull();
-    expect(screen.getByRole("link", { name: "Talk about this part with Tata" }).getAttribute("href"))
-      .toContain(`/agent?mode=voice&entry=video&item=${LIB}&segment=${server.state.region?.start_segment_id}`);
+    expect(screen.getByRole("heading", { name: /^Result for / }).closest(".watch-right")).not.toBeNull();
     fireEvent.click(screen.getByRole("button", { name: /^Next: / }));
     await waitFor(() => expect(server.playback.saveStudyRegion).toHaveBeenCalledTimes(2));
     await waitFor(() => expect(screen.queryByRole("heading", { name: /^Result for / })).toBeNull());

@@ -707,9 +707,52 @@ test.describe("deterministic browser gate — signed in", () => {
     await expect(page.getByRole("heading", { name: "Result for 00:01–00:07" })).toBeVisible();
     await expect(page.getByText("2 of 2 right")).toBeVisible();
     await expect(page.getByText("Average score 82, 1 attempts")).toBeVisible();
-    await expect(page.getByRole("link", { name: "Talk about this part with Tata" })).toBeVisible();
+    // One Tata: the page launcher talks about the part; the result sits in the right panel, clear of it.
+    await expect(page.getByRole("link", { name: /with Tata/ })).toHaveCount(0);
+    const talk = page.locator(".agent-launcher").getByRole("link", { name: /^Talk about (part \d+|this part)$/ });
+    await expect(talk).toBeVisible();
+    const result = await page.locator(".region-result").boundingBox();
+    const launcher = await page.locator(".agent-launcher").boundingBox();
+    expect(result!.x + result!.width <= launcher!.x || result!.y + result!.height <= launcher!.y
+      || launcher!.x + launcher!.width <= result!.x).toBe(true);
     await page.screenshot({ path: "test-results/watch-region-result.png" });
   });
+
+  for (const width of [1440, 1280, 390]) {
+    test(`Watch practice panel never scrolls sideways and the part result clears Tata at ${width}px`, async ({ page }, info) => {
+      await page.setViewportSize({ width, height: 900 });
+      const region = { transcript_id: SEG_ID, start_segment_id: SEG_ID, end_segment_id: SEG_ID, start_ms: 1200,
+                       end_ms: 7974, segment_count: 1, preparation: null };
+      await page.route(`**${API}/learner/me/library/videos/${LIB_ID}/workspace`, (route) =>
+        json(route, { library_item_id: LIB_ID, position_ms: null, region, updated_at: null }));
+      await page.route(`**${API}/learner/me/library/videos/${LIB_ID}/regions/${SEG_ID}_${SEG_ID}/result`, (route) =>
+        json(route, { region_id: `${SEG_ID}_${SEG_ID}`, practised: true, dictation_attempts: 2, dictation_sentences: 1,
+          dictation_accuracy: 90, shadowing_attempts: 1, shadowing_sentences: 1, shadowing_average: 82,
+          questions_answered: 2, questions_correct: 2, lookups: 1, words_saved: 1 }));
+      await page.goto(`/library/videos/${LIB_ID}/watch?mode=dictation`);
+      await page.getByRole("button", { name: "Start dictation" }).click();
+      const panel = page.locator(".watch-right > .mode-panel");
+      await expect(panel).toBeVisible();
+      const sideways = () => panel.evaluate((node) => node.scrollWidth - node.clientWidth);
+      expect(await sideways()).toBeLessThanOrEqual(0);
+      await page.getByRole("button", { name: "Part result" }).click();
+      const result = page.locator(".region-result");
+      await expect(result.getByText("Average score 82, 1 attempts")).toBeVisible();
+      await result.scrollIntoViewIfNeeded();
+      expect(await page.locator(".watch-right > .mode-panel").evaluate((node) => node.scrollWidth - node.clientWidth)).toBeLessThanOrEqual(0);
+      await expect(page.locator(".agent-launcher").getByRole("link", { name: /^Talk about (part \d+|this part)$/ })).toBeVisible();
+      await expect(page.getByRole("link", { name: /with Tata/ })).toHaveCount(0);
+      const box = (await result.boundingBox())!;
+      const launcher = (await page.locator(".agent-launcher").boundingBox())!;
+      const next = (await result.getByRole("button", { name: /^Next|You reached/ }).or(result.getByText("You reached the end of the video.")).first().boundingBox())!;
+      const overlaps = (a: typeof box, b: typeof box) =>
+        a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
+      expect(overlaps(next, launcher)).toBe(false);
+      expect(box.x + box.width).toBeLessThanOrEqual(width);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+      await page.screenshot({ path: info.outputPath(`watch-result-${width}.png`) });
+    });
+  }
 
   for (const width of [390, 1180, 1440]) {
     test(`Watch uses one Tata and the reference subtitle placement at ${width}px`, async ({ page }, info) => {

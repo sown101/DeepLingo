@@ -49,16 +49,20 @@ export function playerPositionMs(message: PlayerMessage): number | null {
   return typeof time === "number" && Number.isFinite(time) && time >= 0 ? Math.round(time * 1000) : null;
 }
 
-// YouTube player states: 1 playing, 3 buffering (both count as playing for the UI).
-export function playerIsPlaying(message: PlayerMessage): boolean | null {
-  if (message.event === "onStateChange" && typeof message.info === "number") {
-    return message.info === 1 || message.info === 3;
-  }
+// The YouTube player state in a message (-1 unstarted, 0 ended, 1 playing, 2 paused, 3 buffering, 5 cued).
+export function playerState(message: PlayerMessage): number | null {
+  if (message.event === "onStateChange" && typeof message.info === "number") return message.info;
   if (message.event === "infoDelivery" && typeof message.info === "object" && message.info !== null) {
     const state = (message.info as { playerState?: unknown }).playerState;
-    if (typeof state === "number") return state === 1 || state === 3;
+    if (typeof state === "number") return state;
   }
   return null;
+}
+
+// Playing and buffering both count as playing for the UI.
+export function playerIsPlaying(message: PlayerMessage): boolean | null {
+  const state = playerState(message);
+  return state === null ? null : state === 1 || state === 3;
 }
 
 // Ask the embed to stream state/position events back (YouTube widget protocol).
