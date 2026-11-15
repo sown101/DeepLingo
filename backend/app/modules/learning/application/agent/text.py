@@ -363,7 +363,7 @@ class TextChannel(ConversationSetup):
         ticket = session.ticket
         prompt = build_companion_turn_prompt(
             learning_language=ticket.language_code, support_language=ticket.support_language_code,
-            policy=level_policy(ticket.language_code), topic=ticket.topic,
+            policy=level_policy(ticket.language_code, _declared_level(session)), topic=ticket.topic,
             topic_excerpt=None if ticket.region_lines else ticket.excerpt,
             region_excerpt=ticket.excerpt if ticket.region_lines else None,
             items=list(ticket.items), history=list(ticket.history), learner_said=learner_said,
@@ -412,7 +412,7 @@ class TextChannel(ConversationSetup):
             try:
                 if step.turn is None:
                     raise CompanionTurnRejected("respond without a turn")
-                _validate(step.turn, session.ticket, learner_said)
+                _validate(step.turn, session.ticket, learner_said, _declared_level(session))
             except Exception as exc:
                 trace.agent, trace.last_rejection = "fallback", type(exc).__name__
                 return None
@@ -464,7 +464,7 @@ class TextChannel(ConversationSetup):
                         prompt, CompanionTurnOutput, system_prompt=COMPANION_SYSTEM_PROMPT,
                         temperature=0.5, max_tokens=1500,
                     )
-                _validate(output, session.ticket, learner_said)
+                _validate(output, session.ticket, learner_said, _declared_level(session))
                 if after_lookup and not reply_in_learning_script(output.reply):
                     raise CompanionTurnRejected("support-language words in the spoken reply")
                 return output
@@ -588,9 +588,14 @@ class TextChannel(ConversationSetup):
         return ticket
 
 
-def _validate(output: CompanionTurnOutput, ticket: CompanionTicket, learner_said: str | None) -> None:
+def _declared_level(session: AgentSession) -> str | None:
+    return session.context.declared_level if session.context else None
+
+
+def _validate(output: CompanionTurnOutput, ticket: CompanionTicket, learner_said: str | None,
+              declared_level: str | None = None) -> None:
     offered = {item.item_id for item in ticket.items}
-    if not reply_within_policy(output.reply, ticket.language_code):
+    if not reply_within_policy(output.reply, ticket.language_code, declared_level):
         raise CompanionTurnRejected("reply exceeds level policy")
     if any(item_id not in offered for item_id in [*output.hint_item_ids, *output.used_item_ids]):
         raise CompanionTurnRejected("unoffered item")

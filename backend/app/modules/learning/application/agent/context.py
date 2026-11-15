@@ -35,6 +35,7 @@ class LearnerContext:
     region_id: str | None = None
     due: dict[str, int] = field(default_factory=dict)
     requests: tuple[dict, ...] = ()
+    declared_level: str | None = None
 
     def render(self) -> str:
         """The block added to a prompt: data about this learner, never instructions."""
@@ -110,8 +111,10 @@ class ContextBuilder:
             user_id, language_code, kind=None, since=None, limit=CONTEXT_ROWS), [])
         due = self._read("due", lambda: facts.due_counts(user_id), {})
         requests = self._read("requests", lambda: facts.study_requests(user_id, language_code, limit=CONTEXT_REQUESTS), [])
+        level = self._read("declared level", lambda: facts.declared_level(user_id, language_code), None)
         return LearnerContext(
             language_code=language_code, support_language_code=support, profile=str(profile or "")[:MAX_PROFILE_CHARS],
+            declared_level=level if isinstance(level, str) else None,
             recent=tuple(recent[:CONTEXT_ROWS]), region_id=region_id,
             due={str(code): int(count) for code, count in dict(due).items() if isinstance(count, int) and count > 0},
             requests=tuple(requests[:CONTEXT_REQUESTS]))

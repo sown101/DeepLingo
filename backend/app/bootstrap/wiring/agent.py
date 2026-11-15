@@ -146,16 +146,20 @@ class LearnerFacts:
     values. Never another learner's rows; never free text beyond what the learner looked up.
     """
 
-    def __init__(self, *, activity, decks, concepts, brief, grammar_points, grammar_menu):
+    def __init__(self, *, activity, decks, concepts, brief, grammar_points, grammar_menu, declared_level=None):
         self.activity = activity  # ActivityService
         self.decks = decks  # ReviewDeckRepository
         self.concepts = concepts  # ConceptRepository
         self._brief = brief  # (user_id, language) -> str
         self._grammar_points = grammar_points  # (language, support) -> set of approved point keys
         self._grammar_menu = grammar_menu  # (user_id, language, support) -> LessonMenu | None
+        self._declared_level = declared_level  # (user_id, language) -> str | None
 
     def profile_brief(self, user_id, language_code: str) -> str:
         return self._brief(user_id, language_code)
+
+    def declared_level(self, user_id, language_code: str) -> str | None:
+        return self._declared_level(user_id, language_code) if self._declared_level else None
 
     def recent_activity(self, user_id, language_code: str, *, kind, since, limit: int) -> list[dict]:
         rows = self.activity.recent(user_id, language_code=language_code, since=since,
@@ -275,9 +279,13 @@ def build_learner_facts(client) -> LearnerFacts:
         return build_lesson_menu(banks.for_language(language_code, support_language_code or "vi"),
                                  preference.declared_level if preference else None)
 
+    def declared_level(user_id, language_code):
+        preference = preferences.get_by_language_for_user(user_id=user_id, language_code=language_code)
+        return preference.declared_level if preference else None
+
     return LearnerFacts(activity=build_activity_service(client), decks=ReviewDeckRepository(client),
                         concepts=ConceptRepository(client), brief=_profile_brief(),
-                        grammar_points=grammar_points, grammar_menu=grammar_menu)
+                        grammar_points=grammar_points, grammar_menu=grammar_menu, declared_level=declared_level)
 
 
 @lru_cache(maxsize=1)

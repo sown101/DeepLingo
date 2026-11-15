@@ -9,7 +9,7 @@ SENSE_TRANSLATION_PROMPT_VERSION = "sense_translation_v1"
 EXAMPLE_SENSE_CHECK_PROMPT_VERSION = "example_sense_check_v1"
 LEARNING_OBJECT_ENRICHMENT_PROMPT_VERSION = "learning_object_enrichment_v2_dictionary_sense"
 YOUTUBE_TRANSCRIPTION_PROMPT_VERSION = "youtube-transcription-v1"
-REGION_QUESTIONS_PROMPT_VERSION = "region_questions_v1"
+REGION_QUESTIONS_PROMPT_VERSION = "region_questions_v2"
 
 
 def build_youtube_transcription_prompt(*, clip_seconds: float) -> str:
@@ -400,7 +400,7 @@ def build_region_questions_prompt(
 ) -> str:
     """M1 S6: comprehension questions about one study region; the sentences are delimited data."""
     lines = "\n".join(f"[{ref}] {text}" for ref, text in sentences)
-    return f"""A beginner (A1 / HSK1) learning {source_language} has just studied this part of a video.
+    return f"""A learner of {source_language} (about B1 / HSK3) has just studied this part of a video.
 Write up to {max_questions} multiple-choice questions that check whether they understood what is said in it.
 
 <region>
@@ -410,7 +410,9 @@ Write up to {max_questions} multiple-choice questions that check whether they un
 Rules:
 - Ask only about what these sentences say. Every answer must follow from one sentence; never from
   general knowledge, the rest of the video or guesses about the speakers.
-- question, options and explanation are written in {support_language}, short and simple.
+- question and options are written in {source_language}, in clear everyday words and short sentences
+  (read by learners at B1 / HSK3; no rare words). Only the explanation is written in
+  {support_language}, short and simple.
 - Exactly 4 options, all plausible and clearly different; exactly one is right. correct_index is the
   0-based position of the right option. Do not use "all of the above" or "none of the above".
 - evidence_ref is the [ref] of the sentence that answers the question, and evidence_quote is the
