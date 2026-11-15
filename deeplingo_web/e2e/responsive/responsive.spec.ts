@@ -25,7 +25,7 @@ const SCREENS: Screen[] = [
   { name: "home", path: "/home", signedIn: true },
   { name: "watch", path: `/library/videos/${LIB_ID}/watch`, signedIn: true },
   { name: "notebook", path: "/words/lists", signedIn: true },
-  { name: "all-words", path: "/words", signedIn: true },
+  { name: "level-words", path: "/words?level=0", signedIn: true },
   { name: "word-set", path: "/words/sets/all", signedIn: true },
   { name: "flashcards", path: "/notebook/all/flashcards", signedIn: true },
   { name: "writing", path: "/notebook/all/writing", signedIn: true },

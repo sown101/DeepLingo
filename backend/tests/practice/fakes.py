@@ -154,6 +154,14 @@ class FakeDeckStore:
         return {"status": "applied" if scheduled else "graded", "next_review_at": next_due, "requests_closed": closed}
 
 
+    def latest_pronunciation(self, user_id, concept_id):
+        rows = [entry for entry in self._log_rows(user_id, concept_id) if entry.kind == "pronunciation"]
+        if not rows:
+            return None
+        return {"score": rows[-1].score, "outcome": rows[-1].outcome, "detail": rows[-1].detail,
+                "occurred_at": self.clock().isoformat()}
+
+
 class FakeGrammarProgress:
     """learner_grammar_progress and the grammar SQL functions over the same in-memory log and requests."""
 

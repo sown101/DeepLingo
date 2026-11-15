@@ -93,7 +93,7 @@ for (const width of [390, 1180, 1440]) for (const theme of ["light", "dark"] as 
     const dock = await page.locator(".agent-launcher").boundingBox();
     expect(Math.abs(dock!.x + dock!.width / 2 - width / 2)).toBeLessThan(1);
     if (width >= 700) expect((await page.locator(".topbar").boundingBox())!.width).toBeLessThanOrEqual(960);
-    await page.goto("/words");
+    await page.goto("/words?level=0");
     await expect(page.getByText("reservation", { exact: true })).toBeVisible();
     await expect(page.getByRole("link", { name: "Set your level in Profile" })).toHaveCount(0);
     await page.screenshot({ path: info.outputPath("words.png"), fullPage: true });

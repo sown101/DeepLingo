@@ -1,20 +1,17 @@
 // The review engine's wire format (backend practice module). The client only ever sees prompts; answers are graded
 // on the server, and a malformed response is rejected rather than shown.
 
-export const EXERCISE_TYPES = ["flashcard", "choice", "listening", "cloze", "pronunciation", "writing"] as const;
-export type ExerciseType = (typeof EXERCISE_TYPES)[number];
-export type ReviewMode = ExerciseType | "mixed";
-export const REVIEW_MODES: readonly ReviewMode[] = ["mixed", ...EXERCISE_TYPES];
+/** What the notebook's Review asks the server for. Pronunciation and writing are practice: graded and
+ * logged, never moving the review schedule (owner decision 2026-11-14). */
+export type ServerType = "choice" | "listening" | "match" | "order" | "pronunciation" | "writing";
 
 export interface Deck { languageCode: string; dueCount: number; newCount: number; totalCount: number }
 
-export interface SentenceView { text: string; origin: "video" | "example"; libraryItemId: string | null; startMs: number | null }
-
 export type Exercise =
-  | { type: "flashcard"; text: string; reading: string | null; meaning: string | null; sentence: SentenceView | null }
   | { type: "choice"; text: string; reading: string | null; sentence: string | null; options: string[] }
   | { type: "listening"; options: string[] }
-  | { type: "cloze"; sentence: string; meaning: string | null; source: SentenceView }
+  | { type: "match"; text: string; reading: string | null; meaning: string }
+  | { type: "order"; kind: "sentence" | "characters"; parts: string[]; meaning: string | null }
   | { type: "pronunciation"; text: string; reading: string | null; meaning: string | null }
   | { type: "writing"; script: "strokes"; characters: string; reading: string | null; meaning: string | null }
   | { type: "writing"; script: "letters"; length: number; meaning: string };
@@ -22,6 +19,19 @@ export type Exercise =
 export interface ReviewCard { conceptId: string; text: string; reading: string | null; isNew: boolean; exercise: Exercise }
 
 export interface DueCards { languageCode: string; dueCount: number; newCount: number; cards: ReviewCard[] }
+
+export type WordErrorType = "none" | "mispronunciation" | "omission" | "insertion" | "unexpected_break" | "missing_break" | "monotone" | "other";
+export type Band = "excellent" | "good" | "fair" | "retry";
+
+/** Azure's whole result for one attempt at a word: every score, and each word (a Chinese character is one) with its
+ * error type and phonemes. */
+export interface PronunciationAssessment {
+  band: Band;
+  scores: { pronunciation: number; accuracy: number; fluency: number; completeness: number; prosody: number | null };
+  words: { word: string; accuracy: number; error_type: WordErrorType; phonemes: { phoneme: string; accuracy: number }[] }[];
+}
+
+export interface LatestPronunciation { score: number; band: Band | null; at: string | null; assessment: PronunciationAssessment | null }
 
 export interface AnswerResult {
   conceptId: string;
@@ -32,19 +42,23 @@ export interface AnswerResult {
   nextReviewAt: string | null;
   expected: string;
   duplicate: boolean;
+  assessment: PronunciationAssessment | null;
 }
 
 export type Answer =
   | { option: string }
   | { dont_know: true }
-  | { text: string; mistakes?: number; ignore_accents?: boolean }
-  | { rating: "again" | "hard" | "good" | "easy" };
+  | { text: string; mistakes?: number; ignore_accents?: boolean };
 
 const isObject = (value: unknown): value is Record<string, unknown> => !!value && typeof value === "object" && !Array.isArray(value);
 const isText = (value: unknown): value is string => typeof value === "string" && value.length > 0;
 const isCount = (value: unknown): value is number => typeof value === "number" && Number.isSafeInteger(value) && value >= 0;
+const isScore = (value: unknown): value is number => typeof value === "number" && Number.isFinite(value) && value >= 0 && value <= 100;
 const optionalText = (value: unknown): string | null => (typeof value === "string" && value.length > 0 ? value : null);
 const fail = (what: string): never => { throw new Error(`Invalid review response: ${what}`); };
+
+const BANDS: readonly string[] = ["excellent", "good", "fair", "retry"];
+const ERROR_TYPES: readonly string[] = ["none", "mispronunciation", "omission", "insertion", "unexpected_break", "missing_break", "monotone", "other"];
 
 export function parseDecks(raw: unknown): Deck[] {
   if (!isObject(raw) || !Array.isArray(raw.decks)) return fail("decks");
@@ -53,13 +67,6 @@ export function parseDecks(raw: unknown): Deck[] {
       || !isCount(deck.total_count)) return fail("deck");
     return { languageCode: deck.language_code, dueCount: deck.due_count, newCount: deck.new_count, totalCount: deck.total_count };
   });
-}
-
-function parseSentence(raw: unknown): SentenceView | null {
-  if (raw === null || raw === undefined) return null;
-  if (!isObject(raw) || !isText(raw.text) || (raw.origin !== "video" && raw.origin !== "example")) return fail("sentence");
-  return { text: raw.text, origin: raw.origin, libraryItemId: optionalText(raw.library_item_id),
-    startMs: typeof raw.start_ms === "number" ? raw.start_ms : null };
 }
 
 function parseOptions(raw: unknown): string[] {
@@ -71,21 +78,19 @@ export function parseExercise(raw: unknown): Exercise {
   if (!isObject(raw) || !isObject(raw.prompt)) return fail("exercise");
   const prompt = raw.prompt;
   switch (raw.type) {
-    case "flashcard":
-      if (!isText(prompt.text)) return fail("flashcard");
-      return { type: "flashcard", text: prompt.text, reading: optionalText(prompt.reading), meaning: optionalText(prompt.meaning),
-        sentence: parseSentence(prompt.sentence) };
     case "choice":
       if (!isText(prompt.text)) return fail("choice");
       return { type: "choice", text: prompt.text, reading: optionalText(prompt.reading), sentence: optionalText(prompt.sentence),
         options: parseOptions(prompt.options) };
     case "listening":
       return { type: "listening", options: parseOptions(prompt.options) };
-    case "cloze": {
-      const source = parseSentence(prompt.source);
-      if (!isText(prompt.sentence) || !source) return fail("cloze");
-      return { type: "cloze", sentence: prompt.sentence, meaning: optionalText(prompt.meaning), source };
-    }
+    case "match":
+      if (!isText(prompt.text) || !isText(prompt.meaning)) return fail("match");
+      return { type: "match", text: prompt.text, reading: optionalText(prompt.reading), meaning: prompt.meaning };
+    case "order":
+      if ((prompt.kind !== "sentence" && prompt.kind !== "characters") || !Array.isArray(prompt.parts) || prompt.parts.length < 2
+        || !prompt.parts.every(isText)) return fail("order");
+      return { type: "order", kind: prompt.kind, parts: prompt.parts, meaning: optionalText(prompt.meaning) };
     case "pronunciation":
       if (!isText(prompt.text)) return fail("pronunciation");
       return { type: "pronunciation", text: prompt.text, reading: optionalText(prompt.reading), meaning: optionalText(prompt.meaning) };
@@ -115,15 +120,48 @@ export function parseDue(raw: unknown): DueCards {
   return { languageCode: raw.language_code, dueCount: raw.due_count, newCount: raw.new_count, cards };
 }
 
+export function parseAssessment(raw: unknown): PronunciationAssessment {
+  if (!isObject(raw) || !BANDS.includes(raw.band as string) || !isObject(raw.scores) || !Array.isArray(raw.words)) return fail("assessment");
+  const scores = raw.scores;
+  if (!isScore(scores.pronunciation) || !isScore(scores.accuracy) || !isScore(scores.fluency) || !isScore(scores.completeness)
+    || !(scores.prosody === null || scores.prosody === undefined || isScore(scores.prosody))) return fail("scores");
+  const words = raw.words.map((word) => {
+    if (!isObject(word) || !isText(word.word) || !isScore(word.accuracy) || !ERROR_TYPES.includes(word.error_type as string)
+      || !Array.isArray(word.phonemes)) return fail("word");
+    const phonemes = word.phonemes.map((item) => {
+      if (!isObject(item) || !isText(item.phoneme) || !isScore(item.accuracy)) return fail("phoneme");
+      return { phoneme: item.phoneme, accuracy: item.accuracy };
+    });
+    return { word: word.word, accuracy: word.accuracy, error_type: word.error_type as WordErrorType, phonemes };
+  });
+  return {
+    band: raw.band as Band,
+    scores: { pronunciation: scores.pronunciation, accuracy: scores.accuracy, fluency: scores.fluency, completeness: scores.completeness,
+      prosody: isScore(scores.prosody) ? scores.prosody : null },
+    words,
+  };
+}
+
 export function parseAnswer(raw: unknown, conceptId: string): AnswerResult {
   if (!isObject(raw) || raw.concept_id !== conceptId || typeof raw.correct !== "boolean" || typeof raw.scheduled !== "boolean"
     || typeof raw.expected !== "string" || typeof raw.duplicate !== "boolean") return fail("answer");
   const grade = raw.grade === "again" || raw.grade === "hard" || raw.grade === "good" || raw.grade === "easy" ? raw.grade : null;
   return { conceptId, correct: raw.correct, outcome: optionalText(raw.outcome), grade, scheduled: raw.scheduled,
-    nextReviewAt: optionalText(raw.next_review_at), expected: raw.expected, duplicate: raw.duplicate };
+    nextReviewAt: optionalText(raw.next_review_at), expected: raw.expected, duplicate: raw.duplicate,
+    assessment: raw.assessment === null || raw.assessment === undefined ? null : parseAssessment(raw.assessment) };
 }
 
-/** A review session's id for "one schedule change per card per pass". */
+export function parseLatestPronunciation(raw: unknown, conceptId: string): LatestPronunciation | null {
+  if (!isObject(raw) || raw.concept_id !== conceptId) return fail("latest pronunciation");
+  const latest = raw.latest;
+  if (latest === null || latest === undefined) return null;
+  if (!isObject(latest) || !isScore(latest.score)) return fail("latest pronunciation");
+  const band = BANDS.includes(latest.band as string) ? latest.band as Band : null;
+  return { score: latest.score, band, at: optionalText(latest.occurred_at),
+    assessment: isObject(latest.assessment) ? parseAssessment({ band: band ?? "retry", ...latest.assessment }) : null };
+}
+
+/** A review run's id for "one schedule change per card per pass". */
 export function newPassId(): string {
   return `pass-${crypto.randomUUID()}`;
 }
@@ -131,8 +169,6 @@ export function newPassId(): string {
 export function newEventId(): string {
   return crypto.randomUUID();
 }
-
-export const isStrokeLanguage = (languageCode: string) => /^(zh|ja)\b/i.test(languageCode);
 
 // --- Grammar ---------------------------------------------------------------------------------------------------
 

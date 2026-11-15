@@ -1,7 +1,7 @@
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { MemoryRouter, Route, Routes } from "react-router-dom";
+import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
 import { describe, expect, it, vi } from "vitest";
 import { ContainerProvider, type AppContainer } from "../../app/container";
 import { ApiError } from "../../lib/api/errors";
@@ -32,7 +32,8 @@ const details = { traditional: null, reading: null, level: null, senses: [], cha
 const notebookStub = () => ({ details: vi.fn(async (conceptId: string) => ({ ...details, conceptId, text: "x" })), images: vi.fn(async () => []) });
 const openSheet = async (text: string) => userEvent.click(await screen.findByRole("button", { name: `Open ${text}` }));
 
-function mount(ui: React.ReactNode, container: unknown, path = "/", route = "/") {
+// The level pages of the shelf chart are the screen for every saved word of a level ("All words" was removed).
+function mount(ui: React.ReactNode, container: unknown, path = "/words?level=0", route = "/words") {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   const withNotebook = { notebook: notebookStub(), ...(container as object) };
   return render(
@@ -84,20 +85,6 @@ describe("My words screen", () => {
     await waitFor(() => expect(screen.queryByText("Not in Quick review")).not.toBeInTheDocument());
   });
 
-  it("a looked-up word removed from Quick review is listed and can be added back (M1 S7d)", async () => {
-    const LOOKED = "44444444-4444-4444-4444-444444444444";
-    const learningSession = {
-      listQuickReviewSkips: vi.fn().mockResolvedValueOnce({ conceptIds: [LOOKED], words: [{ conceptId: LOOKED, text: "give in" }] })
-        .mockResolvedValue({ conceptIds: [], words: [] }),
-      restoreQuickReviewWord: vi.fn(async () => undefined),
-    };
-    mount(<MyWordsScreen />, { words: words(), onboarding, learningSession });
-    expect(await screen.findByRole("heading", { name: "Out of Quick review" })).toBeInTheDocument();
-    await userEvent.click(screen.getByRole("button", { name: "Add give in back to Quick review" }));
-    expect(learningSession.restoreQuickReviewWord).toHaveBeenCalledWith(LOOKED);
-    await waitFor(() => expect(screen.queryByRole("heading", { name: "Out of Quick review" })).not.toBeInTheDocument());
-  });
-
   it("lists saved and known words, finds one and removes it after saying the removal is complete", async () => {
     const api = words();
     mount(<MyWordsScreen />, { words: api, onboarding });
@@ -145,16 +132,19 @@ describe("My words screen", () => {
     expect(screen.getByText("give up")).toBeInTheDocument();
     expect(screen.getByText("rely on")).toBeInTheDocument();
     expect(screen.queryByText("look up")).not.toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Flashcards" }).getAttribute("href")).toMatch(/^\/review\/en\?mode=flashcard&concepts=[^&]+&back=%2Fwords%3Flevel%3D4$/);
+    expect(screen.getByRole("link", { name: "Flashcards" })).toHaveAttribute("href", "/notebook/level-4/flashcards");
+    expect(screen.getByRole("link", { name: "Writing" })).toHaveAttribute("href", "/notebook/level-4/writing");
   });
 
-  it("ignores a level outside the chart", async () => {
-    mount(<MyWordsScreen />, { words: words(), onboarding }, "/words?level=9", "/words");
-    expect(await screen.findByRole("heading", { name: "All words" })).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Flashcards" })).toHaveAttribute("href", "/review/en?mode=flashcard&back=%2Fwords");
+  it("goes back to the shelf without a level: the All words page was removed", async () => {
+    function Shelf() {
+      return useLocation().pathname === "/words/lists" ? <output>shelf</output> : <MyWordsScreen />;
+    }
+    mount(<Shelf />, { words: words(), onboarding }, "/words?level=9", "*");
+    expect(await screen.findByText("shelf")).toBeInTheDocument();
   });
 
-  it("offers no delete-notebook or paste tools on All words", async () => {
+  it("offers no delete-notebook or paste tools on a level page", async () => {
     mount(<MyWordsScreen />, { words: words(), onboarding });
     await screen.findByText("give up");
     expect(screen.queryByRole("button", { name: "Delete notebook" })).not.toBeInTheDocument();
@@ -420,10 +410,11 @@ describe("My words targets: screen", () => {
   const summary = { backlog: 1, active: 1, suspended: 1, known: 1, activatedToday: 1, dailyNewLimit: 10, declaredLevel: "A2" };
 
   function api() {
-    const waiting = word({ conceptId: "w1", text: "rely on", status: "backlog", levelLabel: "B1", rung: 0, explicit: true });
+    // All on the top level of the shelf chart, the page these tests open.
+    const waiting = word({ conceptId: "w1", text: "rely on", status: "backlog", levelLabel: "B1", rung: 4, explicit: true });
     const learning = word({ conceptId: "w2", text: "give up", status: "active", rung: 4 });
-    const paused = word({ conceptId: "w3", text: "look up", status: "suspended", aboveLevel: true, levelLabel: "C1" });
-    const known = word({ conceptId: "w4", text: "airport", list: "known", status: "known" });
+    const paused = word({ conceptId: "w3", text: "look up", status: "suspended", aboveLevel: true, levelLabel: "C1", rung: 4 });
+    const known = word({ conceptId: "w4", text: "airport", list: "known", status: "known", rung: 4 });
     return {
       list: vi.fn(async () => ({ words: [waiting, learning, paused, known], summary })),
       remove: vi.fn(), search: vi.fn(), save: vi.fn(),
@@ -432,7 +423,7 @@ describe("My words targets: screen", () => {
   }
 
   it("shows learning, paused and known words without waiting or a daily gate", async () => {
-    mount(<MyWordsScreen />, { words: api(), onboarding, learningSession: { listQuickReviewSkips: vi.fn(async () => ({ conceptIds: [], words: [] })) } });
+    mount(<MyWordsScreen />, { words: api(), onboarding, learningSession: { listQuickReviewSkips: vi.fn(async () => ({ conceptIds: [], words: [] })) } }, "/words?level=4");
     await screen.findByText("rely on");
     expect(screen.queryByText(/new words started|Today:|priority/i)).not.toBeInTheDocument();
     expect(screen.queryByRole("tab", { name: /Waiting/ })).not.toBeInTheDocument();
@@ -451,7 +442,7 @@ describe("My words targets: screen", () => {
 
   it("resumes paused words, pauses learning words, and offers no status action for known words", async () => {
     const words = api();
-    mount(<MyWordsScreen />, { words, onboarding, learningSession: { listQuickReviewSkips: vi.fn(async () => ({ conceptIds: [], words: [] })) } });
+    mount(<MyWordsScreen />, { words, onboarding, learningSession: { listQuickReviewSkips: vi.fn(async () => ({ conceptIds: [], words: [] })) } }, "/words?level=4");
     await openSheet("look up");
     await userEvent.click(await screen.findByRole("button", { name: "Resume review" }));
     expect(words.setStatus).toHaveBeenCalledWith("w3", "active");
@@ -470,7 +461,7 @@ describe("My words targets: screen", () => {
 
   it("keeps level settings out of My words even when the learner has not declared one", async () => {
     const profile = { ...onboarding, loadProfile: vi.fn(async () => ({ learning_language: "en", support_language: "vi", is_complete: true, declared_level: null })) };
-    mount(<MyWordsScreen />, { words: api(), onboarding: profile, learningSession: { listQuickReviewSkips: vi.fn(async () => ({ conceptIds: [], words: [] })) } });
+    mount(<MyWordsScreen />, { words: api(), onboarding: profile, learningSession: { listQuickReviewSkips: vi.fn(async () => ({ conceptIds: [], words: [] })) } }, "/words?level=4");
     await screen.findByText("give up");
     expect(screen.queryByRole("link", { name: "Set your level in Profile" })).not.toBeInTheDocument();
     expect(screen.queryByLabelText("My level")).not.toBeInTheDocument();
@@ -484,7 +475,7 @@ describe("My words targets: screen", () => {
       senses: [{ senseId: "s9", text: "Found everywhere.", partOfSpeech: "adj", reading: null, example: null, meaning: null }],
     }]);
     words.save.mockRejectedValueOnce(aboveLevelError()).mockResolvedValueOnce(word({ text: "ubiquitous" }));
-    mount(<MyWordsScreen />, { words, onboarding, learningSession: { listQuickReviewSkips: vi.fn(async () => ({ conceptIds: [], words: [] })) } });
+    mount(<MyWordsScreen />, { words, onboarding, learningSession: { listQuickReviewSkips: vi.fn(async () => ({ conceptIds: [], words: [] })) } }, "/words?level=4");
     await userEvent.click(await screen.findByRole("button", { name: "Add word" }));
     await userEvent.type(await screen.findByLabelText("Add a word"), "ubiquitous");
     await userEvent.click(screen.getByRole("button", { name: "Search" }));

@@ -1,4 +1,8 @@
-"""A dictionary word read aloud, and one attempt at saying it. Only words the dictionary holds are accepted."""
+"""A word read aloud, and one attempt at saying it.
+
+Text a client sends is accepted only when the dictionary holds it. A learner's saved word, chosen by id on the server
+(`saved=True`), is read and assessed whatever the dictionary holds, so every saved word has audio.
+"""
 from __future__ import annotations
 
 from collections import OrderedDict
@@ -19,7 +23,7 @@ from app.modules.learning.application.speaking_ports import (
     SpeakingPracticeError,
     SpeechProviderFailure,
 )
-from app.modules.learning.domain.speaking import FeedbackBand, feedback_band
+from app.modules.learning.domain.speaking import FeedbackBand, PronunciationResult, feedback_band
 from app.modules.learning.domain.speech_audio import SpeechAudio, voice_activity
 
 MAX_WORD_CHARS = 60
@@ -49,14 +53,15 @@ class WordSpeechService:
         self._cache: OrderedDict[tuple[str, str], bytes] = OrderedDict()
         self._lock = Lock()
 
-    def _checked(self, language_code: str, text: str) -> str:
+    def _checked(self, language_code: str, text: str, saved: bool = False) -> str:
         cleaned = " ".join(text.split())
-        if not cleaned or len(cleaned) > MAX_WORD_CHARS or not self.dictionary.has_headword(language_code, cleaned):
+        if not cleaned or len(cleaned) > MAX_WORD_CHARS or (
+                not saved and not self.dictionary.has_headword(language_code, cleaned)):
             raise SpeakingPracticeError("not_found", "word_not_in_dictionary", "This word is not in the dictionary.")
         return cleaned
 
-    def audio(self, language_code: str, text: str) -> bytes:
-        cleaned = self._checked(language_code, text)
+    def audio(self, language_code: str, text: str, *, saved: bool = False) -> bytes:
+        cleaned = self._checked(language_code, text, saved)
         key = (language_code, cleaned.casefold())
         with self._lock:
             if key in self._cache:
@@ -75,8 +80,16 @@ class WordSpeechService:
         return data
 
     def assess(self, user, language_code: str, text: str, audio: SpeechAudio) -> WordPronunciationView:
+        cleaned, band, result = self.assess_result(user, language_code, text, audio)
+        return WordPronunciationView(text=cleaned, band=band,
+                                     pronunciation=result.scores.pronunciation, accuracy=result.scores.accuracy,
+                                     fluency=result.scores.fluency)
+
+    def assess_result(self, user, language_code: str, text: str, audio: SpeechAudio, *,
+                      saved: bool = False) -> tuple[str, FeedbackBand, PronunciationResult]:
+        """The whole Azure result (every score, each word with its error type and phonemes) and its band."""
         require_voice_consent(self.consent, user.id)
-        cleaned = self._checked(language_code, text)
+        cleaned = self._checked(language_code, text, saved)
         if self.assessor is None or not self.assessor.supports(language_code):
             raise SpeakingPracticeError("unavailable", "speech_service_unavailable", "Pronunciation is temporarily unavailable.")
         if not voice_activity(audio).has_speech:
@@ -96,6 +109,4 @@ class WordSpeechService:
         record_activity(self.activity, user.id, language_code=language_code, source="shadowing",
                         seconds=audio.duration_ms // 1000)
         record_pronunciation(self.scores, user.id, language_code=language_code, source="shadowing", results=[result])
-        return WordPronunciationView(text=cleaned, band=band,
-                                     pronunciation=result.scores.pronunciation, accuracy=result.scores.accuracy,
-                                     fluency=result.scores.fluency)
+        return cleaned, band, result

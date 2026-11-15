@@ -19,7 +19,7 @@ logger = logging.getLogger(__name__)
 ActivityKind = Literal[
     "video_watched", "lookup", "word_saved", "dictation", "shadowing", "region_question", "flashcard", "choice",
     "cloze", "listening", "pronunciation", "writing", "grammar_lesson", "grammar_exercise", "speaking_turn",
-    "speaking_session", "roleplay",
+    "speaking_session", "roleplay", "match", "order",
 ]
 ItemType = Literal["concept", "grammar_point", "segment", "region"]
 SourceType = Literal["video_region", "notebook", "review_deck", "agent_session"]

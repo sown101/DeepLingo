@@ -63,6 +63,8 @@ SPEAKING_LIMITS = {
     "shadowing": (30, 300.0),
     "companion_start": (30, 3600.0),
     "companion_turn": (200, 3600.0),
+    # A word read aloud (dictionary or saved card). The notebook can read a page of words in a row.
+    "word_audio": (120, 300.0),
 }
 
 

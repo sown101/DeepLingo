@@ -53,6 +53,14 @@ class ReviewDeckRepository(V3Repository):
             raise RuntimeError("Invalid review answer result")
         return data
 
+    def latest_pronunciation(self, user_id: UUID, concept_id: UUID) -> dict[str, Any] | None:
+        """The newest pronunciation row of one saved word in the learning log (written by submit_review_answer)."""
+        rows = (self.client.schema(self.schema).table("learner_activity_log")
+                .select("score,outcome,detail,occurred_at").eq("user_id", str(user_id)).eq("kind", "pronunciation")
+                .eq("item_type", "concept").eq("item_id", str(concept_id))
+                .order("occurred_at", desc=True).limit(1).execute().data or [])
+        return rows[0] if rows else None
+
 
 class GrammarProgressRepository(V3Repository):
     table_name = "learner_grammar_progress"

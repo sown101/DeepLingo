@@ -4,7 +4,8 @@
 `answer`, which grades it, moves the FSRS schedule and writes one learning-log row in one database transaction
 (`v3.submit_review_answer`). A card's schedule changes at most once per pass: a second answer to the same card in
 the same pass is graded and logged but leaves the schedule alone. A retried answer (same client_event_id) is
-stored once and returns the stored result.
+stored once and returns the stored result. Pronunciation and writing are practice only (owner decision 2026-11-14):
+they are graded and logged but never move the schedule.
 """
 from __future__ import annotations
 
@@ -18,6 +19,7 @@ from uuid import UUID, uuid4
 from app.modules.practice.domain.exercises import (
     EXERCISE_TYPES,
     MIXED_ORDER,
+    UNSCHEDULED_TYPES,
     ExerciseUnavailable,
     Graded,
     WordCard,
@@ -79,9 +81,16 @@ class ReviewService:
         return sorted(self.store.deck_counts(user_id), key=lambda deck: deck["language_code"])
 
     def due(self, user_id: UUID, language_code: str, *, mode: str = "mixed", limit: int = 20,
-            concept_ids: list[UUID] | None = None) -> dict[str, Any]:
-        """Due cards first, then new cards (newest save first); with `concept_ids`, exactly those saved words."""
+            concept_ids: list[UUID] | None = None, types: list[str] | None = None) -> dict[str, Any]:
+        """Due cards first, then new cards (newest save first); with `concept_ids`, exactly those saved words.
+
+        With `types` (the notebook's review settings) the cards take those types in turn; a card that cannot make
+        its type tries the other chosen types and is left out when none fits.
+        """
         if mode != "mixed" and mode not in EXERCISE_TYPES:
+            raise PracticeError("Unknown exercise type.", status_code=422, code="exercise_type_invalid")
+        chosen = tuple(dict.fromkeys(types or ()))
+        if any(kind not in EXERCISE_TYPES for kind in chosen):
             raise PracticeError("Unknown exercise type.", status_code=422, code="exercise_type_invalid")
         limit = max(1, min(limit, MAX_CARDS))
         rows = self.store.deck_cards(user_id, language_code, limit=limit, concept_ids=concept_ids)
@@ -95,9 +104,14 @@ class ReviewService:
             card = cards.get(row["concept_id"])
             if card is None or card.language_code != language_code:
                 continue
-            wanted = mode if mode != "mixed" else MIXED_ORDER[len(views) % len(MIXED_ORDER)]
+            seed = f"{user_id}:{card.concept_id}"
             try:
-                exercise = generate_with_fallback(wanted, card, seed=f"{user_id}:{card.concept_id}", **pools)
+                if chosen:
+                    wanted = chosen[len(views) % len(chosen)]
+                    exercise = generate_with_fallback(wanted, card, fallback=chosen, seed=seed, **pools)
+                else:
+                    wanted = mode if mode != "mixed" else MIXED_ORDER[len(views) % len(MIXED_ORDER)]
+                    exercise = generate_with_fallback(wanted, card, seed=seed, **pools)
             except ExerciseUnavailable:
                 continue
             views.append({"concept_id": card.concept_id, "text": card.text, "reading": card.reading,
@@ -140,9 +154,15 @@ class ReviewService:
                                           client_event_id=client_event_id, answer={"rating": rating}))
         return result["next_review_at"]
 
-    def answer_pronunciation(self, request: ReviewAnswer, *, band: str, score: float) -> dict[str, Any]:
+    def answer_pronunciation(self, request: ReviewAnswer, *, band: str, score: float,
+                             assessment: dict[str, Any] | None = None) -> dict[str, Any]:
+        """`assessment` is Azure's whole result; it is kept on the log row, so the latest one is the word's."""
         card = self._card(request)
-        return self._commit(request, card, grade_pronunciation(card, band=band, score=score))
+        return self._commit(request, card, grade_pronunciation(card, band=band, score=score, assessment=assessment))
+
+    def latest_pronunciation(self, user_id: UUID, concept_id: UUID) -> dict[str, Any] | None:
+        """The learner's most recent pronunciation result for a word, from the learning log."""
+        return self.store.latest_pronunciation(user_id, concept_id)
 
     def pronunciation_text(self, request: ReviewAnswer) -> str:
         return self._card(request).text
@@ -167,7 +187,8 @@ class ReviewService:
             context = self.store.answer_context(request.user_id, card.concept_id, request.pass_id) or {}
             review_grade = self._grade(request, graded, context)
             transition, now = None, self.clock()
-            if context.get("eligible") and not context.get("scheduled_in_pass"):
+            if (context.get("eligible") and not context.get("scheduled_in_pass")
+                    and request.exercise_type not in UNSCHEDULED_TYPES):
                 transition = self._transition(request.user_id, card.concept_id, context, review_grade, now)
             fast = graded.correct and is_fast(request.response_ms)
             log = {"client_event_id": event_id, "language_code": card.language_code, "kind": request.exercise_type,

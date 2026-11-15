@@ -31,15 +31,15 @@ for (const width of [390, 1440]) {
       if (url.origin === "http://localhost:5173") return route.continue();
       unexpected.push(url.origin); return route.abort();
     });
-    await page.goto("/words");
+    await page.goto("/words?level=0");
     await expect(page.getByText("reservation", { exact: true })).toBeVisible();
     const main = page.getByRole("main");
     for (const name of ["Speak with your agent", "Notebooks", "Learning progress"]) {
       await expect(main.getByRole("link", { name, exact: true })).toHaveCount(0);
     }
     await expect(page.getByText("Saved words are ready for review right away.", { exact: false })).toHaveCount(0);
-    // The one review session grades in place: the question stays, the chosen option and the right one are marked,
-    // and Next sits above the Tata bar.
+    // The review grades in place: the question stays, the chosen option and the right one are marked, and Continue sits
+    // above the Tata bar.
     let answers = 0;
     await page.route("**/learner/me/review/en/due**", route => route.fulfill({ contentType: "application/json", body: JSON.stringify({
       language_code: "en", due_count: 1, new_count: 0, cards: [{ concept_id: "33333333-3333-4333-8333-000000000001", text: "reservation",
@@ -54,16 +54,16 @@ for (const width of [390, 1440]) {
         exercise_type: "choice", outcome: "incorrect", correct: false, grade: "again", scheduled: true, next_review_at: "2026-11-15T00:00:00Z",
         expected: "A booking", duplicate: false }) });
     });
-    await page.goto("/review/en?mode=choice");
+    await page.goto("/review/en?types=choice&images=0");
     await expect(page.getByText("reservation", { exact: true })).toBeVisible();
     await page.getByRole("button", { name: "A journey", exact: true }).click();
-    await expect(page.getByText("Not quite", { exact: true })).toBeVisible();
+    await expect(page.locator(".st-fb.bad")).toContainText("Not quite · Answer: A booking");
     await expect(page.getByText("reservation", { exact: true })).toBeVisible();
-    await expect(page.locator('.rv-option[data-result="incorrect"]')).toHaveText("A journey");
-    await expect(page.locator('.rv-option[data-result="correct"]')).toHaveText("A booking");
+    await expect(page.locator(".st-ans.bad")).toHaveText("A journey");
+    await expect(page.locator(".st-ans.good")).toHaveText("A booking");
     await expect(page.getByRole("button", { name: "A journey", exact: true })).toBeDisabled();
     expect(answers).toBe(1);
-    const next = page.getByRole("button", { name: "Next", exact: true });
+    const next = page.getByRole("button", { name: "Continue", exact: true });
     const primaryColor = await next.evaluate(element => {
       const probe = document.createElement("span"); probe.style.color = "var(--blue-strong)"; element.append(probe);
       const color = getComputedStyle(probe).color; probe.remove(); return color;
@@ -75,7 +75,7 @@ for (const width of [390, 1440]) {
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
     await page.screenshot({ path: info.outputPath("graded-in-place.png") });
     await next.click();
-    await expect(page.getByRole("heading", { name: "Review complete" })).toBeVisible();
+    await expect(page.getByText("You finished this review.")).toBeVisible();
     await expect(main.getByRole("link", { name: "Home", exact: true })).toHaveCount(0);
     expect(writes).toEqual([]); expect(unexpected).toEqual([]);  });
 }

@@ -8,6 +8,8 @@ import { Mascot } from "../../design/Mascot";
 import { T, useT, tr } from "../../i18n/i18n";
 import { useModalDialog } from "../../lib/modalA11y";
 import { dueWords } from "../home/HomeEvidence";
+import { ReviewSetupSheet } from "../notebookStudy/ReviewSetupSheet";
+import type { StudyWord } from "../notebookStudy/studyTypes";
 import { ReviewDecks } from "../review/ReviewDecks";
 import { listErrorCode, type ListSummary } from "./listsModels";
 import type { WordSet } from "./notebookApi";
@@ -82,12 +84,18 @@ export function WordListsScreen() {
             loading={listsQuery.isLoading || profileQuery.isLoading}
             failed={listsQuery.isError || profileQuery.isError}
             onRetry={() => void (profileQuery.isError ? profileQuery.refetch() : listsQuery.refetch())}
-            savedCount={wordsQuery.data ? wordsQuery.data.words.filter(word => word.saved).length : null}
           />
         </div>
       )}
     </section>
   );
+}
+
+function toStudyWord(word: MyWord): StudyWord {
+  return {
+    conceptId: word.conceptId, languageCode: word.languageCode, text: word.text, traditional: word.traditional,
+    reading: word.reading, gloss: word.gloss, note: word.note, favorite: word.favorite,
+  };
 }
 
 function statusCounts(words: MyWord[]) {
@@ -117,6 +125,7 @@ function WordChart({ words, language, failed, onRetry }: { words: MyWord[] | nul
   const t = useT();
   const navigate = useNavigate();
   const [view, setView] = useState<"bar" | "donut">("bar");
+  const [reviewing, setReviewing] = useState(false);
 
   if (failed) {
     return <section className="shelf-card" role="alert">
@@ -163,10 +172,11 @@ function WordChart({ words, language, failed, onRetry }: { words: MyWord[] | nul
         </div>
       </div>
     )}
-    <button type="button" className="shelf-due" disabled={due.length === 0 || !language} onClick={() => navigate(`/review/${encodeURIComponent(language ?? "")}`)}>
+    <button type="button" className="shelf-due" disabled={due.length === 0 || !language} onClick={() => setReviewing(true)}>
       <T>Review now</T>{" "}<b>{due.length}</b>{" "}<T>words</T>
       <Mascot state="happy" />
     </button>
+    {reviewing ? <ReviewSetupSheet scope="all" words={due.map(toStudyWord)} preselected={due.map(word => word.conceptId)} onClose={() => setReviewing(false)} /> : null}
   </section>;
 }
 
@@ -185,8 +195,8 @@ function languageGroups(lists: ListSummary[], learning: string | null) {
   return codes.map(code => ({ code, lists: lists.filter(list => list.languageCode === code) }));
 }
 
-function Shelf({ language, lists, loading, failed, onRetry, savedCount }: {
-  language: string | null; lists: ListSummary[] | null; loading: boolean; failed: boolean; onRetry: () => void; savedCount: number | null;
+function Shelf({ language, lists, loading, failed, onRetry }: {
+  language: string | null; lists: ListSummary[] | null; loading: boolean; failed: boolean; onRetry: () => void;
 }) {
   const t = useT();
   const [order, setOrder] = useState<SortOrder>("new");
@@ -225,18 +235,6 @@ function Shelf({ language, lists, loading, failed, onRetry, savedCount }: {
         <button type="button" className="nb-btn" onClick={onRetry}><T>Retry</T></button>
       </div>
     ) : null}
-
-    <section className="shelf-card shelf-sec" aria-labelledby="shelf-personal">
-      <h2 id="shelf-personal" className="shelf-title"><T>Personal</T></h2>
-      <ul className="shelf-tiles">
-        <li>
-          <Link className="shelf-tile" to="/words">
-            <strong><T>All words</T></strong>
-            {savedCount === null ? null : <small><Icon name="book" />{t("{n} words", { n: savedCount })}</small>}
-          </Link>
-        </li>
-      </ul>
-    </section>
 
     {languageGroups(lists ?? [], language).map(group => (
       <section key={group.code} className="shelf-card shelf-sec shelf-group" aria-labelledby={`shelf-${group.code}`}>

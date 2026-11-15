@@ -141,3 +141,31 @@ def test_only_dictionary_words_are_read_aloud():
         speech(known=False, synth=synth).audio("en", "anything a client sends")
     assert error.value.code == "word_not_in_dictionary"
     assert synth.calls == 0
+
+
+def test_a_saved_word_is_read_aloud_even_when_the_dictionary_lacks_it():
+    synth = FakeSynth()
+    assert speech(known=False, synth=synth).audio("en", "book club", saved=True) == b"mp3"
+    assert synth.calls == 1
+
+
+def test_the_word_audio_route_has_its_own_rate_limit():
+    """Regression (owner feedback 2026-11-14, "Từ này chưa có âm thanh" for "book"): the route asked the limiter for
+    an action it did not know, so every request failed before any audio was made."""
+    from fastapi.testclient import TestClient
+
+    from app.bootstrap.wiring.speaking import get_speaking_rate_limiter, get_word_speech_service
+    from app.main import app
+    from app.modules.identity.api.dependencies import require_authenticated_user
+    from app.modules.identity.contracts import CurrentUser
+
+    get_speaking_rate_limiter.cache_clear()
+    app.dependency_overrides[get_word_speech_service] = lambda: speech(synth=FakeSynth())
+    app.dependency_overrides[require_authenticated_user] = lambda: CurrentUser(id=uuid4())
+    try:
+        response = TestClient(app).get("/api/v1/v3/learner/me/dictionary/audio",
+                                       params={"language_code": "en", "text": "book"})
+    finally:
+        app.dependency_overrides.pop(get_word_speech_service, None)
+        app.dependency_overrides.pop(require_authenticated_user, None)
+    assert response.status_code == 200 and response.content == b"mp3"

@@ -27,9 +27,10 @@ const WatchScreen = lazy(() =>
   import("./features/video/WatchScreen").then((m) => ({ default: m.WatchScreen })),
 );
 const ProgressScreen = lazy(() => import("./features/progress/ProgressScreen").then((m) => ({ default: m.ProgressScreen })));
-const ReviewSessionScreen = lazy(() =>
-  import("./features/review/ReviewSessionScreen").then((m) => ({ default: m.ReviewSessionScreen })),
+const ReviewScreen = lazy(() =>
+  import("./features/notebookStudy/PracticeScreen").then((m) => ({ default: m.PracticeScreen })),
 );
+const StudyRoute = lazy(() => import("./features/notebookStudy/StudyRoute").then((m) => ({ default: m.StudyRoute })));
 const ReviewRedirect = lazy(() => import("./features/review/ReviewDecks").then((m) => ({ default: m.ReviewRedirect })));
 const WordListsScreen = lazy(() =>
   import("./features/words/WordListsScreen").then((m) => ({ default: m.WordListsScreen })),
@@ -113,7 +114,8 @@ function AppRoutesWithContainer() {
                 <Route path="/words/sets/:setKey" element={<WordSetScreen />} />
                 <Route path="/review" element={<ReviewRedirect />} />
                 <Route path="/review/quick" element={<ReviewRedirect />} />
-                <Route path="/review/:language" element={<ReviewSessionScreen />} />
+                <Route path="/review/:language" element={<ReviewScreen />} />
+                <Route path="/notebook/:scope/:mode" element={<StudyRoute />} />
                 <Route path="/agent" element={<AgentScreen />} />
                 <Route path="/progress" element={<ProgressScreen />} />
                 <Route path="/account" element={<AccountScreen />} />

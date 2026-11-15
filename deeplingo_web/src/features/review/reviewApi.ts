@@ -6,23 +6,24 @@ import {
   parseGrammarExercises,
   parseGrammarGrade,
   parseGrammarOverview,
+  parseLatestPronunciation,
   type Answer,
   type AnswerResult,
   type Deck,
   type DueCards,
-  type ExerciseType,
   type GrammarExercise,
   type GrammarGrade,
   type GrammarOverview,
-  type ReviewMode,
+  type LatestPronunciation,
+  type ServerType,
 } from "./reviewModels";
 
 export interface AnswerRequest {
   clientEventId: string;
-  passId: string;
+  passId: string | null;
   conceptId: string;
   languageCode: string;
-  exerciseType: Exclude<ExerciseType, "pronunciation">;
+  exerciseType: Exclude<ServerType, "pronunciation">;
   answer: Answer;
   hintUsed: boolean;
   responseMs: number | null;
@@ -36,8 +37,9 @@ export class ReviewApi {
     return parseDecks(await this.client.get<unknown>("/learner/me/review/decks"));
   }
 
-  async due(language: string, mode: ReviewMode, conceptIds: string[] = []): Promise<DueCards> {
-    const params = new URLSearchParams({ mode });
+  /** One review run: the deck's due cards, or exactly the chosen words, each with one of the chosen types. */
+  async due(language: string, types: ServerType[], conceptIds: string[] = []): Promise<DueCards> {
+    const params = new URLSearchParams({ types: types.join(","), limit: String(conceptIds.length ? Math.min(conceptIds.length, 50) : 20) });
     conceptIds.slice(0, 50).forEach((id) => params.append("concept_ids", id));
     return parseDue(await this.client.get<unknown>(`/learner/me/review/${encodeURIComponent(language)}/due?${params}`));
   }
@@ -51,10 +53,11 @@ export class ReviewApi {
     return parseAnswer(raw, request.conceptId);
   }
 
-  async answerPronunciation(request: { clientEventId: string; passId: string; conceptId: string; languageCode: string }, wav: Blob): Promise<AnswerResult> {
+  /** The word said aloud, assessed by Azure on the server; practice only, so the schedule never moves. */
+  async answerPronunciation(request: { clientEventId: string; passId: string | null; conceptId: string; languageCode: string }, wav: Blob): Promise<AnswerResult> {
     const form = new FormData();
     form.set("client_event_id", request.clientEventId);
-    form.set("pass_id", request.passId);
+    if (request.passId) form.set("pass_id", request.passId);
     form.set("concept_id", request.conceptId);
     form.set("language_code", request.languageCode);
     form.set("audio", wav, "word.wav");
@@ -65,6 +68,10 @@ export class ReviewApi {
   async audioUrl(conceptId: string): Promise<string> {
     const blob = await this.client.get<Blob>(`/learner/me/review/cards/${encodeURIComponent(conceptId)}/audio`, { blob: true });
     return URL.createObjectURL(blob);
+  }
+
+  async latestPronunciation(conceptId: string): Promise<LatestPronunciation | null> {
+    return parseLatestPronunciation(await this.client.get<unknown>(`/learner/me/words/${encodeURIComponent(conceptId)}/pronunciation`), conceptId);
   }
 
   async grammar(language: string, level?: string): Promise<GrammarOverview> {

@@ -93,10 +93,10 @@ const screens = [
   { name: "signup", path: "/signin?mode=signup", heading: "Create your account", signedIn: false },
   { name: "notebooks", path: "/words/lists", heading: "Notebooks", signedIn: true },
   { name: "notebook", path: `/words/lists/${GROUP}`, heading: "Du lịch", signedIn: true },
-  { name: "words", path: "/words", heading: "All words", signedIn: true },
-  { name: "review", path: "/review/en?mode=mixed", heading: "Review", signedIn: true },
-  { name: "flashcards", path: "/review/en?mode=flashcard", heading: "Review", signedIn: true },
-  { name: "fill", path: "/review/en?mode=cloze", heading: "Review", signedIn: true },
+  { name: "words", path: "/words?level=0", heading: "Level: {name}", signedIn: true },
+  { name: "review", path: "/review/en?types=choice", heading: "Review", signedIn: true },
+  { name: "flashcards", path: `/notebook/${GROUP}/flashcards`, heading: "Flashcard", signedIn: true },
+  { name: "writing", path: `/notebook/${GROUP}/writing`, heading: "Writing practice", signedIn: true },
   { name: "grammar", path: "/words/lists?tab=grammar", heading: "Notebooks", signedIn: true },
   { name: "progress", path: "/progress", heading: "Progress", signedIn: true },
   { name: "profile", path: "/account", heading: "Profile", signedIn: true },
@@ -113,8 +113,10 @@ for (const screen of screens) for (const width of [390, 1180, 1440, 2000]) for (
     const errors: string[] = [];
     page.on("pageerror", error => errors.push(error.message));
     await page.goto(screen.path);
-    await expect(page.getByRole("heading", { name: VI[screen.heading] ?? screen.heading, level: 1 }).first()).toBeVisible();
-    if (["review", "flashcards", "fill"].includes(screen.name)) await expect(page.locator(".rv-card")).toBeVisible();
+    const heading = (VI[screen.heading] ?? screen.heading).replace("{name}", VI.Seen);
+    await expect(page.getByRole("heading", { name: heading, level: 1 }).first()).toBeVisible();
+    if (screen.name === "review") await expect(page.locator(".st-card")).toBeVisible();
+    if (screen.name === "flashcards") await expect(page.getByTestId("flashcard")).toBeVisible();
     if (screen.name === "notebooks") await expect(page.locator(".notebook-tile")).toHaveCount(4);
     if (screen.name === "profile") await expect(page.getByRole("button", { name: VI["Save profile"] })).toBeVisible();
     if (screen.name === "video") await expect(page.getByText("I would like to make a reservation.", { exact: true })).toBeVisible();

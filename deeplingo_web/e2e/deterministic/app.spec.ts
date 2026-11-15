@@ -326,14 +326,15 @@ test.describe("deterministic browser gate — signed in", () => {
     // The old Review session stays retired, and Review is no longer a tab (2026-11-05).
     await expect(page.getByRole("link", { name: "Open Review" })).toHaveCount(0);
     await expect(page.getByRole("navigation", { name: "Primary" }).getByRole("link", { name: "Review", exact: true })).toHaveCount(0);
-    await page.goto("/words");
+    // A level of the shelf chart is a word set too ("All words" was removed, 2026-11-14).
+    await page.goto("/words?level=0");
     await page.getByRole("button", { name: "Review", exact: true }).click();
     // Retired study-plan/skill scores stay hidden; L4 exposes word-use progress.
     await expect(page.getByText(/Practice evidence/)).toHaveCount(0);
     await expect(page.getByRole("heading", { name: "Today's plan" })).toHaveCount(0);
     await expect(page.getByRole("link", { name: "Progress" })).toHaveCount(1);
     await page.getByRole("dialog", { name: "Review settings" }).getByRole("button", { name: "Start", exact: true }).click();
-    await expect(page).toHaveURL(`/review/en?mode=mixed&concepts=${CONCEPT_ID}&back=%2Fwords`);
+    await expect(page).toHaveURL(`/review/en?types=choice&concepts=${CONCEPT_ID}&back=%2Fwords%3Flevel%3D0`);
   });
 
   test("Profile menu changes languages and declared level without reminders in My words", async ({ page }, info) => {
@@ -356,7 +357,7 @@ test.describe("deterministic browser gate — signed in", () => {
     });
     await page.route(`**${API}/learner/me/words?**`, route => json(route, { words: [], summary: null }));
     await page.route(`**${API}/learner/me/quick-review/skips`, route => json(route, { concept_ids: [], words: [] }));
-    await page.goto("/words");
+    await page.goto("/words?level=0");
     await expect(page.getByRole("link", { name: "Set your level in Profile", exact: true })).toHaveCount(0);
     await page.getByRole("button", { name: "Account menu", exact: true }).click();
     await page.getByRole("menuitem", { name: "Profile", exact: true }).click();
@@ -364,8 +365,8 @@ test.describe("deterministic browser gate — signed in", () => {
     await page.getByRole("button", { name: "Save profile", exact: true }).click();
     await expect(page.getByRole("status")).toHaveText("Profile saved.");
     expect(writes.at(-1)).toEqual({ learning_language: "en", support_language: "vi", declared_level: "B1" });
-    await page.goto("/words");
-    await expect(page.getByRole("heading", { name: "All words", exact: true })).toBeVisible();
+    await page.goto("/words?level=0");
+    await expect(page.getByRole("heading", { name: "Level: Seen", exact: true })).toBeVisible();
     await expect(page.getByRole("link", { name: "Set your level in Profile", exact: true })).toHaveCount(0);
     await expect(page.getByLabel("New words per day", { exact: true })).toHaveCount(0);
     await page.getByRole("button", { name: "Account menu", exact: true }).click();
@@ -385,7 +386,7 @@ test.describe("deterministic browser gate — signed in", () => {
     await page.getByRole("button", { name: "Save profile", exact: true }).click();
     await expect(page.getByRole("status")).toHaveText("Profile saved.");
     expect(writes.at(-1)).toEqual({ learning_language: "zh", support_language: "en", declared_level: "" });
-    await page.goto("/words");
+    await page.goto("/words?level=0");
     await expect(page.getByRole("link", { name: "Set your level in Profile", exact: true })).toHaveCount(0);
   });
 
@@ -419,9 +420,9 @@ test.describe("deterministic browser gate — signed in", () => {
       await expect(page.getByText("elephant", { exact: true })).toBeVisible();
       await page.getByRole("button", { name: "Review", exact: true }).click();
       await page.getByRole("dialog", { name: "Review settings" }).getByRole("button", { name: "Start", exact: true }).click();
-      await expect(page).toHaveURL(`/review/en?mode=mixed&concepts=${CONCEPT_ID}&back=%2Fwords%2Flists%2F${notebook.id}`);
+      await expect(page).toHaveURL(`/review/en?types=choice&concepts=${CONCEPT_ID}&back=%2Fwords%2Flists%2F${notebook.id}`);
       await expect(page.getByRole("button", { name: "con voi", exact: true })).toBeVisible();
-      await page.getByRole("link", { name: "Leave review" }).click();
+      await page.getByRole("link", { name: "Back" }).click();
       await expect(page).toHaveURL(`/words/lists/${notebook.id}`);
       await page.getByRole("navigation", { name: "Primary" }).getByRole("link", { name: "Notebook", exact: true }).click();
     }

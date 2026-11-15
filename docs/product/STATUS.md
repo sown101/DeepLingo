@@ -7,6 +7,8 @@ in git history: `git show 2208706:docs/product/STATUS.md`. The pre-redesign ADRs
 
 ## Direction
 
+Sửa Sổ tay theo phản hồi 2026-11-14 (nhánh `fix/notebook`, PRD 8.10): **code written**, **tested locally** (pytest, vitest, Playwright tất định với API giả); migration `20261114150000_review_match_order.sql` đã áp lên dev, chỉ kiểm catalog; chưa deploy, chưa **verified in a real environment**.
+
 Giao diện điện thoại Flutter theo bản vẽ đã duyệt (2026-11-12, feat/app-phone-redesign trên PR #106). **code written** cho điều hướng, Watch, Tra từ, Sổ tay, Home, heatmap và bản dịch xác thực/Tiến bộ. **tested locally** với Flutter analyze sạch, 539/539 test Flutter, 103/103 ca kiến trúc, 17/17 ca Android 16 dùng API giả và đối chiếu Home, Watch, Sổ tay web 360 × 780 tối. Lưu mẫu ngữ pháp chờ API. Chưa **verified in a real environment**.
 
 Bộ kiểm chụp ảnh responsive của web (nhánh `test/web-responsive-matrix`): **code written** và **tested locally**. 17 màn × 10 khổ (320, 390, 768, 1024, 1440, dọc và ngang) × Chromium, WebKit, Firefox = 510 ca, đều không cuộn ngang. Còn 63 ghi chú nút hoặc ô nhập nằm dưới thanh Tata/điều hướng (Xem video, Sổ tay, Hồ sơ, Ôn nhanh...). Dữ liệu giả, chưa chạy trên Safari hay điện thoại thật; không nằm trong CI. Lệnh: `npm run test:e2e:responsive` rồi `npm run report:responsive`.

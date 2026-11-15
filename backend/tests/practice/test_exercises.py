@@ -88,3 +88,29 @@ def test_an_exercise_that_cannot_be_built_falls_back_to_choice_then_flashcard():
     bare = word("leave")  # no meaning, no sentence
     assert generate_with_fallback("cloze", bare, seed="s", **POOLS).type == "flashcard"
     assert generate_with_fallback("cloze", word("leave", meaning="rời đi"), seed="s", **POOLS).type == "choice"
+
+
+def test_match_pairs_a_word_with_its_meaning_and_grades_the_meaning_chosen_for_it():
+    exercise = build("match")
+    assert exercise.prompt == {"text": "leave", "reading": None, "meaning": "rời đi"}
+    assert grade("match", LEAVE, {"option": "rời đi"}).correct is True
+    assert grade("match", LEAVE, {"option": "quyển sách"}).correct is False
+    with pytest.raises(ExerciseUnavailable):
+        build("match", word("leave"))
+
+
+def test_order_shuffles_the_sentence_or_the_characters_and_grades_the_order():
+    exercise = build("order")
+    assert exercise.prompt["kind"] == "sentence"
+    assert sorted(exercise.prompt["parts"]) == sorted(["I", "have", "to", "leave", "now"])
+    assert exercise.prompt["parts"] != ["I", "have", "to", "leave", "now"]
+    assert grade("order", LEAVE, {"text": "I have to leave now"}).correct is True
+    assert grade("order", LEAVE, {"text": "I have leave to now"}).correct is False
+    assert grade("order", LEAVE, {"text": "I have to leave now"}).expected == "I have to leave now"
+    chinese = build("order", NIHAO)
+    assert chinese.prompt["kind"] == "sentence" and sorted(chinese.prompt["parts"]) == sorted("他说你好")
+    assert grade("order", NIHAO, {"text": "他说你好"}).correct is True
+    characters = build("order", word("银行", "zh", meaning="ngân hàng"))
+    assert characters.prompt["kind"] == "characters" and characters.prompt["parts"] == ["行", "银"]
+    with pytest.raises(ExerciseUnavailable):
+        build("order", word("leave", meaning="rời đi"))  # no sentence, and English letters are not ordered

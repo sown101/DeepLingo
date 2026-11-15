@@ -67,13 +67,15 @@ const GRAMMAR = {
   ],
   redo: [{ request_id: "r-1", grammar_key: "zh.hsk1.de", title: "的 nối định ngữ", level: "HSK1", reason: "Nói sai 的", created_at: "2026-11-14T00:00:00Z" }],
 };
-// The review engine builds each card's exercise on the server; these follow the mode the session asks for.
-function dueCard(word: (typeof allWords)[number], mode: string) {
-  const exercise = mode === "flashcard"
-    ? { type: "flashcard", prompt: { text: word.text, reading: word.reading, meaning: word.gloss, sentence: { text: EXAMPLE, origin: "example" } } }
-    : mode === "writing"
-      ? { type: "writing", prompt: { script: "strokes", characters: word.text, reading: word.reading, meaning: word.gloss } }
-      : { type: "choice", prompt: { text: word.text, reading: word.reading, sentence: null, options: [word.gloss, "cà phê", "máy bay"] } };
+// The review engine builds each card's exercise on the server from the chosen types, taken in turn.
+function dueCard(word: (typeof allWords)[number], type: string) {
+  const exercise = type === "match"
+    ? { type: "match", prompt: { text: word.text, reading: word.reading, meaning: word.gloss } }
+    : type === "order"
+      ? { type: "order", prompt: { kind: "characters", parts: [...word.text].reverse(), meaning: word.gloss } }
+      : type === "writing"
+        ? { type: "writing", prompt: { script: "letters", length: word.text.length, meaning: word.gloss } }
+        : { type: "choice", prompt: { text: word.text, reading: word.reading, sentence: null, options: [word.gloss, "cà phê", "máy bay"].filter((item, index, all) => all.indexOf(item) === index) } };
   return { concept_id: word.concept_id, text: word.text, reading: word.reading, is_new: false, due_at: "2026-01-01T00:00:00Z", exercise };
 }
 let unexpected: string[] = [];
@@ -110,7 +112,8 @@ async function fixture(page: Page) {
       if (path.startsWith(`${API}/review/`) && path.endsWith("/due")) {
         const chosen = (url.searchParams.getAll("concept_ids"));
         const words = (chosen.length ? allWords.filter(word => chosen.includes(word.concept_id)) : chinese.slice(0, 4)).slice(0, 5);
-        return json({ language_code: path.split("/").at(-2), due_count: 4, new_count: 0, cards: words.map(word => dueCard(word, url.searchParams.get("mode") ?? "mixed")) });
+        const types = (url.searchParams.get("types") ?? "choice").split(",");
+        return json({ language_code: path.split("/").at(-2), due_count: 4, new_count: 0, cards: words.map((word, index) => dueCard(word, types[index % types.length])) });
       }
       if (method === "POST" && path === `${API}/review/answers`) {
         const sent = route.request().postDataJSON();
@@ -124,6 +127,7 @@ async function fixture(page: Page) {
         const zh = allWords.find(word => word.concept_id === id)?.language_code === "zh";
         return json({ concept_id: id, examples: zh ? [{ id: `example-${id}`, text: EXAMPLE, source_kind: "corpus", ai_generated: false, source_name: "Sentence collection", license_name: "CC BY", author: "A contributor", translation: "Mỗi ngày tôi học tiếng Trung." }] : [] });
       }
+      if (path.endsWith("/pronunciation") && method === "GET") return json({ concept_id: id, latest: null });
       if (path.endsWith("/details")) {
         const word = allWords.find(item => item.concept_id === id);
         const zh = word?.language_code === "zh";
@@ -158,25 +162,33 @@ for (const width of [390, 1440]) {
     await expect(page.locator(".shelf-group").first().getByRole("heading", { level: 2 })).toContainText("中文");
     await expect(page.locator(".shelf-group").first().locator(".notebook-tile")).toHaveCount(2);
     await expect(page.getByRole("link", { name: "HSK 3" }).first()).toHaveAttribute("href", `/words/lists/${HSK}`);
-    await expect(page.getByRole("link", { name: /^All words/ })).toContainText(`${chinese.length} words`);
+    // Owner decision 2026-11-14: no All words entry.
+    await expect(page.getByRole("link", { name: /^All words/ })).toHaveCount(0);
     expect(await noOverflow(page)).toBe(true);
     expect(writes).toEqual([]);
     await shot(page, `shelf-${width}`);
   });
 }
 
-test("Review now opens the deck of the language being learned, and each deck shows what is due", async ({ page }) => {
+test("Review now opens the setup sheet on the due words and starts only those; each deck shows what is due", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   const { writes } = await fixture(page);
   await page.goto("/words/lists");
   await expect(page.getByRole("link", { name: "Review 中文: 4 due, 0 new" })).toHaveAttribute("href", "/review/zh");
   await expect(page.getByRole("link", { name: "Review English: 4 due, 0 new" })).toHaveAttribute("href", "/review/en");
-  await page.getByRole("button", { name: /^Review now 4 words/ }).click();
-  await expect(page).toHaveURL(/\/review\/zh$/);
-  await expect(page.getByText("Card 1 of 4")).toBeVisible();
+  const due = page.getByRole("button", { name: /^Review now 4 words/ });
+  await due.click();
+  const sheet = page.getByRole("dialog", { name: "Review settings" });
+  await expect(sheet.getByText("Words: 4")).toBeVisible();
+  await expect(sheet.locator(".nb-chip")).toHaveCount(4);
   expect(writes).toEqual([]);
-  await shot(page, "review-session-mixed");
+  await shot(page, "shelf-review-now-sheet");
+  await sheet.getByRole("button", { name: "Start", exact: true }).click();
+  await expect(page).toHaveURL(/\/review\/zh\?types=choice&concepts=([0-9a-f-]+(%2C)?){4}&back=%2Fwords%2Flists$/);
+  await expect(page.locator(".st-progress")).toContainText("1/4");
+  expect(writes).toEqual([]);
 });
+
 for (const width of [390, 1440]) {
   test(`a notebook page lists its words and offers the study modes, ${width}px`, async ({ page }) => {
     await page.setViewportSize({ width, height: 900 });
@@ -189,9 +201,8 @@ for (const width of [390, 1440]) {
     const rail = page.locator(".nbp-study");
     await expect(rail.getByRole("button", { name: "Review" })).toBeEnabled();
     await expect(rail.getByRole("button", { name: "Pronunciation" })).toBeEnabled();
-    const session = (mode: string) => `/review/zh?mode=${mode}&concepts=${chinese.map(word => word.concept_id).join("%2C")}&back=%2Fwords%2Flists%2F${HSK}`;
-    await expect(rail.getByRole("link", { name: "Writing" })).toHaveAttribute("href", session("writing"));
-    await expect(rail.getByRole("link", { name: "Flashcards" })).toHaveAttribute("href", session("flashcard"));
+    await expect(rail.getByRole("link", { name: "Writing" })).toHaveAttribute("href", `/notebook/${HSK}/writing`);
+    await expect(rail.getByRole("link", { name: "Flashcards" })).toHaveAttribute("href", `/notebook/${HSK}/flashcards`);
     expect(await noOverflow(page)).toBe(true);
     expect(writes).toEqual([]);
     await shot(page, `notebook-${width}`);
@@ -213,8 +224,8 @@ test("the review setup sheet closes without writing and Start opens the notebook
   expect(writes).toEqual([]);
   await review.click();
   await sheet.getByRole("button", { name: "Start", exact: true }).click();
-  await expect(page).toHaveURL(new RegExp(`/review/zh\\?mode=mixed&concepts=([0-9a-f-]+(%2C)?){5}&back=%2Fwords%2Flists%2F${HSK}$`));
-  await expect(page.getByText("Card 1 of 5")).toBeVisible();
+  await expect(page).toHaveURL(new RegExp(`/review/zh\\?types=choice&concepts=([0-9a-f-]+(%2C)?){5}&back=%2Fwords%2Flists%2F${HSK}$`));
+  await expect(page.locator(".st-progress")).toContainText("1/5");
   expect(writes).toEqual([]);
 });
 
@@ -361,39 +372,49 @@ test("a word found in the dictionary is saved and put in this notebook", async (
   expect(bodies[0]).toEqual({ source: "dictionary", language_code: "en", entry_id: "e1", sense_id: "s1" });
 });
 
-test("a flashcard in the review session shows the answer, saves a Can use mark and a rating, then the next card", async ({ page }) => {
+test("a flashcard flips, saves a Can use mark and a Memory rating, then shows the next card", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   const { writes, bodies } = await fixture(page);
   await page.goto(`/words/lists/${HSK}`);
   await page.locator(".nbp-study").getByRole("link", { name: "Flashcards" }).click();
-  await expect(page).toHaveURL(new RegExp(`/review/zh\\?mode=flashcard&`));
-  const card = page.locator(".rv-card");
-  await expect(page.getByText(`Card 1 of 5`)).toBeVisible();
-  await expect(card.locator(".rv-word")).toHaveText("学习");
+  await expect(page).toHaveURL(`/notebook/${HSK}/flashcards`);
+  const card = page.getByTestId("flashcard");
+  const position = page.locator(".st-corner-count").first();
+  await expect(position).toHaveText(`1 / ${chinese.length}`);
+  await expect(card.locator(".st-face").first()).toContainText("学习");
   expect(writes).toEqual([]);
   await shot(page, "flashcard-front");
-  await card.getByRole("button", { name: "Show the answer" }).click();
-  await expect(card).toContainText("học tập");
-  await expect(card).toContainText(EXAMPLE);
+  await card.click();
+  await expect(card).toHaveClass(/flip/);
+  const back = card.locator(".st-face-back");
+  await expect(back).toContainText("học tập");
+  await expect(back).toContainText("xué xí");
+  await expect(back).toContainText(EXAMPLE);
   await shot(page, "flashcard-back");
-  const usage = card.getByRole("group", { name: "Can use" }).getByRole("button", { name: "On my own" });
+  const usage = page.getByRole("group", { name: "Can use" }).getByRole("button", { name: "On my own" });
   await usage.click();
   await expect(usage).toHaveAttribute("aria-pressed", "true");
   const id = chinese[0].concept_id;
   expect(writes).toEqual([`PUT /words/${id}/personal`]);
   expect(bodies).toEqual([{ self_usage: "on_my_own" }]);
-  await card.getByRole("group", { name: "How well did you remember?" }).getByRole("button", { name: "Good" }).click();
-  await expect(card.getByText("Correct", { exact: true })).toBeVisible();
-  expect(writes).toEqual([`PUT /words/${id}/personal`, "POST /review/answers"]);
-  expect(bodies[1]).toMatchObject({ concept_id: id, language_code: "zh", exercise_type: "flashcard", answer: { rating: "good" } });
-  await card.getByRole("button", { name: "Next", exact: true }).click();
-  await expect(page.getByText("Card 2 of 5")).toBeVisible();
-  await expect(card.locator(".rv-word")).toHaveText("汉语");
+  await page.getByRole("group", { name: "Memory" }).getByRole("button", { name: "Remembered" }).click();
+  await expect(position).toHaveText(`2 / ${chinese.length}`);
+  await expect(card.locator(".st-face").first()).toContainText("汉语");
+  await expect(card).not.toHaveClass(/flip/);
+  await expect(page.getByText("Remembered 1")).toBeVisible();
+  // The rating waits until the next card is rated, so one step back can still take it back.
+  expect(writes).toEqual([`PUT /words/${id}/personal`]);
+  await shot(page, "flashcard-next-card");
+  await page.getByRole("group", { name: "Memory" }).getByRole("button", { name: "Not yet" }).click();
+  await expect(position).toHaveText(`3 / ${chinese.length}`);
+  await expect.poll(() => writes).toEqual([`PUT /words/${id}/personal`, `POST /words/${id}/memory-rating`]);
+  expect(bodies).toEqual([{ self_usage: "on_my_own" }, { rating: "remembered" }]);
 });
+
 test("on a phone the Tata bar shrinks while scrolling down and returns on the way up", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 500 });
   await fixture(page);
-  await page.goto("/words");
+  await page.goto(`/words/lists/${HSK}`);
   await expect(page.locator(".nbp-word")).toHaveCount(chinese.length);
   const bar = page.locator(".agent-launcher");
   const width = async () => (await bar.boundingBox())!.width;
@@ -421,18 +442,49 @@ test("a dialog's entrance motion is switched off when the device asks for reduce
   await shot(page, "reduced-motion-word-sheet");
 });
 
-// For looking at the screens; the session flows themselves are covered by review.test.tsx and reviewSession.spec.ts.
+// For looking at the screens; the study flows themselves are covered by notebookStudy.test.tsx.
 for (const width of [390, 1440]) {
-  test(`screenshot of writing in the review session, ${width}px`, async ({ page }) => {
+  test(`screenshot of the writing screen, ${width}px`, async ({ page }) => {
     await page.setViewportSize({ width, height: 900 });
     const { writes } = await fixture(page);
-    await page.goto(`/review/zh?mode=writing&concepts=${chinese[0].concept_id}`);
-    await expect(page.getByText("Write the characters")).toBeVisible();
-    await expect(page.getByTestId("hanzi-pad").locator("svg")).toBeAttached();
+    await page.goto(`/notebook/${HSK}/writing`);
+    await expect(page.getByRole("heading", { name: "Writing practice" })).toBeVisible();
+    await expect(page.locator(".st-wr-writer svg")).toBeAttached();
     await expect(page.getByRole("alert")).toHaveCount(0);
     expect(await noOverflow(page)).toBe(true);
     expect(writes).toEqual([]);
     await shot(page, `writing-${width}`);
+  });
+
+  test(`a review mixes the chosen types and the server grades each answer, ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 });
+    const { writes, bodies } = await fixture(page);
+    await page.goto(`/words/lists/${HSK}`);
+    await page.locator(".nbp-study").getByRole("button", { name: "Review" }).click();
+    const sheet = page.getByRole("dialog", { name: "Review settings" });
+    await sheet.getByRole("button", { name: "Select all" }).click();
+    await sheet.getByRole("button", { name: "Order the sentence" }).click();
+    await sheet.getByRole("button", { name: "Start", exact: true }).click();
+    await expect(page).toHaveURL(/\/review\/zh\?types=choice%2Corder&/);
+    await expect(page.locator(".st-progress")).toContainText("1/5");
+    await page.locator(".st-ans-col").getByRole("button", { name: "học tập" }).click();
+    await expect(page.locator(".st-fb.good")).toContainText("Correct");
+    expect(await noOverflow(page)).toBe(true);
+    await shot(page, `review-choice-${width}`);
+    await page.getByRole("button", { name: "Continue" }).click();
+    // Multiple choice asks the meaning and, by listening, the word; Order comes third in turn.
+    await expect(page.locator(".st-progress")).toContainText("2/5");
+    await page.locator(".st-ans-col").getByRole("button", { name: "tiếng Trung" }).click();
+    await page.getByRole("button", { name: "Continue" }).click();
+    await expect(page.getByText("Put the characters in order")).toBeVisible();
+    for (const part of ["朋", "友"]) await page.getByTestId("order-bank").getByRole("button", { name: part }).click();
+    await page.getByRole("button", { name: "Check" }).click();
+    await expect(page.locator(".st-fb.good")).toBeVisible();
+    await shot(page, `review-order-${width}`);
+    expect(writes).toEqual(["POST /review/answers", "POST /review/answers", "POST /review/answers"]);
+    expect(bodies[0]).toMatchObject({ concept_id: chinese[0].concept_id, exercise_type: "choice", answer: { option: "học tập" } });
+    expect(bodies[1]).toMatchObject({ concept_id: chinese[1].concept_id, exercise_type: "choice", answer: { option: "tiếng Trung" } });
+    expect(bodies[2]).toMatchObject({ concept_id: chinese[2].concept_id, exercise_type: "order", answer: { text: "朋友" } });
   });
 }
 for (const width of [1440, 390]) {

@@ -17,7 +17,8 @@ ZH = word("你好", "zh", meaning="xin chào", sentence="他说你好。")
 
 def answer(card, kind="choice", *, event=None, pass_id="pass-1", **answer_fields):
     fields = {"choice": {"option": card.meaning}, "flashcard": {"rating": "good"}, "cloze": {"text": card.text},
-              "writing": {"text": card.text}, "listening": {"option": card.text}}[kind]
+              "writing": {"text": card.text}, "listening": {"option": card.text}, "match": {"option": card.meaning},
+              "order": {"text": card.sentence.text if card.sentence else card.text}}[kind]
     return ReviewAnswer(user_id=USER, concept_id=card.concept_id, language_code=card.language_code,
                         exercise_type=kind, client_event_id=event or str(uuid4()), pass_id=pass_id,
                         answer={**fields, **answer_fields})
@@ -51,7 +52,7 @@ def test_mixed_mode_cycles_through_the_exercise_types():
     assert sorted(types) == sorted(["choice", "listening", "cloze", "writing", "flashcard"])
 
 
-@pytest.mark.parametrize("kind", ["flashcard", "choice", "listening", "cloze", "writing"])
+@pytest.mark.parametrize("kind", ["flashcard", "choice", "listening", "cloze", "match", "order"])
 def test_every_type_grades_schedules_once_and_logs_exactly_one_row(kind):
     env = make_review([EN])
     result = env.service.answer(answer(EN, kind))
@@ -143,13 +144,46 @@ def test_the_flutter_memory_rating_runs_as_a_flashcard_answer():
         env.service.rate_memory(USER, uuid4(), "unsure", "evt-10")
 
 
-def test_pronunciation_is_scored_by_azure_and_logged_with_its_score():
+def test_pronunciation_is_scored_by_azure_logged_with_its_whole_result_and_never_moves_the_schedule():
     env = make_review([EN])
     request = replace(answer(EN), exercise_type="pronunciation", answer={})
-    result = env.service.answer_pronunciation(request, band="good", score=84.4)
-    assert result["correct"] is True and result["scheduled"] is True
+    assessment = {"band": "good", "recognized_text": "Leave.", "scores": {"pronunciation": 84.4, "accuracy": 80.0,
+                  "fluency": 90.0, "completeness": 100.0, "prosody": 75.0},
+                  "words": [{"word": "leave", "accuracy": 80.0, "error_type": "none",
+                             "phonemes": [{"phoneme": "l", "accuracy": 95.0}, {"phoneme": "iː", "accuracy": 60.0}]}]}
+    result = env.service.answer_pronunciation(request, band="good", score=84.4, assessment=assessment)
+    assert result["correct"] is True and result["scheduled"] is False
+    assert env.store.states == {} and env.store.events == []
     row = env.log.of("pronunciation")[0]
     assert (row.score, row.detail["band"]) == (84.4, "good")
+    assert row.detail["assessment"]["words"][0]["phonemes"][1] == {"phoneme": "iː", "accuracy": 60.0}
+    assert "recognized_text" not in row.detail["assessment"]
+    latest = env.service.latest_pronunciation(USER, EN.concept_id)
+    assert latest["score"] == 84.4 and latest["detail"]["assessment"]["scores"]["prosody"] == 75.0
+
+
+def test_writing_is_graded_and_logged_but_never_moves_the_schedule():
+    """Owner decision 2026-11-14: only Review (Ôn tập) and Flashcard change FSRS; writing is practice."""
+    env = make_review([EN])
+    result = env.service.answer(answer(EN, "writing"))
+    assert (result["correct"], result["scheduled"]) == (True, False)
+    assert env.store.states == {} and env.store.events == []
+    assert len(env.log.of("writing")) == 1
+    # A later scheduled answer in the same pass still moves the card once.
+    assert env.service.answer(answer(EN, "choice"))["scheduled"] is True
+
+
+def test_review_settings_take_the_chosen_types_in_turn_and_never_another_type():
+    cards = [word(f"w{index}", meaning=f"nghĩa số {index}", sentence=f"Please say w{index} here.")
+             for index in range(4)]
+    env = make_review(cards)
+    types = [card["exercise"]["type"] for card in env.service.due(USER, "en", types=["choice", "order"])["cards"]]
+    assert sorted(types) == ["choice", "choice", "order", "order"]
+    # A word with no meaning cannot be matched and has no sentence to order: it is left out, not turned into a card.
+    env = make_review([word("bare"), *cards[:1]])
+    assert [card["exercise"]["type"] for card in env.service.due(USER, "en", types=["match", "order"])["cards"]]         in (["match"], ["order"])
+    with pytest.raises(PracticeError):
+        env.service.due(USER, "en", types=["guessing"])
 
 
 def test_the_clock_moves_cards_back_into_the_deck():

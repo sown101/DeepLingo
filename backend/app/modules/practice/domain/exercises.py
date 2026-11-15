@@ -8,6 +8,7 @@ the word once, too few other words for options); the caller then falls back to a
 from __future__ import annotations
 
 import hashlib
+import json
 import re
 import unicodedata
 from dataclasses import dataclass, field
@@ -16,12 +17,17 @@ from uuid import UUID
 
 from app.modules.learning.contracts import QuickReviewQuestionUnavailable, pick_meaning_distractors
 
-ExerciseType = Literal["flashcard", "choice", "listening", "cloze", "pronunciation", "writing"]
+ExerciseType = Literal["flashcard", "choice", "listening", "cloze", "pronunciation", "writing", "match", "order"]
 EXERCISE_TYPES: tuple[str, ...] = ExerciseType.__args__
+# Practice only (owner decision 2026-11-14): graded and logged, but they never move the FSRS schedule.
+UNSCHEDULED_TYPES = frozenset({"pronunciation", "writing"})
 # What a session of mixed exercises cycles through; pronunciation needs a microphone, so it is chosen on purpose.
 MIXED_ORDER: tuple[str, ...] = ("choice", "listening", "cloze", "writing", "flashcard")
 FALLBACK: tuple[str, ...] = ("choice", "flashcard")
 LISTENING_OPTIONS = 4
+MIN_ORDER_PARTS = 3
+MAX_ORDER_PARTS = 12
+MAX_ORDER_CHARACTERS = 8
 MAX_SENTENCE_CHARS = 240
 BLANK = "____"
 # Scripts written stroke by stroke with hanzi-writer.
@@ -184,6 +190,47 @@ def writing(card: WordCard) -> Exercise:
     return Exercise("writing", {"script": "letters", "length": len(card.text), "meaning": card.meaning})
 
 
+def match(card: WordCard) -> Exercise:
+    """One pair of a match-the-meanings board: the client puts several cards' words and meanings side by side and
+    sends each pairing as the meaning chosen for that word."""
+    if not card.meaning:
+        raise ExerciseUnavailable("no_meaning")
+    return Exercise("match", {"text": card.text, "reading": card.reading, "meaning": card.meaning})
+
+
+def _is_han(char: str) -> bool:
+    return unicodedata.name(char, "").startswith(("CJK UNIFIED", "CJK COMPAT"))
+
+
+def order_parts(card: WordCard) -> tuple[str, list[str]]:
+    """What "put it in order" asks for: the word's sentence (3 to 12 words; Han text by character), else the
+    characters of a Chinese or Japanese word of two or more characters."""
+    stroke = base_language(card.language_code) in STROKE_LANGUAGES
+    if card.sentence is not None and len(card.sentence.text) <= MAX_SENTENCE_CHARS:
+        if stroke:
+            parts = [char for char in card.sentence.text if char.isalnum()]
+        else:
+            parts = [part for part in (re.sub(r"^\W+|\W+$", "", word) for word in card.sentence.text.split()) if part]
+        if MIN_ORDER_PARTS <= len(parts) <= MAX_ORDER_PARTS:
+            return "sentence", parts
+    characters = [char for char in card.text if not char.isspace()]
+    if stroke and 2 <= len(characters) <= MAX_ORDER_CHARACTERS and all(_is_han(char) for char in characters):
+        return "characters", characters
+    raise ExerciseUnavailable("nothing_to_order")
+
+
+def join_parts(parts: list[str], language_code: str) -> str:
+    return ("" if base_language(language_code) in STROKE_LANGUAGES else " ").join(parts)
+
+
+def order(card: WordCard, *, seed: str) -> Exercise:
+    kind, parts = order_parts(card)
+    shuffled = [parts[int(index)] for index in _order(seed, [str(index) for index in range(len(parts))])]
+    if shuffled == parts:  # never hand out the answer already in order
+        shuffled = shuffled[1:] + shuffled[:1]
+    return Exercise("order", {"kind": kind, "parts": shuffled, "meaning": card.meaning})
+
+
 def generate(exercise_type: str, card: WordCard, *, meaning_pool: list[tuple], word_pool: list[str],
              seed: str) -> Exercise:
     if exercise_type == "flashcard":
@@ -198,12 +245,18 @@ def generate(exercise_type: str, card: WordCard, *, meaning_pool: list[tuple], w
         return pronunciation(card)
     if exercise_type == "writing":
         return writing(card)
+    if exercise_type == "match":
+        return match(card)
+    if exercise_type == "order":
+        return order(card, seed=seed)
     raise ExerciseUnavailable("unknown_type")
 
 
-def generate_with_fallback(exercise_type: str, card: WordCard, **pools) -> Exercise:
-    """The asked type, else choose-the-meaning, else a flashcard (which needs only the word)."""
-    for candidate in dict.fromkeys((exercise_type, *FALLBACK)):
+def generate_with_fallback(exercise_type: str, card: WordCard, *, fallback: tuple[str, ...] = FALLBACK,
+                           **pools) -> Exercise:
+    """The asked type, else the fallback types in turn (by default choose-the-meaning, else a flashcard, which needs
+    only the word)."""
+    for candidate in dict.fromkeys((exercise_type, *fallback)):
         try:
             return generate(candidate, card, **pools)
         except ExerciseUnavailable:
@@ -251,12 +304,42 @@ def grade_writing(card: WordCard, answer: dict[str, Any]) -> Graded:
     return _graded(correct, card.text, **detail)
 
 
-def grade_pronunciation(card: WordCard, *, band: str, score: float) -> Graded:
-    """Azure's band, as the learner already sees it: good or excellent is right, fair is right with help."""
+MAX_STORED_ASSESSMENT_CHARS = 1100  # the learning log keeps a small detail object (2 KB in the database)
+
+
+def compact_assessment(assessment: dict[str, Any]) -> dict[str, Any]:
+    """The assessment as the learning log keeps it: no recognised text; phonemes, then words, are dropped when it
+    would not fit."""
+    kept = {key: value for key, value in assessment.items() if key != "recognized_text"}
+    size = lambda value: len(json.dumps(value, ensure_ascii=False))  # noqa: E731
+    if size(kept) > MAX_STORED_ASSESSMENT_CHARS:
+        kept["words"] = [{**word, "phonemes": []} for word in kept.get("words") or []]
+    if size(kept) > MAX_STORED_ASSESSMENT_CHARS:
+        kept["words"] = []
+    return kept
+
+
+def grade_pronunciation(card: WordCard, *, band: str, score: float,
+                        assessment: dict[str, Any] | None = None) -> Graded:
+    """Azure's band, as the learner already sees it: good or excellent is right, fair is right with help. The whole
+    assessment (scores, words, phonemes) is kept in the detail."""
     correct = band in {"good", "excellent", "fair"}
     outcome = "partial" if band == "fair" else ("correct" if correct else "incorrect")
+    detail: dict[str, Any] = {"band": band}
+    if assessment:
+        detail["assessment"] = compact_assessment(assessment)
     return Graded(correct=correct, outcome=outcome, expected=card.text, score=round(float(score), 1),
-                  detail={"band": band})
+                  detail=detail)
+
+
+def grade_order(card: WordCard, answer: dict[str, Any]) -> Graded:
+    """The parts as the learner put them, joined; spacing, case and closing punctuation do not count."""
+    _, parts = order_parts(card)
+    expected = join_parts(parts, card.language_code)
+    text = answer.get("text")
+    correct = isinstance(text, str) and (_fold_written(text, card.language_code)
+                                         == _fold_written(expected, card.language_code))
+    return _graded(correct, expected)
 
 
 def grade_flashcard(card: WordCard, answer: dict[str, Any]) -> Graded:
@@ -268,8 +351,10 @@ def grade_flashcard(card: WordCard, answer: dict[str, Any]) -> Graded:
 
 
 def grade(exercise_type: str, card: WordCard, answer: dict[str, Any]) -> Graded:
-    if exercise_type == "choice":
+    if exercise_type in {"choice", "match"}:
         return grade_choice(card, answer)
+    if exercise_type == "order":
+        return grade_order(card, answer)
     if exercise_type == "listening":
         return grade_listening(card, answer)
     if exercise_type == "cloze":

@@ -2,36 +2,47 @@ import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { Icon } from "../../design/notebookIcons";
 import { T, useT } from "../../i18n/i18n";
-import { MAX_SESSION_WORDS, scopeHref, sessionHref } from "../review/reviewLinks";
-import type { ReviewMode } from "../review/reviewModels";
-import { StudyDialog } from "./StudyParts";
+import { StudyDialog, StudySwitch } from "./StudyParts";
+import { MAX_REVIEW_WORDS, reviewHref, scopeHref, type ReviewType, type StudyDisplay } from "./studySession";
 import type { NotebookScope, StudyWord } from "./studyTypes";
 
-// Every way to practise runs in the one review session; each answer is graded on the server and counts toward the
-// word's schedule (once per card per session).
-const MODES: { mode: ReviewMode; label: string }[] = [
-  { mode: "mixed", label: "Mixed" },
-  { mode: "flashcard", label: "Flashcards" },
-  { mode: "choice", label: "Multiple choice" },
-  { mode: "listening", label: "Listening" },
-  { mode: "cloze", label: "Fill in the blank" },
-  { mode: "writing", label: "Writing" },
-  { mode: "pronunciation", label: "Pronunciation" },
+const SCHEDULE_TYPES: { key: ReviewType; title: string }[] = [
+  { key: "choice", title: "Multiple choice" },
+  { key: "match", title: "Match pairs" },
+  { key: "order", title: "Order the sentence" },
+];
+const PRACTICE_TYPES: { key: ReviewType; title: string }[] = [
+  { key: "speak", title: "Pronunciation" },
+  { key: "write", title: "Write the word" },
 ];
 const DEFAULT_PICKED = 5;
 
+// The notebook's Review: the words, how questions show, and which question types to mix. The server
+// builds and grades every question.
 export function ReviewSetupSheet({ scope, words, preselected, onClose }: { scope: NotebookScope; words: StudyWord[]; preselected?: string[]; onClose: () => void }) {
   const t = useT();
   const navigate = useNavigate();
   const [picked, setPicked] = useState(() => new Set(preselected ?? words.slice(0, DEFAULT_PICKED).map((word) => word.conceptId)));
-  const [mode, setMode] = useState<ReviewMode>("mixed");
+  const [display, setDisplay] = useState<StudyDisplay>({ showAnswer: true, images: true, reading: true });
+  const [types, setTypes] = useState<Set<ReviewType>>(new Set<ReviewType>(["choice"]));
+
   const toggleWord = (id: string) => setPicked((current) => {
     const next = new Set(current);
     if (!next.delete(id)) next.add(id);
     return next;
   });
+  const toggleType = (key: ReviewType) => setTypes((current) => {
+    const next = new Set(current);
+    if (!next.delete(key)) next.add(key);
+    return next;
+  });
+  const typeSwitch = ({ key, title }: { key: ReviewType; title: string }) => (
+    <StudySwitch key={key} label={t(title)} on={types.has(key)} onToggle={() => toggleType(key)} />
+  );
+
   const chosen = words.filter((word) => picked.has(word.conceptId));
   const language = chosen[0]?.languageCode ?? words[0]?.languageCode ?? "";
+  const ordered = [...SCHEDULE_TYPES, ...PRACTICE_TYPES].map((type) => type.key).filter((key) => types.has(key));
 
   return (
     <StudyDialog label={t("Review settings")} className="sheet" onClose={onClose}>
@@ -52,15 +63,17 @@ export function ReviewSetupSheet({ scope, words, preselected, onClose }: { scope
           </button>
         ))}
       </div>
+      <StudySwitch label={t("Show the answer right away")} on={display.showAnswer} onToggle={() => setDisplay({ ...display, showAnswer: !display.showAnswer })} />
+      <StudySwitch label={t("Images")} on={display.images} onToggle={() => setDisplay({ ...display, images: !display.images })} />
+      <StudySwitch label={t("Show reading")} on={display.reading} onToggle={() => setDisplay({ ...display, reading: !display.reading })} />
       <div className="nb-sep" />
-      <h3 className="st-group"><T>How to practise</T></h3>
-      <div className="nb-chips" role="radiogroup" aria-label={t("How to practise")}>
-        {MODES.map((item) => <button key={item.mode} type="button" role="radio" aria-checked={mode === item.mode}
-          className={`nb-chip${mode === item.mode ? " on" : ""}`} onClick={() => setMode(item.mode)}>{t(item.label)}</button>)}
-      </div>
-      {chosen.length > MAX_SESSION_WORDS ? <p className="st-note"><T n={MAX_SESSION_WORDS}>{"A review takes the first {n} chosen words."}</T></p> : null}
-      <button type="button" className="nb-btn main wide" disabled={chosen.length === 0 || !language}
-        onClick={() => navigate(sessionHref(language, mode, chosen.map((word) => word.conceptId), scopeHref(scope)))}><T>Start</T></button>
+      <h3 className="st-group"><T>Counts toward your schedule</T></h3>
+      {SCHEDULE_TYPES.map(typeSwitch)}
+      <h3 className="st-group"><T>Practice only</T></h3>
+      {PRACTICE_TYPES.map(typeSwitch)}
+      {chosen.length > MAX_REVIEW_WORDS ? <p className="st-note"><T n={MAX_REVIEW_WORDS}>{"A review takes the first {n} chosen words."}</T></p> : null}
+      <button type="button" className="nb-btn main wide" disabled={chosen.length === 0 || types.size === 0 || !language}
+        onClick={() => navigate(reviewHref(language, chosen.map((word) => word.conceptId), ordered, display, scopeHref(scope)))}><T>Start</T></button>
     </StudyDialog>
   );
 }

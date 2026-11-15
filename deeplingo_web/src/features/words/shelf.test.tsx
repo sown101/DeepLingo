@@ -77,15 +77,14 @@ function mount(container: unknown, path = "/words/lists") {
 const past = "2026-01-01T00:00:00Z";
 
 describe("Notebook shelf", () => {
-  it("shows the learning language first with the All words count and each notebook", async () => {
+  it("shows the learning language first and each notebook, with no All words entry", async () => {
     mount(shelfContainer({ words: [word("a"), word("b"), word("c", { saved: false })] }));
     const headings = (await screen.findAllByRole("heading", { level: 2 })).map(heading => heading.textContent);
     await screen.findByText("Apple");
     expect((await screen.findAllByRole("heading", { level: 2 })).map(heading => heading.textContent).filter(text => text === "English" || text?.includes("·"))).toEqual(["English", "中文 · Chinese"]);
-    expect(headings).toContain("Personal");
-    const all = await screen.findByRole("link", { name: /All words/ });
-    expect(all).toHaveAttribute("href", "/words");
-    await waitFor(() => expect(all).toHaveTextContent("2 words"));
+    // Owner decision 2026-11-14: the All words page is not needed.
+    expect(headings).not.toContain("Personal");
+    expect(screen.queryByRole("link", { name: /All words/ })).not.toBeInTheDocument();
     expect(screen.getByRole("link", { name: /HSK notes/ })).toHaveAttribute("href", "/words/lists/zh-1");
     expect(document.querySelectorAll(".notebook-tile")).toHaveLength(3);
   });
@@ -107,14 +106,16 @@ describe("Notebook shelf", () => {
     expect(screen.getByText("words", { selector: "small" }).parentElement).toHaveTextContent("4");
   });
 
-  it("opens the deck of the learning language for review, and is disabled when nothing is due", async () => {
+  it("opens the review settings with the due words chosen, keeps a deck per language, and is disabled when nothing is due", async () => {
     const { unmount } = mount(shelfContainer({ words: [word("a")] }));
     expect(await screen.findByRole("button", { name: "Review now 0 words" })).toBeDisabled();
     unmount();
     mount(shelfContainer({ words: [word("due1", { nextReviewAt: past }), word("later", { nextReviewAt: "2999-01-01T00:00:00Z" })] }));
     expect(await screen.findByRole("link", { name: "Review English: 1 due, 2 new" })).toHaveAttribute("href", "/review/en");
     await userEvent.click(await screen.findByRole("button", { name: "Review now 1 words" }));
-    expect(await screen.findByText("at /review/en")).toBeInTheDocument();
+    expect(within(screen.getByRole("dialog", { name: "review setup" })).getByText("all|due1|due1")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "close review" }));
+    expect(screen.queryByRole("dialog", { name: "review setup" })).not.toBeInTheDocument();
   });
   it("keeps the notebooks when the words fail to load", async () => {
     mount(shelfContainer({ wordsFail: true }));
