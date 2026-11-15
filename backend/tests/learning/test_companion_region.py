@@ -143,7 +143,7 @@ def test_home_and_review_conversations_never_read_a_region():
 
 def test_prompt_version_and_data_markers():
     from app.modules.learning.domain.companion import level_policy
-    assert AGENT_TEXT_PROMPT_VERSION == "agent-text-v7"
+    assert AGENT_TEXT_PROMPT_VERSION == "agent-text-v8"
     for region, marker in ((True, "<video_part>\n"), (False, "<excerpt>\n")):
         prompt = build_agent_system_prompt(
             learning_language="en", support_language="vi", policy=level_policy("en"), topic="t", mode="topic",
