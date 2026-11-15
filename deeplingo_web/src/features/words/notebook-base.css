@@ -39,7 +39,6 @@ textarea{resize:vertical;min-height:190px}
 .nb-toggle button{padding:2px 16px;min-height:32px;border-radius:99px;color:var(--label-3)}
 .nb-toggle button.on{background:var(--blue-strong);color:var(--on-blue);font-weight:500}
 .nb-pop-wrap{position:relative;display:inline-block}
-.nb-tag{padding:1px 8px;border-radius:99px;background:var(--accent-tint);color:var(--label-2);font-size:12px;font-weight:500}
 .nb-popover{position:absolute;z-index:30;right:0;top:calc(100% + 8px);width:280px;padding:12px;border-radius:20px;background:var(--card);box-shadow:var(--shadow-float);display:flex;flex-direction:column;gap:10px}
 .nb-popover.small{width:128px;padding:6px;gap:0;border-radius:14px}
 .nb-popover.small button{display:flex;align-items:center;gap:8px;min-height:38px;padding:0 8px;border-radius:8px}

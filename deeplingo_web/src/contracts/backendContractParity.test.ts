@@ -7,12 +7,8 @@ import { parseLibraryVideoSummary, parseLibraryVideoDetail } from "../features/l
 import { parseImportResponse } from "../features/library/libraryApi";
 import { parsePlayableVideo, parseVideoTranscriptView, parseConceptInteractionView } from "../features/video/videoModels";
 import { parseVideoWorkspace } from "../features/video/workspace/workspaceModels";
-import { parseActivityResult, parseAssessmentFeedback } from "../features/shared/activities/activityModels";
-import { parseVideoSessionNext, parseVideoSessionStart } from "../features/learningSession/learningSessionModels";
 import {
-  activityExecutions,
   apiErrorBodies,
-  assessmentFeedback,
   conceptInteraction,
   conceptInteractionFromDictionary,
   ids,
@@ -24,8 +20,6 @@ import {
   libraryImport,
   librarySummary,
   playback,
-  practiceNext,
-  practiceStart,
   transcript,
   uninitializedLanguageProfile,
   workspace,
@@ -117,79 +111,6 @@ describe("current backend contract fixtures at Web decoder boundaries", () => {
     ]) {
       expect(() => parseConceptInteractionView(broken)).toThrow(ApiError);
     }
-  });
-
-  it("accepts only current executable activity wrappers and supported payload shapes", () => {
-    for (const fixture of [
-      activityExecutions.mcq,
-      activityExecutions.cloze,
-      activityExecutions.dictation,
-    ]) {
-      expect(parseActivityResult(fixture)?.payload.kind).not.toBe("unknown");
-    }
-    expect(parseActivityResult(activityExecutions.unsupportedKnown)?.payload.kind).toBe("unknown");
-    expect(() => parseActivityResult({
-      ...activityExecutions.cloze,
-      activity: { ...activityExecutions.cloze.activity, execution: { cloze_text: undefined } },
-    })).toThrow(ApiError);
-    expect(() => parseActivityResult({
-      ...activityExecutions.dictation,
-      activity: {
-        ...activityExecutions.dictation.activity,
-        execution: {
-          ...activityExecutions.dictation.activity.execution as Record<string, unknown>,
-          audio: { kind: "source_media_window", provider: "future-provider", external_video_id: "free-form", start_ms: 100, end_ms: 2100, watch_url: null },
-        },
-      },
-    })).toThrow(ApiError);
-    expect(() => parseActivityResult({ ...activityExecutions.cloze, activity: { ...activityExecutions.cloze.activity, activity_type: "future_modality" } })).toThrow(ApiError);
-    expect(() => parseActivityResult({ ...activityExecutions.cloze, activity: { ...activityExecutions.cloze.activity, session_activity_id: undefined } })).toThrow(ApiError);
-    expect(() => parseActivityResult({ ...activityExecutions.cloze, activity: { ...activityExecutions.cloze.activity, expected_response: "not for display" } })).not.toThrow();
-  });
-
-  it("accepts the exclude_none /next shape where null reason and learning_object_id are omitted", () => {
-    const { reason: _reason, ...withoutReason } = activityExecutions.cloze;
-    const { learning_object_id: _lo, ...activityWithoutLo } = activityExecutions.cloze.activity;
-    const omitted = { ...withoutReason, activity: activityWithoutLo };
-    const parsed = parseActivityResult(omitted);
-    expect(parsed?.payload.kind).toBe("cloze");
-    expect(parsed?.learningObjectId).toBeNull();
-    const next = parseVideoSessionNext({ ...practiceNext.active, current_activity: omitted });
-    expect(next.current_activity).not.toBeNull();
-    // Present values are still validated strictly.
-    expect(() => parseActivityResult({ ...activityExecutions.cloze, reason: 7 })).toThrow(ApiError);
-    expect(() => parseActivityResult({ ...activityExecutions.cloze, activity: { ...activityExecutions.cloze.activity, learning_object_id: "not-a-uuid" } })).toThrow(ApiError);
-  });
-
-  it("decodes Practice lifecycle shapes and preserves server count/status authority", () => {
-    expect(parseVideoSessionStart(practiceStart).status).toBe("planned");
-    expect(parseVideoSessionStart({ ...practiceStart, next_session_activity_id: null, status: "completed" }).status).toBe("completed");
-    expect(() => parseVideoSessionStart({ ...practiceStart, next_session_activity_id: undefined })).toThrow(ApiError);
-    expect(() => parseVideoSessionStart({ ...practiceStart, activity_count: 0 })).toThrow(ApiError);
-
-    expect(parseVideoSessionNext(practiceNext.active).status).toBe("active");
-    expect(parseVideoSessionNext(practiceNext.completed).completed_count).toBe(2);
-    expect(parseVideoSessionNext(practiceNext.materializationFailed).status).toBe("materialization_failed");
-    expect(() => parseVideoSessionNext({ ...practiceNext.completed, completed_count: 1 })).toThrow(ApiError);
-    expect(() => parseVideoSessionNext({ ...practiceNext.active, completed_count: 2 })).toThrow(ApiError);
-    expect(() => parseVideoSessionNext({ ...practiceNext.active, status: "planned" })).toThrow(ApiError);
-    expect(() => parseVideoSessionNext({ ...practiceNext.active, activity_count: Number.MAX_SAFE_INTEGER + 1 })).toThrow(ApiError);
-    expect(() => parseVideoSessionNext({ ...practiceNext.active, completed_count: undefined })).toThrow(ApiError);
-  });
-
-  it("matches the answer result: only correct and incorrect, and nothing is inferred", () => {
-    expect(parseAssessmentFeedback(assessmentFeedback.correct)).toEqual({
-      outcome: "correct", correct: true, score: 1, feedbackText: "Correct.",
-    });
-    expect(parseAssessmentFeedback(assessmentFeedback.incorrect)).toMatchObject({ outcome: "incorrect", correct: false, score: 0 });
-    expect(() => parseAssessmentFeedback({ ...assessmentFeedback.correct, outcome: "future" })).toThrow(ApiError);
-    expect(() => parseAssessmentFeedback({ ...assessmentFeedback.correct, outcome: "partial" })).toThrow(ApiError);
-    expect(() => parseAssessmentFeedback({ ...assessmentFeedback.correct, correct: false })).toThrow(ApiError);
-    expect(() => parseAssessmentFeedback({ ...assessmentFeedback.correct, correct: undefined })).toThrow(ApiError);
-    expect(() => parseAssessmentFeedback({ ...assessmentFeedback.correct, score: undefined })).toThrow(ApiError);
-    expect(() => parseAssessmentFeedback({ ...assessmentFeedback.correct, score: Number.POSITIVE_INFINITY })).toThrow(ApiError);
-    expect(() => parseAssessmentFeedback({ ...assessmentFeedback.correct, feedback_text: undefined })).toThrow(ApiError);
-    expect(() => parseAssessmentFeedback({ ...assessmentFeedback.correct, feedback_text: " " })).toThrow(ApiError);
   });
 
 });

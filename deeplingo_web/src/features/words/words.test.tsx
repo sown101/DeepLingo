@@ -6,8 +6,6 @@ import { describe, expect, it, vi } from "vitest";
 import { ContainerProvider, type AppContainer } from "../../app/container";
 import { ApiError } from "../../lib/api/errors";
 import { LookupSheet } from "../concept/LookupSheet";
-import { parseVideoSessionNext } from "../learningSession/learningSessionModels";
-import { ids } from "../../contracts/backendV1Fixtures";
 import { MyWordsScreen } from "./MyWordsScreen";
 import { WordActions } from "./WordActions";
 import { WordsApi } from "./wordsApi";
@@ -69,21 +67,6 @@ describe("My words screen", () => {
     };
   }
   const onboarding = { loadProfile: vi.fn(async () => ({ learning_language: "en", support_language: "vi" })) };
-
-  it("a word out of Quick review says so and can be added back (M1 S7d)", async () => {
-    const api = words();
-    const learningSession = {
-      listQuickReviewSkips: vi.fn().mockResolvedValueOnce({ conceptIds: [CONCEPT], words: [{ conceptId: CONCEPT, text: "give up" }] })
-        .mockResolvedValue({ conceptIds: [], words: [] }),
-      restoreQuickReviewWord: vi.fn(async () => undefined),
-    };
-    mount(<MyWordsScreen />, { words: api, onboarding, learningSession });
-    await openSheet("give up");
-    expect(await screen.findByText("Not in Quick review")).toBeInTheDocument();
-    await userEvent.click(screen.getByRole("button", { name: "Add give up back to Quick review" }));
-    expect(learningSession.restoreQuickReviewWord).toHaveBeenCalledWith(CONCEPT);
-    await waitFor(() => expect(screen.queryByText("Not in Quick review")).not.toBeInTheDocument());
-  });
 
   it("lists saved and known words, finds one and removes it after saying the removal is complete", async () => {
     const api = words();
@@ -334,13 +317,6 @@ describe("A phrase explained in its context", () => {
   });
 });
 
-describe("The stored known check (Flutter)", () => {
-  it("rejects a non-boolean known flag from the server", () => {
-    expect(() => parseVideoSessionNext({ session_id: ids.session, status: "completed", activity_count: 1,
-                                         completed_count: 1, current_activity: null, known: "yes" })).toThrow(ApiError);
-  });
-});
-
 // The one-word practice session was removed (2026-11-05); the notebook's Learn mode asks the same questions.
 describe("Saved word examples", () => {
   it("shows a word's examples without a separate practice session", async () => {
@@ -423,7 +399,7 @@ describe("My words targets: screen", () => {
   }
 
   it("shows learning, paused and known words without waiting or a daily gate", async () => {
-    mount(<MyWordsScreen />, { words: api(), onboarding, learningSession: { listQuickReviewSkips: vi.fn(async () => ({ conceptIds: [], words: [] })) } }, "/words?level=4");
+    mount(<MyWordsScreen />, { words: api(), onboarding }, "/words?level=4");
     await screen.findByText("rely on");
     expect(screen.queryByText(/new words started|Today:|priority/i)).not.toBeInTheDocument();
     expect(screen.queryByRole("tab", { name: /Waiting/ })).not.toBeInTheDocument();
@@ -442,7 +418,7 @@ describe("My words targets: screen", () => {
 
   it("resumes paused words, pauses learning words, and offers no status action for known words", async () => {
     const words = api();
-    mount(<MyWordsScreen />, { words, onboarding, learningSession: { listQuickReviewSkips: vi.fn(async () => ({ conceptIds: [], words: [] })) } }, "/words?level=4");
+    mount(<MyWordsScreen />, { words, onboarding }, "/words?level=4");
     await openSheet("look up");
     await userEvent.click(await screen.findByRole("button", { name: "Resume review" }));
     expect(words.setStatus).toHaveBeenCalledWith("w3", "active");
@@ -461,7 +437,7 @@ describe("My words targets: screen", () => {
 
   it("keeps level settings out of My words even when the learner has not declared one", async () => {
     const profile = { ...onboarding, loadProfile: vi.fn(async () => ({ learning_language: "en", support_language: "vi", is_complete: true, declared_level: null })) };
-    mount(<MyWordsScreen />, { words: api(), onboarding: profile, learningSession: { listQuickReviewSkips: vi.fn(async () => ({ conceptIds: [], words: [] })) } }, "/words?level=4");
+    mount(<MyWordsScreen />, { words: api(), onboarding: profile }, "/words?level=4");
     await screen.findByText("give up");
     expect(screen.queryByRole("link", { name: "Set your level in Profile" })).not.toBeInTheDocument();
     expect(screen.queryByLabelText("My level")).not.toBeInTheDocument();
@@ -475,7 +451,7 @@ describe("My words targets: screen", () => {
       senses: [{ senseId: "s9", text: "Found everywhere.", partOfSpeech: "adj", reading: null, example: null, meaning: null }],
     }]);
     words.save.mockRejectedValueOnce(aboveLevelError()).mockResolvedValueOnce(word({ text: "ubiquitous" }));
-    mount(<MyWordsScreen />, { words, onboarding, learningSession: { listQuickReviewSkips: vi.fn(async () => ({ conceptIds: [], words: [] })) } }, "/words?level=4");
+    mount(<MyWordsScreen />, { words, onboarding }, "/words?level=4");
     await userEvent.click(await screen.findByRole("button", { name: "Add word" }));
     await userEvent.type(await screen.findByLabelText("Add a word"), "ubiquitous");
     await userEvent.click(screen.getByRole("button", { name: "Search" }));

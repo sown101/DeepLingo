@@ -16,10 +16,9 @@ type Tab = "vocabulary" | "characters" | "examples" | "compounds";
 const STATUS_LABEL: Record<WordStatus, string> = { active: "Learning", backlog: "Learning", suspended: "Paused", known: "Known" };
 
 // One word in full. Read-only reference data comes from the server; every section without data is left out.
-export function WordSheet({ word, inNotebook, skipped, image, playing, audioFailed, onPlay, onImage, onChanged, onPronounce, onNote, onRemove, onClose }: {
+export function WordSheet({ word, inNotebook, image, playing, audioFailed, onPlay, onImage, onChanged, onPronounce, onNote, onRemove, onClose }: {
   word: NotebookWord;
   inNotebook: boolean;
-  skipped: boolean;
   image: WordImage | null | undefined;
   playing: boolean;
   audioFailed: boolean;
@@ -32,7 +31,7 @@ export function WordSheet({ word, inNotebook, skipped, image, playing, audioFail
   onClose: () => void;
 }) {
   const t = useT();
-  const { notebook, words, learningSession } = useContainer();
+  const { notebook, words } = useContainer();
   const queryClient = useQueryClient();
   const id = word.conceptId;
   const zh = word.languageCode.startsWith("zh");
@@ -58,10 +57,6 @@ export function WordSheet({ word, inNotebook, skipped, image, playing, audioFail
   const favorite = useMutation({
     mutationFn: () => notebook.setPersonal(id, { favorite: !word.favorite }),
     onSuccess: onChanged,
-  });
-  const restore = useMutation({
-    mutationFn: () => learningSession.restoreQuickReviewWord(id),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["quick-review-skips"] }),
   });
 
   const data = details.data;
@@ -121,11 +116,6 @@ export function WordSheet({ word, inNotebook, skipped, image, playing, audioFail
               {word.aboveLevel ? <span className="nbp-tag"><T>Above your level</T></span> : null}
               {word.nextReviewAt ? <span className="nbp-tag"><T date={new Date(word.nextReviewAt).toLocaleDateString()}>{"Next review {date}"}</T></span> : null}
             </div>
-            {skipped ? <div className="nb-row-between">
-              <span className="small muted"><T>Not in Quick review</T></span>
-              <button type="button" className="nb-chip-btn" disabled={restore.isPending} aria-label={t("Add {word} back to Quick review", { word: word.text })} onClick={() => restore.mutate()}><T>Add back</T></button>
-            </div> : null}
-            {restore.isError ? <p className="error small" role="alert"><T>That word could not be added back. Please try again.</T></p> : null}
             {word.saved ? <LatestPronunciation conceptId={id} /> : null}
           </section>
           <section className="nbp-block">

@@ -27,7 +27,6 @@ describe("words imported from a named list", () => {
         images: async () => [],
       },
       onboarding: { loadProfile: async () => ({ learning_language: "en", support_language: "vi" }) },
-      learningSession: { listQuickReviewSkips: async () => ({ conceptIds: [], words: [] }) },
     } as unknown as AppContainer;
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     render(
