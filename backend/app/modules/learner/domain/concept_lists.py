@@ -32,7 +32,6 @@ class SavedWord(BaseModel):
     concept_id: UUID
     note: str | None = None
     favorite: bool = False
-    self_usage: str | None = None
     save_source: SaveSource | None = None
     created_at: datetime | None = None
     # L1a: the same row is the learner's target (status, priority, level, ladder rung).

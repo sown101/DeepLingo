@@ -421,7 +421,8 @@ class VoiceChannel:
             offer_tasks=self.tasks is not None and ticket.entry == CompanionEntry.HOME and not session.transient
             and session.mode != "open",
             learner_context=session.context.render() if session.context else "",
-            grammar_points=grammar_points_block(session.lesson_menu or None))
+            grammar_points=grammar_points_block(session.lesson_menu or None),
+            declared_level=session.context.declared_level if session.context else None)
         instruction += roleplay_instruction(ticket.scenario_id, ticket.swap_roles)
         try:
             connection = await self.voice.open(language_code=ticket.language_code, instruction=instruction,

@@ -412,14 +412,15 @@ export function RealtimeScreen({ watching, fullPage = false, topicPicker = false
       ) : null}
 
       {shownLines.length > 0 ? (
-        <section className="stack" aria-label={t("Transcript")} aria-live="polite">
+        <section className="stack agent-transcript" aria-label={t("Transcript")} aria-live="polite">
           {shownLines.map((line, index) => {
             const turn = line.role === "learner" ? shownLines.slice(0, index + 1).filter(item => item.role === "learner").length : 0;
             const score = pronunciation.find(item => item.turn === turn);
-            return <p key={index} className={line.role === "learner" ? "" : "muted"}>
-              <strong>{line.role === "learner" ? <T>You</T> : <T>Companion</T>}:</strong> {line.text.trim()}
+            return <div key={index} className={`agent-line agent-line--${line.role === "learner" ? "me" : "tata"}`}>
+              <span className="agent-line__who">{line.role === "learner" ? <T>You</T> : "Tata"}</span>
+              <p className="agent-bubble">{line.text.trim()}</p>
               {score ? <PronunciationNote score={score} /> : null}
-            </p>;
+            </div>;
           })}
         </section>
       ) : null}

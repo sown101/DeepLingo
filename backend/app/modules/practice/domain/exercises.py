@@ -21,8 +21,9 @@ ExerciseType = Literal["flashcard", "choice", "listening", "cloze", "pronunciati
 EXERCISE_TYPES: tuple[str, ...] = ExerciseType.__args__
 # Practice only (owner decision 2026-11-14): graded and logged, but they never move the FSRS schedule.
 UNSCHEDULED_TYPES = frozenset({"pronunciation", "writing"})
-# What a session of mixed exercises cycles through; pronunciation needs a microphone, so it is chosen on purpose.
-MIXED_ORDER: tuple[str, ...] = ("choice", "listening", "cloze", "writing", "flashcard")
+# What a session of mixed exercises cycles through; pronunciation needs a microphone and writing needs Han
+# characters, so both are chosen on purpose.
+MIXED_ORDER: tuple[str, ...] = ("choice", "listening", "cloze", "flashcard")
 FALLBACK: tuple[str, ...] = ("choice", "flashcard")
 LISTENING_OPTIONS = 4
 MIN_ORDER_PARTS = 3
@@ -80,18 +81,15 @@ def base_language(code: str) -> str:
     return code.split("-")[0].casefold()
 
 
-def fold(text: str, *, ignore_accents: bool = False) -> str:
-    """NFKC, case, spacing and closing punctuation do not count; marks count unless the learner turned them off."""
+def fold(text: str) -> str:
+    """NFKC, case, spacing and closing punctuation do not count; marks count."""
     value = unicodedata.normalize("NFKC", text or "").casefold().strip()
-    if ignore_accents:
-        value = "".join(char for char in unicodedata.normalize("NFD", value) if not unicodedata.combining(char))
-        value = value.replace("đ", "d")
     value = " ".join(value.split())
     return re.sub(r"[\s.!?。！？]+$", "", value)
 
 
-def _fold_written(text: str, language_code: str, *, ignore_accents: bool = False) -> str:
-    value = fold(text, ignore_accents=ignore_accents)
+def _fold_written(text: str, language_code: str) -> str:
+    value = fold(text)
     if base_language(language_code) in STROKE_LANGUAGES:
         value = value.replace(" ", "")  # spaces between Han characters carry nothing
     return value
@@ -177,17 +175,15 @@ def pronunciation(card: WordCard) -> Exercise:
 
 
 def writing(card: WordCard) -> Exercise:
-    """Han characters are written stroke by stroke over the character (hanzi-writer); any other script is written
-    from memory after hearing the word, with the meaning as the cue."""
-    if base_language(card.language_code) in STROKE_LANGUAGES:
-        characters = [char for char in card.text if unicodedata.name(char, "").startswith(("CJK UNIFIED", "CJK COMPAT"))]
-        if not characters or len(characters) != len(card.text.replace(" ", "")):
-            raise ExerciseUnavailable("not_han_characters")
-        return Exercise("writing", {"script": "strokes", "characters": card.text.replace(" ", ""),
-                                    "reading": card.reading, "meaning": card.meaning})
-    if not card.meaning:
-        raise ExerciseUnavailable("no_meaning")
-    return Exercise("writing", {"script": "letters", "length": len(card.text), "meaning": card.meaning})
+    """Han characters are written stroke by stroke over the character (hanzi-writer). Latin-script words have no
+    writing practice (owner decision 2026-11-15)."""
+    if base_language(card.language_code) not in STROKE_LANGUAGES:
+        raise ExerciseUnavailable("not_han_characters")
+    characters = [char for char in card.text if unicodedata.name(char, "").startswith(("CJK UNIFIED", "CJK COMPAT"))]
+    if not characters or len(characters) != len(card.text.replace(" ", "")):
+        raise ExerciseUnavailable("not_han_characters")
+    return Exercise("writing", {"script": "strokes", "characters": card.text.replace(" ", ""),
+                                "reading": card.reading, "meaning": card.meaning})
 
 
 def match(card: WordCard) -> Exercise:
@@ -293,12 +289,13 @@ def grade_cloze(card: WordCard, answer: dict[str, Any]) -> Graded:
 
 
 def grade_writing(card: WordCard, answer: dict[str, Any]) -> Graded:
+    if base_language(card.language_code) not in STROKE_LANGUAGES:
+        raise ExerciseUnavailable("not_han_characters")
     text = answer.get("text")
-    ignore = bool(answer.get("ignore_accents"))
-    forms = {_fold_written(form, card.language_code, ignore_accents=ignore) for form in (card.text, *card.other_forms)}
-    correct = isinstance(text, str) and _fold_written(text, card.language_code, ignore_accents=ignore) in forms
+    forms = {_fold_written(form, card.language_code) for form in (card.text, *card.other_forms)}
+    correct = isinstance(text, str) and _fold_written(text, card.language_code) in forms
     mistakes = answer.get("mistakes")
-    detail: dict[str, Any] = {"ignore_accents": ignore}
+    detail: dict[str, Any] = {}
     if isinstance(mistakes, int) and not isinstance(mistakes, bool) and mistakes >= 0:
         detail["mistakes"] = min(mistakes, 999)
     return _graded(correct, card.text, **detail)

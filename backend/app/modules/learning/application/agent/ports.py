@@ -153,6 +153,10 @@ class AgentFacts(Protocol):
         """Counts and closed codes only (declared level, words by usage rung, signals); empty when unknown."""
         ...
 
+    def declared_level(self, user_id: UUID, language_code: str) -> str | None:
+        """The level the learner declared for this language (CEFR or HSK label), or None."""
+        ...
+
     def recent_activity(self, user_id: UUID, language_code: str, *, kind: str | None, since: datetime | None,
                         limit: int) -> list[dict]:
         """Newest first: {kind, outcome, score, item, when, source}; `item` names a word or grammar point."""

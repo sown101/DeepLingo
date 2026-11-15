@@ -2,7 +2,6 @@ import type { ApiClient } from "../../lib/api/apiClient";
 import { parseMyWord, type MyWord } from "./wordsModels";
 import { parseImportReport, type ImportReport } from "./listsModels";
 
-export type SelfUsage = "not_yet" | "with_help" | "on_my_own";
 export type MemoryRating = "not_yet" | "unsure" | "remembered";
 
 export interface WordSet { key: string; languageCode: string; name: string; wordCount: number }
@@ -20,7 +19,7 @@ export interface WordImage {
   creator: string | null; license: string | null; sourceUrl: string | null;
 }
 export interface WordPronunciation { text: string; band: string; pronunciation: number; accuracy: number; fluency: number }
-export interface PersonalChange { note?: string | null; favorite?: boolean; self_usage?: SelfUsage | null }
+export interface PersonalChange { note?: string | null; favorite?: boolean }
 
 type Raw = Record<string, any>;
 

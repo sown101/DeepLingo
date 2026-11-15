@@ -88,8 +88,8 @@ def parse_server_message(message: dict) -> list[RealtimeEvent]:
 
 
 # Every turn is billed for the whole context window, so old audio is evicted: about two minutes of talk stay.
-CONTEXT_TRIGGER_TOKENS = 6000
-CONTEXT_TARGET_TOKENS = 3000
+CONTEXT_TRIGGER_TOKENS = 20000
+CONTEXT_TARGET_TOKENS = 12000
 
 
 class GeminiLiveConnection:

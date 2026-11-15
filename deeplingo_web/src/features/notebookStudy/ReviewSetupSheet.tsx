@@ -3,7 +3,7 @@ import { useNavigate } from "react-router-dom";
 import { Icon } from "../../design/notebookIcons";
 import { T, useT } from "../../i18n/i18n";
 import { StudyDialog, StudySwitch } from "./StudyParts";
-import { MAX_REVIEW_WORDS, reviewHref, scopeHref, type ReviewType, type StudyDisplay } from "./studySession";
+import { MAX_REVIEW_WORDS, isHanWord, reviewHref, scopeHref, type ReviewType, type StudyDisplay } from "./studySession";
 import type { NotebookScope, StudyWord } from "./studyTypes";
 
 const SCHEDULE_TYPES: { key: ReviewType; title: string }[] = [
@@ -11,10 +11,8 @@ const SCHEDULE_TYPES: { key: ReviewType; title: string }[] = [
   { key: "match", title: "Match pairs" },
   { key: "order", title: "Order the sentence" },
 ];
-const PRACTICE_TYPES: { key: ReviewType; title: string }[] = [
-  { key: "speak", title: "Pronunciation" },
-  { key: "write", title: "Write the word" },
-];
+const SPEAK_TYPE: { key: ReviewType; title: string } = { key: "speak", title: "Pronunciation" };
+const WRITE_TYPE: { key: ReviewType; title: string } = { key: "write", title: "Write the word" };
 const DEFAULT_PICKED = 5;
 
 // The notebook's Review: the words, how questions show, and which question types to mix. The server
@@ -42,7 +40,9 @@ export function ReviewSetupSheet({ scope, words, preselected, onClose }: { scope
 
   const chosen = words.filter((word) => picked.has(word.conceptId));
   const language = chosen[0]?.languageCode ?? words[0]?.languageCode ?? "";
-  const ordered = [...SCHEDULE_TYPES, ...PRACTICE_TYPES].map((type) => type.key).filter((key) => types.has(key));
+  // Writing is for Chinese and Japanese characters only: the switch shows when the notebook has such words.
+  const practiceTypes = words.some(isHanWord) ? [SPEAK_TYPE, WRITE_TYPE] : [SPEAK_TYPE];
+  const ordered = [...SCHEDULE_TYPES, ...practiceTypes].map((type) => type.key).filter((key) => types.has(key));
 
   return (
     <StudyDialog label={t("Review settings")} className="sheet" onClose={onClose}>
@@ -70,7 +70,7 @@ export function ReviewSetupSheet({ scope, words, preselected, onClose }: { scope
       <h3 className="st-group"><T>Counts toward your schedule</T></h3>
       {SCHEDULE_TYPES.map(typeSwitch)}
       <h3 className="st-group"><T>Practice only</T></h3>
-      {PRACTICE_TYPES.map(typeSwitch)}
+      {practiceTypes.map(typeSwitch)}
       {chosen.length > MAX_REVIEW_WORDS ? <p className="st-note"><T n={MAX_REVIEW_WORDS}>{"A review takes the first {n} chosen words."}</T></p> : null}
       <button type="button" className="nb-btn main wide" disabled={chosen.length === 0 || types.size === 0 || !language}
         onClick={() => navigate(reviewHref(language, chosen.map((word) => word.conceptId), ordered, display, scopeHref(scope)))}><T>Start</T></button>

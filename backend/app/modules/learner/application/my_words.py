@@ -93,7 +93,8 @@ class MyWordView(BaseModel):
     traditional: str | None = None
     note: str | None = None
     favorite: bool = False
-    self_usage: Literal["not_yet", "with_help", "on_my_own"] | None = None
+    # Flutter shape only: the "can use" self-rating was removed (owner decision 2026-11-15); always null.
+    self_usage: None = None
 
 
 class MyWordsView(BaseModel):
@@ -271,7 +272,7 @@ class MyWordsService:
         return found
 
     def set_personal(self, user: CurrentUser, concept_id: UUID, fields: dict) -> MyWordView:
-        """The learner's own note, favourite and view of use. None of them changes the schedule or the rung."""
+        """The learner's own note and favourite. None of them changes the schedule or the rung."""
         row = self.saved.update_personal(user.id, concept_id=concept_id, fields=fields)
         if row is None:
             raise MyWordsError("Word not found.", status_code=404, code="word_not_found")
@@ -315,6 +316,5 @@ class MyWordsService:
                                                           declared.get(concept.language_code))),
                 reading=readings.get(concept_id, (None, None))[0], traditional=readings.get(concept_id, (None, None))[1],
                 note=entry.note if entry else None, favorite=entry.favorite if entry else False,
-                self_usage=entry.self_usage if entry else None,
             ))
         return views

@@ -133,7 +133,7 @@ describe("My words screen", () => {
     expect(screen.getByText("rely on")).toBeInTheDocument();
     expect(screen.queryByText("look up")).not.toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Flashcards" })).toHaveAttribute("href", "/notebook/level-4/flashcards");
-    expect(screen.getByRole("link", { name: "Writing" })).toHaveAttribute("href", "/notebook/level-4/writing");
+    expect(screen.queryByRole("link", { name: "Writing" })).not.toBeInTheDocument();
   });
 
   it("goes back to the shelf without a level: the All words page was removed", async () => {

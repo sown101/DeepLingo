@@ -87,7 +87,8 @@ class ListWordView(BaseModel):
     traditional: str | None = None
     note: str | None = None
     favorite: bool = False
-    self_usage: str | None = None
+    # Flutter shape only: the "can use" self-rating was removed (owner decision 2026-11-15); always null.
+    self_usage: None = None
 
 
 class ListSummaryView(BaseModel):
@@ -185,7 +186,7 @@ class WordListService:
                 above_level=is_above_level(concept.language_code, row.get("level_label"), declared),
                 reading=readings.get(concept.canonical_text, (None, None))[0],
                 traditional=readings.get(concept.canonical_text, (None, None))[1],
-                note=row.get("note"), favorite=bool(row.get("favorite")), self_usage=row.get("self_usage")))
+                note=row.get("note"), favorite=bool(row.get("favorite"))))
         waiting = [self._waiting(row) for row in self.rows.list(group_id)]
         summary = self._summary(group, words=len(words), waiting=len(waiting))
         return ListDetailView(**summary.model_dump(), words=words, waiting=waiting)

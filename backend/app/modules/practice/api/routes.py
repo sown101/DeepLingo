@@ -78,7 +78,6 @@ class AnswerInput(BaseModel):
     text: str | None = Field(default=None, max_length=300)
     rating: Literal["again", "hard", "good", "easy"] | None = None
     mistakes: int | None = Field(default=None, ge=0, le=999)
-    ignore_accents: bool = False
 
 
 class ReviewAnswerRequest(BaseModel):

@@ -552,3 +552,24 @@ def test_without_a_profile_brief_the_prompt_has_no_profile_section():
     service = make_service()
     service.start(USER, CompanionEntry.VIDEO, ITEM_ID)
     assert "LEARNER PROFILE" not in service.model.prompts[0]
+
+
+def test_the_reply_policy_follows_the_declared_level_and_defaults_to_beginner():
+    from app.modules.learning.domain.companion import level_policy, reply_within_policy
+
+    assert level_policy("en").band == "A1" and level_policy("zh").band == "HSK1"
+    assert level_policy("en", "B1").band == "B1" and level_policy("en", "B1+").band == "B1"
+    assert level_policy("en", "C1").band == "B2" and level_policy("en", "bogus").band == "A1"
+    assert level_policy("zh", "HSK3").band == "HSK3" and level_policy("zh", "HSK6").band == "HSK4"
+    long_reply = " ".join(["word"] * 25)
+    assert not reply_within_policy(long_reply, "en") and reply_within_policy(long_reply, "en", "B1")
+
+
+def test_the_voice_instruction_uses_the_declared_level_and_only_the_learning_language():
+    from app.modules.learning.application.agent.prompts import build_voice_instruction
+
+    declared = build_voice_instruction(mode="open", learning_language="en", topic="", items=[], excerpt=None,
+                                       declared_level="B1")
+    unknown = build_voice_instruction(mode="open", learning_language="en", topic="", items=[], excerpt=None)
+    assert "declared level B1 in English" in declared and "Speak only English" in declared
+    assert "level is not known" in unknown and "declared level" not in unknown

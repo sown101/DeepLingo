@@ -9,8 +9,8 @@ const API = "/api/v1/v3";
 const SCENARIOS = [
   {
     language: "en",
-    link: "choice%2Cmatch%2Corder%2Cwrite",
-    types: "choice,listening,match,order,writing",
+    link: "choice%2Cmatch%2Corder",
+    types: "choice,listening,match,order",
     cards: [
       { concept_id: "c-1", text: "leave", reading: null, is_new: false, due_at: "2026-11-01T00:00:00Z",
         exercise: { type: "choice", prompt: { text: "leave", reading: null, sentence: "I have to leave now.", options: ["rời đi", "cái bàn", "dòng sông"] } } },
@@ -22,36 +22,36 @@ const SCENARIOS = [
         exercise: { type: "match", prompt: { text: "garden", reading: null, meaning: "khu vườn" } } },
       { concept_id: "c-5", text: "book", reading: null, is_new: true, due_at: null,
         exercise: { type: "order", prompt: { kind: "sentence", parts: ["book", "is", "The", "here"], meaning: "quyển sách" } } },
-      { concept_id: "c-6", text: "door", reading: null, is_new: true, due_at: null,
-        exercise: { type: "writing", prompt: { script: "letters", length: 4, meaning: "cái cửa" } } },
     ],
     steps: [
       { kind: "click", parts: ["rời đi"] },
       { kind: "click", parts: ["table"] },
       { kind: "match", parts: ["river", "dòng sông", "garden", "khu vườn"] },
       { kind: "order", parts: ["The", "book", "is", "here"] },
-      { kind: "type", parts: ["door"] },
     ],
     answers: [
       ["c-1", "choice", { option: "rời đi" }], ["c-2", "listening", { option: "table" }], ["c-3", "match", { option: "dòng sông" }],
-      ["c-4", "match", { option: "khu vườn" }], ["c-5", "order", { text: "The book is here" }], ["c-6", "writing", { text: "door" }],
+      ["c-4", "match", { option: "khu vườn" }], ["c-5", "order", { text: "The book is here" }],
     ],
   },
   {
     language: "zh",
-    link: "choice%2Corder",
-    types: "choice,listening,order",
+    link: "choice%2Corder%2Cwrite",
+    types: "choice,listening,order,writing",
     cards: [
       { concept_id: "z-1", text: "你好", reading: "nǐ hǎo", is_new: false, due_at: "2026-11-01T00:00:00Z",
         exercise: { type: "choice", prompt: { text: "你好", reading: "nǐ hǎo", sentence: null, options: ["xin chào", "cảm ơn", "tạm biệt"] } } },
       { concept_id: "z-2", text: "学习", reading: "xué xí", is_new: true, due_at: null,
         exercise: { type: "order", prompt: { kind: "characters", parts: ["习", "学"], meaning: "học tập" } } },
+      { concept_id: "z-3", text: "老师", reading: "lǎo shī", is_new: true, due_at: null,
+        exercise: { type: "writing", prompt: { script: "strokes", characters: "老师", reading: "lǎo shī", meaning: "giáo viên" } } },
     ],
     steps: [
       { kind: "click", parts: ["xin chào"] },
       { kind: "order", parts: ["学", "习"] },
+      { kind: "type", parts: ["老师"] },
     ],
-    answers: [["z-1", "choice", { option: "xin chào" }], ["z-2", "order", { text: "学习" }]],
+    answers: [["z-1", "choice", { option: "xin chào" }], ["z-2", "order", { text: "学习" }], ["z-3", "writing", { text: "老师" }]],
   },
 ] as const;
 

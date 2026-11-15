@@ -33,9 +33,8 @@ describe("review models", () => {
       { type: "order", prompt: { kind: "sentence", parts: ["now", "I", "leave"], meaning: "rời đi" } },
       { type: "pronunciation", prompt: { text: "garden", reading: null, meaning: "khu vườn" } },
       { type: "writing", prompt: { script: "strokes", characters: "你好", reading: "nǐ hǎo", meaning: null } },
-      { type: "writing", prompt: { script: "letters", length: 4, meaning: "quyển sách" } },
     ];
-    expect(types.map((raw) => parseExercise(raw).type)).toEqual(["choice", "listening", "match", "order", "pronunciation", "writing", "writing"]);
+    expect(types.map((raw) => parseExercise(raw).type)).toEqual(["choice", "listening", "match", "order", "pronunciation", "writing"]);
     expect(() => parseExercise({ type: "order", prompt: { kind: "sentence", parts: ["one"] } })).toThrow();
     expect(() => parseExercise({ type: "cloze", prompt: { sentence: "x ____" } })).toThrow();
     expect(() => parseDue({ language_code: "en", due_count: 0, new_count: 0, cards: [{ concept_id: "c1" }] })).toThrow();

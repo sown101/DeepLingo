@@ -44,8 +44,27 @@ BEGINNER = LevelPolicy(band="A1", reply_units_guidance=12, reply_units_max=18)
 BEGINNER_ZH = LevelPolicy(band="HSK1", reply_units_guidance=20, reply_units_max=30)
 
 
-def level_policy(language_code: str) -> LevelPolicy:
-    return BEGINNER_ZH if primary_language(language_code) == "zh" else BEGINNER
+# The learner's declared level (levels.py) sets how long and how hard a reply may be; no declared level means
+# the beginner policy. HSK and CEFR are never converted into each other.
+_CEFR_POLICIES = {
+    "A2": LevelPolicy(band="A2", reply_units_guidance=16, reply_units_max=24),
+    "B1": LevelPolicy(band="B1", reply_units_guidance=20, reply_units_max=30),
+    "B2": LevelPolicy(band="B2", reply_units_guidance=26, reply_units_max=38),
+}
+_CEFR_POLICIES.update({"C1": _CEFR_POLICIES["B2"], "C2": _CEFR_POLICIES["B2"]})
+_HSK_POLICIES = {
+    2: LevelPolicy(band="HSK2", reply_units_guidance=24, reply_units_max=36),
+    3: LevelPolicy(band="HSK3", reply_units_guidance=28, reply_units_max=42),
+    4: LevelPolicy(band="HSK4", reply_units_guidance=34, reply_units_max=50),
+}
+
+
+def level_policy(language_code: str, declared_level: str | None = None) -> LevelPolicy:
+    label = (declared_level or "").strip().upper().replace(" ", "")
+    if primary_language(language_code) == "zh":
+        number = int(label[3:]) if label.startswith("HSK") and label[3:].isdigit() else 0
+        return _HSK_POLICIES.get(min(number, 4)) or BEGINNER_ZH
+    return _CEFR_POLICIES.get(label[:2]) or BEGINNER
 
 
 @dataclass(frozen=True)
@@ -131,9 +150,10 @@ def render_region_excerpt(region: StudyRegionContext) -> tuple[str, tuple[Region
     return "\n".join(parts), tuple(kept)
 
 
-def reply_within_policy(reply: str, language_code: str) -> bool:
+def reply_within_policy(reply: str, language_code: str, declared_level: str | None = None) -> bool:
     text = " ".join(reply.split())
-    return bool(text) and spoken_unit_count(text, language_code) <= level_policy(language_code).reply_units_max
+    return bool(text) and spoken_unit_count(text, language_code) <= level_policy(
+        language_code, declared_level).reply_units_max
 
 
 # The companion may look up one word per turn. The word must be the learner's own

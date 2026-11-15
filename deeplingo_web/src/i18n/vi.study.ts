@@ -39,11 +39,7 @@ export const VI_STUDY: Record<string, string> = {
   "Flashcard": "Flashcard",
   "Unsure": "Không chắc",
   "Remembered": "Đã thuộc",
-  "With a hint": "Cần gợi ý",
-  "On my own": "Tự dùng được",
   "Memory": "Ghi nhớ",
-  "Can use": "Dùng được",
-  "Can use: {level}": "Dùng được: {level}",
   "Not yet {n}": "Chưa thuộc {n}",
   "Unsure {n}": "Không chắc {n}",
   "Remembered {n}": "Đã thuộc {n}",
@@ -73,7 +69,8 @@ export const VI_STUDY: Record<string, string> = {
   "Show stroke order": "Xem thứ tự nét",
   "Erase": "Xóa nét",
   "Show template": "Hiện chữ mẫu",
-  "Find a word": "Tìm từ",
+  "Find a character": "Tìm chữ",
+  "This notebook has no Chinese or Japanese characters to write.": "Sổ tay này chưa có chữ Hán để luyện viết.",
 
   // Practice
   "Review": "Ôn tập",

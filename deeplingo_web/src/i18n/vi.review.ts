@@ -8,7 +8,6 @@ export const VI_REVIEW: Record<string, string> = {
   "Choose the meaning": "Chọn nghĩa",
   "Listen and choose the word": "Nghe và chọn từ",
   "I don't know": "Tôi không nhớ",
-  "Ignore accents": "Bỏ qua dấu",
   "Again": "Quên rồi",
   "Easy": "Dễ",
   // Decks on the shelf

@@ -28,7 +28,6 @@ export interface ListWord {
   traditional: string | null;
   note: string | null;
   favorite: boolean;
-  selfUsage: "not_yet" | "with_help" | "on_my_own" | null;
 }
 
 export interface MeaningCandidate {
@@ -111,12 +110,12 @@ function parseListWord(raw: unknown): ListWord {
   const word = parseMyWord({
     concept_id: r.concept_id, language_code: "-", text: r.text, kind: "-", gloss: r.gloss, list: "saved",
     saved: true, status: r.status, rung: r.rung, level_label: r.level_label, above_level: r.above_level,
-    reading: r.reading, traditional: r.traditional, note: r.note, favorite: r.favorite, self_usage: r.self_usage,
+    reading: r.reading, traditional: r.traditional, note: r.note, favorite: r.favorite,
   });
   return {
     conceptId: word.conceptId, text: word.text, gloss: word.gloss, status: word.status, rung: word.rung,
     levelLabel: word.levelLabel, aboveLevel: word.aboveLevel, reading: word.reading, traditional: word.traditional,
-    note: word.note, favorite: word.favorite, selfUsage: word.selfUsage,
+    note: word.note, favorite: word.favorite,
   };
 }
 
