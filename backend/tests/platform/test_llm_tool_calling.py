@@ -102,3 +102,27 @@ def test_structured_generation_still_works_next_to_tool_calling():
     provider = provider_with(FakeCompletions())
     provider.client.beta.chat.completions = Parsed()
     assert provider.generate_structured("p", Answer).word == "ok"
+
+
+SIGNATURE = {"extra_content": {"google": {"thought_signature": "sig-abc"}}}
+
+
+def test_a_tool_call_keeps_the_provider_thought_signature_from_the_reply():
+    """Gemini 3 returns a thought signature with each function call and rejects the next turn without it (HTTP 400)."""
+    call = SimpleNamespace(id="call_1", function=SimpleNamespace(name="show_hint", arguments="{}"), model_extra=SIGNATURE)
+    provider = provider_with(FakeCompletions(message=SimpleNamespace(content=None, refusal=None, tool_calls=[call])))
+    reply = provider.generate_with_tools([{"role": "user", "content": "hi"}], TOOLS)
+    assert reply.tool_calls[0].provider_data == SIGNATURE
+
+
+def test_the_signature_is_sent_back_on_the_assistant_tool_call_of_the_next_turn():
+    completions = FakeCompletions(message=message(content="Try again."))
+    provider = provider_with(completions)
+    history = [{"role": "user", "content": "hi"},
+               {"role": "assistant", "content": None, "tool_calls": [
+                   {"id": "call_1", "name": "show_hint", "arguments": {}, "provider_data": SIGNATURE}]},
+               {"role": "tool", "tool_call_id": "call_1", "content": "{}"}]
+    provider.generate_with_tools(history, TOOLS)
+    sent = completions.calls[0]["messages"][1]["tool_calls"][0]
+    assert sent["extra_content"] == SIGNATURE["extra_content"]
+    assert sent["id"] == "call_1" and sent["function"]["name"] == "show_hint"

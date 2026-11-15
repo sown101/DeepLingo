@@ -214,7 +214,8 @@ class OpenAICompatibleLLMProvider:
             if getattr(message, "refusal", None):
                 raise LLMProviderError("Provider refused the request", category=LLMProviderFailureCategory.REFUSAL)
             calls = tuple(ToolCall(id=call.id, name=call.function.name,
-                                   arguments=_json_object(call.function.arguments))
+                                   arguments=_json_object(call.function.arguments),
+                                   provider_data=dict(getattr(call, "model_extra", None) or {}))
                           for call in (getattr(message, "tool_calls", None) or []))
             text = (getattr(message, "content", None) or "").strip() or None
             if not calls and text is None:
@@ -364,7 +365,8 @@ def _wire_message(message: dict) -> dict:
         return message
     return {"role": "assistant", "content": message.get("content"), "tool_calls": [{
         "id": call["id"], "type": "function",
-        "function": {"name": call["name"], "arguments": json.dumps(call["arguments"], ensure_ascii=False)}}
+        "function": {"name": call["name"], "arguments": json.dumps(call["arguments"], ensure_ascii=False)},
+        **(call.get("provider_data") or {})}
         for call in calls]}
 
 

@@ -96,7 +96,8 @@ class AgentLoop:
             if reply.tool_calls and offered:
                 start = len(conversation)
                 conversation.append({"role": "assistant", "content": reply.text, "tool_calls": [
-                    {"id": call.id, "name": call.name, "arguments": call.arguments} for call in reply.tool_calls]})
+                    {"id": call.id, "name": call.name, "arguments": call.arguments,
+                     "provider_data": call.provider_data} for call in reply.tool_calls]})
                 for call in reply.tool_calls:
                     calls += 1
                     if call.name not in allowed or calls > MAX_TOOL_CALLS:

@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 from collections.abc import Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from enum import Enum
 from typing import Protocol, TypeVar
 
@@ -66,6 +66,8 @@ class ToolCall:
     id: str
     name: str
     arguments: dict  # {} when the model sent arguments that are not a JSON object
+    # Provider fields returned with the call (Gemini 3's thought signature), sent back unchanged on the next turn.
+    provider_data: dict = field(default_factory=dict)
 
 
 @dataclass(frozen=True)
