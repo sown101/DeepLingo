@@ -25,7 +25,8 @@ import { OFFER_PATHS, type OfferKind,
   type TurnPronunciation,
   speechOnly,
 } from "./realtimeClient";
-import { HintCard, OpeningChoices, PronunciationNote } from "./AgentLiveParts";
+import { ActionCard, GrammarCard, HintCard, OpeningChoices, OptionsCard, PronunciationNote } from "./AgentLiveParts";
+import type { AgentAction } from "./companionModels";
 import { T, useT, tr } from "../../i18n/i18n";
 import { Mascot } from "../../design/Mascot";
 import { AgentVoiceStage, type AgentVoicePhase } from "./AgentVoiceStage";
@@ -45,7 +46,8 @@ type Card =
   | { kind: "correction"; correction: RealtimeCorrection }
   | { kind: "lookup"; lookup: RealtimeLookup }
   | { kind: "study_request"; request: StudyRequestNotice }
-  | { kind: "save_word"; offer: SaveWordOffer };
+  | { kind: "save_word"; offer: SaveWordOffer }
+  | { kind: "action"; card: AgentAction };
 
 const OFFER_LABEL: Record<OfferKind, string> = { review: "Review", grammar: "Grammar", notebook: "Notebook" };
 
@@ -252,6 +254,9 @@ export function RealtimeScreen({ watching, fullPage = false, topicPicker = false
         break;
       case "save_word":
         setCards((current) => [...current, { kind: "save_word", offer: event.offer }]);
+        break;
+      case "action":
+        setCards((current) => [...current, { kind: "action", card: event.card }]);
         break;
       case "ended":
         serverEnded.current = true;
@@ -561,28 +566,11 @@ function SaveWordCard({ offer }: { offer: SaveWordOffer }) {
 }
 
 function HelpCard({ card }: { card: Card }) {
-  const t = useT();
   if (card.kind === "study_request") return <StudyRequestCard request={card.request} />;
   if (card.kind === "save_word") return <SaveWordCard offer={card.offer} />;
-  if (card.kind === "grammar") {
-    return (
-      <section className="card stack" aria-label={t("Grammar explanation")}>
-        <strong><T>Why</T></strong>
-        <p>{card.grammar.explanation}</p>
-        {card.grammar.example ? <p className="muted">{card.grammar.example}</p> : null}
-        <p className="muted small"><T>AI explanation, not yet checked.</T></p>
-      </section>
-    );
-  }
-  if (card.kind === "suggestions" || card.kind === "natural") {
-    return (
-      <div className="card stack">
-        <strong>{card.kind === "natural" ? <T>More natural ways to say it</T> : <T>Things you could say</T>}</strong>
-        <ul>{card.items.map((item) => <li key={item.sentence}><span>{item.sentence}</span><br />
-          <span className="muted small">{item.explanation}</span></li>)}</ul>
-      </div>
-    );
-  }
+  if (card.kind === "action") return <ActionCard card={card.card} />;
+  if (card.kind === "grammar") return <GrammarCard grammar={{ ...card.grammar, unverified: true }} />;
+  if (card.kind === "suggestions" || card.kind === "natural") return <OptionsCard kind={card.kind} items={card.items} />;
   if (card.kind === "correction") {
     const { quote, suggestion, note } = card.correction;
     return (

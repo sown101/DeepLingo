@@ -220,7 +220,6 @@ def get_my_words_service():
 def get_learner_data_export_service():
     """The learner's own data from every module as one document (privacy: right to access)."""
     from app.modules.activity.infrastructure.data_export import ActivityDataSection
-    from app.modules.assessment.infrastructure.data_export import AssessmentDataSection
     from app.modules.content.infrastructure.data_export import ConceptLabels, LibraryDataSection
     from app.modules.learner.application.data_export import LearnerDataExportService
     from app.modules.learner.infrastructure.data_export import LearnerOwnDataSection
@@ -230,7 +229,7 @@ def get_learner_data_export_service():
     client = service_client()
     return LearnerDataExportService(
         sections=[LearnerOwnDataSection(client), LibraryDataSection(client), LearningDataSection(client),
-                  AssessmentDataSection(client), ReviewDataSection(client), ActivityDataSection(client),
+                  ReviewDataSection(client), ActivityDataSection(client),
                   PracticeDataSection(client)],
         concept_labels=ConceptLabels(client),
     )

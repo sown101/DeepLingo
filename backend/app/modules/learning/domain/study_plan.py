@@ -137,6 +137,33 @@ def compose_follow_ups(*, reviews_ready: int, video: PlanVideo | None) -> list[P
     return items[:MAX_FOLLOW_UPS]
 
 
+# Kinds the agent may add to today's tasks when the learner asks (fixed wording; a video one needs an own video).
+AGENT_ADDABLE_KINDS = (PlanItemKind.REVIEW, PlanItemKind.MY_WORDS, PlanItemKind.CONVERSATION,
+                       PlanItemKind.VIDEO_PRACTICE)
+
+
+def compose_added_item(kind: PlanItemKind, *, reviews_ready: int, saved_words: int,
+                       video: PlanVideo | None) -> PlanItemDraft | None:
+    """The one item the learner asked the agent to add, or None when there is nothing for it to point at."""
+    if kind == PlanItemKind.REVIEW and reviews_ready > 0:
+        return PlanItemDraft(kind=kind, minutes=min(10, max(2, math.ceil(reviews_ready / 2))), item_count=reviews_ready,
+                             reason=f"Bạn nhờ mình thêm: ôn {reviews_ready} mục đã đến hạn.")
+    if kind == PlanItemKind.MY_WORDS and saved_words > 0:
+        return PlanItemDraft(kind=kind, minutes=3, item_count=saved_words,
+                             reason=f"Bạn nhờ mình thêm: luyện {saved_words} từ đã lưu.")
+    if kind == PlanItemKind.CONVERSATION:
+        if video is None:
+            return PlanItemDraft(kind=kind, minutes=5, companion_entry="home",
+                                 reason="Bạn nhờ mình thêm: nói chuyện với mình về chủ đề bạn chọn.")
+        return PlanItemDraft(kind=kind, minutes=5, companion_entry="video", library_item_id=video.library_item_id,
+                             video_title=video.title,
+                             reason=f"Bạn nhờ mình thêm: nói chuyện về video “{_short(video.title)}”.")
+    if kind == PlanItemKind.VIDEO_PRACTICE and video is not None:
+        return PlanItemDraft(kind=kind, minutes=5, library_item_id=video.library_item_id, video_title=video.title,
+                             reason=f"Bạn nhờ mình thêm: luyện video “{_short(video.title)}”.")
+    return None
+
+
 def template_intro(signals: PlanSignals) -> str:
     return NEW_LEARNER_INTRO if signals.latest_video is None else TEMPLATE_INTRO
 

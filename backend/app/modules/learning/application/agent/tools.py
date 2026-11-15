@@ -3,7 +3,9 @@
 Three kinds. Read tools return a short, capped result about the learner who is talking, in the language of
 the conversation. Display tools only put validated content on the learner's screen. Action tools change data
 only through a server check, and anything that changes the learner's data is shown on screen so the learner
-can confirm or undo it (a study request can be dismissed; a word is saved only when the learner taps Save).
+can confirm or undo it (a study request can be dismissed; a word is saved only when the learner taps Save; a change
+to today's tasks is made at once with an Undo). Action cards (`open_review`, `open_video_region`) only prepare a
+screen: the learner taps one button to go there, and nothing navigates by itself.
 Every call gets a response; a wrong argument is refused, never fatal. Results are returned with the events the
 channel shows the learner, so voice and text share one implementation.
 """
@@ -18,11 +20,11 @@ from uuid import UUID
 
 from app.modules.activity.contracts import ACTIVITY_KINDS, log_activity
 from app.modules.learner.contracts import ERROR_TYPE_CODES, SIGNAL_CODES
+from app.modules.learning.application.study_plan import StudyPlanError
 from app.modules.learning.application.agent.context import progress_summary
 from app.modules.learning.application.agent.session import AgentSession
 from app.modules.learning.domain.companion import lookup_word_allowed
 from app.modules.learning.domain.realtime import (
-    hint_fields_for_level,
     hint_items,
     valid_correction,
     valid_error_type,
@@ -38,6 +40,12 @@ logger = logging.getLogger(__name__)
 LOOKUP_TIMEOUT_S = 2.0  # the conversation waits for a read, so a slow store must not hold it up
 MAX_ACTIVITY_ROWS = 10
 MAX_STUDY_REQUESTS_PER_SESSION = 3
+MAX_MEMORIES_PER_SESSION = 3
+MEMORY_KINDS = ("goal", "interest", "error", "follow_up")
+MAX_MEMORY_CHARS = 200
+MAX_REVIEW_WORDS = 20
+MAX_TODAY_EDITS_PER_SESSION = 3
+PLAN_EDIT_KINDS = ("review", "my_words", "conversation", "video_practice")
 MAX_DUE_CARDS = 10
 MAX_REGION_ROWS = 200
 MAX_REGION_CHARS = 2000
@@ -77,8 +85,10 @@ TOOL_SPECS: tuple[ToolSpec, ...] = (
                  "limit": {"type": "integer", "description": "How many, at most 10."}})),
     ToolSpec("get_progress_summary", "read", "Counts of what the learner did in the last days, by kind.",
              _object({"days": {"type": "integer", "description": "How many days back, at most 30."}})),
-    ToolSpec("get_region", "read", "The video part the learner is studying and their results in it."),
-    ToolSpec("get_due_cards", "read", "A few words due for review in this language."),
+    ToolSpec("get_region", "read", "The video part the learner is studying and their results in it, with the ids "
+             "open_video_region takes."),
+    ToolSpec("get_due_cards", "read", "A few words due for review in this language, each with the id open_review "
+             "takes."),
     ToolSpec("get_study_requests", "read", "The practice already given to the learner and still open."),
     ToolSpec("get_grammar_lesson", "read", "One approved grammar lesson.", _object({
         "grammar_point": _string("A key from the reference grammar points.")}, ["grammar_point"])),
@@ -100,14 +110,14 @@ TOOL_SPECS: tuple[ToolSpec, ...] = (
                        "enum": sorted(ERROR_TYPE_CODES)},
         "grammar_point": _string("A key from the reference grammar points when the mistake is exactly that point.")},
         ["quote", "suggestion", "note"])),
-    ToolSpec("explain_grammar", "display", "Explain the grammar of the learner's last sentence, when they asked.",
+    ToolSpec("explain_grammar", "display", "Explain the grammar of the learner's last sentence.",
              _object({"explanation": _string("The rule in a few short sentences, in the support language."),
                       "example": _string("One short example sentence in the learning language."),
                       "grammar_point": _string("A key from the reference grammar points, only when it is exactly "
                                                "the rule. Leave out otherwise.")}, ["explanation"])),
-    ToolSpec("show_natural", "display", "Show more natural ways to say the learner's last sentence, when they asked.",
+    ToolSpec("show_natural", "display", "Show more natural ways to say the learner's last sentence.",
              _object({"options": _SUGGESTION_LIST}, ["options"])),
-    ToolSpec("show_suggestions", "display", "Show the learner a few things they could say, when they asked for ideas.",
+    ToolSpec("show_suggestions", "display", "Show the learner a few things they could say next.",
              _object({"suggestions": _SUGGESTION_LIST}, ["suggestions"])),
     ToolSpec("show_tasks", "display", "Show the learner what they could do today. Once, right after your greeting."),
     # --- action ---
@@ -125,12 +135,51 @@ TOOL_SPECS: tuple[ToolSpec, ...] = (
         ["scenario"])),
     ToolSpec("offer_activity", "action", "Show a button to another screen, when the learner asks for that activity.",
              _object({"kind": {"type": "string", "enum": ["grammar", "notebook", "review"]}}, ["kind"])),
+    ToolSpec("open_review", "action", "Prepare a review of exactly these words and show the learner a button that "
+             "opens it. Only when the learner wants to review now. Use ids from get_due_cards; the server keeps only "
+             "the learner's own saved words.", _object({
+                 "concept_ids": {"type": "array", "items": {"type": "string"},
+                                 "description": "Up to 20 word ids from get_due_cards."}}, ["concept_ids"])),
+    ToolSpec("open_video_region", "action", "Show the learner a button that opens their own video at a part of it. "
+             "Only when they want to go there. Use the ids from get_region; never invent one.", _object({
+                 "library_item_id": _string("The id of the learner's video, from get_region."),
+                 "region_id": _string("The id of the video part, from get_region.")},
+                 ["library_item_id", "region_id"])),
+    ToolSpec("edit_today", "action", "Add or remove one task of the learner's tasks for today, when they ask for it. "
+             "It is done at once and the learner sees it with an Undo. At most three changes per conversation.",
+             _object({"change": {"type": "string", "enum": ["add", "remove"]},
+                      "kind": {"type": "string", "enum": list(PLAN_EDIT_KINDS),
+                               "description": "review: the words due; my_words: practise saved words; conversation: "
+                                              "talk with you; video_practice: practise a video."},
+                      "library_item_id": _string("The learner's video, only for video_practice or a talk about a "
+                                                 "video; from get_region.")}, ["change", "kind"])),
     ToolSpec("note_interest", "action", "Quietly note a topic the learner said they like. Never shown.", _object({
         "topic": {"type": "string", "description": "The closest topic group.",
                   "enum": sorted(SIGNAL_CODES["topic"])}}, ["topic"])),
     ToolSpec("note_goal", "action", "Quietly note what the learner said they are learning for. Never shown.", _object({
         "goal": {"type": "string", "description": "The closest goal.", "enum": sorted(SIGNAL_CODES["goal"])}},
         ["goal"])),
+    ToolSpec("remember", "action", "Quietly keep one lasting fact about the learner for later conversations. Never "
+             "shown. At most three per conversation.", _object({
+                 "kind": {"type": "string", "description": "goal: what they are learning for; interest: something they "
+                          "like; error: a mistake they keep making; follow_up: something you promised to do next time.",
+                          "enum": list(MEMORY_KINDS)},
+                 "text": _string("One short sentence in the support language, at most 200 characters.")},
+                 ["kind", "text"])),
+    ToolSpec("forget", "action", "Remove one thing you remember, when the learner asks you to forget it. Use the id "
+             "shown beside it in what you remember.", _object({
+                 "id": _string("The id of the remembered item.")}, ["id"])),
+)
+
+
+# Only the text channel declares this one: the voice channel has no screen element for it.
+TEXT_TOOL_SPECS: tuple[ToolSpec, ...] = (
+    ToolSpec("suggest_practice", "display", "Suggest one practice tool on one line of the video part, only when the "
+             "learner could not hear or catch that line (dictation) or wants to say it better (shadowing).", _object({
+                 "tool": {"type": "string", "enum": ["dictation", "shadowing"]},
+                 "segment_ref": _string("The line's reference, s1, s2, ... as listed in the video part."),
+                 "reason": _string("Why it helps, briefly, in the support language.")},
+                 ["tool", "segment_ref", "reason"])),
 )
 
 
@@ -152,19 +201,22 @@ def _int(value, *, low: int, high: int, default: int) -> int:
 
 
 class ToolRegistry:
-    def __init__(self, *, facts=None, word_lookup=None, lookups=None, tasks=None, learning_log=None,
-                 clock: Callable[[], datetime] = lambda: datetime.now(UTC)):
+    def __init__(self, *, facts=None, word_lookup=None, lookups=None, tasks=None, learning_log=None, memory=None,
+                 plan=None, video_regions=None, clock: Callable[[], datetime] = lambda: datetime.now(UTC)):
         self.facts = facts  # AgentFacts: the learner's own data; None = nothing to read
         self.word_lookup = word_lookup
         self.lookups = lookups  # records an unambiguous looked-up word as a review candidate
         self.tasks = tasks  # (user, day) -> today's open plan items
         self.learning_log = learning_log
+        self.memory = memory  # AgentMemory: what the agent remembers across conversations; None = nothing kept
+        self.plan = plan  # TodayPlanEditor: add or remove one of today's tasks; None = not wired
+        self.video_regions = video_regions  # VideoRegionChecker; None = a video region cannot be opened
         self.clock = clock
-        self._handlers = {spec.name: getattr(self, "_" + spec.name) for spec in TOOL_SPECS}
+        self._handlers = {spec.name: getattr(self, "_" + spec.name) for spec in (*TOOL_SPECS, *TEXT_TOOL_SPECS)}
 
     @staticmethod
-    def specs() -> tuple[ToolSpec, ...]:
-        return TOOL_SPECS
+    def specs(*, text: bool = False) -> tuple[ToolSpec, ...]:
+        return (*TOOL_SPECS, *TEXT_TOOL_SPECS) if text else TOOL_SPECS
 
     async def call(self, session: AgentSession, name: str, args) -> ToolResult:
         handler = self._handlers.get(name)
@@ -221,6 +273,9 @@ class ToolRegistry:
         if not ticket.region_lines or not ticket.excerpt:
             return ToolResult({"found": False})
         found = {"found": True, "lines": ticket.excerpt[:MAX_REGION_CHARS]}
+        library_item_id = getattr(ticket, "library_item_id", None)
+        if region_id and library_item_id:
+            found.update(library_item_id=str(library_item_id), region_id=region_id)
         if self.facts is not None and region_id:
             rows = await self._read("get_region", lambda: self.facts.region_activity(
                 session.user.id, region_id, limit=MAX_REGION_ROWS))
@@ -301,15 +356,15 @@ class ToolRegistry:
         words = args.get("words")
         items = hint_items([word for word in words if isinstance(word, str)] if isinstance(words, list) else [],
                            ticket.items)
-        # The server owns the ladder; a hint nobody asked for stays at the first step.
-        level = max(1, session.help_level)
-        fields = hint_fields_for_level(level, {key: _text(args.get(key)) for key in (
-            "question", "frame", "frame_reason", "model_sentence")})
+        # PRD 8.12: the agent chooses what the hint gives; its step is named from what it holds, for the screen.
+        fields = {key: _text(args.get(key)) for key in ("question", "frame", "frame_reason", "model_sentence")}
         if not (fields["question"] and valid_hint(question=fields["question"], frame=fields["frame"],
                                                   frame_reason=fields["frame_reason"],
                                                   model_sentence=fields["model_sentence"],
                                                   language_code=ticket.language_code)):
             return ToolResult({"shown": False})
+        level = 3 if fields["model_sentence"] else 2 if fields["frame"] else 1
+        session.scaffolding.hint_shown(level)
         auto, session.auto_hint_pending = session.auto_hint_pending, False
         event = {"type": "hint", "level": level, **fields, "auto": auto,
                  "items": [{"id": item.item_id, "text": item.text, "meaning": item.meaning} for item in items]}
@@ -322,39 +377,31 @@ class ToolRegistry:
         return ToolResult({"shown": True, "words_shown": [item.text for item in items]}, [event])
 
     async def _show_suggestions(self, session: AgentSession, args: dict) -> ToolResult:
-        items = valid_suggestions(args.get("suggestions"), session.ticket.language_code) \
-            if session.suggest_pending else []
+        items = valid_suggestions(args.get("suggestions"), session.ticket.language_code)
         if not items:
             return ToolResult({"shown": False})
-        session.suggest_pending = False
         session.suggestions += 1
         for item in items:
             session.note_support(item["sentence"])
         return ToolResult({"shown": True}, [{"type": "suggestions", "items": items}])
 
     async def _show_natural(self, session: AgentSession, args: dict) -> ToolResult:
-        items = valid_suggestions(args.get("options"), session.ticket.language_code) \
-            if session.natural_pending else []
+        items = valid_suggestions(args.get("options"), session.ticket.language_code)
         if not items:
             return ToolResult({"shown": False})
-        session.natural_pending = False
         for item in items:
             session.note_support(item["sentence"])
         return ToolResult({"shown": True}, [{"type": "natural", "items": items}])
 
     async def _explain_grammar(self, session: AgentSession, args: dict) -> ToolResult:
-        if not session.explain_pending:
-            return ToolResult({"shown": False})
         lesson = session.lesson_menu.card(args.get("grammar_point")) if session.lesson_menu else None
         if lesson:
             # The agent only named a point; what the learner reads is the lesson the owner approved for it.
-            session.explain_pending = False
             session.note_support(lesson["example"])
             return ToolResult({"shown": True}, [{"type": "grammar", **lesson}])
         shown = valid_grammar_explanation(args.get("explanation"), args.get("example"), session.ticket.language_code)
         if not shown:
             return ToolResult({"shown": False})
-        session.explain_pending = False
         session.note_support(shown[1])
         # AI-written, not from a checked grammar entry.
         return ToolResult({"shown": True}, [{"type": "grammar", "explanation": shown[0], "example": shown[1],
@@ -397,6 +444,16 @@ class ToolRegistry:
         session.study_requests += 1
         title = session.lesson_menu.lessons[point][0] if session.lesson_menu else point
         return "created", {"type": "study_request", "kind": "grammar_redo", "item": point, "title": title}
+
+    async def _suggest_practice(self, session: AgentSession, args: dict) -> ToolResult:
+        """Only a line this conversation offered counts; the learner decides whether to open the tool."""
+        tool, ref, reason = args.get("tool"), args.get("segment_ref"), _text(args.get("reason"))
+        line = next((item for item in session.ticket.region_lines if item.ref == ref), None)
+        if tool not in ("dictation", "shadowing") or line is None or reason is None:
+            return ToolResult({"shown": False})
+        return ToolResult({"shown": True}, [{
+            "type": "practice_suggestion", "tool": tool, "segment_id": line.segment_id, "start_ms": line.start_ms,
+            "end_ms": line.end_ms, "reason": reason[:200]}])
 
     async def _show_tasks(self, session: AgentSession, args: dict) -> ToolResult:
         if self.tasks is None or session.tasks_shown:
@@ -464,6 +521,76 @@ class ToolRegistry:
                      source_type="agent_session", source_id=str(session.id),
                      detail={"scenario": scenario_id, "swap_roles": swap_roles})
 
+    async def _open_review(self, session: AgentSession, args: dict) -> ToolResult:
+        """A review over exactly the words the agent named, kept only when they are this learner's saved words."""
+        raw = args.get("concept_ids")
+        ids: list[UUID] = []
+        for value in raw if isinstance(raw, list) else []:
+            try:
+                parsed = UUID(value.strip()) if isinstance(value, str) else None
+            except ValueError:
+                parsed = None
+            if parsed is not None and parsed not in ids:
+                ids.append(parsed)
+        if self.facts is None or not ids:
+            return ToolResult({"opened": False})
+        ids = ids[:MAX_REVIEW_WORDS]
+        language = session.ticket.language_code
+        owned = await self._read("open_review", lambda: self.facts.owned_saved_ids(session.user.id, language, ids))
+        asked = {str(item) for item in ids}
+        kept = [value for value in owned or [] if value in asked][:MAX_REVIEW_WORDS]
+        if not kept:
+            return ToolResult({"opened": False})
+        return ToolResult({"opened": True, "words": len(kept), "dropped": len(ids) - len(kept)}, [{
+            "type": "action", "action": "open_review", "language_code": language, "concept_ids": kept}])
+
+    async def _open_video_region(self, session: AgentSession, args: dict) -> ToolResult:
+        """The learner's own video at a well-formed part of it; the learner taps the button to go there."""
+        try:
+            raw_item = args.get("library_item_id")
+            library_item_id = UUID(raw_item.strip()) if isinstance(raw_item, str) else None
+        except ValueError:
+            library_item_id = None
+        region = _text(args.get("region_id"))
+        if self.video_regions is None or library_item_id is None or region is None or len(region) > 80:
+            return ToolResult({"opened": False})
+        target = await self._read("open_video_region", lambda: self.video_regions.check(
+            session.user.id, library_item_id, region))
+        if target is None:
+            return ToolResult({"opened": False})
+        return ToolResult({"opened": True}, [{
+            "type": "action", "action": "open_video_region", "library_item_id": str(library_item_id),
+            "region_id": region.lower(), "title": target.title, "start_ms": target.start_ms}])
+
+    async def _edit_today(self, session: AgentSession, args: dict) -> ToolResult:
+        """Adds or removes one of today's tasks at once; the learner sees it with an Undo for exactly this change."""
+        change, kind = args.get("change"), args.get("kind")
+        try:
+            raw_item = args.get("library_item_id")
+            library_item_id = UUID(raw_item.strip()) if isinstance(raw_item, str) and raw_item.strip() else None
+        except ValueError:
+            return ToolResult({"edited": False, "reason": "invalid"})
+        if self.plan is None or session.day is None:
+            return ToolResult({"edited": False, "reason": "unavailable"})
+        if change not in ("add", "remove") or kind not in PLAN_EDIT_KINDS:
+            return ToolResult({"edited": False, "reason": "invalid"})
+        if session.today_edits >= MAX_TODAY_EDITS_PER_SESSION:
+            return ToolResult({"edited": False, "reason": "limit"})
+        try:
+            edit_item = self.plan.add_item if change == "add" else self.plan.remove_item
+            edit = await asyncio.wait_for(asyncio.to_thread(
+                edit_item, session.user, session.day, kind=kind, library_item_id=library_item_id),
+                LOOKUP_TIMEOUT_S * 3)
+        except StudyPlanError as exc:
+            return ToolResult({"edited": False, "reason": exc.code})
+        except Exception as exc:
+            logger.warning("today edit unavailable error=%s", type(exc).__name__)
+            return ToolResult({"edited": False, "reason": "unavailable"})
+        session.today_edits += 1
+        return ToolResult({"edited": True, "change": edit.change, "kind": edit.kind}, [{
+            "type": "action", "action": "today_edited", "change": edit.change, "item_id": str(edit.item_id),
+            "kind": edit.kind, "minutes": edit.minutes, "title": edit.video_title}])
+
     async def _offer_activity(self, session: AgentSession, args: dict) -> ToolResult:
         kind = args.get("kind")
         if kind not in ("review", "grammar", "notebook"):
@@ -485,3 +612,32 @@ class ToolRegistry:
             if noted[1] not in bucket:
                 bucket.append(noted[1])
         return ToolResult({"noted": noted is not None})
+
+    async def _remember(self, session: AgentSession, args: dict) -> ToolResult:
+        """A lasting fact the learner stated, as one short sentence; quiet, never shown, at most three a conversation."""
+        kind, text = args.get("kind"), _text(args.get("text"))
+        if (self.memory is None or kind not in MEMORY_KINDS or text is None
+                or session.memories >= MAX_MEMORIES_PER_SESSION):
+            return ToolResult({"remembered": False})
+        text = text[:MAX_MEMORY_CHARS]
+        # What lasts for every language (a goal, an interest) is kept without one; a mistake or a promise belongs to
+        # the language of this conversation.
+        language = session.ticket.language_code if kind in ("error", "follow_up") else None
+        stored = await self._read("remember", lambda: self.memory.add(
+            session.user.id, kind=kind, text=text, language_code=language))
+        if stored is not True:
+            return ToolResult({"remembered": False})
+        session.memories += 1
+        return ToolResult({"remembered": True})
+
+    async def _forget(self, session: AgentSession, args: dict) -> ToolResult:
+        """Removes one of this learner's own rows by the id the agent was shown; another id removes nothing."""
+        raw = args.get("id")
+        try:
+            memory_id = UUID(raw.strip()) if isinstance(raw, str) else None
+        except ValueError:
+            memory_id = None
+        if self.memory is None or memory_id is None:
+            return ToolResult({"forgotten": False})
+        removed = await self._read("forget", lambda: self.memory.delete_one(session.user.id, memory_id))
+        return ToolResult({"forgotten": removed is True})

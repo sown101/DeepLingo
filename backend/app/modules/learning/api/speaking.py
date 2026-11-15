@@ -19,7 +19,7 @@ from app.bootstrap.wiring.speaking import (
 )
 from app.platform.rate_limit import SlidingWindowLimiter
 from app.modules.identity.contracts import CurrentUser
-from app.modules.learning.application.agent.text import TextChannel
+from app.modules.learning.application.agent.text import HELP_REQUESTS, TextChannel
 from app.modules.learning.application.agent.views import CompanionFinishView, CompanionTurnView, CompanionScenarioView
 from app.modules.learning.application.shadowing import ShadowingPracticeService
 from app.modules.learning.application.word_speech import WordPronunciationView, WordSpeechService
@@ -150,18 +150,22 @@ def take_companion_turn(
     session_ticket: str = Form(..., min_length=1, max_length=MAX_COMPANION_TICKET_CHARS),
     audio: UploadFile | None = File(None, description="The spoken turn (WAV); or send `text` instead"),
     text: str | None = Form(None, max_length=300, description="A typed turn, when the microphone is unavailable"),
-    day: date | None = Form(None, description="The learner's local date; names the plan for follow-ups"),
+    day: date | None = Form(None, description="The learner's local date; names the plan for follow-ups and edits"),
+    request: str | None = Form(None, max_length=16, description="A help button pressed: hint, explain, natural or "
+                               "suggest. Words or audio may come with it, or nothing else."),
     user: CurrentUser = Depends(require_authenticated_user),
     service: TextChannel = Depends(get_companion_service),
     limiter: SlidingWindowLimiter = Depends(get_speaking_rate_limiter),
 ):
     _limit(limiter, user, "companion_turn")
-    if (audio is None) == (text is None):
+    if request is not None and request not in HELP_REQUESTS:
+        raise HTTPException(422, {"code": "companion_request_invalid", "message": "Choose one of the help buttons."})
+    if (audio is None) == (text is None) and not (request is not None and audio is None and text is None):
         raise HTTPException(422, {"code": "companion_turn_input_invalid", "message": "Send either audio or text."})
     if audio is None:
-        return _call(lambda: service.turn(user, session_ticket, text=text, day=day))
+        return _call(lambda: service.turn(user, session_ticket, text=text, day=day, request=request))
     parsed = _read_audio(audio, max_duration_ms=COMPANION_TURN_MAX_MS, min_duration_ms=300)
-    return _call(lambda: service.turn(user, session_ticket, parsed, day=day))
+    return _call(lambda: service.turn(user, session_ticket, parsed, day=day, request=request))
 
 
 @router.post("/learner/me/companion/finish", response_model=CompanionFinishView)

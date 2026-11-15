@@ -8,7 +8,7 @@ backend; the authoritative migration list is `backend/supabase/migrations/`.
 
 DeepLingo v3 models an adaptive learning loop:
 
-`real content -> learning objects -> saved words (targets) -> practice -> assessment -> review -> next session`
+`real content -> learning objects -> saved words (targets) -> practice -> review -> next session`
 
 The schema keeps these concepts separate:
 
@@ -43,14 +43,13 @@ User-owned tables:
 
 - `v3.profiles`
 - `v3.user_language_preferences`
-- `v3.learning_sessions`
-- `v3.session_activities`
-- `v3.attempts`
 - `v3.review_states`
 - `v3.review_events`
 - `v3.saved_concepts`
 - `v3.word_groups`
 - `v3.word_group_items`
+- `v3.learner_agent_memory` (agent v2 phase 3, draft migration `20261116095000_agent_memory.sql`, not applied: short
+  free-text rows the agent remembers about a learner, backend-only, no grant to `anon`/`authenticated`)
 
 ## Ownership
 
@@ -66,9 +65,6 @@ Allowed JSONB fields:
 
 - `metadata` for external provider metadata.
 - `provider_metadata`.
-- `prompt_payload` and `expected_response_payload` for activity-specific content.
-- `response_payload` for raw attempts.
-- `feedback` for structured assessment feedback.
 - immutable review scheduling snapshots.
 - raw AI diagnostics.
 - optional user preference details.
@@ -120,4 +116,4 @@ The seed migration inserts only reference data:
 
 Romanization systems include Pinyin, Hepburn, Revised Romanization of Korean, RTGS, Arabic chat transliteration, ISO 233, IAST, ITRANS, ISO 9, and BGN/PCGN.
 
-No fake users, mastery, sessions, attempts, or reviews are seeded.
+No fake users, mastery or reviews are seeded.

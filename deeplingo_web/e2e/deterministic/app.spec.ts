@@ -884,6 +884,7 @@ test.describe("deterministic browser gate — signed in", () => {
   test("agent keeps what the agent knows about you reachable", async ({ page }) => {
     await page.route("**/learner/me/agent/consent", route => json(route, { status: "granted", decided_at: "2026-10-29T10:00:00Z" }));
     await page.route("**/learner/me/agent/signals", route => json(route, { signals: [] }));
+    await page.route("**/learner/me/agent/memory", route => json(route, { items: [] }));
     await page.route("**/learner/me/lists", route => json(route, []));
     await page.goto("/agent?mode=voice");
     await expect(page.getByRole("link", { name: "What the agent knows about you", exact: true })).toHaveCount(0);

@@ -9,7 +9,6 @@ from fastapi.testclient import TestClient
 from app.bootstrap.wiring.identity import get_jwt_verifier
 from app.bootstrap.wiring.learner import get_learner_data_export_service
 from app.main import app
-from app.modules.assessment.infrastructure.data_export import AssessmentDataSection
 from app.modules.content.infrastructure.data_export import ConceptLabels, LibraryDataSection
 from app.modules.identity.contracts import CurrentUser
 from app.modules.learner.application.data_export import EXPORT_FORMAT, LearnerDataExportService
@@ -62,7 +61,7 @@ class FakeClient:
 
 
 def database():
-    session, other_session, activity, attempt, state = (str(uuid4()) for _ in range(5))
+    state = str(uuid4())
     video, item = str(uuid4()), str(uuid4())
     return FakeClient({
         "profiles": [{"id": USER, "display_name": "Sơn", "timezone": "Asia/Ho_Chi_Minh", "created_at": "t"},
@@ -83,13 +82,6 @@ def database():
         "learner_video_workspaces": [{"library_item_id": item, "user_id": USER, "position_ms": 520_000},
                                      {"library_item_id": str(uuid4()), "user_id": OTHER, "position_ms": 1}],
         "videos": [{"id": video, "title": "Neil's job", "external_video_id": "abc"}],
-        "learning_sessions": [{"id": session, "user_id": USER, "status": "completed"},
-                              {"id": other_session, "user_id": OTHER, "status": "active"}],
-        "session_activities": [{"id": activity, "session_id": session, "concept_id": CONCEPT,
-                                "activity_type": "cloze", "expected_response_payload": {"answer": "secret"},
-                                "prompt_payload": {"cloze": "x"}},
-                               {"id": str(uuid4()), "session_id": other_session, "activity_type": "mcq"}],
-        "attempts": [{"id": attempt, "user_id": USER, "activity_id": activity, "response_payload": {"text": "fly"}}],
         "review_states": [{"id": state, "user_id": USER, "concept_id": CONCEPT, "review_mode": "recall",
                            "due_at": "t", "stability": 3.2, "difficulty": 5.1}],
         "review_events": [{"review_state_id": state, "rating": 3, "reviewed_at": "t",
@@ -101,7 +93,7 @@ def database():
 def exporter(db):
     return LearnerDataExportService(
         sections=[LearnerOwnDataSection(db), LibraryDataSection(db), LearningDataSection(db),
-                  AssessmentDataSection(db), ReviewDataSection(db)],
+                  ReviewDataSection(db)],
         concept_labels=ConceptLabels(db),
     )
 
@@ -121,15 +113,11 @@ def test_export_contains_only_the_learners_rows_and_labels_referenced_concepts()
     assert [(row["source"], row["seconds"]) for row in document["learning"]["speaking_activity"]] == [("jam", 61)]
     assert document["library"][0]["video"]["title"] == "Neil's job"
     assert [row["watch_position_ms"] for row in document["library"]] == [520_000]
-    assert [row["status"] for row in document["learning"]["sessions"]] == ["completed"]
-    assert len(document["learning"]["activities"]) == 1
-    assert document["assessment"]["attempts"][0]["response_payload"] == {"text": "fly"}
-    # B4.3: the grade lives on the attempt; no separate assessment section (and no feedback text) is exported.
-    assert set(document["assessment"]) == {"attempts"}
+    assert "assessment" not in document and "sessions" not in document["learning"]
     assert document["review"]["review_events"][0]["rating"] == 3
     assert document["concepts"] == {CONCEPT: "fly"}
     for table, _, filters in db.queries:
-        if table in {"learner_known_concepts", "learning_sessions", "attempts", "review_states", "learner_videos",
+        if table in {"learner_known_concepts", "review_states", "learner_videos",
                      "learner_agent_consent", "learner_personalization_signals", "learner_video_workspaces",
                      "learner_speaking_activity"}:
             assert filters == {"user_id": USER}

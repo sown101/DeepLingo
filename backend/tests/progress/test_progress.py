@@ -1,15 +1,13 @@
 """Progress (PRD 8.10, TARGET_DESIGN section 8): the numbers match the learner's log and review states, only their
-own rows are read, and the Flutter calendar adapter keeps its old shape."""
+own rows are read."""
 from datetime import UTC, date, datetime, timedelta
 from uuid import UUID
 
 import pytest
 from fastapi.testclient import TestClient
 
-from app.bootstrap.wiring.assessment import get_activity_calendar_service
 from app.bootstrap.wiring.progress import get_progress_service
 from app.main import app
-from app.modules.assessment.application.activity_calendar import ActivityCalendarService
 from app.modules.identity.api.dependencies import require_authenticated_user
 from app.modules.identity.contracts import CurrentUser
 from app.modules.progress.application.service import ProgressError, ProgressService
@@ -242,32 +240,3 @@ def test_the_repository_names_the_learner_on_every_query_and_pages_past_one_thou
     assert found[0].pronunciation == 81.5 and found[0].prosody is None and found[0].weak_words == ("water",)
     assert client.calls.count(("eq", ("user_id", str(USER)))) == 5
     assert ("eq", ("language_code", "en")) in client.calls
-
-
-# --- The Flutter calendar adapter keeps its shape, now from the log -----------------------------------
-
-class LogTimes:
-    def list_submitted_at_since(self, *, user_id, since):
-        return [at(0), at(0), at(1), at(3)]
-
-
-def test_the_activity_calendar_adapter_keeps_its_old_shape():
-    app.dependency_overrides[get_activity_calendar_service] = lambda: ActivityCalendarService(
-        attempts=LogTimes(), clock=lambda: NOW)
-    app.dependency_overrides[require_authenticated_user] = lambda: CurrentUser(id=USER)
-    try:
-        body = TestClient(app).get(f"{PREFIX}/learner/me/activity-calendar", params={"days": 7}).json()
-    finally:
-        app.dependency_overrides.pop(get_activity_calendar_service, None)
-        app.dependency_overrides.pop(require_authenticated_user, None)
-    assert set(body) == {"days", "active_days", "current_streak_days", "utc_offset_minutes"}
-    assert set(body["days"][0]) == {"date", "attempts"}
-    assert (body["active_days"], body["current_streak_days"], body["days"][-1]["attempts"]) == (3, 2, 2)
-
-
-def test_the_progress_repository_is_the_calendar_reader():
-    stamp = "2026-11-14T09:00:00Z"
-    client = Client({"learner_activity_log": [{"occurred_at": stamp}]})
-    found = ProgressRepository(client).list_submitted_at_since(user_id=USER, since=NOW - timedelta(days=3))
-    assert found == [datetime(2026, 11, 14, 9, tzinfo=UTC)]
-    assert ("eq", ("user_id", str(USER))) in client.calls

@@ -18,14 +18,20 @@ Mốc mới nhất: bản đơn giản hóa Sổ tay, commit `cc917483`, deploy 
 
 Migration đã áp lên Supabase `learning-app` (`sqlcckgdfxyrepqawahn`) theo tệp này (ledger khác số trong tên tệp, tin ledger): `agent_consent_signals`, `speaking_activity`, `transcript_grammar_cache`, `quick_review_cloze`, `drop_companion_memory`, `grammar_review_results`, `apply_notebook_topic_proposal` (2026-10-30); `agent_word_evidence_review` (`20261107142301`); `speech_transcripts` (`20261108051456`, 2026-11-08, RLS bật, không grant cho anon/authenticated); `pronunciation_scores` (`20261108163302`); `notebook_personal_review` (`20261109120000`); `pronunciation_completeness_prosody` (`20261110075951`); `activity_log_study_requests` (`20261114100000`); `review_engine` (`20261114092129`); `review_match_order` (`20261114150000`); `enrich_claimed_occurrence_entry_lookup` (`20261115090000`, ledger `20261115030029`). Migration `drop_companion_memory` đã xóa bảng `learner_companion_memory` và `learner_companion_settings`.
 
-## Đợt thu gọn 2026-11-15 (chưa gộp vào `main`, chưa deploy)
+## Đợt thu gọn 2026-11-15 (đã gộp vào `main`; deploy development 2026-11-16)
 
 Ba nhánh từ `a18ce176`: `refactor/slim-backend`, `refactor/slim-web`, `chore/status-trim`. **Code written**, **tested locally**:
 - Backend: `python -m pytest -q` đạt 2061, bỏ qua 1 (trước đợt: 2478; số giảm là test của code đã xóa). Bỏ app Flutter, engine phiên học cũ, module `assessment`, 13 route không client nào gọi, tính năng "bỏ qua từ". Code backend khoảng 38.000 → 32.000 dòng; 105 → 90 route.
 - Web: `npm run typecheck`, `npm run lint`, `npm test` (561 đạt) và `npm run build` đạt. Bỏ file và CSS chết (`styles.css` 2.330 → 1.886 dòng), bỏ phần "Thêm lại" ở Sổ tay. Bộ E2E tất định chạy một lần trước khi bỏ "Thêm lại": 256/257, ca trượt đạt khi chạy riêng; chưa chạy lại sau đó. Chưa có so sánh ảnh chụp.
-- Migration trên Supabase development `sqlcckgdfxyrepqawahn`, **verified in a real environment** (chỉ kiểm catalog, chưa kiểm qua ứng dụng): đã áp `drop_uncalled_functions` (ledger `20261115121259`, tệp `20261116090000`) và `drop_legacy_public_schema` (ledger `20261115121303`, tệp `20261116093000`). Sau khi áp: schema `public` không còn bảng, view hay hàm riêng; `v3` còn 48 hàm (trước 59); database 343 MB (trước 411 MB).
-- Migration nháp **chưa áp**, chỉ áp sau khi backend của nhánh `refactor/slim-backend` đã deploy: `20261116091000` (bảng và hàm engine phiên học cũ; xóa dòng phiên và bài làm cũ của người học), `20261116092000` (cột `self_usage`), `20261116094000` (bảng `learner_quick_review_skips` và hai hàm bộ thẻ). Chưa file nào trong ba file này được chạy thử trên database.
+- Migration trên Supabase development `sqlcckgdfxyrepqawahn`, **verified in a real environment** (kiểm catalog sau khi áp): đã áp cả bốn file nháp `20261116091000`, `…092000`, `…094000`, `…095000` (bảng trí nhớ `v3.learner_agent_memory` có mặt) cùng hai file trước đó `…090000` và `…093000`. Đã mất: bảng phiên học cũ (31 phiên, 39 hoạt động, 18 bài làm, 9 kết quả ngữ pháp cũ) và bảng "bỏ qua từ" (rỗng). Cột `self_usage` và `learning_objects.supported_activity_types` đã bỏ.
 - Kho: còn 6 worktree và 6 nhánh local. Phần chưa gộp của các worktree và nhánh đã xóa được sao lưu ở `D:\DeepLingo-archive\2026-11-15` (patch, tệp chưa theo dõi, bundle ba nhánh chưa gộp, tệp môi trường build web).
+
+## Agent v2 (PRD 8.12; 2026-11-15 đến 2026-11-16)
+
+Năm giai đoạn: **code written**, **tested locally** (backend 2192 đạt, 1 bỏ qua; `tests/architecture` 102 đạt; web 629 đạt). Đã gộp vào `main` (PR #115) và deploy development: backend image `fe5fa1b1a5f4` (commit `9bfb48ea`), web `582de8d25bc1a1b1`.
+- **Bộ chấm thật** (`scripts/agent/eval_live.py`, gemini-3.5-flash-lite, trần 2 USD, chi phí ước tính 0,054 USD): **12/15 đạt**. Lần đầu 5/15 vì model gọi tool bị từ chối (HTTP 400, thiếu chữ ký suy nghĩ của Gemini 3); đã sửa ở `9bfb48ea`.
+- Ba kịch bản còn trượt là chất lượng hành vi, chưa sửa: không gọi `show_natural` khi câu chưa tự nhiên; giải thích A1 bằng tiếng Anh thay vì tiếng Việt; không dùng điều đã nhớ về mục tiêu.
+- **Chưa kiểm:** giọng nói thật, trình duyệt, Redis thật, nhiều tiến trình API. Thông báo quyền riêng tư chưa nói về trí nhớ của agent (**Cần chốt**).
 
 ## Hiện trạng từng mảng
 

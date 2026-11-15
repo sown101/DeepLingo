@@ -10,8 +10,7 @@ clients present it.
 | Path | What it is |
 |---|---|
 | `backend/` | FastAPI modular monolith, PostgreSQL/Supabase, Celery content worker, AI integration |
-| `deeplingo_app/` | Flutter mobile client (not yet updated to the new answer API; see STATUS) |
-| `deeplingo_web/` | React/TypeScript web client (active) |
+| `deeplingo_web/` | React/TypeScript web client (active). The Flutter app was removed; it lives in git history at tag `archive/flutter-app-20261115` |
 | `docs/architecture/` | Backend module boundaries, database schema/ERD, diagrams |
 | `docs/runbooks/` | Operational procedures (content worker, Supabase, GCP deployment) |
 | `docs/product/` | Product requirements (`PRD.md`), current status (`STATUS.md`), privacy notice |
@@ -25,7 +24,7 @@ The development cloud deployment is described in the [GCP runbook](docs/runbooks
 ```
 backend/app/
   main.py        bootstrap/ (api.py, worker.py, wiring/)   platform/   kernel/
-  modules/{identity,content,learner,assessment,learning,review}/
+  modules/{identity,content,learner,learning,review,practice,progress,activity}/
     contracts.py  domain/  application/  infrastructure/  api/  [worker/]
 backend/tests/<module>/      backend/scripts/<module>/
 ```

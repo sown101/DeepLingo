@@ -164,7 +164,7 @@ Trạng thái: *Đã chốt, chưa làm* = chủ dự án đã quyết định h
 | FR-6.1 | Tài khoản, đăng nhập và hồ sơ ngôn ngữ | Đăng nhập: Dev; Profile ngôn ngữ/trình độ, đồng ý giọng nói, tín hiệu cá nhân hóa, xóa tài khoản: code written, tested locally; Việt hóa giao diện: code written, tested locally (phủ mọi màn trừ thông báo quyền riêng tư, xem FR-6.1) |
 | FR-6.2 | Xuất dữ liệu riêng | Hiện có |
 | FR-7.1 | Web | Dev; điều hướng Review/agent: code written, tested locally |
-| FR-7.2 | App Flutter | Chuyển Home/Progress, Quick review, ôn ngữ pháp, sổ tay và Hồ sơ theo web; Agent (d1) hội thoại giọng nói: code written, tested locally, màn đồng ý/chủ đề/từ chối đã verified in a real environment trên development; (d3) agent gom một màn `/agent` và nút agent ở các màn chính: code written, tested locally, verified in a real environment (không gọi AI); (d2) xem video chưa làm |
+| FR-7.2 | App Flutter | **Đã bỏ 2026-11-15 (xem 8.11).** Trạng thái trước khi bỏ: Chuyển Home/Progress, Quick review, ôn ngữ pháp, sổ tay và Hồ sơ theo web; Agent (d1) hội thoại giọng nói: code written, tested locally, màn đồng ý/chủ đề/từ chối đã verified in a real environment trên development; (d3) agent gom một màn `/agent` và nút agent ở các màn chính: code written, tested locally, verified in a real environment (không gọi AI); (d2) xem video chưa làm |
 | FR-8.1 | Agent giảng ngữ pháp khi người học nói sai | Đã chốt hướng; một phần hiện có |
 | FR-8.2 | Giải thích ngữ pháp trên transcript | code written, tested locally; cache migration đã áp dụng trên development (2026-10-30); chưa gọi AI thật |
 | FR-8.3 | Ôn tập ngữ pháp (trắc nghiệm soạn sẵn) | Dev (người học dùng một lần, tiếng Anh và tiếng Trung, 2026-10-30); lô đầu đã duyệt mẫu |
@@ -805,6 +805,8 @@ Server chấm bằng so khớp với đáp án đã lưu sau khi chuẩn hóa: N
 
 #### FR-7.2 App Flutter
 
+**Đã bỏ (chủ dự án quyết định 2026-11-15, xem 8.11).** `deeplingo_app/` đã xóa khỏi kho; bản cuối nằm ở tag git `archive/flutter-app-20261115`. Phần dưới đây là mô tả trước khi bỏ, giữ làm lịch sử.
+
 **Điều hướng Flutter đã chốt ngày 2026-11-09.** Thanh chính gồm Trang chủ, Sổ tay, Tata và Tiến bộ. Trang chủ nhập và mở video vào Watch. Sổ tay dẫn tới bộ từ và các cách ôn. Tata mở hội thoại toàn màn. Tiến bộ đọc lịch hoạt động từ server và hỗ trợ liên kết cũ `/learning-progress`. Watch có phần học AI và khung Tata theo câu đang xem. Đóng vai chọn tình huống, vai và sổ tay trước phiên.
 **Mô tả.** App được chuyển theo từng tính năng web đã hoàn thiện. Home và Tiến bộ dùng dữ liệu học tập từ server theo bản đồng bộ 2026-11-11 bên dưới. Quick review theo FR-5.x: Làm quen chỉ đọc từ và ví dụ đã lưu; Ôn tập chọn đáp án hoặc điền từ do server chấm một bước, lọc sổ tay và gửi lại cùng mã nộp. Tiếng Trung nhập chữ Hán. Ôn ngữ pháp là mục riêng trong Ôn tập (FR-8.3): chọn cấp độ, nhóm và điểm ngữ pháp; danh mục ban đầu không có câu hỏi; chỉ tải câu khi truyền cấp độ. App gửi bốn selector để server chấm, giữ nguyên lượt khi gửi lại; 409 không tự thay lượt/lựa chọn/hash, người học chọn bộ khác để bắt đầu lại. Kết quả đúng/sai riêng theo điểm lấy từ server, không FSRS/bậc R. Ngôn ngữ hỗ trợ khác tiếng Việt hiện thông báo nội dung đang được chuẩn bị. Các màn ôn theo ngôn ngữ hỗ trợ, dùng cùng chuỗi tiếng Việt với web. Kiểm tra từ và ví dụ của từ (known check, example practice) trả lời một bước như Quick review; Practice theo video đã xóa khỏi app (web và server đã bỏ).
 **Quyết định (Đã chốt):** để sau; khi web hoàn thiện một tính năng thì cập nhật app theo từng tính năng, không sửa lẻ tẻ.
@@ -922,7 +924,7 @@ Không coi chính sách cũ của các phần sau là đã duyệt; làm việc 
 | Phần | Còn ở đâu | Ghi chú |
 |---|---|---|
 | Nghe chép (Dictation), câu hỏi theo đoạn (Questions), Shadowing | Ba tab công cụ trên màn xem video | Công cụ video, không phải màn agent; chưa quyết định chúng có tính vào bậc từ hay tiến bộ không. Shadowing có chấm phát âm qua Azure (FR-3.8) |
-| Known check (dấu "đã biết") | Chỉ còn ở app Flutter (endpoint `known-checks` và `video-learning-sessions/{id}/next`) | Nguồn duy nhất của "đã biết". **Đã rà 2026-11-05: giữ**. Giai đoạn 2 (TARGET_DESIGN mục 5) bỏ màn known check và nút "Tôi biết từ này" trên web; web hiện không có cách đánh dấu đã biết. **Cần chốt:** có cần lối "đã biết" trong engine mới không |
+| Known check (dấu "đã biết") | **Đã xóa 2026-11-15 (8.11)** cùng app Flutter và engine phiên học cũ; không còn cách nào ghi "đã biết" | Nguồn duy nhất của "đã biết". **Đã rà 2026-11-05: giữ**. Giai đoạn 2 (TARGET_DESIGN mục 5) bỏ màn known check và nút "Tôi biết từ này" trên web; web hiện không có cách đánh dấu đã biết. **Cần chốt:** có cần lối "đã biết" trong engine mới không |
 | Luyện câu ví dụ | Đã bỏ trên web 2026-11-05; API `POST /learner/me/words/{id}/practice` bỏ ở giai đoạn 2 (không client nào gọi) | Thay bằng phiên ôn chung |
 | Kế hoạch học hằng ngày (study plan) | API "Study Plan"; thư mục `plan` ở web | Là nền cho Home do agent dẫn (FR-4.2) |
 | Các màn companion, bộ nhớ companion (JAM đã bỏ 2026-11-11) | `/companion`, `/companion/realtime`, `/companion/speak`, `/speaking`, `/companion/memory` | **Sẽ gộp thành một agent** (FR-3.1); bộ nhớ thay bằng tín hiệu cá nhân hóa (FR-3.6) |
@@ -956,7 +958,7 @@ Chủ dự án chốt hướng ngày 2026-11-14. Khi một quy tắc cũ trong m
 - **Agent bao quát mọi việc người học làm trong ứng dụng:** video và vùng học, từ đã tra, sổ tay, kết quả ôn và bài tập, các lần nói. Đây là điểm mạnh chính của sản phẩm.
 - **Agent có hai vai trò:** (1) người đồng hành giao tiếp theo nội dung người học cần, gồm giảng ngữ pháp, cách dùng và nội dung trong một vùng học, hoặc thảo luận một chủ đề; (2) đóng vai trong tình huống. Agent **tự gợi mở** khi người học ngập ngừng, không chờ bấm nút; nút Gợi ý vẫn giữ.
 - **Học nhiều ngôn ngữ cùng lúc:** mọi dữ liệu của người học mang ngôn ngữ của nó.
-- Flutter tiếp tục; không bỏ endpoint mà app đang gọi cho đến khi app chuyển sang endpoint mới.
+- ~~Flutter tiếp tục; không bỏ endpoint mà app đang gọi cho đến khi app chuyển sang endpoint mới.~~ Thay bởi 8.11 (2026-11-15): bỏ app Flutter và mọi endpoint chuyển tiếp.
 
 **Mô hình chung (thiết kế, chưa làm).**
 - *Nhật ký học tập:* một bảng chỉ ghi thêm. Mỗi dòng là một việc người học đã làm: loại việc, ngôn ngữ, mục học liên quan (từ, cụm từ, điểm ngữ pháp), nguồn (video và vùng học, sổ tay, agent), kết quả (đúng/sai, điểm, điểm Azure) và thời điểm. Mỗi luồng ghi vào đây khi xong một việc. Các bảng riêng như lịch ôn FSRS vẫn giữ quy tắc của chúng.
@@ -990,6 +992,38 @@ Chủ dự án chốt hướng ngày 2026-11-14. Khi một quy tắc cũ trong m
 **Thứ tự làm.** (1) Nhật ký học tập và yêu cầu học; (2) Sổ tay: một engine ôn FSRS theo ngôn ngữ, nhiều cách luyện, ngữ pháp riêng; (3) Video: phụ đề song ngữ, luyện theo vùng học và thẻ kết quả vùng; (4) Agent: một lõi dùng chung cho giọng nói và chữ, tool đọc nhật ký, tự gợi mở, ba chế độ (vùng học, chủ đề, đóng vai); (5) Tiến bộ.
 
 **Cần chốt.** Không.
+
+### 8.11. Thu gọn dự án (Đã chốt 2026-11-15)
+
+Chủ dự án quyết định thu gọn: chỉ còn một client là web; bỏ những phần không còn ai dùng. **Code written, tested locally**; chưa deploy; các migration dưới đây là bản nháp, chưa áp (trừ khi STATUS ghi khác).
+
+- **Bỏ app Flutter (FR-7.2).** `deeplingo_app/` và pipeline `flutter-quality` đã xóa; bản cuối ở tag `archive/flutter-app-20261115`.
+- **Bỏ engine phiên học cũ và module `assessment`.** Quick review theo bộ câu lưu trên server, known check ("đã biết"), `session-activities`, `video-learning-sessions` không còn trong backend. Ôn tập chỉ còn engine `practice` (8.10 giai đoạn 2).
+- **Bỏ các endpoint chỉ Flutter dùng:** `activity-calendar`, `review-forecast`, `grammar-review` (2 route), `progress/pronunciation`. Trường `self_usage` luôn rỗng trong phản hồi sổ tay cũng bỏ.
+- **Bỏ tính năng "bỏ qua từ" (Bỏ mục này / Thêm lại).** Việc ghi một từ bị bỏ qua thuộc engine cũ; danh sách và nút "Thêm lại" ở Sổ tay, hai route `quick-review/skips` đã xóa. Bộ thẻ ôn không còn loại trừ từ bị bỏ qua.
+- **Database (migration nháp `20261116090000`–`20261116094000`):** bỏ 11 hàm không ai gọi; bỏ bảng `learning_sessions`, `session_activities`, `attempts`, `learner_grammar_review_results`; bỏ cột `saved_concepts.self_usage`; bỏ schema `public` của sản phẩm trước; bỏ bảng `learner_quick_review_skips`. Các file bỏ bảng chỉ áp sau khi backend mới đã deploy.
+- **Hệ quả cần biết:** web hiện không có cách đánh dấu một từ là "đã biết" (mục 8.8 vẫn **Cần chốt**).
+
+### 8.12. Agent thực thụ (Đã chốt 2026-11-15)
+
+Chủ dự án chốt năm điểm sau, thay các ràng buộc cũ của 8.3 ở những chỗ mâu thuẫn. Tiến độ ở cuối mục.
+
+1. **Agent được chủ động giúp.** Gợi ý, sửa lỗi, giải thích ngữ pháp, "nói tự nhiên hơn" không còn phải chờ người học bấm nút; nút vẫn còn như một yêu cầu rõ ràng của người học.
+2. **Agent được nói tiếng Việt để giải thích** cho người học A1–A2 và HSK1–2. Từ B1/HSK3 trở lên agent giữ ngôn ngữ đang học. Nói lệch ngôn ngữ thì agent được nhắc sửa, phiên không bị ngắt vì lý do này.
+3. **Agent có trí nhớ qua các phiên:** mục tiêu, sở thích, lỗi hay lặp, việc đã hẹn. Người học xem và xóa được ở Hồ sơ. Quyết định này thay quyết định bỏ bộ nhớ agent ngày 2026-10-30.
+4. **Agent được làm thay người học:** mở phiên ôn với các thẻ nó chọn, mở một vùng video, sửa việc hôm nay thì làm ngay; lưu từ và giao bài thì cần người học xác nhận hoặc hoàn tác được.
+5. **Agent chọn cách giúp khi người học ngập ngừng.** Server chỉ báo sự kiện (im lặng sau câu hỏi, chỉ ậm ừ, nói "không biết nói"); agent chọn gợi ý ở mức nào. Bậc 1→2→3 cố định của FR-3.2 không còn bắt buộc.
+
+**Vẫn do server giữ cứng:** đồng ý giọng nói và bản ghi (FR-3.4, FR-3.11), xác nhận trước khi ghi dữ liệu, trần chi phí và thời lượng, quy tắc bằng chứng (từ đã được gợi ý thì không tính là tự dùng được, FR-3.5), và agent chỉ đọc dữ liệu của chính người học.
+
+**Hướng kỹ thuật đã duyệt:** một vòng lặp agent cho cả giọng nói và chữ (một prompt, một bộ tool, gọi hàm gốc của model), trạng thái phiên lưu ở server, bộ chấm kịch bản chạy trước mỗi lần đổi prompt cho cả hai kênh. Chi tiết sẽ ghi ở `docs/architecture/TARGET_DESIGN.md` khi làm.
+
+**Tiến độ (2026-11-15, nhánh `agent-core-v2-loop`): cả năm điểm đã code written, tested locally; chưa chạy với model thật, giọng thật, trình duyệt, database hay Redis thật; chưa deploy.**
+- Điểm 1, 2, 5: một vòng lặp agent với gọi hàm gốc cho kênh chữ (`agent/loop.py`); kênh giọng nói dùng chung prompt, bộ tool và chính sách ngôn ngữ. Nút trợ giúp là lời người học nhờ agent; ngập ngừng là sự kiện (tối đa 3 lần mỗi câu hỏi); trượt ngôn ngữ được nhắc sửa, 3 lượt liên tiếp mới kết thúc phiên. Câu kiểu chấm điểm vẫn kết thúc phiên giọng nói (**Cần chốt**).
+- Điểm 3: bảng `v3.learner_agent_memory` (migration nháp `20261116095000`, chưa áp), tool `remember` (tối đa 3 mỗi cuộc) và `forget`, tối đa 40 mục mỗi người; người học xem và xóa ở Hồ sơ (`GET/DELETE /learner/me/agent/memory`); có trong bản xuất dữ liệu, mất cùng tài khoản. **Cần chốt:** có cần công tắc đồng ý riêng không, và thời hạn giữ; thông báo quyền riêng tư chưa cập nhật.
+- Điểm 4: tool `open_review`, `open_video_region` (chuẩn bị một thẻ có một nút; web không tự chuyển trang), `edit_today` (ghi ngay, tối đa 3 lần mỗi cuộc, có Hoàn tác qua `POST /learner/me/plan/items/{item_id}/undo`). Kênh chữ có bốn nút Gợi ý, Ý tưởng, Giải thích, Nói tự nhiên (trường `request` của `POST /learner/me/companion/turns`).
+- Trạng thái phiên ở server: kênh chữ giữ cuộc nói ở server (vé chỉ còn là tham chiếu ký, dùng một lần); hạn mức giọng nói và giới hạn tần suất đếm chung qua Redis khi có `REDIS_URL`, không có thì đếm trong tiến trình. Cổng giọng nói từ chối phiên mới khi Redis đã cấu hình mà không nối được.
+- Sửa lỗi: bộ đếm im lặng 5 giây tính từ lúc ước tính loa người học phát xong.
 
 ## 9. Mô hình đánh giá tiến bộ
 

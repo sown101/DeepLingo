@@ -4,6 +4,10 @@ Chủ dự án duyệt hướng này ngày 2026-11-14; quyết định sản ph�
 thiết kế kỹ thuật cho cả năm giai đoạn. Ranh giới module hiện tại vẫn ở `BACKEND_BOUNDARIES.md`;
 mỗi giai đoạn xong thì sửa tài liệu đó cho khớp code và gạch phần tương ứng ở đây.
 
+**Cập nhật 2026-11-15 (đợt thu gọn).** App Flutter đã bỏ khỏi kho (tag `archive/flutter-app-20261115`), nên không
+còn lớp chuyển tiếp nào. Engine phiên học cũ, module `assessment`, các endpoint chuyển tiếp và tính năng "bỏ qua từ"
+đã xóa khỏi code; bảng và hàm SQL của chúng có file migration nháp `20261116090000`–`20261116094000`, chưa áp.
+
 ## 1. Nguyên tắc
 
 1. **Một nguồn sự thật cho mỗi việc.** Mọi việc người học làm ghi vào *nhật ký học tập*; Tiến bộ,
@@ -16,15 +20,14 @@ mỗi giai đoạn xong thì sửa tài liệu đó cho khớp code và gạch p
    qua *yêu cầu học*. Không có dữ liệu nào chỉ màn hình thấy mà agent không thấy.
 5. **Ít thủ tục.** `Protocol` chỉ ở biên ra ngoài (LLM, giọng nói, Azure, Supabase); repository nội
    bộ dùng class cụ thể và một bộ fake dùng chung cho test. File mới tối đa khoảng 400 dòng.
-6. **Flutter đi sau web.** Endpoint mới thay endpoint cũ; endpoint cũ thành lớp chuyển tiếp mỏng
-   gọi engine mới và chỉ bị xóa khi app đã chuyển (ghi trong STATUS).
+6. **Một client: web.** Endpoint mới thay endpoint cũ; không giữ lớp chuyển tiếp (app Flutter đã bỏ 2026-11-15).
 7. **Test kiểm hành vi, không kiểm chữ trong mã nguồn.** Không thêm test đọc file nguồn hay hash
    migration; test cũ kiểu đó bị xóa khi đụng tới phần liên quan.
 
 ## 2. Bức tranh tổng thể
 
 ```
-               ┌──────────── Web (React) / App (Flutter) ────────────┐
+               ┌──────────── Web (React) ───────────────────────────┐
                │ Home · Video & vùng học · Sổ tay · Tata · Tiến bộ   │
                └───────────────┬───────────────────────┬─────────────┘
                      REST (/learner/me/...)      WebSocket (voice)
@@ -83,13 +86,14 @@ chưa, số bài làm, lần đúng gần nhất. Không FSRS.
   `session_events`, `speaking_history`, `config`). Chỗ phụ thuộc năng lực thật (chép lời AI đã kiểm
   cho ngôn ngữ nào) chuyển thành cột năng lực trong `languages`.
 
-### Bảng bỏ (sau khi dữ liệu đã chuyển và Flutter đã đổi endpoint)
+### Bảng bỏ (sau khi dữ liệu đã chuyển)
 - `learner_practice_events` (90 ngày) → nhật ký.
 - `learner_grammar_review_results` → `learner_grammar_progress` + nhật ký.
 - `speaking_sessions` (hết hạn 15 phút, chỉ để xử lý) → giữ làm hàng đợi xử lý nội bộ hoặc thay
   bằng bảng công việc của agent; kết quả cuối ghi nhật ký.
 - `learning_sessions`, `session_activities`, `attempts` của Quick review cũ → engine bài tập mới
-  không cần phiên lưu trên server cho bài một bước; chỉ giữ nếu GĐ2 cần (quyết định trong PR GĐ2).
+  không cần phiên lưu trên server. Code đã xóa 2026-11-15; bảng bỏ bằng migration nháp `20261116091000`
+  (cùng `learner_grammar_review_results`), `learner_quick_review_skips` bằng `20261116094000`.
 
 Cuối GĐ5: gộp toàn bộ migration thành một baseline, sau khi so khớp với schema thật trên dev.
 
@@ -121,10 +125,9 @@ người khác không đọc được; tool agent trả đúng ngôn ngữ và c
 **Trạng thái (2026-11-14): code written, tested locally; migration đã áp lên dev.** Đã làm: module `practice`
 (sinh/chấm sáu loại bài, bộ thẻ theo ngôn ngữ, `v3.submit_review_answer`, ngữ pháp với `learner_grammar_progress`
 và "Cần làm lại"), quy đổi điểm một chỗ (`review/domain/grades.py`), các màn web mới, xóa các màn web liệt kê
-dưới đây. **Còn lại:** backend `quick_review`, `execution`, `generation`, `activity_builders`, `activity_checks`,
-`video_learning` (known-check), `assessment` và các hàm SQL phiên **chưa xóa** vì app Flutter còn gọi các endpoint
-phiên lưu; chỉ `example_practice` (không client nào gọi) và dịch vụ đánh giá flashcard/ôn ngữ pháp cũ đã bỏ. Bảng
-`learning_sessions`, `session_activities`, `attempts` giữ tới khi Flutter đổi.
+dưới đây. **Đã xóa 2026-11-15:** backend `quick_review`, `execution`, `generation`, `activity_builders`, `activity_checks`,
+`video_learning` (known-check) và module `assessment`. **Còn lại:** áp các migration nháp bỏ hàm SQL phiên và bảng
+`learning_sessions`, `session_activities`, `attempts` (sau khi backend mới được deploy).
 
 **Mục tiêu.** Thay bốn đường ôn (Quick review, notebook study, grammar review, known-check) bằng
 một engine; sổ tay có hai phần Từ vựng và Ngữ pháp.
@@ -155,8 +158,7 @@ tab Ngữ pháp: bài học, bài tập, "Cần làm lại". Một màn phiên �
 `WritingScreen` (thay bằng màn phiên ôn chung), `GrammarReview` cũ. Backend: `quick_review`,
 `execution`, `generation`, `activity_builders`, `activity_checks`, `example_practice`,
 `video_learning` (known-check), `assessment` (gộp vào `practice`), hàm SQL
-`start_or_resume_quick_review_session` và các hàm phiên. Endpoint cũ giữ làm lớp chuyển tiếp cho
-Flutter tới khi app đổi.
+`start_or_resume_quick_review_session` và các hàm phiên. Endpoint cũ đã xóa 2026-11-15.
 
 **Xong khi.** Mỗi loại bài: sinh câu, chấm, FSRS đổi đúng một lần, nhật ký đúng một dòng; bộ thẻ
 không lẫn ngôn ngữ; yêu cầu `grammar_redo` đóng khi làm đúng. E2E: một phiên ôn từ đầu đến cuối
@@ -181,8 +183,8 @@ mở agent ở chế độ vùng học.
 khung Luyện vùng, thẻ kết quả.
 
 **Xóa trong GĐ3.** Ghi `learner_practice_events` (đã chuyển sang nhật ký), endpoint
-`practice-events/*` sau khi Flutter đổi, `session-summary` cũ (thay bằng thẻ kết quả vùng).
-*Đã làm:* web không còn gọi `session-summary` (thẻ kết quả vùng thay); `SessionSummaryCard` và bộ giải mã tóm tắt phiên trên web đã xóa cùng test của chúng. *Còn lại:* ba endpoint chuyển tiếp cho Flutter và việc ghi `learner_practice_events` (GĐ4 đã chuyển agent sang đọc nhật ký; việc ghi bảng cũ xóa khi Flutter đổi). Mã vùng = `<id câu đầu>_<id câu cuối>` (`app/kernel/region_ids.py`), không cần bảng hay migration.
+`practice-events/*`, `session-summary` cũ (thay bằng thẻ kết quả vùng).
+*Đã làm:* web không còn gọi `session-summary` (thẻ kết quả vùng thay); `SessionSummaryCard` và bộ giải mã tóm tắt phiên trên web đã xóa cùng test của chúng. *Còn lại:* endpoint `practice-events/*`, `session-summary` và việc ghi `learner_practice_events` vẫn còn trong backend (GĐ4 đã chuyển agent sang đọc nhật ký); chưa xóa trong đợt 2026-11-15. Mã vùng = `<id câu đầu>_<id câu cuối>` (`app/kernel/region_ids.py`), không cần bảng hay migration.
 
 **Xong khi.** Phụ đề song ngữ đúng ngôn ngữ chọn; tra cụm từ bằng bôi đen; mỗi bài trong vùng có
 kết quả lưu và hiện trên thẻ kết quả; E2E một vùng học trọn vẹn.
@@ -196,12 +198,11 @@ theo ngôn ngữ, yêu cầu học đang mở; cache 60 giây), `tools.py` (`Too
 hành động; schema một chỗ, Gemini dùng bản chuyển đổi), `scaffolding.py` (đồng hồ giả được trong test), `prompts.py`
 (mọi prompt và cue, kể cả `HELP_CUES`), `setup.py` (ngữ cảnh cuộc nói), hai kênh `voice.py` (Gemini Live) và `text.py`
 (theo lượt, nhận cả chữ gõ), `evals.py` (7 kịch bản). Port `AgentFacts` nối trong `bootstrap/wiring/agent.py`.
-Agent đọc việc gần đây từ nhật ký (không còn đọc `learner_practice_events`; Flutter vẫn ghi bảng cũ qua lớp chuyển
-tiếp). Cờ `COMPANION_PROFILE_BRIEF`, `COMPANION_GRAMMAR_LESSONS`, `COMPANION_SESSION_EVENTS_ENABLED`,
+Agent đọc việc gần đây từ nhật ký (không còn đọc `learner_practice_events`). Cờ `COMPANION_PROFILE_BRIEF`, `COMPANION_GRAMMAR_LESSONS`, `COMPANION_SESSION_EVENTS_ENABLED`,
 `COMPANION_AGENT_TOOLS`, `COMPANION_REALTIME_ENABLED` đã bỏ; kênh cấu hình bằng `AGENT_CHANNELS` (`text`, `voice`).
 Web: một màn Agent, dự phòng chữ/ghi âm nằm trong màn giọng nói, đã xóa `CompanionScreen`. Eval thật chạy bằng
 `scripts/agent/eval_live.py`. **Còn lại:** gợi mở 5 giây chỉ có ở kênh giọng nói (kênh chữ không đo được im lặng
-trên server, chỉ nhận từ đệm/"không biết nói"); Flutter chưa dùng hint tự động, `study_request` hay chữ gõ.
+trên server, chỉ nhận từ đệm/"không biết nói").
 
 ### Vai trò và chế độ
 1. **Đồng hành giao tiếp**: (a) *vùng học*: giảng ngữ pháp, cách dùng, nội dung của đoạn video;
@@ -228,8 +229,8 @@ Kênh (voice: Gemini Live | text: LLM) ─┐
 ```
 
 - **Một lõi, hai kênh.** `AgentSession` không biết kênh; voice và text là adapter. Gộp
-  `companion.py` (theo lượt) và `realtime.py` vào lõi này; `companion/*` giữ làm kênh text cho
-  Flutter.
+  `companion.py` (theo lượt) và `realtime.py` vào lõi này; `companion/*` giữ làm kênh text
+  (web dùng làm dự phòng khi giọng nói lỗi).
 - **ContextBuilder** lắp ngữ cảnh gọn mỗi phiên: hồ sơ ngôn ngữ (profile snapshot), 20 việc gần
   nhất từ nhật ký, vùng học hiện tại (nếu có), thẻ đến hạn, yêu cầu học đang mở, tín hiệu cá nhân
   hóa. Phần chi tiết lấy bằng tool khi cần, không nhồi vào prompt.
@@ -239,11 +240,76 @@ Kênh (voice: Gemini Live | text: LLM) ─┐
   - hiển thị: `show_hint`, `show_correction`, `explain_grammar`, `show_natural`,
     `show_suggestions`, `show_tasks`;
   - hành động (người học xác nhận trên màn hình khi đổi dữ liệu): `save_word`,
-    `create_study_request`, `start_roleplay`, `offer_activity`, `note_interest`, `note_goal`.
-- **Gợi mở chủ động.** Sau câu hỏi của agent: im lặng **5 giây**, hoặc câu nói chỉ có từ đệm, hoặc
-  ý "không biết nói" (`says_stuck`) → server tự kích `show_hint` mức 1 (câu hỏi gợi mở); lần
-  tiếp theo mức 2 (từ gợi ý + khung câu); lần ba mức 3 (câu mẫu). Mỗi lượt tối đa ba mức; người
-  học nói được thì về mức 0. Nút Gợi ý vẫn giữ.
+    `create_study_request`, `start_roleplay`, `offer_activity`, `note_interest`, `note_goal`, `remember`, `forget`;
+    làm thay người học (giai đoạn 4): `open_review`, `open_video_region`, `edit_today`.
+- **Vòng lặp agent (agent v2 giai đoạn 1, 2026-11-15, PRD 8.12; chỉ kênh chữ).** `agent/loop.py`: nhận phiên,
+  system prompt, hội thoại (dạng message) và các `ToolSpec`; gọi model bằng function calling gốc
+  (`ToolCallingModel.generate_with_tools` trong `platform/llm`, dùng chung sổ chi phí), chạy tool, trả kết quả
+  cho model cho tới khi model trả lời bằng chữ, trong ngân sách `MAX_STEPS = 6` lần gọi (lần cuối không có tool) và
+  `MAX_SECONDS = 12`. Mọi lời gọi tool vẫn qua `ToolRegistry.call` (kiểm đối số, chỉ đọc dữ liệu của chính người
+  học, ghi cần xác nhận); tool hiển thị không cần nút bấm, và câu agent nói cũng
+  qua `AgentSession.note_support` (quy tắc bằng chứng). Ngập ngừng đến agent như một sự kiện trong tin nhắn, agent
+  chọn cách giúp; chính sách ngôn ngữ (dưới B1/HSK3 được giải thích bằng tiếng Việt, từ B1/HSK3 chỉ ngôn ngữ đang
+  học) nằm trong prompt, và câu trả lời trượt ngôn ngữ hoặc quá dài bị trả lại cho agent hỏi lại trong cùng ngân
+  sách thay vì kết thúc phiên. `evals.py` chạy các kịch bản cố định qua loop.
+- **Kênh giọng nói theo cùng luật (agent v2 giai đoạn 2, 2026-11-15).** Ở giọng nói chính Gemini Live là vòng lặp
+  (tự gọi tool), nên `loop.py` không dùng; dùng chung là luật, prompt và tool. `build_voice_instruction` dựng từ
+  cùng khối với prompt chữ (`ROLE`, `language_policy`, `TOOL_RULES`, `SAFETY` trong `prompts.py`); chỉ phần nói
+  (câu ngắn, không định dạng) và các tool riêng của giọng nói là riêng. Tool hiển thị không còn cờ nút; nút Gợi ý,
+  Giải thích, Tự nhiên hơn, Ý tưởng gửi cho agent một tin ngắn "người học yêu cầu" (Gợi ý kèm mức gợi ý đã thấy).
+  `Scaffolding` báo sự kiện ngập ngừng (im lặng, chỉ từ đệm, "không biết nói", số lần liên tiếp) và agent chọn cách
+  giúp; tối đa 3 sự kiện mỗi câu hỏi. Đồng hồ im lặng 5 giây tính từ lúc ước tính người học nghe xong (thời điểm
+  gửi khung âm thanh đầu của lượt + tổng độ dài âm thanh đã gửi, không sớm hơn turn-complete). Lượt sai ngôn ngữ
+  theo chính sách bị trả lại cho agent nói lại; 3 lượt sai liên tiếp (`MAX_LANGUAGE_SLIPS`) thì kết thúc phiên
+  (`policy`); nói về điểm số (`grading_claim`) vẫn kết thúc phiên ngay. Thẻ gợi ý hiện đúng phần agent đưa, `level`
+  là mức suy từ các trường có mặt. Giao thức WebSocket với web không đổi. **Còn lại:** nối lại phiên Live bị rớt
+  (trạng thái phiên ở server: xem giai đoạn 5 bên dưới).
+- **Trí nhớ qua phiên (agent v2 giai đoạn 3, 2026-11-16, PRD 8.12 điểm 3; code written, tested locally; migration
+  `20261116095000_agent_memory.sql` là bản nháp, chưa áp dụng).** Bảng `v3.learner_agent_memory` (`goal`, `interest`,
+  `error`, `follow_up`; một câu ngắn ≤ 200 ký tự, `language_code` rỗng = mọi ngôn ngữ; tối đa 40 dòng mỗi người, dòng
+  cũ nhất bị xóa trước; xóa theo tài khoản qua khóa ngoại `on delete cascade`). Tool `remember` (im lặng, tối đa 3
+  mỗi cuộc, cắt/làm sạch như văn bản lưu khác) và `forget` (theo id agent thấy trong ngữ cảnh) cho cả hai kênh;
+  `ContextBuilder` đọc tối đa 20 dòng một lần khi bắt đầu cuộc (kênh chữ: cache 60 giây) và `LearnerContext.render()`
+  đưa khối "điều bạn nhớ" kèm id; lỗi đọc = không có khối, không hỏng cuộc nói. Người học xem và xóa trong Hồ sơ:
+  `GET /learner/me/agent/memory`, `DELETE .../{memory_id}`, `DELETE .../memory`; có trong bản xuất dữ liệu. Prompt
+  cấm lưu sức khỏe, tiền, chính trị, tôn giáo, giấy tờ, liên lạc, người khác (`MEMORY_RULES`). `evals.py`: 13 kịch bản.
+- **Agent làm thay người học (agent v2 giai đoạn 4, 2026-11-15, PRD 8.12 điểm 4; code written, tested locally, không có
+  migration).** Ba tool hành động cho cả hai kênh, mọi đối số do server kiểm, chỉ dữ liệu của chính người học, bị từ chối
+  thì trả kết quả chứ không ném lỗi. `open_review` (tối đa 20 id lấy từ `get_due_cards`, server chỉ giữ id là từ đã lưu của
+  người học trong ngôn ngữ này, hỏi qua `AgentFacts.owned_saved_ids` = truy vấn bộ thẻ `review_deck_cards` đã giới hạn theo
+  người học và ngôn ngữ) và `open_video_region` (id video trong Thư viện của người học và mã vùng đúng dạng của video đó,
+  `VideoRegions.check`; id lấy từ `get_region`) **chỉ chuẩn bị**: ra một thẻ hành động có một nút, web không tự chuyển
+  trang vì rời màn agent là kết thúc cuộc nói chuyện. `edit_today` thêm hoặc bỏ một việc của kế hoạch hôm nay (loại
+  `review`, `my_words`, `conversation`, `video_practice`; câu chữ cố định do server viết; không tạo kế hoạch mới, không gọi
+  model) và **làm ngay**, tối đa 3 lần mỗi cuộc (bộ đếm giữ ở server cùng cuộc nói), thẻ kèm Hoàn tác đúng thay đổi đó
+  (`POST /learner/me/plan/items/{id}/undo`, lặp lại vô hại). Một hình dạng sự kiện cho cả hai kênh:
+  `{"type": "action", "action": "open_review" | "open_video_region" | "today_edited", ...}`; kênh chữ mang cùng dữ liệu
+  trong `CompanionTurnView.actions` (danh sách, mặc định rỗng). `offer_activity` giữ cho điều hướng thường. Kênh chữ
+  nhận thêm trường `request` (`hint` | `explain` | `natural` | `suggest`) ở `POST .../companion/turns`, kèm chữ hoặc
+  không, đi vào agent bằng chính tin `learner_request` của kênh giọng nói; tối đa 20 lần mỗi cuộc (đếm ở server).
+  Prompt giọng nói `agent-voice-v14`, chữ `agent-text-v7` (khối `ACTION_RULES`: chỉ khi người học muốn hoặc đồng ý bằng
+  lời, không bịa id, một thẻ một lúc). `evals.py`: 15 kịch bản (thêm "ôn các từ đến hạn ngay" và "thêm ôn tập vào việc hôm
+  nay"). Web mở vùng video qua `?region=<câu đầu>_<câu cuối>` của trang xem (lưu thành vùng học rồi tua tới câu đầu).
+- **Trạng thái cuộc nói ở server, giới hạn dùng chung (agent v2 giai đoạn 5, 2026-11-15; code written, tested locally,
+  không có migration).** Kênh chữ giữ cuộc nói trong một `SessionStore` (port ở `agent/ports.py`): `TextSession` gồm
+  ngữ cảnh do server dựng, các message của vòng lặp kể cả lời gọi tool và kết quả của các lượt trước (tối đa
+  `MAX_STATE_MESSAGE_CHARS = 48 000` ký tự: bỏ phần tool của lượt cũ trước, rồi bỏ lượt cũ nhất; lượt mở đầu và lượt
+  mới nhất luôn giữ), trợ giúp đã hiện (`Scaffolding`: số lần ngập ngừng, mức gợi ý đã thấy, số lần bấm Gợi ý, nên
+  yêu cầu Gợi ý ở kênh chữ báo đúng mức đã thấy như kênh giọng nói), các bộ đếm mỗi cuộc và hỗ trợ đã đưa (bằng chứng
+  FR-3.5); không có âm thanh. Vé `session_ticket` (tên và kiểu chuỗi với web không đổi) chỉ còn là tham chiếu ký HMAC:
+  id cuộc nói, người học, id vé dùng một lần, hạn = hạn cuộc nói (tối đa 15 phút từ lúc bắt đầu, như trước). Mỗi lượt
+  thành công "nhận" id vé trong store (một lệnh nguyên tử) và cấp vé mới; vé cũ, vé của người khác, cuộc đã hết hạn
+  hoặc đã kết thúc trả `companion_session_invalid` như cũ. Kết thúc cuộc, cuộc tự kết thúc hoặc người học rút đồng ý
+  giọng nói thì trạng thái bị xóa ngay. Hai nơi lưu: bộ nhớ của một tiến trình API (có hạn, có giới hạn số mục; mặc
+  định và trong test) và Redis. Trạng thái có chữ của người học nên chỉ vào Redis không lưu đĩa
+  `COMPANION_SESSION_TEXT_REDIS_URL` (kiểm `appendonly`/`save`/replica trước mỗi lần ghi, giống văn bản L2), khóa
+  `deeplingo:agent:conversation:<người học>:<id>` có TTL; store lỗi = `companion_unavailable` (web đã xử lý), không
+  bao giờ âm thầm mở cuộc mới. `RealtimeGate` (số phiên giọng nói đồng thời, giây mỗi người mỗi ngày UTC) và
+  `SlidingWindowLimiter` (giới hạn yêu cầu) đếm trong một store: bộ nhớ tiến trình, hoặc Redis của `REDIS_URL` khi
+  có (chỉ số đếm; khởi động lại không mất giây đã dùng trong ngày, nhiều tiến trình API đếm chung; lệnh nguyên tử
+  hoặc MULTI/EXEC, phiên mở cùng lúc không vượt hạn mức ngày). Redis không tới được thì: cổng giọng nói **đóng** (từ
+  chối phiên mới bằng `realtime_unavailable`), giới hạn yêu cầu **mở về bộ đếm của tiến trình** (vẫn giới hạn, theo
+  từng tiến trình), kho cuộc nói chữ báo `companion_unavailable`.
 - **Sửa ngữ pháp → yêu cầu học.** Khi `show_correction` gắn với một điểm ngữ pháp trong bank, lõi
   tạo `grammar_redo` (gộp trùng trong 7 ngày) và agent nói ngắn rằng bài đã được thêm vào Sổ tay.
 - **Guardrails.** Kiểm schema và quyền của tool; kiểm transcript sau mỗi lượt (đã có); giới hạn
@@ -268,17 +334,14 @@ số thẻ theo trạng thái FSRS, độ chính xác theo loại bài, điểm 
 học/đã làm đúng, số vùng học đã xong, số phút nói. Web hiện bộ lọc ngôn ngữ; Home dùng cùng
 endpoint cho thẻ tóm tắt.
 
-**Đã làm (2026-11-14).** Module `progress` và endpoint trên; web Tiến bộ, Home và Tài khoản đọc endpoint này; mã web chỉ phục vụ lịch cũ (đọc `activity-calendar`, `progress/pronunciation`, biểu đồ từ đến hạn) đã xóa. `activity-calendar` tính từ nhật ký, `progress/pronunciation` và `review-forecast` còn là lớp chuyển tiếp cho Flutter (xem STATUS).
+**Đã làm (2026-11-14).** Module `progress` và endpoint trên; web Tiến bộ, Home và Tài khoản đọc endpoint này; mã web chỉ phục vụ lịch cũ (đọc `activity-calendar`, `progress/pronunciation`, biểu đồ từ đến hạn) đã xóa. `activity-calendar`, `progress/pronunciation` và route `review-forecast` đã xóa 2026-11-15.
 
-**Xóa trong GĐ5 (khi Flutter đổi).** `activity-calendar`, `progress/pronunciation`, `review-forecast` (sau khi Flutter
-đổi), các truy vấn tiến bộ riêng lẻ.
+**Xóa trong GĐ5.** `activity-calendar`, `progress/pronunciation`, `review-forecast` (đã xóa 2026-11-15), các truy vấn tiến bộ riêng lẻ.
 
 **Xong khi.** Số liệu khớp nhật ký trong test; lọc ngôn ngữ đúng; E2E trang Tiến bộ.
 
 ## 9. Việc chung cho mọi giai đoạn
 
-- **Flutter:** mỗi giai đoạn ghi trong STATUS endpoint cũ nào còn là lớp chuyển tiếp; khi app đổi
-  thì xóa trong PR riêng.
 - **Test:** một bộ fake dùng chung cho repository; bỏ dần test đọc mã nguồn; mỗi luồng một test
   hành vi và một E2E tất định.
 - **Migration:** mỗi giai đoạn tối đa một file migration; áp lên dev cần duyệt; cuối GĐ5 gộp baseline.

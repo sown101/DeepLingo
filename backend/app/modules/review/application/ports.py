@@ -15,15 +15,6 @@ from app.modules.review.domain.scheduling import FSRSTransition
 
 # --- Review-owned persistence -------------------------------------------------
 
-class ReviewStateStore(Protocol):
-    def get_for_user(
-        self,
-        *,
-        user_id: UUID,
-        concept_id: UUID,
-        review_mode: ReviewMode = ReviewMode.CONCEPT_TO_MEANING,
-    ) -> ReviewState | None: ...
-
 class ReviewScheduleReader(Protocol):
     """Due dates and modes of one learner's ReviewStates due before ``until``."""
 

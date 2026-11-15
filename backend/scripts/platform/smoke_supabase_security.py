@@ -220,20 +220,19 @@ def main() -> int:
                 params={"user_id": f"eq.{user_a}"},
                 json={"support_language_code": "en"},
             )
-            attempt_write = client.post(
-                f"{rest_root}/attempts",
+            progress_write = client.post(
+                f"{rest_root}/learner_grammar_progress",
                 headers={**rest_headers_a, "Prefer": "return=representation"},
                 json={"user_id": str(user_a)},
             )
             critical_rpc = client.post(
-                f"{rest_root}/rpc/start_or_resume_quick_review_session",
+                f"{rest_root}/rpc/record_grammar_answer",
                 headers=rest_headers_a,
                 json={
                     "p_user_id": str(user_a),
                     "p_language_code": "en",
-                    "p_support_language_code": "vi",
-                    "p_policy_version": "smoke",
-                    "p_items": [],
+                    "p_grammar_key": "smoke",
+                    "p_answer": {},
                 },
             )
 
@@ -264,7 +263,7 @@ def main() -> int:
                     },
                     "direct_authority_writes": {
                         "language_profile_http": _expect_denied(preference_write, "language-profile write"),
-                        "attempt_http": _expect_denied(attempt_write, "attempt write"),
+                        "grammar_progress_http": _expect_denied(progress_write, "grammar progress write"),
                         "critical_rpc_http": _expect_denied(critical_rpc, "critical RPC invocation"),
                     },
                     "service_authority": {

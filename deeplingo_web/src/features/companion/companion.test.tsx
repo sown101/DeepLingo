@@ -240,6 +240,107 @@ describe("the text conversation", () => {
   });
 });
 
+const emptyHints = { question: null, items: [], frame: null, model_sentence: null };
+const grammarHelp = { title: "Past simple", explanation: "Use the past form for finished events.", example: "I worked on a farm.",
+  rules: ["Add -ed to regular verbs."], unverified: true };
+const naturalHelp = [{ sentence: "I worked on a farm.", explanation: "Past form of work." }];
+const ideasHelp = [{ sentence: "It was hard but fun.", explanation: "Say how it felt." }];
+
+describe("help the agent gives without a tap: parsing", () => {
+  it("accepts grammar, natural ways and ideas, and treats missing ones as none", () => {
+    const none = parseCompanionTurn(companionTurn);
+    expect([none.grammar, none.natural, none.suggestions]).toEqual([null, [], []]);
+    const turn = parseCompanionTurn({ ...companionTurn, grammar: grammarHelp, natural: naturalHelp, suggestions: ideasHelp });
+    expect(turn.grammar).toEqual(grammarHelp);
+    expect(turn.natural).toEqual(naturalHelp);
+    expect(turn.suggestions).toEqual(ideasHelp);
+    expect(parseCompanionTurn({ ...companionTurn, grammar: { explanation: "Short rule." } }).grammar)
+      .toEqual({ title: null, explanation: "Short rule.", example: null, rules: [], unverified: false });
+  });
+
+  it("drops malformed optional help without breaking the turn", () => {
+    const turn = parseCompanionTurn({ ...companionTurn, grammar: { explanation: " " },
+      natural: [{ sentence: "Fine", explanation: "ok" }, { sentence: 3 }], suggestions: "none" });
+    expect(turn.reply).toBe(companionTurn.reply);
+    expect([turn.grammar, turn.natural, turn.suggestions]).toEqual([null, [], []]);
+    expect(parseCompanionTurn({ ...companionTurn, grammar: { ...grammarHelp, unverified: "yes" } }).grammar).toBeNull();
+  });
+});
+
+describe("help the agent gives without a tap: the text conversation", () => {
+  async function startWith(extra: object) {
+    renderAt("/companion?entry=home", { start: vi.fn().mockResolvedValue(parseCompanionTurn({ ...companionTurn, ...extra })),
+      turn: vi.fn() });
+    await screen.findByText("Have you ever had a difficult job?");
+  }
+
+  it("shows a grammar explanation on the turn it came with, marked when unverified", async () => {
+    await startWith({ grammar: grammarHelp });
+    const card = screen.getByLabelText("Grammar explanation");
+    expect(card).toHaveTextContent("Past simple");
+    expect(card).toHaveTextContent("Use the past form for finished events.");
+    expect(card).toHaveTextContent("I worked on a farm.");
+    expect(card).toHaveTextContent("Add -ed to regular verbs.");
+    expect(card).toHaveTextContent("AI explanation, not yet checked.");
+  });
+
+  it("does not mark an approved grammar explanation as unchecked", async () => {
+    await startWith({ grammar: { ...grammarHelp, unverified: false } });
+    expect(screen.getByLabelText("Grammar explanation")).not.toHaveTextContent("not yet checked");
+  });
+
+  it("shows more natural ways and ideas for what to say", async () => {
+    await startWith({ natural: naturalHelp, suggestions: ideasHelp });
+    expect(screen.getByText("More natural ways to say it")).toBeInTheDocument();
+    expect(screen.getByText("Past form of work.")).toBeInTheDocument();
+    expect(screen.getByText("Things you could say")).toBeInTheDocument();
+    expect(screen.getByText("It was hard but fun.")).toBeInTheDocument();
+  });
+
+  it("shows no help cards when the agent gave none", async () => {
+    await startWith({});
+    expect(screen.queryByLabelText("Grammar explanation")).toBeNull();
+    expect(screen.queryByText("More natural ways to say it")).toBeNull();
+    expect(screen.queryByText("Things you could say")).toBeNull();
+  });
+
+  it("keeps the correction visible next to the help", async () => {
+    await startWith({ correction: { quote: "I work", suggestion: "I worked", note: "Past." }, grammar: grammarHelp });
+    expect(screen.getByText("I worked")).toBeInTheDocument();
+    expect(screen.getByLabelText("Grammar explanation")).toBeInTheDocument();
+  });
+
+  it("offers no hint control when the turn carries no hint", async () => {
+    await startWith({ hints: emptyHints });
+    expect(screen.queryByRole("button", { name: "Need a hint?" })).toBeNull();
+    expect(screen.queryByLabelText("Hints")).toBeNull();
+  });
+
+  it("does not offer hint steps the agent left empty", async () => {
+    const user = userEvent.setup();
+    await startWith({ hints: { ...emptyHints, question: "Kể về một công việc." } });
+    await user.click(screen.getByRole("button", { name: "Need a hint?" }));
+    expect(screen.getByText("Kể về một công việc.")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Another hint" })).toBeNull();
+  });
+
+  it("does not carry a hint over to the next turn that has none", async () => {
+    const user = userEvent.setup();
+    const next = parseCompanionTurn({ ...companionTurn, turn: 1, reply: "Tell me more.", hints: emptyHints,
+      session_ticket: "next.ticket.value" });
+    renderAt("/companion?entry=home", { start: vi.fn().mockResolvedValue(parseCompanionTurn(companionTurn)),
+      turn: vi.fn(), turnText: vi.fn().mockResolvedValue(next), finish: vi.fn().mockResolvedValue(undefined) });
+    await screen.findByText("Have you ever had a difficult job?");
+    await user.click(screen.getByRole("button", { name: "Need a hint?" }));
+    expect(screen.getByText("Bạn có thể kể về một công việc khó.")).toBeInTheDocument();
+    await user.type(screen.getByRole("textbox", { name: "Type your answer" }), "I had one");
+    await user.click(screen.getByRole("button", { name: "Send" }));
+    await screen.findByText("Tell me more.");
+    expect(screen.queryByText("Bạn có thể kể về một công việc khó.")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Need a hint?" })).toBeNull();
+  });
+});
+
 describe("leaving a conversation", () => {
   it("shows final pronunciation and server-confirmed word use without deciding correctness locally", async () => {
     const sessionId = "11111111-1111-4111-8111-111111111111";

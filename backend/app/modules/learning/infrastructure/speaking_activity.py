@@ -29,12 +29,6 @@ class SpeakingActivityRepository(V3Repository):
                     .gte("occurred_at", start.isoformat()).lt("occurred_at", end.isoformat())
                     .limit(200).execute().data or [])
 
-    def list_submitted_at_since(self, *, user_id: UUID, since: datetime) -> list[datetime]:
-        """When the learner's speaking sessions happened (the practice calendar counts them as practice days)."""
-        rows = (self.table().select("occurred_at").eq("user_id", str(user_id))
-                .gte("occurred_at", since.isoformat()).limit(2000).execute().data or [])
-        return [datetime.fromisoformat(str(row["occurred_at"]).replace("Z", "+00:00")) for row in rows]
-
 
 class PronunciationScoreRepository(V3Repository):
     """Average Azure scores and weak words per practice. Never audio or what was said; backend-only table."""
@@ -46,8 +40,3 @@ class PronunciationScoreRepository(V3Repository):
                              "pronunciation": pronunciation, "accuracy": accuracy, "fluency": fluency,
                              "completeness": completeness, "prosody": prosody,
                              "weak_words": [str(word)[:80] for word in weak_words[:10]]}).execute()
-
-    def rows_since(self, user_id: UUID, *, language_code: str, since: datetime) -> list[dict]:
-        return list(self.table().select("occurred_at,pronunciation,accuracy,fluency,completeness,prosody,weak_words").eq("user_id", str(user_id))
-                    .eq("language_code", language_code).gte("occurred_at", since.isoformat())
-                    .order("occurred_at").limit(1000).execute().data or [])

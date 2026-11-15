@@ -211,6 +211,25 @@ describe("video workspace (M1 S1)", () => {
     expect(screen.getByRole("region", { name: "Transcript" }).querySelectorAll("[data-in-region]")).toHaveLength(4);
   });
 
+  it("opens the part named in the link an agent card built, saves it and plays from its first sentence", async () => {
+    const server = fakeServer();
+    const playback = { ...server.playback, getParts: vi.fn(async () => parseVideoParts(STUDY_PARTS)) };
+    renderWorkspace(playback, `/library/videos/${LIB}/watch?region=${segments[25].segment_id}_${segments[28].segment_id}`);
+    await screen.findByText(/01:40–01:56/);
+    // The requested part replaces the automatic one: it was saved once and the first AI part was never opened.
+    expect(server.playback.saveStudyRegion).toHaveBeenCalledTimes(1);
+    expect(server.playback.saveStudyRegion).toHaveBeenCalledWith(LIB, segments[25].segment_id, segments[28].segment_id);
+    expect(screen.getByRole("region", { name: "Transcript" }).querySelectorAll("[data-in-region]")).toHaveLength(4);
+  });
+
+  it("ignores a malformed region in the link and opens the automatic part", async () => {
+    const server = fakeServer();
+    const playback = { ...server.playback, getParts: vi.fn(async () => parseVideoParts(STUDY_PARTS)) };
+    renderWorkspace(playback, `/library/videos/${LIB}/watch?region=not-a-region`);
+    await screen.findByRole("group", { name: "Change part" });
+    await waitFor(() => expect(server.playback.saveStudyRegion).toHaveBeenCalledWith(LIB, segments[0].segment_id, segments[9].segment_id));
+  });
+
   it("shows a server refusal of a part", async () => {
     const server = fakeServer();
     server.playback.saveStudyRegion.mockRejectedValueOnce(new ApiError("validation", 422, { code: "region_invalid" }));

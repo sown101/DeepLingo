@@ -18,6 +18,7 @@ from fastapi import HTTPException, status
 
 from app.bootstrap.wiring.activity import build_activity_service
 from app.platform.rate_limit import SlidingWindowLimiter
+from app.bootstrap.wiring.clients import redis_client, request_limiter
 from app.platform.config import settings
 from app.platform.supabase import supabase_service
 from app.bootstrap.wiring.content import get_looked_up_word_recorder, get_word_concept_service
@@ -107,7 +108,7 @@ def speaking_ticket_secret() -> bytes | None:
 
 @lru_cache(maxsize=1)
 def get_speaking_rate_limiter() -> SlidingWindowLimiter:
-    return SlidingWindowLimiter(SPEAKING_LIMITS)
+    return request_limiter(SPEAKING_LIMITS)
 
 
 def _practice_log(client):
@@ -194,7 +195,7 @@ PRACTICE_LOG_LIMITS = {"practice_event": (600, 3600.0)}
 
 @lru_cache(maxsize=1)
 def get_practice_log_limiter() -> SlidingWindowLimiter:
-    return SlidingWindowLimiter(PRACTICE_LOG_LIMITS)
+    return request_limiter(PRACTICE_LOG_LIMITS)
 
 
 def get_shadowing_practice_service() -> ShadowingPracticeService:
@@ -242,6 +243,18 @@ def companion_ticket_secret() -> bytes | None:
 def _companion_ticket_codec() -> SignedCompanionTicketCodec | None:
     secret = companion_ticket_secret()
     return SignedCompanionTicketCodec(secret, ttl_seconds=900) if secret else None
+
+
+@lru_cache(maxsize=1)
+def companion_sessions():
+    """Where text conversations live between turns. They hold learner text, so only the transient Redis of
+    COMPANION_SESSION_TEXT_REDIS_URL may keep them (the store refuses one that writes to disk); without it, this
+    process's memory (one API process only: a second process would not see the conversation)."""
+    from app.modules.learning.application.agent.conversation import MemorySessionStore
+    from app.modules.learning.infrastructure.agent_state import RedisSessionStore
+    if settings.COMPANION_SESSION_TEXT_REDIS_URL:
+        return RedisSessionStore(redis_client(settings.COMPANION_SESSION_TEXT_REDIS_URL))
+    return MemorySessionStore()
 
 
 @lru_cache(maxsize=1)
@@ -396,7 +409,9 @@ def get_companion_service() -> TextChannel:
             segments=TranscriptSegmentRepository(client),
         ),
     )
-    from app.bootstrap.wiring.agent import agent_channels, get_context_builder, get_learner_facts
+    from app.bootstrap.wiring.agent import (
+        agent_channels, get_agent_memory, get_context_builder, get_learner_facts, lazy_plan_editor, lazy_video_regions,
+    )
     return TextChannel(
         consent=get_agent_signals_service(), session_events=get_session_events_service(),
         pronunciation=_pronunciation_assessor(), activity=SpeakingActivityRepository(client),
@@ -423,10 +438,11 @@ def get_companion_service() -> TextChannel:
         model=_language_model(settings.COMPANION_MODEL or settings.SPEAKING_COACH_MODEL),
         transcriber=SpeechTranscriber(audio_model) if audio_model is not None else None,
         synthesizer=_speech_synthesizer(),
-        tickets=_companion_ticket_codec(),
+        tickets=_companion_ticket_codec(), sessions=companion_sessions(),
         word_lookup=_DictionaryLookup(get_word_concept_service()),
         lookups=CompanionLookups(get_looked_up_word_recorder()),
-        facts=get_learner_facts(), context_builder=get_context_builder(), enabled="text" in agent_channels(),
+        facts=get_learner_facts(), memory=get_agent_memory(), context_builder=get_context_builder(), enabled="text" in agent_channels(),
+        plan=lazy_plan_editor(), video_regions=lazy_video_regions(),
         follow_ups=ConversationFollowUpService(
             preferences=UserLanguagePreferenceRepository(client), library=LearnerVideoRepository(client),
             videos=VideoRepository(client),

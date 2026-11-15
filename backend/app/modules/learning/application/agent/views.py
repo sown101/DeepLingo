@@ -40,6 +40,23 @@ class CompanionCorrectionView(_View):
     note: str
 
 
+class CompanionGrammarView(_View):
+    """A grammar explanation the agent showed: an approved lesson, or AI-written text marked `unverified`."""
+
+    title: str | None = None
+    explanation: str
+    example: str | None = None
+    rules: list[str] = Field(default_factory=list)
+    unverified: bool = False
+
+
+class CompanionOptionView(_View):
+    """One sayable sentence with a short explanation (a more natural way, or an idea for the next answer)."""
+
+    sentence: str
+    explanation: str
+
+
 class CompanionSenseView(_View):
     text: str
     part_of_speech: str | None
@@ -94,6 +111,27 @@ class CompanionChoiceView(_View):
     count: int | None = Field(default=None, ge=1)
 
 
+class CompanionActionView(_View):
+    """A card the agent put on screen that does something for the learner (PRD 8.12 point 4). One shape for both channels:
+    `open_review` and `open_video_region` are ready to go (the learner taps one button; nothing navigates by itself),
+    `today_edited` says what changed in today's tasks and can be undone."""
+
+    action: Literal["open_review", "open_video_region", "today_edited"]
+    # open_review: exactly these saved words, in this language.
+    language_code: str | None = None
+    concept_ids: list[UUID] = Field(default_factory=list, max_length=20)
+    # open_video_region: the learner's own video, at this part.
+    library_item_id: UUID | None = None
+    region_id: str | None = Field(default=None, max_length=80)
+    start_ms: int | None = Field(default=None, ge=0)
+    # today_edited: one task added or removed; `item_id` is what the undo call takes.
+    change: Literal["added", "removed"] | None = None
+    item_id: UUID | None = None
+    kind: Literal["review", "conversation", "video_practice", "my_words", "add_video"] | None = None
+    minutes: int | None = Field(default=None, ge=1)
+    title: str | None = Field(default=None, max_length=300)
+
+
 class CompanionTurnView(_View):
     session_ticket: str | None = Field(description="Send back with the next turn; null when the session ended.")
     expires_at: datetime | None
@@ -126,8 +164,16 @@ class CompanionTurnView(_View):
         default=None, ge=1, le=3, description="The learner hesitated: open the hints at this step without a tap.")
     study_request: CompanionStudyRequestView | None = Field(
         default=None, description="Practice this turn added to the learner's notebook.")
+    grammar: CompanionGrammarView | None = Field(
+        default=None, description="A grammar explanation the agent chose to show (PRD 8.12).")
+    natural: list[CompanionOptionView] = Field(
+        default_factory=list, description="More natural ways to say the learner's sentence, when the agent showed them.")
+    suggestions: list[CompanionOptionView] = Field(
+        default_factory=list, description="Things the learner could say next, when the agent showed them.")
     choices: list[CompanionChoiceView] = Field(
         default_factory=list, description="Opening choices when no topic was chosen; the agent picks no topic.")
+    actions: list[CompanionActionView] = Field(
+        default_factory=list, description="Cards the agent put on screen that open something or changed today's tasks.")
 
 
 class CompanionFinishView(_View):

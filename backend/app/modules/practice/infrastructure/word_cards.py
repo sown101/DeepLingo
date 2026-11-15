@@ -12,7 +12,7 @@ from typing import Any
 from uuid import UUID
 
 from app.modules.content.contracts import ExampleSourceKind
-from app.modules.learning.contracts import plain_dictionary_example, usable_distractor_meaning
+from app.modules.practice.domain.meaning_choices import plain_dictionary_example, usable_distractor_meaning
 from app.modules.practice.domain.exercises import SentenceSource, WordCard
 
 logger = logging.getLogger(__name__)

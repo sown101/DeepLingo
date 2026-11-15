@@ -1,81 +1,12 @@
-"""M1 S7b: learning fixes before the pilot (Quick review sources and counts, retention)."""
+"""M1 S7b: learning fixes before the pilot (Library occurrences, retention)."""
 from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 from unittest.mock import Mock
 from uuid import uuid4
 
 from app.modules.content.application.library_occurrences import LibraryOccurrenceService
-from app.modules.content.contracts import LibraryOccurrence
-from app.modules.learning.application.quick_review import CANDIDATE_PAGE, DueReviewCard
-from app.modules.learning.domain.quick_review import VIDEO_OCCURRENCE_SOURCE
 from app.modules.learning.worker import tasks as learning_tasks
 from app.platform.persistence import unexpired
-from tests.learning.test_quick_review import USER, batch, concept, make_service
-
-
-# --- Quick review: a real video sentence, counts that match, older saved words -----------------
-
-def with_occurrences(service, found):
-    reader = Mock()
-    reader.sentences_for.side_effect = lambda user_id, concept_ids, **_: {
-        concept_id: found[concept_id] for concept_id in concept_ids if concept_id in found}
-    service.occurrences = reader
-    return reader
-
-
-def test_a_saved_word_is_asked_in_the_video_sentence_where_the_learner_met_it():
-    word = concept("put off", "To delay.")
-    service, sessions = make_service(saved=[word], concepts=[word], examples={})
-    occurrence = LibraryOccurrence(learning_object_id=uuid4(), transcript_segment_id=uuid4(), sentence="So we put off the trip again.",
-                                    target_form="put off")
-    with_occurrences(service, {word.id: occurrence})
-    service.start(USER)
-    item = batch(sessions)["items"][0]
-    assert item["learning_object_id"] == str(occurrence.learning_object_id) and "example_sentence_id" not in item
-    provenance = item["prompt_payload"]["_materialization"]["provenance"]
-    assert provenance["source_learning_object_id"] == str(occurrence.learning_object_id)
-    assert provenance["source_transcript_segment_id"] == str(occurrence.transcript_segment_id)
-    assert "source_example_sentence_id" not in provenance
-    assert provenance["example_source_kind"] == VIDEO_OCCURRENCE_SOURCE
-    assert "So we put off the trip again." in item["prompt_payload"]["question"]
-
-
-def test_without_a_video_sentence_the_example_sentence_is_used():
-    word = concept("give up", "To stop trying.")
-    service, sessions = make_service(saved=[word], concepts=[word])
-    with_occurrences(service, {})
-    service.start(USER)
-    item = batch(sessions)["items"][0]
-    assert "example_sentence_id" in item and "learning_object_id" not in item
-
-
-def test_the_preview_counts_exactly_what_start_builds():
-    with_sentence, without = concept("put off", "To delay."), concept("give up", "To stop trying.")
-    due_word = concept("run", "To move quickly.")
-    service, sessions = make_service(due=[DueReviewCard(uuid4(), due_word.id, 3)], saved=[with_sentence, without],
-                                     concepts=[due_word, with_sentence, without], examples={})
-    with_occurrences(service, {
-        due_word.id: LibraryOccurrence(uuid4(), uuid4(), "Run, it is late!", "Run"),
-        with_sentence.id: LibraryOccurrence(uuid4(), uuid4(), "We put off the trip.", "put off"),
-    })
-    preview = service.preview(USER)
-    assert (preview.due_count, preview.new_count) == (1, 2)  # "give up": asked without a sentence (M1 S7d)
-    sessions.start_or_resume_quick_review_session.assert_not_called()
-    service.start(USER)
-    assert len(batch(sessions)["items"]) == preview.due_count + preview.new_count
-
-
-def test_older_saved_words_are_reached_when_the_newest_already_have_cards():
-    words = [concept(f"word{i}", f"Meaning {i}.") for i in range(CANDIDATE_PAGE + 1)]
-    service, sessions = make_service(saved=words, concepts=words)
-    newest_page = {word.id for word in words[:CANDIDATE_PAGE]}
-    service.schedule.scheduled_concept_ids.side_effect = lambda user_id, ids: {i for i in ids if i in newest_page}
-    preview = service.preview(USER)
-    assert preview.new_count == 1
-    pages = [call.args[1] for call in service.schedule.scheduled_concept_ids.call_args_list]
-    assert [len(page) for page in pages] == [CANDIDATE_PAGE, 1]
-    service.start(USER)
-    assert batch(sessions)["items"][0]["concept_id"] == str(words[-1].id)
 
 
 # --- The Library occurrence reader (content module) --------------------------------------------------------------------
@@ -163,12 +94,3 @@ def test_exports_leave_out_expired_rows():
             {"id": 2, "expires_at": (now - timedelta(seconds=1)).isoformat().replace("+00:00", "Z")},
             {"id": 3}]
     assert [row["id"] for row in unexpired(rows)] == [1, 3]
-
-
-def test_the_search_stops_once_the_batch_is_full():
-    words = [concept(f"word{i}", f"Meaning {i}.") for i in range(CANDIDATE_PAGE * 3)]
-    service, sessions = make_service(saved=words, concepts=words)
-    with_occurrences(service, {})
-    service.start(USER, size=5)
-    assert len(batch(sessions)["items"]) == 5
-    assert service.schedule.scheduled_concept_ids.call_count == 1  # the first page was enough

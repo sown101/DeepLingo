@@ -128,10 +128,12 @@ def test_a_key_that_was_not_offered_falls_back_to_the_agents_own_unverified_expl
     assert card["unverified"] is True and card["explanation"] == EXPLAIN["explanation"] and "point" not in card
 
 
-def test_a_lesson_nobody_asked_for_is_not_shown_even_with_an_offered_key():
+def test_a_lesson_the_agent_names_unasked_is_the_approved_one():
+    # PRD 8.12 point 1: no button needed; what the learner reads is still the approved lesson, not the model's text.
     voice, channel = run([ToolCall("1", "explain_grammar", {**EXPLAIN, "grammar_point": KEY})], lessons=lambda *_: MENU)
-    assert of_type(channel, "grammar") == []
-    assert voice.connection.tool_responses[0][2] == {"shown": False}
+    [card] = of_type(channel, "grammar")
+    assert card["explanation"] == MENU.lessons[KEY][1].summary and not card.get("unverified")
+    assert voice.connection.tool_responses[0][2] == {"shown": True}
 
 
 def test_without_approved_lessons_the_cue_has_no_list_and_a_key_is_ignored():

@@ -2,11 +2,7 @@ from datetime import date, datetime, timedelta, timezone
 from uuid import UUID
 
 import pytest
-from fastapi.testclient import TestClient
 
-from app.bootstrap.wiring.identity import get_jwt_verifier
-from app.bootstrap.wiring.review import get_review_forecast_service
-from app.main import app
 from app.modules.identity.contracts import CurrentUser
 from app.modules.review.application.forecast import (
     ReviewForecastError,
@@ -17,7 +13,6 @@ from app.modules.review.domain.models import ReviewMode
 
 USER_A = UUID("00000000-0000-0000-0000-00000000000a")
 NOW = datetime(2026, 10, 14, 10, 0, tzinfo=timezone.utc)
-PREFIX = "/api/v1/v3"
 MEANING = ReviewMode.CONCEPT_TO_MEANING
 AUDIO = ReviewMode.AUDIO_TO_TEXT
 
@@ -79,32 +74,3 @@ def test_service_rejects_out_of_range_requests(days, offset):
         ReviewForecastService(review_states=_States(), clock=lambda: NOW).forecast(
             CurrentUser(id=USER_A), days=days, utc_offset_minutes=offset
         )
-
-
-class _Verifier:
-    def verify(self, token: str) -> CurrentUser:
-        return CurrentUser(id=USER_A)
-
-
-def test_route_requires_authentication():
-    assert TestClient(app).get(f"{PREFIX}/learner/me/review-forecast").status_code == 401
-
-
-def test_route_returns_forecast_without_fsrs_internals():
-    states = _States()
-    app.dependency_overrides[get_jwt_verifier] = lambda: _Verifier()
-    app.dependency_overrides[get_review_forecast_service] = lambda: ReviewForecastService(
-        review_states=states, clock=lambda: NOW
-    )
-    try:
-        client = TestClient(app)
-        headers = {"Authorization": "Bearer a.b.c"}
-        response = client.get(f"{PREFIX}/learner/me/review-forecast?days=7", headers=headers)
-        assert response.status_code == 200
-        body = response.json()
-        assert set(body) == {"due_now", "days", "due_now_by_mode", "utc_offset_minutes"}
-        assert "stability" not in response.text and "fsrs_state" not in response.text
-        assert states.calls[0][0] == USER_A
-        assert client.get(f"{PREFIX}/learner/me/review-forecast?days=60", headers=headers).status_code == 422
-    finally:
-        app.dependency_overrides.clear()

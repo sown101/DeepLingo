@@ -38,12 +38,12 @@ def test_companion_model_calls_are_scoped_to_the_video(caplog):
     from app.modules.learning.domain.companion import CompanionEntry
     service = make_service()
     seen = []
-    original = service.model.generate_structured
+    original = service.model.generate_with_tools
 
     def spy(*args, **kwargs):
         seen.append(current_usage_scope())
         return original(*args, **kwargs)
 
-    service.model.generate_structured = spy
+    service.model.generate_with_tools = spy
     service.start(USER, CompanionEntry.VIDEO, ITEM_ID)
     assert seen and set(seen) == {f"companion:{ITEM_ID}"}

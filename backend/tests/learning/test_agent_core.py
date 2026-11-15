@@ -17,18 +17,20 @@ from app.main import app
 from app.modules.identity.contracts import CurrentUser
 from app.modules.learning.application.agent import voice as voice_module
 from app.modules.learning.application.agent.context import ContextBuilder, practice_lines, progress_summary
-from app.modules.learning.application.agent.evals import LEARNER, PAST_SIMPLE, EvalFacts
+from app.modules.learning.application.agent.evals import AIRPORT_ID, LEARNER, PAST_SIMPLE, EvalFacts
 from app.modules.learning.application.agent.ports import DictionarySense, DictionaryWord
-from app.modules.learning.application.agent.prompts import SCAFFOLD_CUES
+from app.modules.learning.application.agent.prompts import hesitation_event, language_policy
 from app.modules.learning.application.agent.scaffolding import SILENCE_SECONDS, Scaffolding, asks_question
+from app.modules.learning.application.agent.voice import MAX_LANGUAGE_SLIPS
 from app.modules.learning.application.agent.session import AgentSession, Phase, mode_of
 from app.modules.learning.application.agent.tools import ToolRegistry
-from app.modules.learning.domain.companion import CompanionEntry
+from app.modules.learning.domain.companion import CompanionEntry, level_policy
 from app.modules.learning.domain.realtime import filler_only
 from app.platform.rate_limit import SlidingWindowLimiter
-from tests.learning.test_companion import ITEM_ID, OWNER, USER, FakeFacts, make_service, turn_output
+from tests.learning.test_companion import FLY, ITEM_ID, OWNER, USER, FakeFacts, make_service, turn_output
 from tests.learning.test_realtime_companion import (
-    FakeChannel, FakeVoice, ToolCall, TranscriptPiece, TurnComplete, auth, run, service as relay_service, start,
+    AudioOut, FakeChannel, FakeVoice, ToolCall, TranscriptPiece, TurnComplete, auth, run, service as relay_service,
+    start,
 )
 
 
@@ -93,9 +95,31 @@ def test_a_hint_step_keeps_the_timer_running_until_the_learner_answers():
     assert ladder.tick() == 2
 
 
-def test_the_hint_button_climbs_the_same_ladder():
-    ladder = Scaffolding(clock=Clock())
-    assert [ladder.tapped(), ladder.tapped(), ladder.tapped(), ladder.tapped()] == [1, 2, 3, 3]
+def test_the_hint_button_is_an_explicit_request_not_a_stall():
+    clock = Clock()
+    ladder = Scaffolding(clock=clock)
+    ladder.agent_turn("Do you like flying?")
+    assert [ladder.tapped(), ladder.tapped()] == [1, 2]  # counted for this question
+    clock.now += SILENCE_SECONDS * 2
+    assert ladder.tick() is None and ladder.level == 0  # a press stops the timer and is not a stall
+    ladder.learner_said("I like flying.", "en")
+    assert ladder.taps == 0
+
+
+def test_a_long_turn_generated_quickly_is_timed_from_when_its_audio_ends():
+    clock = Clock()
+    ladder = Scaffolding(clock=clock)
+    ladder.agent_turn("Tell me about your last trip?", playback_ends=clock.now + 12)  # 12 s still to hear
+    clock.now += SILENCE_SECONDS + 6
+    assert ladder.tick() is None  # the learner is still listening
+    clock.now += 4  # 15 s after turn-complete: the audio ended 3 s ago
+    assert ladder.tick() is None
+    clock.now += 2  # five seconds of silence since the audio ended
+    assert ladder.tick() == 1
+    # An estimate in the past never starts the timer earlier than turn-complete.
+    ladder = Scaffolding(clock=clock)
+    ladder.agent_turn("Why?", playback_ends=clock.now - 30)
+    assert ladder.tick() is None
 
 
 @pytest.mark.parametrize("text, expected", [("Do you like it?", True), ("你喜欢吗", True), ("你呢？", True),
@@ -113,15 +137,15 @@ def test_filler_only_utterances(text, language, expected):
 
 # --- Scaffolding in a live voice session -----------------------------------------------------------
 
-def test_the_voice_channel_shows_a_hint_after_five_seconds_of_silence_without_a_button(monkeypatch):
+def test_silence_after_a_question_reaches_the_agent_as_an_event_and_the_agent_chooses_the_help(monkeypatch):
     monkeypatch.setattr(voice_module, "SCAFFOLD_TICK_S", 0.01)
     clock = Clock()
     voice = FakeVoice()
     relay = relay_service(voice=voice)
     relay.monotonic = clock
     channel = FakeChannel([auth(), start()])
-    hint = {"question": "Bạn thích gì?", "words": ["fly"], "frame": "I like ___.", "frame_reason": "Nói sở thích.",
-            "model_sentence": "I like flying."}
+    question_only = {"question": "Bạn thích gì?", "words": ["fly"]}
+    full = {**question_only, "frame": "I like ___.", "frame_reason": "Nói sở thích.", "model_sentence": "I like flying."}
 
     async def scenario():
         task = asyncio.create_task(relay.run(channel))
@@ -129,16 +153,15 @@ def test_the_voice_channel_shows_a_hint_after_five_seconds_of_silence_without_a_
         await voice.connection.events_queue.put(TranscriptPiece("companion", "Do you like flying?"))
         await voice.connection.events_queue.put(TurnComplete())
         await asyncio.sleep(0.05)
-        assert not any("hesitating" in text for text in voice.connection.texts)
+        assert not any("Event:" in text for text in voice.connection.texts)
         clock.now += SILENCE_SECONDS
         await asyncio.sleep(0.05)
-        await voice.connection.events_queue.put(ToolCall("1", "show_hint", hint))
+        await voice.connection.events_queue.put(ToolCall("1", "show_hint", question_only))
         await asyncio.sleep(0.03)
         clock.now += SILENCE_SECONDS
         await asyncio.sleep(0.05)
-        await voice.connection.events_queue.put(ToolCall("2", "show_hint", hint))
+        await voice.connection.events_queue.put(ToolCall("2", "show_hint", full))
         await asyncio.sleep(0.03)
-        # The learner answers: the ladder starts again for the next question.
         await voice.connection.events_queue.put(TranscriptPiece("learner", "I like flying very much."))
         await voice.connection.events_queue.put(TurnComplete())
         await asyncio.sleep(0.03)
@@ -146,14 +169,72 @@ def test_the_voice_channel_shows_a_hint_after_five_seconds_of_silence_without_a_
         await asyncio.wait_for(task, 3)
 
     asyncio.run(scenario())
-    cues = [text for text in voice.connection.texts if text in SCAFFOLD_CUES.values()]
-    assert cues == [SCAFFOLD_CUES[1], SCAFFOLD_CUES[2]]
+    events = [text for text in voice.connection.texts if text.startswith("(Event:")]
+    assert events == [hesitation_event("silence", 1), hesitation_event("silence", 2)]
     hints = [message for message in channel.json if message["type"] == "hint"]
-    assert [(item["level"], item["auto"]) for item in hints] == [(1, True), (2, True)]
-    assert hints[0]["frame"] is None and hints[1]["frame"] == "I like ___." and hints[1]["model_sentence"] is None
+    # The server opened no fixed step: each card shows what the agent chose, its step named from what it holds.
+    assert [(item["level"], item["auto"]) for item in hints] == [(1, True), (3, True)]
+    assert hints[0]["frame"] is None and hints[1]["model_sentence"] == "I like flying."
 
 
-def test_the_voice_channel_shows_the_hint_after_a_filler_only_turn():
+def test_silence_is_reported_at_most_three_times_per_question(monkeypatch):
+    monkeypatch.setattr(voice_module, "SCAFFOLD_TICK_S", 0.01)
+    clock = Clock()
+    voice = FakeVoice()
+    relay = relay_service(voice=voice)
+    relay.monotonic = clock
+    channel = FakeChannel([auth(), start()])
+
+    async def scenario():
+        task = asyncio.create_task(relay.run(channel))
+        await asyncio.sleep(0.05)
+        await voice.connection.events_queue.put(TranscriptPiece("companion", "Do you like flying?"))
+        await voice.connection.events_queue.put(TurnComplete())
+        await asyncio.sleep(0.03)
+        for _ in range(5):
+            clock.now += SILENCE_SECONDS
+            await asyncio.sleep(0.04)
+        await channel.inbound.put(("text", '{"type": "end"}'))
+        await asyncio.wait_for(task, 3)
+
+    asyncio.run(scenario())
+    assert [text for text in voice.connection.texts if text.startswith("(Event:")] == [
+        hesitation_event("silence", n) for n in (1, 2, 3)]
+
+
+def test_a_long_agent_turn_generated_quickly_is_not_interrupted_by_a_stall(monkeypatch):
+    monkeypatch.setattr(voice_module, "SCAFFOLD_TICK_S", 0.01)
+    clock = Clock()
+    voice = FakeVoice()
+    relay = relay_service(voice=voice)
+    relay.monotonic = clock
+    channel = FakeChannel([auth(), start()])
+    five_seconds = b"\x00\x00" * 24000 * 5  # 24 kHz 16-bit mono
+
+    async def scenario():
+        task = asyncio.create_task(relay.run(channel))
+        await asyncio.sleep(0.05)
+        await voice.connection.events_queue.put(AudioOut(pcm=five_seconds, sample_rate=24000))
+        await asyncio.sleep(0.02)
+        clock.now += 1  # the provider generates the whole ten-second turn in about one second
+        await voice.connection.events_queue.put(AudioOut(pcm=five_seconds, sample_rate=24000))
+        await voice.connection.events_queue.put(TranscriptPiece("companion", "So, where did you travel last summer?"))
+        await voice.connection.events_queue.put(TurnComplete())
+        await asyncio.sleep(0.05)
+        clock.now += SILENCE_SECONDS + 1  # 5 s after turn-complete: the learner is still hearing the question
+        await asyncio.sleep(0.05)
+        assert not any(text.startswith("(Event:") for text in voice.connection.texts)
+        clock.now += 8  # the audio ended 10 s after its first frame; 5 s of silence have now passed
+        await asyncio.sleep(0.05)
+        assert [text for text in voice.connection.texts if text.startswith("(Event:")] == [
+            hesitation_event("silence", 1)]
+        await channel.inbound.put(("text", '{"type": "end"}'))
+        await asyncio.wait_for(task, 3)
+
+    asyncio.run(scenario())
+
+
+def test_a_filler_only_turn_reaches_the_agent_as_an_event():
     voice = FakeVoice()
     relay = relay_service(voice=voice)
     channel = FakeChannel([auth(), start()])
@@ -162,14 +243,69 @@ def test_the_voice_channel_shows_the_hint_after_a_filler_only_turn():
         task = asyncio.create_task(relay.run(channel))
         await asyncio.sleep(0.05)
         for event in (TranscriptPiece("learner", "Um... uh."), TranscriptPiece("companion", "Take your time."),
-                      TurnComplete()):
+                      TurnComplete(), TranscriptPiece("learner", "I don't know."),
+                      TranscriptPiece("companion", "No problem."), TurnComplete()):
             await voice.connection.events_queue.put(event)
         await asyncio.sleep(0.05)
         await channel.inbound.put(("text", '{"type": "end"}'))
         await asyncio.wait_for(task, 3)
 
     asyncio.run(scenario())
-    assert SCAFFOLD_CUES[1] in voice.connection.texts
+    assert [text for text in voice.connection.texts if text.startswith("(Event:")] == [
+        hesitation_event("fillers", 1), hesitation_event("stuck", 2)]
+
+
+# --- Language policy in voice (PRD 8.12 point 2) ----------------------------------------------------
+
+def language_session(replies, *, level=None):
+    voice = FakeVoice()
+    relay = relay_service(voice=voice)
+    if level:
+        relay.facts = FakeFacts(level=level)
+    channel = FakeChannel([auth(), start()])
+
+    async def scenario():
+        task = asyncio.create_task(relay.run(channel))
+        await asyncio.sleep(0.05)
+        for reply in replies:
+            await voice.connection.events_queue.put(TranscriptPiece("companion", reply))
+            await voice.connection.events_queue.put(TurnComplete())
+            await asyncio.sleep(0.03)
+        if not task.done():
+            await channel.inbound.put(("text", '{"type": "end"}'))
+        await asyncio.wait_for(task, 3)
+
+    asyncio.run(scenario())
+    return voice, channel
+
+
+def test_the_voice_instruction_states_the_text_loops_language_policy():
+    voice, _ = language_session([])
+    policy = language_policy(level_policy("en"), learning="English", support="Vietnamese")
+    assert policy in voice.opened[0][1] and "You may explain in Vietnamese" in policy
+    voice, _ = language_session([], level="B1")
+    assert language_policy(level_policy("en", "B1"), learning="English", support="Vietnamese") in voice.opened[0][1]
+
+
+def test_below_b1_a_vietnamese_explanation_is_not_a_slip():
+    voice, channel = language_session(["Neighbour nghĩa là hàng xóm. Do you have a neighbour?"])
+    assert channel.json[-1]["reason"] == "learner_ended"
+    assert not any("Say it again" in text for text in voice.connection.texts)
+
+
+def test_from_b1_a_wrong_language_turn_is_sent_back_to_the_agent_not_the_end_of_the_session():
+    voice, channel = language_session(["Neighbour nghĩa là hàng xóm.", "A neighbour lives next to you.",
+                                       "Hàng xóm.", "Do you know your neighbours?"], level="B1")
+    notes = [text for text in voice.connection.texts if "Say it again" in text]
+    assert len(notes) == 2 and "only in the learning language" in notes[0]
+    assert channel.json[-1]["reason"] == "learner_ended"
+
+
+def test_three_slips_in_a_row_end_the_session():
+    voice, channel = language_session(["你好！", "你好！", "你好！", "Hello again."])
+    assert MAX_LANGUAGE_SLIPS == 3
+    assert len([text for text in voice.connection.texts if "Say it again" in text]) == 2
+    assert channel.json[-1]["reason"] == "policy" and voice.connection.closed
 
 
 # --- Grammar correction -> study request -----------------------------------------------------------
@@ -223,17 +359,17 @@ def test_a_request_already_open_from_an_earlier_conversation_is_not_shown_as_new
 
 def test_the_text_channel_turns_a_corrected_grammar_point_into_a_redo_request_once():
     facts = EvalFacts(datetime.now(UTC))
-    step = {"action": "respond", "lookup_word": None, "turn": turn_output(
+    step = turn_output(
         reply="Try again: I went to the airport.", next="retry",
         correction={"quote": "I go", "suggestion": "I went", "note_support": "Dùng quá khứ.",
-                    "grammar_point": PAST_SIMPLE})}
+                    "grammar_point": PAST_SIMPLE})
     service = make_service(outputs=(turn_output(), step, step), texts=["Yesterday I go to the airport"] * 2)
     service.facts = facts
     first = service.start(USER, CompanionEntry.VIDEO, ITEM_ID)
     view = service.turn(USER, first.session_ticket, text="Yesterday I go to the airport")
     assert view.study_request.model_dump() == {"kind": "grammar_redo", "item": PAST_SIMPLE, "title": "Past simple"}
     assert "Sổ tay" in view.reply_support
-    assert service.tickets.read(view.session_ticket).redo_points == (PAST_SIMPLE,)
+    assert service.load(USER, view.session_ticket).redo_points == {PAST_SIMPLE}
     again = service.turn(USER, view.session_ticket, text="Yesterday I go to the airport")
     assert again.study_request is None and facts.created == [("grammar_redo", PAST_SIMPLE)]
 
@@ -252,13 +388,24 @@ def test_a_typed_turn_needs_no_transcriber_or_audio_and_is_logged():
     assert row.detail == {"channel": "text", "typed": True, "hint_level": 0, "corrected": False}
 
 
-def test_a_typed_filler_only_turn_opens_the_hints_without_a_tap():
-    service = make_service(outputs=(turn_output(), turn_output(), turn_output()))
+def test_a_typed_filler_only_turn_reaches_the_agent_as_an_event_and_the_agent_chooses_the_help():
+    service = make_service(outputs=(turn_output(), turn_output(
+        reply="Take your time. Do you like flying?", hint_question_support="Bạn thích bay không?",
+        hint_item_ids=[FLY.concept_id]), turn_output(), turn_output(reply="Nice!")))
     first = service.start(USER, CompanionEntry.VIDEO, ITEM_ID)
     view = service.turn(USER, first.session_ticket, text="um... uh")
-    assert view.auto_hint_level == 1 and "The learner hesitated" in service.model.prompts[-1]
-    answered = service.turn(USER, view.session_ticket, text="I like flying")
-    assert answered.auto_hint_level is None
+    event = service.model.calls[1][0][-1]["content"]
+    assert "<learner_said>um... uh</learner_said>" in event and "stall number 1" in event
+    # The server opened no fixed hint step: the agent called show_hint itself, with as much as it chose.
+    assert view.hints.question == "Bạn thích bay không?" and [item.text for item in view.hints.items] == ["fly"]
+    assert view.hints.frame is None and view.auto_hint_level == 1
+    assert service.load(USER, view.session_ticket).scaffolding.level == 1
+    # Stalling again is the second in a row; the agent may also choose to give no hint at all.
+    again = service.turn(USER, view.session_ticket, text="uh")
+    assert "stall number 2" in service.model.calls[-1][0][-1]["content"] and again.auto_hint_level is None
+    answered = service.turn(USER, again.session_ticket, text="I like flying")
+    assert answered.auto_hint_level is None and "stall" not in service.model.calls[-1][0][-1]["content"]
+    assert service.load(USER, answered.session_ticket).scaffolding.level == 0
 
 
 def test_the_turn_endpoint_takes_audio_or_text_but_not_both_or_neither():
@@ -354,7 +501,7 @@ def test_read_tools_are_bounded_and_about_this_learner_and_language():
     summary = call(tools, session, "get_progress_summary", {"days": 400}).response
     assert summary["days"] == 30 and summary["by_kind"]["flashcard"]["done"] == 1
     due = call(tools, session, "get_due_cards").response
-    assert due == {"found": True, "cards": [{"text": "airport"}], "due_by_language": {"en": 3}}
+    assert due == {"found": True, "cards": [{"id": AIRPORT_ID, "text": "airport"}], "due_by_language": {"en": 3}}
     assert call(tools, session, "get_study_requests").response == {"found": False, "requests": []}
     assert call(tools, session, "get_region").response == {"found": False}  # no study region in this conversation
     assert call(tools, session, "get_grammar_lesson", {"grammar_point": PAST_SIMPLE}).response == {"found": False}

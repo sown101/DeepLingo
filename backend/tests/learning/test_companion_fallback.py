@@ -74,8 +74,7 @@ def test_pronunciation_outage_does_not_prevent_the_conversation_or_grant_learnin
 
 
 def test_only_saved_words_are_submitted_and_later_support_does_not_change_earlier_turns():
-    service = make_service(outputs=[turn_output(hint_item_ids=[], hint_model_sentence=None,
-        hint_frame=None, reply="Tell me about your trip."), turn_output()], texts=["I enjoy flying"])
+    service = make_service(outputs=[turn_output(reply="Tell me about your trip."), turn_output()], texts=["I enjoy flying"])
     service.session_events = Mock()
     service.session_events.submit.return_value = {"session_id": "unused", "status": "queued"}
     service.target_catalog = SimpleNamespace(saved_items=lambda *args, **kwargs: [FLY])

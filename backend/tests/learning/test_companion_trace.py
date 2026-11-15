@@ -46,7 +46,8 @@ def test_start_and_turn_each_emit_one_trace_with_phase_timings(caplog):
     assert (turn["phase"], turn["outcome"], turn["turn"], turn["next"], turn["correction"]) == (
         "turn", "ok", "1", "retry", "True")
     assert {"context_ms", "transcribe_ms", "model_ms", "synth_ms"} <= turn.keys()
-    assert turn["model_attempts"] == "1" and turn["used_items"] == "2" and turn["audio"] == "ready"
+    # One model call for the correction tool, one for the answer; the server detects the used words.
+    assert turn["model_attempts"] == "2" and turn["used_items"] == "2" and turn["audio"] == "ready"
     assert int(turn["total_ms"]) >= int(turn["model_ms"])
 
 
@@ -67,7 +68,7 @@ def test_the_trace_never_contains_learner_reply_topic_item_or_identity_text(capl
 def test_failures_record_a_stable_code_and_the_attempts_not_the_message(caplog):
     caplog.set_level(logging.INFO, logger=TRACE_LOGGER)
     bad = turn_output(reply="Yes " * 25)
-    service = make_service(outputs=(turn_output(), bad, bad), texts=[LEARNER_WORDS, LEARNER_WORDS])
+    service = make_service(outputs=(turn_output(), *[bad] * 6), texts=[LEARNER_WORDS, LEARNER_WORDS])
     ticket = started(service)
 
     assert error_of(lambda: service.turn(USER, ticket, SpeechAudio(pcm_silence(2000))))[1] == "no_speech_detected"
@@ -77,7 +78,7 @@ def test_failures_record_a_stable_code_and_the_attempts_not_the_message(caplog):
     _, silence, rejected, invalid = (fields(line) for line in trace_lines(caplog))
     assert silence["outcome"] == "no_speech_detected" and "model_ms" not in silence
     assert rejected["outcome"] == "companion_turn_unavailable"
-    assert rejected["model_attempts"] == "2" and rejected["last_rejection"] == "CompanionTurnRejected"
+    assert rejected["model_attempts"] == "6" and rejected["last_rejection"] == "rejected"
     assert invalid["outcome"] == "companion_session_invalid" and invalid["entry"] == "None"
 
 

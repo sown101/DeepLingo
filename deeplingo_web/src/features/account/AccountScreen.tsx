@@ -5,6 +5,7 @@ import { useContainer } from "../../app/container";
 import { useAuth } from "../../app/AuthProvider";
 import type { Language, LearnerLanguageProfile } from "../../lib/api/dto";
 import { SignalsRow, VoiceBox } from "./AgentPrivacyCard";
+import { AgentMemoryRow } from "./AgentMemoryCard";
 import { TranscriptBox, TranscriptsRow } from "./TranscriptsCard";
 import { AppearanceCard } from "./AppearanceCard";
 import { DeleteAccountRow } from "./DeleteAccountCard";
@@ -53,7 +54,7 @@ export function AccountScreen() {
           <section className="pf-card" aria-labelledby="pf-privacy-title">
             <h2 id="pf-privacy-title"><T>Voice and privacy</T></h2>
             <div className="pf-two"><VoiceBox /><TranscriptBox /></div>
-            <div className="pf-rows"><TranscriptsRow /><SignalsRow /></div>
+            <div className="pf-rows"><TranscriptsRow /><AgentMemoryRow /><SignalsRow /></div>
           </section>
           <YourDataCard><DeleteAccountRow /></YourDataCard>
         </div>

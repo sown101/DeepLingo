@@ -36,13 +36,13 @@ def test_roleplay_keeps_video_ownership_checks():
 
 @pytest.mark.parametrize("swapped,learner,agent", [(False, "Guest", "Receptionist"), (True, "Receptionist", "Guest")])
 def test_roleplay_prompt_and_signed_ticket_keep_server_roles(swapped, learner, agent):
-    service = make_service(outputs=(turn_output(hint_item_ids=[]),), items=())
+    service = make_service(outputs=(turn_output(),), items=())
     result = service.start(USER, CompanionEntry.HOME, None, scenario_id="hotel", swap_roles=swapped)
     prompt = service.model.prompts[0]
     assert f"The learner is the {learner}" in prompt
     assert f"Tata, play the {agent}" in prompt
     assert "Do not speak the learner's lines" in prompt
-    ticket = service.tickets.read(result.session_ticket)
+    ticket = service.load(USER, result.session_ticket).ticket
     assert ticket.scenario_id == "hotel" and ticket.swap_roles == swapped
 
 

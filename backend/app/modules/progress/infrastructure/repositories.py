@@ -56,13 +56,6 @@ class ProgressRepository(V3Repository):
                        source_id=row.get("source_id"), seconds=_seconds(row.get("seconds")))
                 for row in self._pages(build, MAX_LOG_ROWS)]
 
-    def list_submitted_at_since(self, *, user_id: UUID, since: datetime) -> list[datetime]:
-        """The moments the learner did anything, for the Flutter activity calendar."""
-        def build():
-            return (self.table().select("occurred_at").eq("user_id", str(user_id))
-                    .gte("occurred_at", since.isoformat()).order("occurred_at", desc=True).order("id"))
-        return [_time(row["occurred_at"]) for row in self._pages(build, MAX_LOG_ROWS)]
-
     def card_rows(self, *, user_id: UUID, language_code: str | None) -> list[CardRow]:
         def build():
             query = (self.client.schema(self.schema).table("review_states").select("language_code,fsrs_state,due_at")

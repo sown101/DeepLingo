@@ -3,9 +3,6 @@ graded on the server, kept per grammar point in `learner_grammar_progress` and i
 
 "Cần làm lại" is the learner's open `grammar_redo` study requests; a correct answer to the same point closes them
 in the same transaction that stores the answer (`v3.record_grammar_answer`).
-
-The old Flutter endpoints (`/learner/me/grammar-review*`) keep their response shapes through `legacy_catalog`
-and `legacy_answer`, which run on the same store.
 """
 from __future__ import annotations
 
@@ -127,63 +124,6 @@ class GrammarService:
             raise PracticeError("Unknown lesson.", status_code=404, code="grammar_lesson_unknown")
         stored = self.progress.record_lesson(user_id, language, grammar_key, f"grammar_lesson:{client_event_id}")
         return {"grammar_key": grammar_key, "lesson_learned_at": stored.get("lesson_learned_at")}
-
-    # --- Flutter adapters (old shapes of /learner/me/grammar-review*) --------------------------------------------
-
-    def legacy_catalog(self, user_id: UUID, *, level=None, topic_key=None, grammar_key=None) -> dict[str, Any]:
-        profile = self.profiles.get_profile_for_user(user_id)
-        if profile is None:
-            raise PracticeError("language_profile_required", status_code=409, code="language_profile_required")
-        support = profile.support_language_code or DEFAULT_SUPPORT
-        banks = self._banks(profile.language_code, support)
-        view = {"language": profile.language_code, "support_language": support,
-                "levels": [bank.level for bank in banks], "bank_hash": None, "topics": [], "points": [], "questions": []}
-        if not banks:
-            return view
-        bank = next((bank for bank in banks if level is None or bank.level == level), None)
-        if bank is None:
-            raise PracticeError("unknown_level", status_code=422, code="unknown_level")
-        if topic_key and topic_key not in {topic.key for topic in bank.topics}:
-            raise PracticeError("unknown_topic", status_code=422, code="unknown_topic")
-        if grammar_key and grammar_key not in {point.key for point in bank.points}:
-            raise PracticeError("unknown_grammar_point", status_code=422, code="unknown_grammar_point")
-        progress = self.progress.for_language(user_id, profile.language_code)
-        view["bank_hash"] = bank.content_hash()
-        view["topics"] = [topic.model_dump() for topic in bank.topics]
-        view["points"] = [{"key": point.key, "title": point.title, "topic_key": point.topic_key,
-                           "correct_count": _progress_view(progress.get(point.key))["correct_count"],
-                           "incorrect_count": _progress_view(progress.get(point.key))["incorrect_count"],
-                           **({"lesson": lesson_view(point)} if point.lesson else {})} for point in bank.points]
-        if level is not None:
-            view["questions"] = [{"id": q.id, "grammar_key": point.key, "prompt": q.prompt,
-                                  "options": [option.model_dump() for option in q.options]}
-                                 for point in bank.points if (not topic_key or point.topic_key == topic_key)
-                                 and (not grammar_key or point.key == grammar_key) for q in point.questions]
-        return view
-
-    def legacy_answer(self, user_id: UUID, *, question_id: str, selected_option_id: str, attempt_id: UUID,
-                      bank_hash: str) -> dict[str, Any]:
-        profile = self.profiles.get_profile_for_user(user_id)
-        if profile is None:
-            raise PracticeError("language_profile_required", status_code=409, code="language_profile_required")
-        banks = self._banks(profile.language_code, profile.support_language_code or DEFAULT_SUPPORT)
-        bank = next((bank for bank in banks if bank.content_hash() == bank_hash), None)
-        if bank is None:
-            raise PracticeError("bank_changed_or_unavailable", status_code=409, code="bank_changed_or_unavailable")
-        found = find_question([bank], question_id)
-        if found is None:
-            raise PracticeError("unknown_question", status_code=422, code="unknown_question")
-        try:
-            result = self.answer(user_id, bank.language, exercise_id=question_id, option_id=selected_option_id,
-                                 client_event_id=str(attempt_id))
-        except PracticeError as exc:
-            if exc.code == "grammar_answer_conflict":
-                raise PracticeError("attempt_conflict", status_code=409, code="attempt_conflict") from exc
-            if exc.code == "grammar_option_unknown":
-                raise PracticeError("unknown_option", status_code=422, code="unknown_option") from exc
-            raise
-        return {"attempt_id": str(attempt_id), "question_id": question_id, "is_correct": result["correct"],
-                "correct_option_id": result["correct_option_id"], "explanation": result["explanation"]}
 
 
 def _progress_view(row: dict[str, Any] | None) -> dict[str, Any]:
