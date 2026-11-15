@@ -38,6 +38,11 @@ class LevelPolicy:
     reply_units_max: int
     max_corrections: int = 1
 
+    @property
+    def explains_in_support(self) -> bool:
+        """PRD 8.12: below B1 / HSK3 the agent may explain in the learner's support language."""
+        return self.band in ("A1", "A2", "HSK1", "HSK2")
+
 
 # First target learners are absolute beginners (A1 / HSK1).
 BEGINNER = LevelPolicy(band="A1", reply_units_guidance=12, reply_units_max=18)
@@ -86,12 +91,13 @@ class CompanionMessage:
 
 MAX_ITEMS = 12
 MAX_TURNS = 30
+MAX_HELP_REQUESTS = 20  # help buttons per text conversation (the voice channel caps its own the same way)
 # The whole session (opening + learner/companion pair per turn) so the companion never
-# forgets what the learner already said; the ticket codec trims oldest-first only if too large.
+# forgets what the learner already said.
 MAX_HISTORY_MESSAGES = 2 * MAX_TURNS + 1
 MAX_MESSAGE_CHARS = 300
 MAX_EXCERPT_CHARS = 600
-MAX_COMPANION_TICKET_CHARS = 32768
+MAX_COMPANION_TICKET_CHARS = 32768  # what the text routes accept as `session_ticket` (a ticket is now far shorter)
 
 # --- M1 S3: the learner's study region as conversation context --------------------------
 

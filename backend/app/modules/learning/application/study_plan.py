@@ -10,7 +10,7 @@ from __future__ import annotations
 import logging
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
-from typing import Callable, Protocol
+from typing import Callable, Literal, Protocol
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict
@@ -23,6 +23,7 @@ from app.modules.learning.application.study_plan_prompts import (
     build_study_plan_prompt,
 )
 from app.modules.learning.domain.study_plan import (
+    AGENT_ADDABLE_KINDS,
     MAX_INTRO_CHARS,
     PlanItemDraft,
     PlanItemKind,
@@ -30,6 +31,7 @@ from app.modules.learning.domain.study_plan import (
     PlanSignals,
     PlanVideo,
     acceptable_text,
+    compose_added_item,
     compose_follow_ups,
     compose_plan,
     template_intro,
@@ -174,6 +176,33 @@ def _item_view(item: StoredPlanItem) -> StudyPlanItemView:
     )
 
 
+def _same_target(item: StoredPlanItem, draft: PlanItemDraft) -> bool:
+    return (item.kind == draft.kind and item.library_item_id == draft.library_item_id
+            and item.companion_entry == draft.companion_entry)
+
+
+@dataclass(frozen=True)
+class PlanEdit:
+    """What one agent edit changed: the item and which way (`added`, or `removed` = dismissed)."""
+
+    change: Literal["added", "removed"]
+    item_id: UUID
+    kind: str
+    minutes: int
+    video_title: str | None = None
+
+
+def _edit(change: Literal["added", "removed"], item: StoredPlanItem) -> PlanEdit:
+    return PlanEdit(change=change, item_id=item.id, kind=item.kind.value, minutes=item.minutes,
+                    video_title=item.video_title)
+
+
+class PlanEditBody(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    change: Literal["added", "removed"]
+
+
 # --- Service ---------------------------------------------------------------------------
 
 class StudyPlanService:
@@ -253,6 +282,89 @@ class StudyPlanService:
         if updated is None:
             raise StudyPlanError("not_found", "plan_item_not_found", "This suggestion was not found.")
         return _item_view(updated)
+
+    # --- Edits the agent makes for the learner (PRD 8.12 point 4) ---------------------------
+
+    def add_item(self, user, day: date, *, kind: str, library_item_id: UUID | None = None) -> PlanEdit:
+        """One proposal added to the day's existing plan (a dismissed one is reopened). Refusals raise StudyPlanError."""
+        plan, language = self._edit_plan(user, day)
+        try:
+            item_kind = PlanItemKind(kind)
+        except ValueError:
+            item_kind = None
+        if item_kind not in AGENT_ADDABLE_KINDS:
+            raise StudyPlanError("invalid_input", "plan_kind_invalid", "This kind of task cannot be added.")
+        video = self._owned_video_for_edit(user, library_item_id, language) if library_item_id else None
+        if library_item_id and video is None:
+            raise StudyPlanError("not_found", "plan_item_unavailable", "This video is not in your Library.")
+        if item_kind == PlanItemKind.VIDEO_PRACTICE and video is None:
+            raise StudyPlanError("invalid_input", "plan_video_required", "Choose a video for this task.")
+        reviews = self.reviews.ready_count(user, language_code=language) if item_kind == PlanItemKind.REVIEW else 0
+        saved = (self.saved_words.saved_to_practise(user, language_code=language)
+                 if item_kind == PlanItemKind.MY_WORDS else 0)
+        draft = compose_added_item(item_kind, reviews_ready=reviews, saved_words=saved, video=video)
+        if draft is None:
+            raise StudyPlanError("conflict", "plan_nothing_to_add", "There is nothing for this task yet.")
+        same = next((item for item in plan.items if _same_target(item, draft)), None)
+        if same is not None:
+            if same.status == PlanItemStatus.DISMISSED and self.store.reopen(user.id, same.id):
+                return _edit("added", same)
+            raise StudyPlanError("conflict", "plan_item_exists", "This task is already in today's plan.")
+        added = self.store.append_items(user.id, plan.id, [draft])
+        stored = self.store.get_item(user.id, added[0]) if added else None
+        if stored is None:
+            raise StudyPlanError("conflict", "plan_full", "Today's plan is full.")
+        return _edit("added", stored)
+
+    def remove_item(self, user, day: date, *, kind: str, library_item_id: UUID | None = None) -> PlanEdit:
+        """The first open proposal of this kind (and video) is dismissed. Refusals raise StudyPlanError."""
+        plan, _ = self._edit_plan(user, day)
+        match = next((item for item in plan.items if item.status == PlanItemStatus.OPEN and item.kind.value == kind
+                      and (library_item_id is None or item.library_item_id == library_item_id)), None)
+        if match is None:
+            raise StudyPlanError("not_found", "plan_item_not_found", "That task is not in today's plan.")
+        if not self.store.decide(user.id, match.id, status=PlanItemStatus.DISMISSED):
+            raise StudyPlanError("conflict", "plan_item_decided", "You already chose for this task.")
+        return _edit("removed", match)
+
+    def undo_edit(self, user, item_id: UUID, change: str) -> StudyPlanItemView:
+        """Reverses exactly one agent edit of one item: an added task is dismissed, a removed one is open again.
+        Repeating it is harmless; a task the learner already started cannot be taken back."""
+        item = self.store.get_item(user.id, item_id)
+        if item is None:
+            raise StudyPlanError("not_found", "plan_item_not_found", "This task was not found.")
+        if (self.clock().date() - item.plan_day).days > 1:
+            raise StudyPlanError("conflict", "plan_item_expired", "This task is from an earlier day.")
+        if change == "added":
+            if item.status == PlanItemStatus.OPEN:
+                self.store.decide(user.id, item_id, status=PlanItemStatus.DISMISSED)
+                item = self.store.get_item(user.id, item_id) or item
+            if item.status == PlanItemStatus.ACCEPTED:
+                raise StudyPlanError("conflict", "plan_item_decided", "You already started this task.")
+        elif change == "removed":
+            if item.status == PlanItemStatus.DISMISSED:
+                self.store.reopen(user.id, item_id)
+                item = self.store.get_item(user.id, item_id) or item
+        else:
+            raise StudyPlanError("invalid_input", "plan_edit_invalid", "Choose added or removed.")
+        return _item_view(item)
+
+    def _edit_plan(self, user, day: date) -> tuple[StoredPlan, str]:
+        if abs((day - self.clock().date()).days) > 1:
+            raise StudyPlanError("invalid_input", "plan_day_invalid", "The plan day must be today.")
+        language, _ = self._languages(user)
+        plan = self.store.get_plan(user.id, language_code=language, plan_day=day)
+        if plan is None:  # an edit never composes a plan (no model call): Home does that on the first open
+            raise StudyPlanError("conflict", "plan_not_ready", "Today's plan is not ready yet.")
+        return plan, language
+
+    def _owned_video_for_edit(self, user, library_item_id: UUID, language: str) -> PlanVideo | None:
+        association = self.library.get_for_user(library_item_id=library_item_id, user_id=user.id)
+        video = self.videos.get_by_id(association.video_id) if association is not None else None
+        if (video is None or video.original_language_code != language or video.learning_status != "ready"
+                or not (video.title or "").strip()):
+            return None
+        return PlanVideo(library_item_id=library_item_id, title=" ".join(video.title.split())[:300])
 
     # --- Composition inputs --------------------------------------------------------------
 

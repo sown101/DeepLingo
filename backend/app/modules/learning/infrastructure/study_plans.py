@@ -91,3 +91,12 @@ class StudyPlanRepository(V3Repository):
             .execute().data or []
         )
         return bool(rows)
+
+    def reopen(self, user_id: UUID, item_id: UUID) -> bool:
+        """Back to open from dismissed (the undo of a removal); False when the item was not dismissed."""
+        rows = (
+            self._proposals().update({"status": PlanItemStatus.OPEN.value, "decided_at": None})
+            .eq("id", str(item_id)).eq("user_id", str(user_id)).eq("status", PlanItemStatus.DISMISSED.value)
+            .execute().data or []
+        )
+        return bool(rows)

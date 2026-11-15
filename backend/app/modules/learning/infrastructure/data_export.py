@@ -1,5 +1,5 @@
 """Learning-module rows for the learner data export: speaking sessions, daily study plans with their
-proposals, and the M1 practice log."""
+proposals, the M1 practice log and what the agent remembers."""
 from __future__ import annotations
 
 from typing import Any
@@ -36,6 +36,11 @@ class LearningDataSection:
                                    filters={"user_id": str(user_id)})
         except Exception:
             activity = []  # the table may not exist yet in this environment
-        return {"speaking_sessions": speaking, "speaking_activity": activity, "study_plans": plans,
+        try:
+            memory = select_rows(self.client, "learner_agent_memory", "id,language_code,kind,text,created_at",
+                                 filters={"user_id": str(user_id)})
+        except Exception:
+            memory = []  # the table may not exist yet in this environment
+        return {"speaking_sessions": speaking, "agent_memory": memory, "speaking_activity": activity, "study_plans": plans,
                 "study_plan_proposals": proposals, "practice_events": practice,
                 "looked_up_words": looked_up}

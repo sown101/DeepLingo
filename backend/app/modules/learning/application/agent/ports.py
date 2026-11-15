@@ -6,12 +6,11 @@ from datetime import UTC, datetime
 from typing import Literal, Protocol
 from uuid import UUID, uuid4
 
-from app.modules.learning.application.session_events import LearnerTurn
+from app.modules.learning.application.study_plan import PlanEdit
 
 from app.modules.learning.domain.companion import (
     CompanionEntry,
     CompanionItem,
-    CompanionMessage,
     RegionLine,
     StudyRegionContext,
 )
@@ -92,7 +91,11 @@ class DueConceptReader(Protocol):
 
 @dataclass(frozen=True)
 class CompanionTicket:
-    """Signed session context round-tripped through the client instead of storage."""
+    """The server-built context of one conversation, fixed when it starts (both channels).
+
+    What changes from turn to turn is the session's (`AgentSession`); the text channel keeps it in a
+    `SessionStore` between requests. The name stays from when this context travelled in a signed ticket.
+    """
 
     user_id: UUID
     language_code: str
@@ -101,31 +104,29 @@ class CompanionTicket:
     library_item_id: UUID | None
     topic: str
     items: tuple[CompanionItem, ...]
-    history: tuple[CompanionMessage, ...]
-    turn: int
-    ticket_id: str = ""
-    used_item_ids: tuple[str, ...] = ()
-    # Server-built excerpt of the learner's own video, signed with the rest so a turn does
+    # Server-built excerpt of the learner's own video, kept with the conversation so a turn does
     # not re-read the transcript; ownership of the video is still rechecked every turn.
     excerpt: str | None = None
     # M1 S3: the study-region lines the excerpt shows, so a practice suggestion can be checked
     # against them (by ref) without re-reading the transcript.
     region_lines: tuple[RegionLine, ...] = ()
     session_id: UUID = field(default_factory=uuid4)
-    observations: tuple[LearnerTurn, ...] = ()
-    examples: tuple[str, ...] = ()
-    weak_words: tuple[str, ...] = ()
-    analysis_incomplete: bool = False
-    speech_ms: int = 0
     started_at: datetime = field(default_factory=lambda: datetime.now(UTC))
     scenario_id: str | None = None
     swap_roles: bool = False
     # The study region in use (`<first segment>_<last segment>`), so the agent can read the learner's results in it.
     region_id: str | None = None
-    # Proactive scaffolding on the text channel: the hint step reached for the current question (0-3).
-    hesitation: int = 0
-    # Grammar points already turned into study requests in this conversation (at most three).
-    redo_points: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True)
+class SessionToken:
+    """What the client's opaque `session_ticket` says: which conversation, whose, and which turn of it (`token_id`,
+    single use), until when. Everything else about the conversation is on the server."""
+
+    conversation_id: UUID
+    user_id: UUID
+    token_id: str
+    expires_at: datetime
 
 
 class InvalidCompanionTicket(Exception):
@@ -133,12 +134,33 @@ class InvalidCompanionTicket(Exception):
 
 
 class CompanionTicketCodec(Protocol):
-    def issue(self, ticket: CompanionTicket) -> tuple[str, datetime]: ...
+    def issue(self, conversation_id: UUID, user_id: UUID, *, started_at: datetime) -> tuple[str, SessionToken]:
+        """A new signed reference to the conversation; it expires with the conversation."""
+        ...
 
-    def read(self, token: str) -> CompanionTicket: ...
+    def read(self, token: str) -> SessionToken:
+        """Raises InvalidCompanionTicket for a forged, malformed or expired token."""
+        ...
 
-    def consume(self, ticket: CompanionTicket) -> bool:
-        """Mark a ticket used; False when it was already used (replayed turn)."""
+
+class SessionStoreUnavailable(Exception):
+    """The conversation store could not be read or written. Never a reason to start a new conversation silently."""
+
+
+class SessionStore(Protocol):
+    """Server-side state of a text conversation, keyed by conversation id and learner id; values are JSON-ready dicts.
+
+    Every value has a time-to-live. Failures raise SessionStoreUnavailable; values are never logged.
+    """
+
+    def get(self, conversation_id: UUID, user_id: UUID) -> dict | None: ...
+
+    def put(self, conversation_id: UUID, user_id: UUID, state: dict, *, ttl_seconds: int) -> None: ...
+
+    def delete(self, conversation_id: UUID, user_id: UUID) -> None: ...
+
+    def claim(self, conversation_id: UUID, user_id: UUID, token_id: str, *, ttl_seconds: int) -> bool:
+        """Atomically mark one token of the conversation used; False when it was already used (a replayed turn)."""
         ...
 
 
@@ -171,7 +193,11 @@ class AgentFacts(Protocol):
         ...
 
     def due_cards(self, user_id: UUID, language_code: str, *, limit: int) -> list[dict]:
-        """A few due words of one language: {text, meaning}."""
+        """A few due words of one language: {id, text}; `id` is what `open_review` takes back."""
+        ...
+
+    def owned_saved_ids(self, user_id: UUID, language_code: str, concept_ids: list[UUID]) -> list[str]:
+        """Of these ids, the ones that are this learner's saved words in this language, in the order given."""
         ...
 
     def study_requests(self, user_id: UUID, language_code: str, *, limit: int) -> list[dict]:
@@ -187,3 +213,49 @@ class AgentFacts(Protocol):
     def grammar_menu(self, user_id: UUID, language_code: str, support_language_code: str):
         """The approved grammar lessons up to the learner's declared level (a LessonMenu), or None."""
         ...
+
+
+class AgentMemory(Protocol):
+    """What the agent remembers about the learner who is talking, across conversations (PRD 8.12 point 3).
+
+    Every call names that learner. A failure is the app's, never the learner's: reads give an empty list and a
+    write reports False, so a conversation goes on without memory.
+    """
+
+    def list_for_learner(self, user_id: UUID, *, limit: int) -> list[dict]:
+        """Newest first: {id, kind, text, language_code, created_at}."""
+        ...
+
+    def add(self, user_id: UUID, *, kind: str, text: str, language_code: str | None) -> bool: ...
+
+    def delete_one(self, user_id: UUID, memory_id: UUID) -> bool:
+        """True only when this learner's own row was removed."""
+        ...
+
+    def delete_all(self, user_id: UUID) -> bool:
+        """True when the learner's rows are gone (also when there were none)."""
+        ...
+
+
+class TodayPlanEditor(Protocol):
+    """Adds or removes one item of the learner's plan for a day (the study-plan service).
+
+    A refusal raises `StudyPlanError` (its `code` says why); a success returns what changed. Both changes can be undone
+    by item id (`undo_edit`), which is idempotent.
+    """
+
+    def add_item(self, user, day, *, kind: str, library_item_id: UUID | None) -> PlanEdit: ...
+
+    def remove_item(self, user, day, *, kind: str, library_item_id: UUID | None) -> PlanEdit: ...
+
+
+class VideoRegionChecker(Protocol):
+    """Checks that a study region is one the learner can open: an own Library video and a well-formed region of it."""
+
+    def check(self, user_id: UUID, library_item_id: UUID, region_id: str) -> "RegionTarget | None": ...
+
+
+@dataclass(frozen=True)
+class RegionTarget:
+    title: str | None
+    start_ms: int

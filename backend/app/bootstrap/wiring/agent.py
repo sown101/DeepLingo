@@ -49,7 +49,12 @@ def voice_policy() -> VoicePolicy:
 
 @lru_cache(maxsize=1)
 def _realtime_gate() -> RealtimeGate:
-    return RealtimeGate(realtime_limits())
+    """Voice limits shared through the Redis of REDIS_URL when it is set (counts only); else this process's memory."""
+    if not settings.REDIS_URL:
+        return RealtimeGate(realtime_limits())
+    from app.bootstrap.wiring.clients import redis_client
+    from app.modules.learning.infrastructure.agent_state import RedisGateStore
+    return RealtimeGate(realtime_limits(), store=RedisGateStore(redis_client(settings.REDIS_URL)))
 
 
 @lru_cache(maxsize=1)
@@ -178,7 +183,13 @@ class LearnerFacts:
         rows = [row for row in self.decks.deck_cards(user_id, language_code, limit=limit, concept_ids=None)
                 if not row["is_new"]]
         texts = self._texts([str(row["concept_id"]) for row in rows])
-        return [{"text": texts[str(row["concept_id"])]} for row in rows if str(row["concept_id"]) in texts]
+        return [{"id": str(row["concept_id"]), "text": texts[str(row["concept_id"])]} for row in rows
+                if str(row["concept_id"]) in texts]
+
+    def owned_saved_ids(self, user_id, language_code: str, concept_ids: list[UUID]) -> list[str]:
+        """The ids that are this learner's saved words in this language (the deck query is scoped to both)."""
+        rows = self.decks.deck_cards(user_id, language_code, limit=len(concept_ids), concept_ids=concept_ids)
+        return [str(row["concept_id"]) for row in rows]
 
     def study_requests(self, user_id, language_code: str, *, limit: int) -> list[dict]:
         rows = self.activity.study_requests(user_id, language_code=language_code, status="open", limit=limit)
@@ -295,10 +306,18 @@ def get_learner_facts() -> LearnerFacts:
 
 
 @lru_cache(maxsize=1)
+def get_agent_memory():
+    """What the agent remembers across conversations: one repository (service role, learner named on every query)."""
+    from app.bootstrap.wiring.clients import service_client
+    from app.modules.learning.infrastructure.agent_memory import AgentMemoryRepository
+    return AgentMemoryRepository(service_client())
+
+
+@lru_cache(maxsize=1)
 def get_context_builder():
     """One ContextBuilder for the text channel's requests: a conversation does not rebuild the context every turn."""
     from app.modules.learning.application.agent.context import ContextBuilder
-    return ContextBuilder(get_learner_facts())
+    return ContextBuilder(get_learner_facts(), memory=get_agent_memory())
 
 
 def _today_tasks():
@@ -315,6 +334,69 @@ def _today_tasks():
                 if item.status == "open" and item.kind != "conversation"][:3]
 
     return tasks
+
+
+@lru_cache(maxsize=1)
+def get_plan_editor():
+    """Adds or removes one of today's tasks for the agent: the study-plan service, built once."""
+    from app.bootstrap.wiring.review import get_review_forecast_service
+    from app.bootstrap.wiring.study_plan import get_study_plan_service
+    return get_study_plan_service(get_review_forecast_service())
+
+
+class VideoRegions:
+    """Checks a study region the agent wants to open: an own Library video, and a region whose two ends are sentences
+    of its current original transcript, in order and within the length a region may have. Read-only."""
+
+    def __init__(self, *, library, videos, transcripts, segments):
+        self.library, self.videos, self.transcripts, self.segments = library, videos, transcripts, segments
+
+    def check(self, user_id, library_item_id, region_id: str):
+        from app.kernel.region_ids import split_region_id
+        from app.modules.content.domain.workspace import MAX_REGION_SEGMENTS
+        from app.modules.learning.application.agent.ports import RegionTarget
+        ends = split_region_id(region_id)
+        association = self.library.get_for_user(library_item_id=library_item_id, user_id=user_id) if ends else None
+        video = self.videos.get_by_id(association.video_id) if association is not None else None
+        track = next((row for row in self.transcripts.list_for_video(video.id)
+                      if row.is_original and row.language_code == video.original_language_code), None) if video else None
+        if track is None:
+            return None
+        start, end = (self.segments.get_by_id(segment_id) for segment_id in ends)
+        if (start is None or end is None or not start.transcript_id == end.transcript_id == track.id
+                or end.sequence_number < start.sequence_number
+                or end.sequence_number - start.sequence_number + 1 > MAX_REGION_SEGMENTS):
+            return None
+        return RegionTarget(title=" ".join((video.title or "").split())[:200] or None, start_ms=start.start_ms)
+
+
+def get_video_regions() -> VideoRegions:
+    from app.bootstrap.wiring.clients import service_client
+    from app.modules.content.infrastructure.repositories.learner_videos import LearnerVideoRepository
+    from app.modules.content.infrastructure.repositories.transcript_segments import TranscriptSegmentRepository
+    from app.modules.content.infrastructure.repositories.video_transcripts import VideoTranscriptRepository
+    from app.modules.content.infrastructure.repositories.videos import VideoRepository
+    client = service_client()
+    return VideoRegions(library=LearnerVideoRepository(client), videos=VideoRepository(client),
+                        transcripts=VideoTranscriptRepository(client), segments=TranscriptSegmentRepository(client))
+
+
+class _Lazy:
+    """Builds its target on first use, so composing a channel never opens the study-plan or content clients."""
+
+    def __init__(self, factory):
+        self._factory = factory
+
+    def __getattr__(self, name):
+        return getattr(self._factory(), name)
+
+
+def lazy_plan_editor() -> _Lazy:
+    return _Lazy(get_plan_editor)
+
+
+def lazy_video_regions() -> _Lazy:
+    return _Lazy(get_video_regions)
 
 
 def get_voice_agent_service() -> VoiceChannel:
@@ -334,5 +416,6 @@ def get_voice_agent_service() -> VoiceChannel:
         verifier=get_jwt_verifier(), policy=voice_policy(),
         tasks=_today_tasks(), scores=PronunciationScoreRepository(service_client()),
         learning_log=build_activity_service(service_client()), facts=get_learner_facts(),
-        lookups=CompanionLookups(get_looked_up_word_recorder()),
+        lookups=CompanionLookups(get_looked_up_word_recorder()), memory=get_agent_memory(),
+        plan=lazy_plan_editor(), video_regions=lazy_video_regions(),
     )

@@ -72,12 +72,18 @@ LEARNER_ROUTE_ALLOWLIST = {
     ("GET", "/learner/me/agent/transcripts"),
     ("DELETE", "/learner/me/agent/transcripts/{transcript_id}"),
     ("DELETE", "/learner/me/agent/transcripts"),
+    # Agent v2 phase 3 (PRD 8.12 point 3): what the agent remembers; the learner lists it and deletes (no writes).
+    ("GET", "/learner/me/agent/memory"),
+    ("DELETE", "/learner/me/agent/memory/{memory_id}"),
+    ("DELETE", "/learner/me/agent/memory"),
     ("POST", "/learner/me/account/delete"),
     ("GET", "/learner/me/export"),
     # Daily study plan (local date and a choice per proposal only).
     ("GET", "/learner/me/plan"),
     ("POST", "/learner/me/plan/items/{item_id}/accept"),
     ("POST", "/learner/me/plan/items/{item_id}/dismiss"),
+    # Agent v2 phase 4 (PRD 8.12 point 4): undo of one task the agent added or removed (a choice only).
+    ("POST", "/learner/me/plan/items/{item_id}/undo"),
     # Restructure phase 1: the learner's own learning log and study requests (filters and a dismiss only).
     ("GET", "/learner/me/activity"),
     # Restructure phase 5: progress of the signed-in learner (language filter and display offset only).
@@ -171,6 +177,11 @@ CLIENT_CONTRACT = {
     ("GET", "/learner/me/plan"),
     ("POST", "/learner/me/plan/items/{item_id}/accept"),
     ("POST", "/learner/me/plan/items/{item_id}/dismiss"),
+    ("POST", "/learner/me/plan/items/{item_id}/undo"),
+    # What the agent remembers (phase 3): the Profile lists it and deletes it.
+    ("GET", "/learner/me/agent/memory"),
+    ("DELETE", "/learner/me/agent/memory/{memory_id}"),
+    ("DELETE", "/learner/me/agent/memory"),
     # Read-only meaning of any selected word or phrase in an owned transcript.
     ("POST", "/learner/me/library/videos/{library_item_id}/lookup"),
     # My words (server-resolved Concepts; saved = priority request only).

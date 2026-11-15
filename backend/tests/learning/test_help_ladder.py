@@ -1,31 +1,21 @@
-"""FR-3.2 / FR-3.9 / FR-3.10: stepwise Help, learner-asked answer suggestions, end-of-session summary.
+"""FR-3.2 / FR-3.9 / FR-3.10 under PRD 8.12: Help and Ideas as explicit requests, help the agent gives unasked,
+hesitation reported to the agent, end-of-session summary.
 
-The server owns the ladder: whatever the model sends beyond the current step never reaches the learner.
+The agent chooses how much a hint gives (PRD 8.12 points 1 and 5); the server still validates every field.
 No live AI: the provider connection is a fake.
 """
 import asyncio
 
 import pytest
 
-from app.modules.learning.domain.realtime import asks_to_explain, hint_fields_for_level, says_stuck, valid_suggestions
+from app.modules.learning.application.agent.prompts import hesitation_event
+from app.modules.learning.domain.realtime import asks_to_explain, says_stuck, valid_suggestions
 from tests.learning.test_realtime_companion import (
     FakeChannel, FakeVoice, ToolCall, TranscriptPiece, TurnComplete, auth, service, start,
 )
 
 FULL = {"words": ["fly", "airport"], "question": "Bạn thích gì?", "frame": "I like ___.",
         "frame_reason": "Dùng like.", "model_sentence": "I like flying."}
-
-
-def fields(**extra):
-    return {"question": "Q?", "frame": "I like ___.", "frame_reason": "Why", "model_sentence": "I like flying.", **extra}
-
-
-def test_each_step_of_the_ladder_reveals_a_little_more():
-    assert hint_fields_for_level(1, fields()) == {"question": "Q?", "frame": None, "frame_reason": None,
-                                                  "model_sentence": None}
-    assert hint_fields_for_level(2, fields()) == {"question": "Q?", "frame": "I like ___.", "frame_reason": "Why",
-                                                  "model_sentence": None}
-    assert hint_fields_for_level(3, fields()) == fields()
 
 
 def test_suggestions_are_at_most_three_short_sentences_with_an_explanation():
@@ -66,42 +56,41 @@ def hints(channel):
     return [message for message in channel.json if message["type"] == "hint"]
 
 
-def test_the_first_tap_shows_only_a_question_and_words_even_if_the_model_sends_everything():
-    _, channel, _ = run_session(["help", ToolCall("1", "show_hint", FULL)])
+def test_a_hint_tap_asks_the_agent_and_the_card_shows_what_the_agent_chose():
+    voice, channel, _ = run_session(["help", ToolCall("1", "show_hint", FULL)])
+    assert len(voice.connection.texts) == 1 and "pressed Hint" in voice.connection.texts[0]
     [hint] = hints(channel)
-    assert hint["level"] == 1 and hint["question"] == "Bạn thích gì?"
+    assert hint["level"] == 3 and hint["auto"] is False and hint["question"] == "Bạn thích gì?"
     assert [item["text"] for item in hint["items"]] == ["fly", "airport"]
-    assert hint["frame"] is None and hint["model_sentence"] is None
+    assert hint["frame"] == "I like ___." and hint["model_sentence"] == "I like flying."
 
 
-def test_the_second_tap_adds_a_frame_and_the_third_the_full_sentence():
-    _, channel, _ = run_session(["help", ToolCall("1", "show_hint", FULL), "help", ToolCall("2", "show_hint", FULL),
-                                 "help", ToolCall("3", "show_hint", FULL)])
-    first, second, third = hints(channel)
-    assert (first["level"], second["level"], third["level"]) == (1, 2, 3)
-    assert second["frame"] == "I like ___." and second["model_sentence"] is None
-    assert third["model_sentence"] == "I like flying."
-
-
-def test_the_cue_tells_the_model_which_step_it_is_on():
-    voice, _, _ = run_session(["help", "help", "help"])
+def test_the_hint_request_tells_the_agent_what_the_learner_has_already_seen():
+    question_only = {"words": ["fly"], "question": "Bạn thích gì?"}
+    with_frame = {**question_only, "frame": "I like ___.", "frame_reason": "Dùng like."}
+    voice, channel, _ = run_session(["help", ToolCall("1", "show_hint", question_only), "help",
+                                     ToolCall("2", "show_hint", with_frame), "help"])
     first, second, third = voice.connection.texts
-    assert "ONLY a guiding question" in first
-    assert "sentence frame" in second and "no model answer" in second
-    assert "model answer" in third and "no model answer" not in third and "ONLY" not in third
+    assert "so far" not in first
+    assert "so far: a guiding question and words" in second
+    assert "so far: a question, words and a sentence frame" in third
+    assert [hint["level"] for hint in hints(channel)] == [1, 2]
 
 
-def test_a_new_question_starts_the_ladder_again():
-    _, channel, _ = run_session(["help", ToolCall("1", "show_hint", FULL), "help", ToolCall("2", "show_hint", FULL),
-                                 TranscriptPiece("learner", "I like to fly."), TurnComplete(),
-                                 "help", ToolCall("3", "show_hint", FULL)])
-    assert [hint["level"] for hint in hints(channel)] == [1, 2, 1]
+def test_a_new_question_starts_the_help_again():
+    voice, _, _ = run_session(["help", ToolCall("1", "show_hint", FULL), TranscriptPiece("learner", "I like to fly."),
+                               TurnComplete(), "help"])
+    first, after_answer = voice.connection.texts
+    assert "so far" not in first
+    assert "so far" not in after_answer  # the learner answered: the full hint is not carried to the next question
+    voice, _, _ = run_session(["help", ToolCall("1", "show_hint", FULL), "help"])
+    assert "so far: everything" in voice.connection.texts[-1]  # without an answer it is
 
 
-def test_a_hint_the_model_offers_without_a_tap_never_goes_past_the_first_step():
+def test_a_hint_the_agent_offers_unasked_is_shown_as_the_agent_chose_it():
     _, channel, _ = run_session([ToolCall("1", "show_hint", FULL)])
     [hint] = hints(channel)
-    assert hint["level"] == 1 and hint["frame"] is None and hint["model_sentence"] is None
+    assert hint["level"] == 3 and hint["frame"] == "I like ___." and hint["model_sentence"] == "I like flying."
 
 
 def test_a_hint_without_a_question_at_the_first_step_is_not_shown():
@@ -128,10 +117,10 @@ def test_a_suggest_tap_asks_the_model_and_shows_at_most_three_sentences():
     assert voice.connection.tool_responses[0][2] == {"shown": True}
 
 
-def test_suggestions_the_learner_did_not_ask_for_are_not_shown():
+def test_suggestions_the_agent_offers_unasked_are_shown():
     voice, channel, _ = run_session([ToolCall("1", "show_suggestions", SUGGESTIONS)])
-    assert not [message for message in channel.json if message["type"] == "suggestions"]
-    assert voice.connection.tool_responses[0][2] == {"shown": False}
+    [card] = [message for message in channel.json if message["type"] == "suggestions"]
+    assert len(card["items"]) == 3 and voice.connection.tool_responses[0][2] == {"shown": True}
 
 
 def test_a_spoken_wrong_language_suggestion_is_rejected():
@@ -169,21 +158,24 @@ def test_the_learner_can_say_plainly_that_they_do_not_know(text, language, stuck
     assert says_stuck(text, language) is stuck
 
 
-def test_a_learner_who_says_they_do_not_know_gets_the_next_hint_without_pressing_help():
-    # PRD 8.10 / TARGET_DESIGN §7: "I can't say it" is a stall like silence; each stall raises the hint one step.
+def test_a_learner_who_says_they_do_not_know_is_reported_to_the_agent_which_chooses_the_hint():
+    # PRD 8.12 point 5: "I can't say it" and fillers are stalls; the server reports them, the agent chooses.
     voice, channel, _ = run_session([
-        TranscriptPiece("learner", "I don't know what to say."), TurnComplete(), ToolCall("1", "show_hint", FULL),
+        TranscriptPiece("learner", "I don't know what to say."), TurnComplete(),
+        ToolCall("1", "show_hint", {"words": ["fly"], "question": "Bạn thích gì?"}),
         TranscriptPiece("learner", "Um... uh."), TurnComplete(), ToolCall("2", "show_hint", FULL)])
     first, second = hints(channel)
     assert (first["level"], first["auto"], first["frame"]) == (1, True, None)
-    assert (second["level"], second["auto"]) == (2, True) and second["frame"] and second["model_sentence"] is None
-    assert sum("hesitating" in text for text in voice.connection.texts) == 2
+    assert (second["level"], second["auto"]) == (3, True) and second["model_sentence"] == "I like flying."
+    assert [text for text in voice.connection.texts if text.startswith("(Event:")] == [
+        hesitation_event("stuck", 1), hesitation_event("fillers", 2)]
 
 
-def test_an_ordinary_answer_leaves_a_hint_the_model_offers_at_the_first_step():
-    _, channel, _ = run_session([TranscriptPiece("learner", "I like flying."), ToolCall("1", "show_hint", FULL)])
+def test_a_hint_after_an_ordinary_answer_is_the_agents_choice_and_not_marked_as_a_stall():
+    voice, channel, _ = run_session([TranscriptPiece("learner", "I like flying."), ToolCall("1", "show_hint", FULL)])
     [hint] = hints(channel)
-    assert hint["level"] == 1 and hint["model_sentence"] is None
+    assert hint["level"] == 3 and hint["auto"] is False
+    assert not [text for text in voice.connection.texts if text.startswith("(Event:")]
 
 
 @pytest.mark.parametrize("text, language, asks", [
@@ -229,8 +221,8 @@ def test_asking_why_aloud_asks_the_agent_for_the_rule_once_and_the_card_is_allow
     assert [message for message in channel.json if message["type"] == "grammar"]
 
 
-def test_an_ordinary_sentence_does_not_trigger_an_explanation():
+def test_an_ordinary_sentence_sends_no_request_but_the_agent_may_still_explain():
     voice, channel = say_and_collect(["I want to explain my job. ", "I work on a farm."], tools=[
         ("explain_grammar", {"explanation": "Quy tắc.", "example": None})])
     assert not [text for text in voice.connection.texts if "explain_grammar" in text]
-    assert not [message for message in channel.json if message["type"] == "grammar"]
+    assert [message for message in channel.json if message["type"] == "grammar"]

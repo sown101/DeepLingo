@@ -4,15 +4,9 @@ from unittest.mock import Mock
 from uuid import UUID, uuid4
 
 import pytest
-from pydantic import ValidationError
 
 from app.bootstrap.wiring.speaking import _StudyRegions
-from app.modules.learning.application.agent.prompts import (
-    COMPANION_AGENT_PROMPT_VERSION,
-    COMPANION_SYSTEM_PROMPT,
-    COMPANION_TURN_PROMPT_VERSION,
-    CompanionTurnOutput,
-)
+from app.modules.learning.application.agent.prompts import AGENT_TEXT_PROMPT_VERSION, build_agent_system_prompt
 from app.modules.learning.application.learned_items import LearnedItemCatalog
 from app.modules.learning.domain.companion import (
     MAX_REGION_EXCERPT_CHARS,
@@ -21,7 +15,6 @@ from app.modules.learning.domain.companion import (
     StudyRegionContext,
     render_region_excerpt,
 )
-from app.modules.learning.infrastructure.speech.companion_tickets import SignedCompanionTicketCodec
 from tests.learning.test_companion import (
     FLY,
     ITEM_ID,
@@ -68,11 +61,11 @@ def test_a_study_region_is_the_conversation_context_as_delimited_lines():
     prompt = service.model.prompts[0]
     assert "<video_part>\n(before) It was raining a lot.\n[s1 00:08] I missed my train this morning." in prompt
     assert "[s2 00:12] So I ended up taking a taxi.\n(after) The taxi was expensive.\n</video_part>" in prompt
-    assert "<excerpt>" not in prompt and "suggest_practice: only when the learner" in prompt
+    assert "<excerpt>\n" not in prompt
     # Region items first.
     call = service.catalog.calls[0]
     assert call["segment_ids"] == {UUID(SEG_A), UUID(SEG_B)}
-    lines = service.tickets.read(view.session_ticket).region_lines
+    lines = service.load(USER, view.session_ticket).ticket.region_lines
     assert [(line.ref, line.segment_id, line.start_ms, line.end_ms) for line in lines] == [
         ("s1", SEG_A, 8_000, 12_000), ("s2", SEG_B, 12_000, 15_500)]
     assert view.practice_suggestion is None
@@ -87,26 +80,29 @@ def test_a_suggestion_on_an_offered_line_is_shown_with_that_line_and_never_opens
     shown = view.practice_suggestion
     assert (shown.tool, str(shown.segment_id), shown.start_ms, shown.end_ms) == ("dictation", SEG_B, 12_000, 15_500)
     assert shown.reason == "Bạn nói chưa nghe rõ câu này."
-    # The region still reaches the next turn through the signed ticket, without a re-read.
+    # The region still reaches the next turn through the stored conversation, without a re-read.
     service.regions.for_learner.assert_called_once()
     assert "[s2 00:12]" in service.model.prompts[1]
-    assert service.tickets.read(view.session_ticket).region_lines[1].segment_id == SEG_B
+    assert "suggest_practice" in service.model.calls[1][1]  # offered on a turn, not on the opening
+    assert service.load(USER, view.session_ticket).ticket.region_lines[1].segment_id == SEG_B
 
 
 @pytest.mark.parametrize("bad", [suggestion(segment_ref="s9"), suggestion(reason_support="   ")])
 def test_a_suggestion_outside_the_offered_region_is_dropped_but_the_turn_is_kept(bad):
-    service = region_service(outputs=(turn_output(suggest_practice=bad),))
-    view = service.start(USER, CompanionEntry.VIDEO, ITEM_ID)
+    service = region_service(outputs=(turn_output(), turn_output(suggest_practice=bad)), texts=["I could not hear it"])
+    view = service.turn(USER, service.start(USER, CompanionEntry.VIDEO, ITEM_ID).session_ticket, speech())
     assert view.practice_suggestion is None and view.reply == "Do you like flying?"
 
 
 def test_without_a_region_the_video_start_is_delimited_data_and_suggestions_are_dropped():
-    service = region_service(region=None, outputs=(turn_output(suggest_practice=suggestion(segment_ref="s1")),))
-    view = service.start(USER, CompanionEntry.VIDEO, ITEM_ID)
+    service = region_service(region=None, outputs=(turn_output(), turn_output(
+        suggest_practice=suggestion(segment_ref="s1"))), texts=["I could not hear it"])
+    first = service.start(USER, CompanionEntry.VIDEO, ITEM_ID)
+    view = service.turn(USER, first.session_ticket, speech())
     prompt = service.model.prompts[0]
     assert "<excerpt>\nI love flying. Airports are stressful.\n</excerpt>" in prompt
-    assert "suggest_practice: always null" in prompt and "<video_part>" not in prompt
-    assert view.practice_suggestion is None and service.tickets.read(view.session_ticket).region_lines == ()
+    assert "<video_part>\n" not in prompt
+    assert view.practice_suggestion is None and service.load(USER, view.session_ticket).ticket.region_lines == ()
 
 
 def test_a_region_read_failure_is_unavailable_and_never_talks_about_another_part():
@@ -133,41 +129,52 @@ def test_a_region_without_prepared_items_offers_the_video_items():
     service.start(USER, CompanionEntry.VIDEO, ITEM_ID)
     first, second = service.catalog.for_learner.call_args_list
     assert "segment_ids" in first.kwargs and "segment_ids" not in second.kwargs
-    assert f"item_id={FLY.concept_id}" in service.model.prompts[0]
+    assert "- fly |" in service.model.prompts[0]
 
 
 def test_home_and_review_conversations_never_read_a_region():
     service = region_service()
     service.start(USER, CompanionEntry.HOME, None)
     service.regions.for_learner.assert_not_called()
-    assert "suggest_practice: always null" in service.model.prompts[0]
+    assert "<video_part>\n" not in service.model.prompts[0]
 
 
 # --- Contract ---------------------------------------------------------------------------
 
-def test_prompt_versions_and_data_markers():
-    assert COMPANION_TURN_PROMPT_VERSION == "companion-turn-v4"
-    assert COMPANION_AGENT_PROMPT_VERSION == "companion-agent-step-v4"
-    assert "<video_part>" in COMPANION_SYSTEM_PROMPT and "<excerpt>" in COMPANION_SYSTEM_PROMPT
+def test_prompt_version_and_data_markers():
+    from app.modules.learning.domain.companion import level_policy
+    assert AGENT_TEXT_PROMPT_VERSION == "agent-text-v7"
+    for region, marker in ((True, "<video_part>\n"), (False, "<excerpt>\n")):
+        prompt = build_agent_system_prompt(
+            learning_language="en", support_language="vi", policy=level_policy("en"), topic="t", mode="topic",
+            items=[], excerpt="Some line.", region=region)
+        assert marker in prompt
 
 
-@pytest.mark.parametrize("bad", [
-    suggestion(tool="questions"), suggestion(segment_ref="seg-1"), suggestion(segment_ref="s123"),
-    {**suggestion(), "segment_id": str(uuid4())}, suggestion(reason_support="x" * 201),
-])
-def test_the_suggestion_schema_is_strict(bad):
-    with pytest.raises(ValidationError):
-        CompanionTurnOutput.model_validate(turn_output(suggest_practice=bad))
+def test_a_suggestion_must_name_a_line_tool_and_reason_the_server_offered():
+    """The strict JSON schema is gone: the registry's `suggest_practice` checks the same things on the call."""
+    import asyncio
+    from app.modules.learning.application.agent.session import AgentSession
+    from app.modules.learning.application.agent.tools import ToolRegistry
+    from app.modules.learning.application.agent.setup import PreparedConversation
+    session = AgentSession(user=USER, prepared=PreparedConversation(ticket=ticket(region_lines=REGION.lines)))
+    registry = ToolRegistry()
+    for bad in (suggestion(tool="questions"), suggestion(segment_ref="seg-1"), suggestion(segment_ref="s123"),
+                suggestion(reason_support="  ")):
+        args = {"tool": bad["tool"], "segment_ref": bad["segment_ref"], "reason": bad["reason_support"]}
+        assert asyncio.run(registry.call(session, "suggest_practice", args)).events == []
+    good = asyncio.run(registry.call(session, "suggest_practice", {"tool": "shadowing", "segment_ref": "s1",
+                                                                   "reason": "Luyện nhịp."}))
+    assert good.events[0]["segment_id"] == SEG_A and "suggest_practice" not in {
+        spec.name for spec in ToolRegistry.specs()}  # the voice channel does not declare it
 
 
-def test_older_turn_outputs_without_a_suggestion_still_validate():
-    assert CompanionTurnOutput.model_validate(turn_output()).suggest_practice is None
-
-
-def test_region_lines_round_trip_in_the_ticket_without_their_text():
-    codec = SignedCompanionTicketCodec(b"k" * 32)
-    token, _ = codec.issue(ticket(region_lines=REGION.lines, excerpt="x" * MAX_REGION_EXCERPT_CHARS))
-    read = codec.read(token)
+def test_region_lines_round_trip_in_the_stored_conversation_without_their_text():
+    from app.modules.learning.application.agent.conversation import TextSession, dump_state, load_state
+    from app.modules.learning.application.agent.setup import PreparedConversation
+    session = TextSession(user=USER, prepared=PreparedConversation(
+        ticket=ticket(region_lines=REGION.lines, excerpt="x" * MAX_REGION_EXCERPT_CHARS)))
+    read = load_state(dump_state(session), USER, session.id).ticket
     assert [(line.ref, line.segment_id, line.text) for line in read.region_lines] == [("s1", SEG_A, ""), ("s2", SEG_B, "")]
     assert len(read.excerpt) == MAX_REGION_EXCERPT_CHARS
 
@@ -248,10 +255,10 @@ def real_catalog(occurrences):
 
 
 def test_a_prepared_part_is_enough_with_the_real_catalog_when_the_video_is_not_ready():
-    service = region_service(video_status="processing", outputs=(turn_output(hint_item_ids=[]),))
+    service = region_service(video_status="processing")
     service.catalog, taxi = real_catalog([SEG_B])
     view = service.start(USER, CompanionEntry.VIDEO, ITEM_ID)
-    assert view.reply and f"item_id={taxi.id}" in service.model.prompts[0]
+    assert view.reply and "- end up |" in service.model.prompts[0]
 
 
 def test_with_the_real_catalog_an_unprepared_part_of_an_unready_video_has_nothing_to_offer():

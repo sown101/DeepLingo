@@ -36,6 +36,8 @@ class Settings(BaseSettings):
     API_V1_STR: str = "/api/v1"
     ENVIRONMENT: EnvironmentName = "development"
     PORT: int = 8000
+    # The Celery broker. When set, the API also keeps the request rate limits and the voice limits (counts only,
+    # never learner text) there, shared by every API process and kept across restarts; when empty they are per process.
     REDIS_URL: str = ""
     # Per-IO producer bounds, isolated from Worker/Beat connection policy.
     CONTENT_PUBLISH_CONNECT_TIMEOUT_SECONDS: float = Field(default=2.0, gt=0, le=10)
@@ -123,7 +125,9 @@ class Settings(BaseSettings):
     # on Vertex AI, ADC only). Voice is refused outside development and test and limited to the listed learner IDs
     # (comma-separated UUIDs). The agent's behaviour (profile brief, approved grammar points, tools) has no switches.
     AGENT_CHANNELS: str = Field(default="text", pattern=r"^\s*(text|voice)(\s*,\s*(text|voice))*\s*$")
-    # Post-session word-use extraction runs when this separate non-persistent Redis instance is configured.
+    # A separate non-persistent Redis for raw session text. When set, post-session word-use extraction runs and the
+    # text channel keeps its conversations there between turns; when empty, conversations live in the memory of one
+    # API process (a second process would not find them).
     COMPANION_SESSION_TEXT_REDIS_URL: str = ""
     COMPANION_SESSION_EVENTS_MODEL: str = ""
     COMPANION_REALTIME_ALLOWED_USERS: str = ""
