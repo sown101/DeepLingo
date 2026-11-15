@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useContainer } from "../../app/container";
 import { Icon } from "../../design/notebookIcons";
 import { Mascot } from "../../design/Mascot";
@@ -43,7 +43,7 @@ export function NotebookPage({ scope, title, languageCode, words: source, listId
   children?: ReactNode;
 }) {
   const t = useT();
-  const { lists, words, learningSession } = useContainer();
+  const { lists, words } = useContainer();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const audio = useWordAudio();
@@ -56,8 +56,6 @@ export function NotebookPage({ scope, title, languageCode, words: source, listId
   const [notice, setNotice] = useState<string | null>(null);
   const grid = useRef<HTMLUListElement | null>(null);
   // Fresh for a moment, so All words (which loads the same list first) does not fetch it twice; invalidation still refreshes it.
-  const skips = useQuery({ queryKey: ["quick-review-skips"], queryFn: () => learningSession.listQuickReviewSkips(), staleTime: 30_000 });
-  const skipped = new Set(skips.data?.conceptIds ?? []);
 
   const refresh = () => {
     for (const key of ["word-list", "word-lists", "my-words"]) void queryClient.invalidateQueries({ queryKey: [key] });
@@ -225,7 +223,7 @@ export function NotebookPage({ scope, title, languageCode, words: source, listId
     {modal?.kind === "word" ? (() => {
       const word = openWord(modal.id);
       if (!word) return null;
-      return <WordSheet key={word.conceptId} word={word} inNotebook={listId !== null} skipped={skipped.has(word.conceptId)} image={images[word.conceptId]}
+      return <WordSheet key={word.conceptId} word={word} inNotebook={listId !== null} image={images[word.conceptId]}
         playing={audio.playing === word.text} audioFailed={audio.failed} onPlay={() => void audio.play(word.languageCode, word.text, 1, word.conceptId)}
         onImage={image => putImage(word.conceptId, image)} onChanged={refresh}
         onPronounce={() => setModal({ kind: "pronounce", index: Math.max(0, study.findIndex(item => item.conceptId === word.conceptId)) })}

@@ -206,16 +206,15 @@ h2 {
 }
 
 /* Staggered entrance for grids and lists of cards. */
-.library-list > *,
-.topic-grid > * {
+.library-list > * {
   animation: rise var(--dur-slow) var(--ease-out) both;
 }
 
-.library-list > :nth-child(2), .topic-grid > :nth-child(2) { animation-delay: 50ms; }
-.library-list > :nth-child(3), .topic-grid > :nth-child(3) { animation-delay: 100ms; }
-.library-list > :nth-child(4), .topic-grid > :nth-child(4) { animation-delay: 150ms; }
-.library-list > :nth-child(5), .topic-grid > :nth-child(5) { animation-delay: 200ms; }
-.library-list > :nth-child(n + 6), .topic-grid > :nth-child(n + 6) { animation-delay: 250ms; }
+.library-list > :nth-child(2) { animation-delay: 50ms; }
+.library-list > :nth-child(3) { animation-delay: 100ms; }
+.library-list > :nth-child(4) { animation-delay: 150ms; }
+.library-list > :nth-child(5) { animation-delay: 200ms; }
+.library-list > :nth-child(n + 6) { animation-delay: 250ms; }
 
 @keyframes rise {
   from { opacity: 0; transform: translateY(14px); }
@@ -483,41 +482,6 @@ label {
   color: var(--label-3);
 }
 
-.session-screen {
-  max-width: 720px;
-  margin: 0 auto;
-  width: 100%;
-}
-
-.session-progress {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 12px;
-  min-width: 0;
-  margin: 0;
-  padding: 12px 16px;
-  background: var(--card);
-  border: 1px solid var(--separator);
-  border-radius: var(--radius-lg);
-}
-
-.session-progress-label {
-  color: var(--label-3);
-  font-size: 0.9rem;
-}
-
-.session-progress-count {
-  color: var(--label);
-  font-size: 1.1rem;
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-}
-
-.activity-question {
-  margin: 0;
-}
-
 .option {
   text-align: left;
   min-height: 56px;
@@ -547,17 +511,6 @@ label {
   background: var(--blue-tint);
 }
 
-.cloze-text {
-  font-size: 1.15rem;
-  line-height: 1.6;
-}
-
-.cloze-blank {
-  color: var(--blue-text);
-  letter-spacing: 2px;
-  font-weight: 700;
-}
-
 .dictation-audio {
   display: flex;
   flex-direction: column;
@@ -580,35 +533,6 @@ label {
 
 .feedback.incorrect {
   color: var(--danger);
-}
-
-/* Server-decided outcome only: the card reacts to the outcome the backend
-   returned; nothing here infers correctness. */
-.feedback-card {
-  animation: sheet-up var(--dur-slow) var(--ease-out);
-  border-width: 2px;
-}
-
-.feedback-card[data-outcome="correct"] {
-  background: var(--success-tint);
-  border-color: var(--success-tint);
-}
-
-.feedback-card[data-outcome="correct"] h2 {
-  color: var(--success);
-  animation: pop 500ms var(--ease-spring);
-  transform-origin: left center;
-}
-
-.feedback-card[data-outcome="incorrect"],
-.feedback-card[data-outcome="partial"] {
-  background: var(--accent-tint);
-  border-color: var(--accent-tint);
-}
-
-.feedback-card[data-outcome="incorrect"] h2 {
-  color: var(--accent-text);
-  animation: shake 420ms ease;
 }
 
 @keyframes sheet-up {
@@ -638,11 +562,6 @@ label {
 @keyframes dialog-in {
   from { opacity: 0; transform: translateY(16px) scale(0.98); }
   to { opacity: 1; transform: none; }
-}
-
-.complete-card {
-  text-align: center;
-  animation: pop 600ms var(--ease-spring);
 }
 
 .concept-details {
@@ -832,80 +751,11 @@ label {
   font-weight: 700;
 }
 
-.topic-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
-  gap: 12px;
-}
-
-.topic-card {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  text-align: left;
-  font: inherit;
-  color: var(--label);
-  padding: 18px;
-  border: 2px solid var(--separator);
-  border-radius: var(--radius-lg);
-  background: var(--card);
-  cursor: pointer;
-  transition: transform var(--dur) var(--ease-out), border-color var(--dur) ease, box-shadow var(--dur) ease;
-}
-
-.topic-card:hover:not(:disabled) {
-  border-color: var(--blue-strong);
-  transform: translateY(-3px);
-  box-shadow: var(--shadow-float);
-}
-
-
-
-.strength-list,
-.correction-list {
-  margin: 0;
-  padding-left: 20px;
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-
-
-.countdown {
-  font-size: 4rem;
-  font-weight: 800;
-  text-align: center;
-  color: var(--blue-strong);
-}
-
-
-
-
-@keyframes hint-in {
-  from { transform: translateY(16px) scale(0.92); opacity: 0; }
-  to { transform: none; opacity: 1; }
-}
-
-.metric-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
-  gap: 12px;
-}
-
 .metric {
   display: flex;
   flex-direction: column;
   gap: 2px;
   padding: 14px 16px;
-}
-
-.metric-value {
-  font-size: 1.5rem;
-  font-weight: 800;
-}
-
-.correction-list .quote {
-  color: var(--danger);
 }
 
 @media (max-width: 480px) {
@@ -1115,28 +965,6 @@ label {
   overflow-x: auto;
 }
 
-/* Home: practice tiles. */
-
-.session-progress {
-  flex-wrap: wrap;
-}
-
-.session-progress-bar {
-  flex-basis: 100%;
-  height: 12px;
-  border-radius: 6px;
-  background: var(--fill);
-  overflow: hidden;
-}
-
-.session-progress-bar span {
-  display: block;
-  height: 100%;
-  border-radius: 6px;
-  background: var(--blue);
-  transition: width 600ms var(--ease-out);
-}
-
 .card > h2:first-child {
   margin-top: 0;
 }
@@ -1278,42 +1106,9 @@ label {
 
 /* Video detail: hero + side column of action cards. */
 
-/* Practice / Review activity: a focused, roomy question card. */
-.activity-card {
-  border-radius: 26px;
-  animation: rise var(--dur-slow) var(--ease-out) both;
-}
-
-.activity-card .activity-question {
-  font-size: clamp(1.3rem, 2.4vw, 1.7rem);
-  letter-spacing: -0.02em;
-  line-height: 1.3;
-}
-
-.activity-card .cloze-text {
-  font-size: clamp(1.2rem, 2.2vw, 1.45rem);
-}
-
-.activity-card input[type="text"],
-.activity-card textarea {
-  width: 100%;
-  font-size: 1.05rem;
-}
-
-.activity-card .dl-btn.dl-btn--primary {
-  min-height: 52px;
-  align-self: flex-start;
-  padding: 0 32px;
-}
-
 /* Review start: a dark hero with a fanned card deck. */
 
 /* Progress: one ring tile per assessed skill (server score only). */
-
-@keyframes ring-fill {
-  from { stroke-dashoffset: 264; }
-  to { stroke-dashoffset: var(--ring-offset, 264); }
-}
 
 /* Companion: conversation thread + a voice stage with controls. The orb is an
    abstract voice indicator (no character), driven by the local phase only. */
@@ -1399,19 +1194,6 @@ label {
 @keyframes eq {
   0%, 100% { height: 14px; }
   50% { height: 54px; }
-}
-
-@keyframes halo {
-  from { opacity: 0.8; transform: scale(0.92); }
-  to { opacity: 0; transform: scale(1.25); }
-}
-
-
-
-
-
-.topic-card strong {
-  font-size: 1.05rem;
 }
 
 
@@ -1541,10 +1323,6 @@ input[type="radio"] {
   margin: 0;
 }
 
-.topic-grid:empty {
-  display: none;
-}
-
 /* Floating navigation: the bar itself is transparent so content scrolls
    behind it; only the brand chip, the capsule and Sign out are solid. */
 .topbar {
@@ -1578,99 +1356,6 @@ input[type="radio"] {
   margin: 0;
   font-size: 0.95rem;
   color: var(--label-3);
-}
-
-/* Practice / Review session (mockup): compact header, prominent progress,
-   numbered options, feedback as a sheet pinned to the bottom. */
-.session-screen .page-head h1 {
-  font-size: 1.35rem;
-  letter-spacing: -0.01em;
-}
-
-.session-screen .session-progress {
-  background: transparent;
-  border: 0;
-  padding: 0;
-}
-
-.session-screen .session-progress-bar {
-  height: 14px;
-  border-radius: 7px;
-  background: var(--fill);
-}
-
-.session-screen .session-progress-bar span {
-  border-radius: 7px;
-}
-
-.activity-card [role="radiogroup"] {
-  counter-reset: option;
-}
-
-.activity-card .option {
-  display: flex;
-  align-items: center;
-  gap: 14px;
-}
-
-.activity-card .option::before {
-  counter-increment: option;
-  content: counter(option);
-  width: 30px;
-  height: 30px;
-  flex: none;
-  border-radius: 9px;
-  display: grid;
-  place-items: center;
-  font-size: 0.85rem;
-  font-weight: 700;
-  background: var(--fill);
-  color: var(--label-3);
-  transition: background var(--dur) ease, color var(--dur) ease;
-}
-
-.activity-card .option.selected::before {
-  background: var(--blue-strong);
-  color: var(--on-blue);
-}
-
-.session-screen .feedback-card {
-  position: sticky;
-  bottom: 16px;
-  z-index: 5;
-  padding: 22px 24px;
-  border-radius: 24px;
-  box-shadow: 0 -8px 30px rgba(22, 34, 30, 0.12);
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px 20px;
-}
-
-.session-screen .feedback-card h2 {
-  margin: 0;
-  flex: 1 1 200px;
-  font-size: 1.3rem;
-}
-
-.session-screen .feedback-card p {
-  flex-basis: 100%;
-  order: 2;
-  margin: 0;
-}
-
-.session-screen .feedback-card .dl-btn {
-  min-height: 52px;
-  padding: 0 32px;
-}
-
-.feedback-card[data-outcome="correct"] .dl-btn.dl-btn--primary {
-  background: var(--success);
-}
-
-.feedback-card[data-outcome="incorrect"] .dl-btn.dl-btn--primary,
-.feedback-card[data-outcome="partial"] .dl-btn.dl-btn--primary {
-  background: var(--accent-text);
 }
 
 /* Watch: roomier transcript; the Concept sheet slides in as a side panel. */
@@ -1797,29 +1482,6 @@ input[type="radio"] {
   to { transform: rotate(360deg); }
 }
 
-.topic-card.preparing {
-  border-color: var(--blue-strong);
-  background: var(--blue-tint);
-  position: relative;
-  overflow: hidden;
-}
-
-.topic-card.preparing::after {
-  content: "";
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  height: 4px;
-  background: linear-gradient(90deg, transparent, var(--blue-strong), transparent);
-  background-size: 200% 100%;
-  animation: shimmer 1.1s linear infinite;
-}
-
-.topic-card:disabled:not(.preparing) {
-  opacity: 0.5;
-}
-
 /* Profile chip in the floating nav and the account page. */
 
 .topbar > .dl-btn {
@@ -1842,11 +1504,6 @@ input[type="radio"] {
 }
 
 /* Practice heatmap (server calendar; shading buckets are presentation). */
-
-@keyframes cell-pop {
-  from { opacity: 0; transform: scale(0.3); }
-  to { opacity: 1; transform: none; }
-}
 
 /* Home: review hero beside the streak card. */
 
@@ -2079,22 +1736,6 @@ input[type="radio"] {
   color: var(--success);
 }
 
-.badge.status-active {
-  background: var(--blue-tint);
-  color: var(--blue-strong);
-}
-
-.badge.status-known {
-  background: var(--success-tint);
-  color: var(--success);
-}
-
-.badge.status-backlog,
-.badge.status-suspended {
-  background: var(--fill);
-  color: var(--label-3);
-}
-
 .badge.above-level {
   background: var(--accent-tint);
   color: var(--accent-text);
@@ -2105,35 +1746,6 @@ input[type="radio"] {
   border: 1px solid var(--accent-text);
   border-radius: 8px;
   padding: 10px 12px;
-}
-
-.add-word form {
-  gap: 8px;
-  flex-wrap: nowrap;
-}
-
-.add-word input[type="search"] {
-  flex: 1;
-  min-width: 0;
-}
-
-.sense-list {
-  list-style: none;
-  margin: 6px 0;
-  padding: 0;
-  display: grid;
-  gap: 6px;
-}
-
-.sense-list li {
-  gap: 8px;
-  align-items: flex-start;
-  flex-wrap: nowrap;
-}
-
-.dictionary-result + .dictionary-result {
-  border-top: 1px solid var(--separator);
-  padding-top: 10px;
 }
 
 .word-actions {
@@ -2228,29 +1840,7 @@ input[type="radio"] {
   font-weight: 600;
 }
 
-/* M1 S7 end-of-session summary. */
-.session-summary {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-
-.session-summary h2 {
-  margin: 0;
-  font-size: 1.1rem;
-}
-
-.session-summary-lines {
-  margin: 0;
-  padding-left: 20px;
-}
-
 /* L1b word lists and L1c video coverage */
-.import-box textarea {
-  width: 100%;
-  font: inherit;
-  resize: vertical;
-}
 
 .badge.coverage-suitable {
   background: var(--success-tint);
@@ -2266,15 +1856,6 @@ input[type="radio"] {
   background: var(--fill);
   color: var(--label-3);
 }
-
-
-/* L4: word-use progress and derived speaking history. */
-.learning-progress { min-width: 0; }
-.learning-progress select { width: 100%; max-width: 100%; }
-.learning-progress dd { margin: 6px 0 0; }
-.learning-progress .word-list > li,
-.learning-progress .word-list span,
-.learning-progress h3 { min-width: 0; overflow-wrap: anywhere; }
 
 
 .agent-layout { flex: 1; width: 100%; min-width: 0; }
@@ -2302,29 +1883,4 @@ input[type="radio"] {
 }
 @media (max-width: 900px) {
   .agent-panel { position: static; max-height: none; margin: 0 16px 88px; }
-}
-
-.review-screen { width: 100%; margin-inline: auto; }
-.review-controls { display: flex; flex-wrap: wrap; align-items: end; }
-.review-controls .mode-tabs { flex: 1 1 260px; margin: 0; }
-.review-controls label { flex: 1 1 220px; min-width: 0; }
-.review-controls select { width: 100%; }
-.review-progress { width: 100%; }
-.review-flashcard {
-  width: 100%; padding: clamp(24px, 5vw, 48px);
-  display: flex; flex-direction: column; justify-content: center; align-items: center; gap: 24px; color: var(--label); font: inherit; text-align: center;
-  overflow-wrap: anywhere; cursor: pointer;
-}
-.review-flashcard:hover { border-color: var(--blue-strong); }
-.review-card-label { font-size: .8rem; color: var(--label-3); }
-.review-card-word { font-size: clamp(2rem, 6vw, 3.5rem); font-weight: 700; line-height: 1.2; }
-.review-card-meaning { line-height: 1.5; }
-.review-card-example { padding-top: 20px; border-top: 1px solid var(--separator); font-size: 1.1rem; line-height: 1.6; }
-.review-session .session-progress { width: 100%; }
-@media (max-width: 520px) {
-  .review-flashcard { min-height: 300px; }
-  .review-controls { gap: 12px; }
-  .familiarization-navigation { padding-right: 76px; align-items: stretch; }
-  .familiarization-navigation .dl-btn { flex: 1; min-width: 0; white-space: normal; padding-inline: 10px; }
-  .familiarization-cards .dictionary-credit { padding-right: 76px; }
 }

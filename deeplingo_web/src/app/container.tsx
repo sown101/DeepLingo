@@ -5,7 +5,6 @@ import type { AuthGateway } from "../lib/auth/authGateway";
 import { useAuth } from "./AuthProvider";
 import { LibraryApi } from "../features/library/libraryApi";
 import { PlaybackApi } from "../features/video/playbackApi";
-import { LearningSessionApi } from "../features/learningSession/learningSessionApi";
 import { ProgressApi } from "../features/progress/progressApi";
 import { OnboardingApi } from "../features/onboarding/onboardingApi";
 import { SpeakingApi } from "../features/speaking/speakingApi";
@@ -23,7 +22,6 @@ export interface AppContainer {
   client: ApiClient;
   library: LibraryApi;
   playback: PlaybackApi;
-  learningSession: LearningSessionApi;
   progress: ProgressApi;
   onboarding: OnboardingApi;
   speaking: SpeakingApi;
@@ -61,7 +59,6 @@ export function buildContainer(
     client,
     library: new LibraryApi(client),
     playback: new PlaybackApi(client),
-    learningSession: new LearningSessionApi(client),
     progress: new ProgressApi(client),
     onboarding: new OnboardingApi(client),
     speaking: new SpeakingApi(client),

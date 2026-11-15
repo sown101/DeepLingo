@@ -80,26 +80,9 @@ input:disabled, select:disabled, textarea:disabled { color: var(--label-disabled
 .transcript-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--space-2); }
 .transcript-item { padding-top: var(--space-2); border-top: 1px solid var(--separator); overflow-wrap: anywhere; }
 .transcript-item p { margin: 0; }
-.review-controls { gap: var(--space-2); }
 .mode-tabs { padding: var(--space-half); border-radius: var(--radius-pill); background: var(--fill); border: 0; }
 .mode-tabs .mode-tab, .mode-tabs .choice { min-height: var(--touch-min); border: 0; border-radius: var(--radius-pill); color: var(--label-2); }
 .mode-tabs .active, .mode-tabs [aria-selected="true"] { background: var(--blue-tint); color: var(--blue-text); box-shadow: none; }
-#review-tab-familiarize[aria-selected="true"] { background: var(--accent-tint); color: var(--accent-text); }
-.review-flashcard { min-height: 0; background: var(--card); border: 0; border-radius: var(--radius-lg); box-shadow: var(--shadow-card); }
-.review-card-word { font: 600 48px/1.3 var(--font-display); }
-.review-card-meaning { font-size: 28px; }
-.review-progress { accent-color: var(--blue-strong); height: var(--space-1); border-radius: var(--radius-pill); }
-.review-progress { appearance: none; border: 0; overflow: hidden; background: var(--fill); }
-.review-progress::-webkit-progress-bar { background: var(--fill); }
-.review-progress::-webkit-progress-value { background: var(--blue-strong); }
-.review-progress::-moz-progress-bar { background: var(--blue-strong); }
-.activity-card { padding: var(--space-4); }
-.activity-card fieldset { min-width: 0; }
-.activity-card .choice { min-height: var(--button-lg); border-radius: var(--radius-md); background: var(--card); color: var(--label); border-color: var(--border-control); }
-.activity-card .choice.selected, .activity-card .choice[aria-checked="true"] { border-color: var(--blue-strong); background: var(--blue-tint); }
-.activity-card [role="radiogroup"] { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-1); }
-.activity-card .option { min-height: calc(var(--space-6) + var(--space-1)); border: 1px solid var(--border-control); border-radius: var(--radius-md); padding: var(--space-2); text-align: center; background: var(--card); color: var(--label); }
-.activity-card .option.selected { border-color: var(--blue-strong); background: var(--blue-tint); color: var(--blue-text); }
 .agent-screen { max-width: 960px; margin-inline: auto; }
 .agent-screen > nav { align-self: center; padding: var(--space-half); border-radius: var(--radius-pill); background: var(--fill); }
 .agent-screen > nav .dl-btn { background: transparent; color: var(--label-2); }
@@ -121,9 +104,6 @@ input:disabled, select:disabled, textarea:disabled { color: var(--label-disabled
 .companion-stage { background: var(--card); border: 0; border-radius: var(--radius-lg); }
 .conversation-mascot { width: var(--mascot-empty); height: var(--mascot-empty); align-self: center; }
 .companion-controls .dl-btn.dl-btn--primary { background: var(--blue-strong); color: var(--on-blue); }
-.learning-progress > .card { padding: var(--space-3); }
-.learning-progress .word-list > .card { border: 1px solid var(--separator); box-shadow: none; }
-.learning-progress time { color: var(--label-3); font-size: 13px; }
 .watch-layout { gap: var(--space-3); }
 .watch-layout .page-head h1 { font: 600 20px/25px var(--font-sans); }
 .watch-layout .realtime-mascot .dl-mascot-art { width: var(--mascot-card); height: var(--mascot-card); }
@@ -131,7 +111,6 @@ input:disabled, select:disabled, textarea:disabled { color: var(--label-disabled
 .watch-layout .companion-stage { min-height: 0; padding: var(--space-2); }
 .player-frame { background: var(--fill); border-radius: var(--radius-lg); overflow: hidden; }
 .transcript-panel { background: var(--card); border-radius: var(--radius-lg); border-color: transparent; }
-.watch-layout .tab-list { border-color: var(--separator); }
 .dl-auth { display: flex; justify-content: center; align-items: center; min-height: 100vh; padding: var(--space-6) var(--space-2); background: var(--bg); position: relative; }
 .auth-home { position: absolute; left: var(--space-3); top: var(--space-2); min-height: var(--touch-min); display: flex; align-items: center; font-weight: 700; text-decoration: none; }
 .dl-auth .auth-panel { background: transparent; padding: 0; display: block; width: 100%; }
@@ -168,9 +147,8 @@ input:disabled, select:disabled, textarea:disabled { color: var(--label-disabled
   .word-lists > form { flex-wrap: wrap; }
   .word-lists > form input { flex-basis: 100%; }
   .account-screen { grid-template-columns: minmax(0, 1fr); }
-  .card, .learning-progress > .card, .activity-card { padding: var(--space-2); }
+  .card { padding: var(--space-2); }
   .realtime-mascot .dl-mascot-art { width: var(--mascot-empty); height: var(--mascot-empty); }
-  .review-card-word { font-size: 36px; }
   .dl-auth .auth-panel-inner { padding: var(--space-3) var(--space-2); background: transparent; box-shadow: none; }
   .dl-auth .auth-card h1 { font-size: 28px; }
 }
@@ -200,13 +178,8 @@ a.dl-btn, a.dl-btn:hover, a.dl-card, a.dl-card:hover { text-decoration: none; }
 .chip-answer { border: 2px dashed var(--border-control); border-radius: var(--radius-md); }
 
 /* A graded answer shows its state in one colour family: the number badge follows the row, never stays blue. */
-.activity-card .option[data-result="incorrect"] { border-color: var(--danger-text); background: var(--danger-tint); color: var(--danger-text); }
-.activity-card .option[data-result="incorrect"]::before { background: var(--danger-text); color: var(--card); }
-.activity-card .option[data-result="correct"] { border-color: var(--success-text); background: var(--success-tint); color: var(--success-text); }
-.activity-card .option[data-result="correct"]::before { background: var(--success-text); color: var(--card); }
 /* Speaking report figures are solid cards like every other card, not outlined boxes. */
 .metric { border: 0; border-radius: var(--radius-md); background: var(--card); box-shadow: var(--shadow-card); }
-.metric-value { font: 700 22px/28px var(--font-display); font-variant-numeric: tabular-nums; }
 
 /* Lookup sheet: context, structure, examples and where to save. */
 .lookup-head { display:flex; flex-direction:column; gap:2px; min-width:0; }

@@ -150,10 +150,6 @@ describe("One list screen", () => {
         audioUrl: vi.fn(async (_language: string, text: string) => `blob:${text}`),
       },
       words: { examples: vi.fn(async () => []), writeExample: vi.fn(), setStatus: vi.fn(async () => undefined), remove: vi.fn(async () => undefined) },
-      learningSession: {
-        listQuickReviewSkips: vi.fn(async (): Promise<{ conceptIds: string[]; words: { conceptId: string; text: string }[] }> => ({ conceptIds: [], words: [] })),
-        restoreQuickReviewWord: vi.fn(async () => undefined),
-      },
     };
   }
   const open = (c: unknown) => mount(<WordListScreen />, c, `/words/lists/${LIST}`, "/words/lists/:listId");
@@ -432,17 +428,6 @@ describe("One list screen", () => {
     expect(c.words.writeExample).not.toHaveBeenCalled();
     fireEvent.keyDown(document, { key: "Escape" });
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
-  });
-
-  it("offers Add back in the word sheet when the word is out of Quick review", async () => {
-    const c = container();
-    c.learningSession.listQuickReviewSkips.mockResolvedValueOnce({ conceptIds: ["c1"], words: [{ conceptId: "c1", text: "airport" }] });
-    open(c);
-    await userEvent.click(await screen.findByRole("button", { name: "Open airport" }));
-    expect(await screen.findByText("Not in Quick review")).toBeInTheDocument();
-    await userEvent.click(screen.getByRole("button", { name: "Add airport back to Quick review" }));
-    await waitFor(() => expect(c.learningSession.restoreQuickReviewWord).toHaveBeenCalledWith("c1"));
-    await waitFor(() => expect(screen.queryByText("Not in Quick review")).not.toBeInTheDocument());
   });
 
   it("asks for pictures in batches of 24, with alt text and a colour block when there is none", async () => {
