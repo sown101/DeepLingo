@@ -1004,6 +1004,27 @@ Chủ dự án quyết định thu gọn: chỉ còn một client là web; bỏ 
 - **Database (migration nháp `20261116090000`–`20261116094000`):** bỏ 11 hàm không ai gọi; bỏ bảng `learning_sessions`, `session_activities`, `attempts`, `learner_grammar_review_results`; bỏ cột `saved_concepts.self_usage`; bỏ schema `public` của sản phẩm trước; bỏ bảng `learner_quick_review_skips`. Các file bỏ bảng chỉ áp sau khi backend mới đã deploy.
 - **Hệ quả cần biết:** web hiện không có cách đánh dấu một từ là "đã biết" (mục 8.8 vẫn **Cần chốt**).
 
+### 8.12. Agent thực thụ (Đã chốt 2026-11-15)
+
+Chủ dự án chốt năm điểm sau, thay các ràng buộc cũ của 8.3 ở những chỗ mâu thuẫn. Tiến độ ở cuối mục.
+
+1. **Agent được chủ động giúp.** Gợi ý, sửa lỗi, giải thích ngữ pháp, "nói tự nhiên hơn" không còn phải chờ người học bấm nút; nút vẫn còn như một yêu cầu rõ ràng của người học.
+2. **Agent được nói tiếng Việt để giải thích** cho người học A1–A2 và HSK1–2. Từ B1/HSK3 trở lên agent giữ ngôn ngữ đang học. Nói lệch ngôn ngữ thì agent được nhắc sửa, phiên không bị ngắt vì lý do này.
+3. **Agent có trí nhớ qua các phiên:** mục tiêu, sở thích, lỗi hay lặp, việc đã hẹn. Người học xem và xóa được ở Hồ sơ. Quyết định này thay quyết định bỏ bộ nhớ agent ngày 2026-10-30.
+4. **Agent được làm thay người học:** mở phiên ôn với các thẻ nó chọn, mở một vùng video, sửa việc hôm nay thì làm ngay; lưu từ và giao bài thì cần người học xác nhận hoặc hoàn tác được.
+5. **Agent chọn cách giúp khi người học ngập ngừng.** Server chỉ báo sự kiện (im lặng sau câu hỏi, chỉ ậm ừ, nói "không biết nói"); agent chọn gợi ý ở mức nào. Bậc 1→2→3 cố định của FR-3.2 không còn bắt buộc.
+
+**Vẫn do server giữ cứng:** đồng ý giọng nói và bản ghi (FR-3.4, FR-3.11), xác nhận trước khi ghi dữ liệu, trần chi phí và thời lượng, quy tắc bằng chứng (từ đã được gợi ý thì không tính là tự dùng được, FR-3.5), và agent chỉ đọc dữ liệu của chính người học.
+
+**Hướng kỹ thuật đã duyệt:** một vòng lặp agent cho cả giọng nói và chữ (một prompt, một bộ tool, gọi hàm gốc của model), trạng thái phiên lưu ở server, bộ chấm kịch bản chạy trước mỗi lần đổi prompt cho cả hai kênh. Chi tiết sẽ ghi ở `docs/architecture/TARGET_DESIGN.md` khi làm.
+
+**Tiến độ (2026-11-15, nhánh `agent-core-v2-loop`): cả năm điểm đã code written, tested locally; chưa chạy với model thật, giọng thật, trình duyệt, database hay Redis thật; chưa deploy.**
+- Điểm 1, 2, 5: một vòng lặp agent với gọi hàm gốc cho kênh chữ (`agent/loop.py`); kênh giọng nói dùng chung prompt, bộ tool và chính sách ngôn ngữ. Nút trợ giúp là lời người học nhờ agent; ngập ngừng là sự kiện (tối đa 3 lần mỗi câu hỏi); trượt ngôn ngữ được nhắc sửa, 3 lượt liên tiếp mới kết thúc phiên. Câu kiểu chấm điểm vẫn kết thúc phiên giọng nói (**Cần chốt**).
+- Điểm 3: bảng `v3.learner_agent_memory` (migration nháp `20261116095000`, chưa áp), tool `remember` (tối đa 3 mỗi cuộc) và `forget`, tối đa 40 mục mỗi người; người học xem và xóa ở Hồ sơ (`GET/DELETE /learner/me/agent/memory`); có trong bản xuất dữ liệu, mất cùng tài khoản. **Cần chốt:** có cần công tắc đồng ý riêng không, và thời hạn giữ; thông báo quyền riêng tư chưa cập nhật.
+- Điểm 4: tool `open_review`, `open_video_region` (chuẩn bị một thẻ có một nút; web không tự chuyển trang), `edit_today` (ghi ngay, tối đa 3 lần mỗi cuộc, có Hoàn tác qua `POST /learner/me/plan/items/{item_id}/undo`). Kênh chữ có bốn nút Gợi ý, Ý tưởng, Giải thích, Nói tự nhiên (trường `request` của `POST /learner/me/companion/turns`).
+- Trạng thái phiên ở server: kênh chữ giữ cuộc nói ở server (vé chỉ còn là tham chiếu ký, dùng một lần); hạn mức giọng nói và giới hạn tần suất đếm chung qua Redis khi có `REDIS_URL`, không có thì đếm trong tiến trình. Cổng giọng nói từ chối phiên mới khi Redis đã cấu hình mà không nối được.
+- Sửa lỗi: bộ đếm im lặng 5 giây tính từ lúc ước tính loa người học phát xong.
+
 ## 9. Mô hình đánh giá tiến bộ
 
 Không gộp các khái niệm sau thành một điểm:

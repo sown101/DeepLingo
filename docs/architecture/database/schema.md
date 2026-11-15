@@ -48,6 +48,8 @@ User-owned tables:
 - `v3.saved_concepts`
 - `v3.word_groups`
 - `v3.word_group_items`
+- `v3.learner_agent_memory` (agent v2 phase 3, draft migration `20261116095000_agent_memory.sql`, not applied: short
+  free-text rows the agent remembers about a learner, backend-only, no grant to `anon`/`authenticated`)
 
 ## Ownership
 

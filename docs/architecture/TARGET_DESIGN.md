@@ -240,11 +240,76 @@ Kênh (voice: Gemini Live | text: LLM) ─┐
   - hiển thị: `show_hint`, `show_correction`, `explain_grammar`, `show_natural`,
     `show_suggestions`, `show_tasks`;
   - hành động (người học xác nhận trên màn hình khi đổi dữ liệu): `save_word`,
-    `create_study_request`, `start_roleplay`, `offer_activity`, `note_interest`, `note_goal`.
-- **Gợi mở chủ động.** Sau câu hỏi của agent: im lặng **5 giây**, hoặc câu nói chỉ có từ đệm, hoặc
-  ý "không biết nói" (`says_stuck`) → server tự kích `show_hint` mức 1 (câu hỏi gợi mở); lần
-  tiếp theo mức 2 (từ gợi ý + khung câu); lần ba mức 3 (câu mẫu). Mỗi lượt tối đa ba mức; người
-  học nói được thì về mức 0. Nút Gợi ý vẫn giữ.
+    `create_study_request`, `start_roleplay`, `offer_activity`, `note_interest`, `note_goal`, `remember`, `forget`;
+    làm thay người học (giai đoạn 4): `open_review`, `open_video_region`, `edit_today`.
+- **Vòng lặp agent (agent v2 giai đoạn 1, 2026-11-15, PRD 8.12; chỉ kênh chữ).** `agent/loop.py`: nhận phiên,
+  system prompt, hội thoại (dạng message) và các `ToolSpec`; gọi model bằng function calling gốc
+  (`ToolCallingModel.generate_with_tools` trong `platform/llm`, dùng chung sổ chi phí), chạy tool, trả kết quả
+  cho model cho tới khi model trả lời bằng chữ, trong ngân sách `MAX_STEPS = 6` lần gọi (lần cuối không có tool) và
+  `MAX_SECONDS = 12`. Mọi lời gọi tool vẫn qua `ToolRegistry.call` (kiểm đối số, chỉ đọc dữ liệu của chính người
+  học, ghi cần xác nhận); tool hiển thị không cần nút bấm, và câu agent nói cũng
+  qua `AgentSession.note_support` (quy tắc bằng chứng). Ngập ngừng đến agent như một sự kiện trong tin nhắn, agent
+  chọn cách giúp; chính sách ngôn ngữ (dưới B1/HSK3 được giải thích bằng tiếng Việt, từ B1/HSK3 chỉ ngôn ngữ đang
+  học) nằm trong prompt, và câu trả lời trượt ngôn ngữ hoặc quá dài bị trả lại cho agent hỏi lại trong cùng ngân
+  sách thay vì kết thúc phiên. `evals.py` chạy các kịch bản cố định qua loop.
+- **Kênh giọng nói theo cùng luật (agent v2 giai đoạn 2, 2026-11-15).** Ở giọng nói chính Gemini Live là vòng lặp
+  (tự gọi tool), nên `loop.py` không dùng; dùng chung là luật, prompt và tool. `build_voice_instruction` dựng từ
+  cùng khối với prompt chữ (`ROLE`, `language_policy`, `TOOL_RULES`, `SAFETY` trong `prompts.py`); chỉ phần nói
+  (câu ngắn, không định dạng) và các tool riêng của giọng nói là riêng. Tool hiển thị không còn cờ nút; nút Gợi ý,
+  Giải thích, Tự nhiên hơn, Ý tưởng gửi cho agent một tin ngắn "người học yêu cầu" (Gợi ý kèm mức gợi ý đã thấy).
+  `Scaffolding` báo sự kiện ngập ngừng (im lặng, chỉ từ đệm, "không biết nói", số lần liên tiếp) và agent chọn cách
+  giúp; tối đa 3 sự kiện mỗi câu hỏi. Đồng hồ im lặng 5 giây tính từ lúc ước tính người học nghe xong (thời điểm
+  gửi khung âm thanh đầu của lượt + tổng độ dài âm thanh đã gửi, không sớm hơn turn-complete). Lượt sai ngôn ngữ
+  theo chính sách bị trả lại cho agent nói lại; 3 lượt sai liên tiếp (`MAX_LANGUAGE_SLIPS`) thì kết thúc phiên
+  (`policy`); nói về điểm số (`grading_claim`) vẫn kết thúc phiên ngay. Thẻ gợi ý hiện đúng phần agent đưa, `level`
+  là mức suy từ các trường có mặt. Giao thức WebSocket với web không đổi. **Còn lại:** nối lại phiên Live bị rớt
+  (trạng thái phiên ở server: xem giai đoạn 5 bên dưới).
+- **Trí nhớ qua phiên (agent v2 giai đoạn 3, 2026-11-16, PRD 8.12 điểm 3; code written, tested locally; migration
+  `20261116095000_agent_memory.sql` là bản nháp, chưa áp dụng).** Bảng `v3.learner_agent_memory` (`goal`, `interest`,
+  `error`, `follow_up`; một câu ngắn ≤ 200 ký tự, `language_code` rỗng = mọi ngôn ngữ; tối đa 40 dòng mỗi người, dòng
+  cũ nhất bị xóa trước; xóa theo tài khoản qua khóa ngoại `on delete cascade`). Tool `remember` (im lặng, tối đa 3
+  mỗi cuộc, cắt/làm sạch như văn bản lưu khác) và `forget` (theo id agent thấy trong ngữ cảnh) cho cả hai kênh;
+  `ContextBuilder` đọc tối đa 20 dòng một lần khi bắt đầu cuộc (kênh chữ: cache 60 giây) và `LearnerContext.render()`
+  đưa khối "điều bạn nhớ" kèm id; lỗi đọc = không có khối, không hỏng cuộc nói. Người học xem và xóa trong Hồ sơ:
+  `GET /learner/me/agent/memory`, `DELETE .../{memory_id}`, `DELETE .../memory`; có trong bản xuất dữ liệu. Prompt
+  cấm lưu sức khỏe, tiền, chính trị, tôn giáo, giấy tờ, liên lạc, người khác (`MEMORY_RULES`). `evals.py`: 13 kịch bản.
+- **Agent làm thay người học (agent v2 giai đoạn 4, 2026-11-15, PRD 8.12 điểm 4; code written, tested locally, không có
+  migration).** Ba tool hành động cho cả hai kênh, mọi đối số do server kiểm, chỉ dữ liệu của chính người học, bị từ chối
+  thì trả kết quả chứ không ném lỗi. `open_review` (tối đa 20 id lấy từ `get_due_cards`, server chỉ giữ id là từ đã lưu của
+  người học trong ngôn ngữ này, hỏi qua `AgentFacts.owned_saved_ids` = truy vấn bộ thẻ `review_deck_cards` đã giới hạn theo
+  người học và ngôn ngữ) và `open_video_region` (id video trong Thư viện của người học và mã vùng đúng dạng của video đó,
+  `VideoRegions.check`; id lấy từ `get_region`) **chỉ chuẩn bị**: ra một thẻ hành động có một nút, web không tự chuyển
+  trang vì rời màn agent là kết thúc cuộc nói chuyện. `edit_today` thêm hoặc bỏ một việc của kế hoạch hôm nay (loại
+  `review`, `my_words`, `conversation`, `video_practice`; câu chữ cố định do server viết; không tạo kế hoạch mới, không gọi
+  model) và **làm ngay**, tối đa 3 lần mỗi cuộc (bộ đếm giữ ở server cùng cuộc nói), thẻ kèm Hoàn tác đúng thay đổi đó
+  (`POST /learner/me/plan/items/{id}/undo`, lặp lại vô hại). Một hình dạng sự kiện cho cả hai kênh:
+  `{"type": "action", "action": "open_review" | "open_video_region" | "today_edited", ...}`; kênh chữ mang cùng dữ liệu
+  trong `CompanionTurnView.actions` (danh sách, mặc định rỗng). `offer_activity` giữ cho điều hướng thường. Kênh chữ
+  nhận thêm trường `request` (`hint` | `explain` | `natural` | `suggest`) ở `POST .../companion/turns`, kèm chữ hoặc
+  không, đi vào agent bằng chính tin `learner_request` của kênh giọng nói; tối đa 20 lần mỗi cuộc (đếm ở server).
+  Prompt giọng nói `agent-voice-v14`, chữ `agent-text-v7` (khối `ACTION_RULES`: chỉ khi người học muốn hoặc đồng ý bằng
+  lời, không bịa id, một thẻ một lúc). `evals.py`: 15 kịch bản (thêm "ôn các từ đến hạn ngay" và "thêm ôn tập vào việc hôm
+  nay"). Web mở vùng video qua `?region=<câu đầu>_<câu cuối>` của trang xem (lưu thành vùng học rồi tua tới câu đầu).
+- **Trạng thái cuộc nói ở server, giới hạn dùng chung (agent v2 giai đoạn 5, 2026-11-15; code written, tested locally,
+  không có migration).** Kênh chữ giữ cuộc nói trong một `SessionStore` (port ở `agent/ports.py`): `TextSession` gồm
+  ngữ cảnh do server dựng, các message của vòng lặp kể cả lời gọi tool và kết quả của các lượt trước (tối đa
+  `MAX_STATE_MESSAGE_CHARS = 48 000` ký tự: bỏ phần tool của lượt cũ trước, rồi bỏ lượt cũ nhất; lượt mở đầu và lượt
+  mới nhất luôn giữ), trợ giúp đã hiện (`Scaffolding`: số lần ngập ngừng, mức gợi ý đã thấy, số lần bấm Gợi ý, nên
+  yêu cầu Gợi ý ở kênh chữ báo đúng mức đã thấy như kênh giọng nói), các bộ đếm mỗi cuộc và hỗ trợ đã đưa (bằng chứng
+  FR-3.5); không có âm thanh. Vé `session_ticket` (tên và kiểu chuỗi với web không đổi) chỉ còn là tham chiếu ký HMAC:
+  id cuộc nói, người học, id vé dùng một lần, hạn = hạn cuộc nói (tối đa 15 phút từ lúc bắt đầu, như trước). Mỗi lượt
+  thành công "nhận" id vé trong store (một lệnh nguyên tử) và cấp vé mới; vé cũ, vé của người khác, cuộc đã hết hạn
+  hoặc đã kết thúc trả `companion_session_invalid` như cũ. Kết thúc cuộc, cuộc tự kết thúc hoặc người học rút đồng ý
+  giọng nói thì trạng thái bị xóa ngay. Hai nơi lưu: bộ nhớ của một tiến trình API (có hạn, có giới hạn số mục; mặc
+  định và trong test) và Redis. Trạng thái có chữ của người học nên chỉ vào Redis không lưu đĩa
+  `COMPANION_SESSION_TEXT_REDIS_URL` (kiểm `appendonly`/`save`/replica trước mỗi lần ghi, giống văn bản L2), khóa
+  `deeplingo:agent:conversation:<người học>:<id>` có TTL; store lỗi = `companion_unavailable` (web đã xử lý), không
+  bao giờ âm thầm mở cuộc mới. `RealtimeGate` (số phiên giọng nói đồng thời, giây mỗi người mỗi ngày UTC) và
+  `SlidingWindowLimiter` (giới hạn yêu cầu) đếm trong một store: bộ nhớ tiến trình, hoặc Redis của `REDIS_URL` khi
+  có (chỉ số đếm; khởi động lại không mất giây đã dùng trong ngày, nhiều tiến trình API đếm chung; lệnh nguyên tử
+  hoặc MULTI/EXEC, phiên mở cùng lúc không vượt hạn mức ngày). Redis không tới được thì: cổng giọng nói **đóng** (từ
+  chối phiên mới bằng `realtime_unavailable`), giới hạn yêu cầu **mở về bộ đếm của tiến trình** (vẫn giới hạn, theo
+  từng tiến trình), kho cuộc nói chữ báo `companion_unavailable`.
 - **Sửa ngữ pháp → yêu cầu học.** Khi `show_correction` gắn với một điểm ngữ pháp trong bank, lõi
   tạo `grammar_redo` (gộp trùng trong 7 ngày) và agent nói ngắn rằng bài đã được thêm vào Sổ tay.
 - **Guardrails.** Kiểm schema và quyền của tool; kiểm transcript sau mỗi lượt (đã có); giới hạn
