@@ -15,7 +15,7 @@ from dataclasses import dataclass, field
 from typing import Any, Literal
 from uuid import UUID
 
-from app.modules.learning.contracts import QuickReviewQuestionUnavailable, pick_meaning_distractors
+from app.modules.practice.domain.meaning_choices import QuickReviewQuestionUnavailable, pick_meaning_distractors
 
 ExerciseType = Literal["flashcard", "choice", "listening", "cloze", "pronunciation", "writing", "match", "order"]
 EXERCISE_TYPES: tuple[str, ...] = ExerciseType.__args__

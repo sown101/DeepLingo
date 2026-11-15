@@ -51,7 +51,6 @@ name = Module layers: api | worker | infrastructure -> application -> domain
 type = layers
 containers =
     app.modules.activity
-    app.modules.assessment
     app.modules.content
     app.modules.identity
     app.modules.learner
@@ -194,18 +193,6 @@ allowed_importers =
     app.modules.activity
     app.bootstrap
 
-[importlinter:contract:assessment-private]
-name = assessment internals are private (public: contracts)
-type = protected
-protected_modules =
-    app.modules.assessment.domain
-    app.modules.assessment.application
-    app.modules.assessment.infrastructure
-    app.modules.assessment.api
-allowed_importers =
-    app.modules.assessment
-    app.bootstrap
-
 [importlinter:contract:learning-private]
 name = learning internals are private (public: contracts)
 type = protected
@@ -225,7 +212,6 @@ protected_modules =
     app.modules.review.domain
     app.modules.review.application
     app.modules.review.infrastructure
-    app.modules.review.api
 allowed_importers =
     app.modules.review
     app.bootstrap
@@ -255,7 +241,7 @@ allowed_importers =
     app.bootstrap
 
 ; --- Module DAG for published values ------------------------------
-; identity, kernel -> activity -> content -> learner -> assessment -> learning -> review -> practice -> progress.
+; identity, kernel -> activity -> content -> learner -> learning -> review -> practice -> progress.
 ; A module's domain and contracts never import (directly or transitively, at
 ; runtime) a module above it.
 
@@ -268,7 +254,6 @@ source_modules =
 forbidden_modules =
     app.modules.content
     app.modules.learner
-    app.modules.assessment
     app.modules.learning
     app.modules.review
     app.modules.practice
@@ -282,42 +267,28 @@ source_modules =
 forbidden_modules =
     app.modules.content
     app.modules.learner
-    app.modules.assessment
     app.modules.learning
     app.modules.review
     app.modules.practice
 
 [importlinter:contract:dag-content]
-name = DAG: content values never depend on learner/assessment/learning/review
+name = DAG: content values never depend on learner/learning/review
 type = forbidden
 source_modules =
     app.modules.content.domain
     app.modules.content.contracts
 forbidden_modules =
     app.modules.learner
-    app.modules.assessment
     app.modules.learning
     app.modules.review
     app.modules.practice
 
 [importlinter:contract:dag-learner]
-name = DAG: learner values never depend on assessment/learning/review
+name = DAG: learner values never depend on learning/review
 type = forbidden
 source_modules =
     app.modules.learner.domain
     app.modules.learner.contracts
-forbidden_modules =
-    app.modules.assessment
-    app.modules.learning
-    app.modules.review
-    app.modules.practice
-
-[importlinter:contract:dag-assessment]
-name = DAG: assessment values never depend on learning/review
-type = forbidden
-source_modules =
-    app.modules.assessment.domain
-    app.modules.assessment.contracts
 forbidden_modules =
     app.modules.learning
     app.modules.review

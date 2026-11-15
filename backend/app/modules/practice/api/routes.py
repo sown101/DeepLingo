@@ -1,4 +1,4 @@
-"""The notebook's review decks and grammar (TARGET_DESIGN 5), and the thin adapters kept for the Flutter app.
+"""The notebook's review decks and grammar (TARGET_DESIGN 5).
 
 The client sends selectors and the learner's own input only (an option it was shown, typed text, a self-rating,
 audio); the server grades, schedules and logs.
@@ -312,7 +312,7 @@ def learn_grammar_lesson(body: GrammarLessonBody, user: CurrentUser = Depends(re
         raise _fail(exc) from exc
 
 
-# --- Thin adapters for the Flutter app (old paths and shapes) -----------------------------------------------------
+# --- Notebook flashcard rating ------------------------------------------------------------------------------------
 
 class MemoryRatingRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
@@ -330,35 +330,3 @@ def rate_word_memory(concept_id: UUID, request: MemoryRatingRequest,
                                                       str(request.client_event_id or uuid4()))}
     except PracticeError as exc:
         raise _fail(exc) from exc
-
-
-class LegacyGrammarAnswer(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-    question_id: str = Field(min_length=1, max_length=120)
-    selected_option_id: str = Field(min_length=1, max_length=20)
-    attempt_id: UUID
-    bank_hash: str = Field(pattern=r"^[0-9a-f]{64}$")
-
-
-@router.get("/learner/me/grammar-review", response_model=dict)
-def grammar_review_catalog(level: str | None = None, topic_key: str | None = None, grammar_key: str | None = None,
-                           user: CurrentUser = Depends(require_authenticated_user),
-                           service: GrammarService = Depends(get_grammar_service)) -> dict:
-    try:
-        return service.legacy_catalog(user.id, level=level, topic_key=topic_key, grammar_key=grammar_key)
-    except PracticeError as exc:
-        raise HTTPException(exc.status_code, detail=str(exc)) from exc
-    except Exception as exc:  # the old contract: storage and bank failures are a plain 503
-        raise HTTPException(503, detail="Grammar review is unavailable") from exc
-
-
-@router.post("/learner/me/grammar-review/answers", response_model=dict)
-def answer_grammar_review(body: LegacyGrammarAnswer, user: CurrentUser = Depends(require_authenticated_user),
-                          service: GrammarService = Depends(get_grammar_service)) -> dict:
-    try:
-        return service.legacy_answer(user.id, question_id=body.question_id, selected_option_id=body.selected_option_id,
-                                     attempt_id=body.attempt_id, bank_hash=body.bank_hash)
-    except PracticeError as exc:
-        raise HTTPException(exc.status_code, detail=str(exc)) from exc
-    except Exception as exc:  # the old contract: storage and bank failures are a plain 503
-        raise HTTPException(503, detail="Grammar review is unavailable") from exc

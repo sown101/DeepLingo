@@ -2,8 +2,7 @@
 
 DeepLingo is a language-learning product: learners study from real content such as videos,
 guided by a companion. The code is `backend/` (FastAPI, PostgreSQL/Supabase, Celery),
-`deeplingo_app/` (Flutter) and `deeplingo_web/` (React/TypeScript); these facts come from the
-code, not from legacy docs.
+and `deeplingo_web/` (React/TypeScript); these facts come from the code, not from legacy docs.
 
 The owner is redesigning the project: learning method, architecture, domain model, data and
 component rules are not yet re-decided. Everything written before the redesign is **legacy**:
@@ -79,5 +78,6 @@ conflicts with a rule, state the conflict and ask.
 
 ## Components
 
-`backend/`, `deeplingo_app/` and `deeplingo_web/` each have a short AGENTS.md with commands.
-The old `mobile_app/` client was removed; it stays in git history.
+`backend/` and `deeplingo_web/` each have a short AGENTS.md with commands.
+The Flutter app (`deeplingo_app/`) was removed; it lives in git history at tag `archive/flutter-app-20261115`.
+The older `mobile_app/` client was removed earlier; it stays in git history too.

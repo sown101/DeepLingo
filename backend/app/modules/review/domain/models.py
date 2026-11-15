@@ -6,8 +6,6 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
-from app.modules.learning.contracts import LearningSession, SessionActivity
-from app.modules.assessment.contracts import Attempt
 
 
 class ReviewMode(str, Enum):
@@ -34,21 +32,6 @@ class ReviewRating(str, Enum):
 
 
 ReviewGrade = ReviewRating
-
-
-class ReviewUpdateStatus(str, Enum):
-    UPDATE = "update"
-    NO_UPDATE = "no_update"
-
-
-class NoReviewUpdateReason(str, Enum):
-    EXPOSURE_ONLY = "exposure_only"
-    UNSUPPORTED_ACTIVITY = "unsupported_activity"
-    MISSING_SCORE = "missing_score"
-    MISSING_CONCEPT = "missing_concept"
-    INSUFFICIENT_MAPPING = "insufficient_mapping"
-    MISSING_REVIEW_STATE = "missing_review_state"
-    INVALID_REVIEW_MODE = "invalid_review_mode"
 
 
 REVIEW_RATING_TO_FSRS_VALUE = {
@@ -153,51 +136,6 @@ class ReviewEvent(BaseModel):
         if leaked:
             raise ValueError("review event scheduling snapshots cannot contain answer, prompt, or model diagnostics")
         return value
-
-
-class ReviewUpdateContext(BaseModel):
-    current_user_id: UUID
-    activity: SessionActivity
-    attempt: Attempt
-    learning_session: LearningSession | None = None
-    score: float | None = None
-    concept_id: UUID | None = None
-    learning_object_id: UUID | None = None
-
-
-class ReviewUpdateDecision(BaseModel):
-    status: ReviewUpdateStatus
-    user_id: UUID
-    concept_id: UUID | None = None
-    activity_id: UUID
-    attempt_id: UUID
-    learning_object_id: UUID | None = None
-    review_mode: ReviewMode | None = None
-    grade: ReviewGrade | None = None
-    provenance: str
-    reason: NoReviewUpdateReason | None = None
-
-    @model_validator(mode="after")
-    def validate_decision(self) -> "ReviewUpdateDecision":
-        if self.status == ReviewUpdateStatus.UPDATE:
-            if self.concept_id is None:
-                raise ValueError("review update requires a trusted concept")
-            if self.review_mode is None or self.grade is None:
-                raise ValueError("review update requires review mode and grade")
-            if self.reason is not None:
-                raise ValueError("review update cannot include no-update reason")
-        if self.status == ReviewUpdateStatus.NO_UPDATE and self.reason is None:
-            raise ValueError("no-update decision requires a reason")
-        return self
-
-
-class ReviewSchedulingResult(BaseModel):
-    decision: ReviewUpdateDecision
-    previous_state: ReviewState
-    review_state: ReviewState
-    review_event: ReviewEvent
-    fsrs: FSRSLibraryInfo = Field(default_factory=fsrs_library_info)
-    status: str = "created"
 
 
 def initial_review_state(
