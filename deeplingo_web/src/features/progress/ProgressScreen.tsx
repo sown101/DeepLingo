@@ -19,7 +19,7 @@ const SPEAKING_WEEKS = 12;
 const KIND_LABELS: Record<string, string> = {
   flashcard: "Flashcard", choice: "Choice", cloze: "Fill in the blank", listening: "Listening", dictation: "Dictation",
   pronunciation: "Pronunciation", shadowing: "Shadowing", writing: "Writing", grammar_exercise: "Grammar exercises",
-  region_question: "Video questions", roleplay: "Role play",
+  region_question: "Video questions", roleplay: "Role play", match: "Match pairs", order: "Order the sentence",
 };
 
 /** The language's own name in the interface language, or its code when the browser does not know it. */
