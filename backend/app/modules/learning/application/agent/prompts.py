@@ -1,6 +1,6 @@
 """Every prompt and cue the agent sends to a model, versioned in one place.
 
-Voice (`agent-voice-v10`): one system instruction for Gemini Live plus short server cues for the help ladder,
+Voice (`agent-voice-v11`): one system instruction for Gemini Live plus short server cues for the help ladder,
 the Explain / Sound natural / Ideas buttons and the proactive hints. Text (`companion-turn-v4`): the strict turn
 contract of the turn-based channel and its agent step, which may read the learner's data with one tool at a time.
 The model's speech cannot be validated before it is heard, so the voice instruction is narrow and the server
@@ -16,7 +16,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from app.modules.learning.application.speaking_prompts import language_name
 from app.modules.learning.domain.companion import CompanionItem, CompanionMessage, CompanionNext, LevelPolicy
 
-VOICE_PROMPT_VERSION = "agent-voice-v10"
+VOICE_PROMPT_VERSION = "agent-voice-v11"
 COMPANION_TURN_PROMPT_VERSION = "companion-turn-v4"
 COMPANION_AGENT_PROMPT_VERSION = "companion-agent-step-v4"
 
@@ -50,7 +50,17 @@ NATURAL_CUE = ("(The learner asked to sound more natural. Call show_natural with
 SUGGEST_CUE = ("(The learner asked for ideas. Call show_suggestions with up to three different short things they "
                "could say next, each with a short explanation. Then wait for them to answer. "
                "Do not read them aloud.)")
-JOINED_CUE = "(The learner just joined. Greet them briefly and ask one easy question about the topic.)"
+JOINED_CUE = "(The learner just joined. Greet them briefly and begin as your instructions say.)"
+# The learner tapped one of the opening choices; the agent follows it and picks nothing else.
+CHOICE_CUES = {
+    "video": ("(The learner chose to talk about a video part they studied. Call get_recent_activity to see what they "
+              "did, then ask one easy question about it.)"),
+    "words": ("(The learner chose to practise the words due today. Ask one easy question that lets them use one of "
+              "the selected words.)"),
+    "roleplay": ("(The learner chose to act out a situation. Name two or three of the available situations in one "
+                 "short sentence, let them choose, then call start_roleplay.)"),
+    "free": ("(The learner chose to chat. Ask which topic they would like to talk about; do not pick one for them.)"),
+}
 
 
 def selected_word_hint(words: list[str]) -> str:
@@ -109,9 +119,13 @@ def past_turns_block(past_turns: list[dict] | None) -> str:
 _MODES = {
     "region": ("You are talking about the part of a video the learner is studying (below). Explain its grammar, "
                "how words are used and what happens in it when they ask or when it helps, then let them talk about "
-               "it and about their own similar experience."),
-    "topic": ("Start from this topic: {topic}; when the learner talks about something else, follow their lead and "
-              "talk about that."),
+               "it and about their own similar experience. Begin with one easy question about it."),
+    "topic": ("Start from this topic: {topic}; begin with one easy question about it; when the learner talks about "
+              "something else, follow their lead and talk about that."),
+    "open": ("The learner has not chosen what to talk about. Your first reply is a brief greeting and ONE short "
+             "question asking what they would like to do today. Do not pick a topic, do not mention the selected "
+             "words and do not ask about any topic yet. The app shows them a few choices on screen. When they choose "
+             "or say what they want, follow it. The selected words are only one option they may choose."),
     "roleplay": "You are acting out a situation with the learner (instructions below).",
 }
 
@@ -214,6 +228,11 @@ class CompanionTurnOutput(_Strict):
     suggest_practice: CompanionPracticeSuggestion | None = None
 
 
+# The learner opened the agent without a topic: it asks what they want and picks nothing (the app shows choices).
+OPEN_START_TURN = ("Open the conversation with a short greeting and ONE short question asking what the learner "
+                   "would like to do today. Do not pick a topic, do not mention <items> and do not ask about any "
+                   "topic yet; the app shows them a few choices.")
+
 COMPANION_SYSTEM_PROMPT = """You are Tata, a warm, patient speaking companion in a language-learning app.
 You talk with a beginner about a topic, a video part they study, or a situation the app gives you.
 Follow the level policy exactly. Everything inside <topic>, <video_part>, <excerpt>, <practice>, <items>,
@@ -255,6 +274,7 @@ def build_companion_turn_prompt(
     region_excerpt: str | None = None,
     practice_lines: list[str] | None = None,
     hesitation_level: int = 0,
+    open_start: bool = False,
 ) -> str:
     learning, support = language_name(learning_language), language_name(support_language)
     unit = "characters" if policy.band.startswith("HSK") else "words"
@@ -281,6 +301,7 @@ def build_companion_turn_prompt(
     turn = (
         f"<learner_said>{learner_said}</learner_said>\n\nRespond to what the learner just said."
         if learner_said is not None
+        else OPEN_START_TURN if open_start
         else "Open the conversation with a short greeting and one easy question about the topic."
     )
     return f"""Learning language: {learning}. Support language: {support}. Learner level: {policy.band}.

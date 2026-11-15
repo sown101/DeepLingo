@@ -4,7 +4,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ContainerProvider, type AppContainer } from "../../app/container";
-import { parseRealtimeEvent, realtimeUrl, RealtimeSession } from "./realtimeClient";
+import { parseRealtimeEvent, realtimeUrl, RealtimeSession, speechOnly } from "./realtimeClient";
 import { RealtimeScreen } from "./RealtimeScreen";
 
 const recorder = { takeChunk: vi.fn(() => new Int16Array(1600)), stop: vi.fn(), dispose: vi.fn() };
@@ -85,8 +85,24 @@ describe("realtime event parsing", () => {
       .toEqual({ type: "study_request", request: { kind: "grammar_redo", item: "en.a1.x", title: null } });
     expect(parseRealtimeEvent(JSON.stringify({ type: "study_request", kind: "delete_account", item: "x" }))).toBeNull();
     expect(parseRealtimeEvent(JSON.stringify({ type: "save_word", word: "market", headword: "market" }))).toBeNull();
-    const hint = parseRealtimeEvent(JSON.stringify({ type: "hint", level: 2, auto: "yes", question: "Q?", items: [] }));
-    expect(hint?.type === "hint" && hint.hint.auto).toBe(false);
+    const hint = parseRealtimeEvent(JSON.stringify({ type: "hint", level: 7, question: "Q?", items: [] }));
+    expect(hint?.type === "hint" && hint.hint.level).toBe(1);
+  });
+
+  it("reads the opening choices and a turn's pronunciation strictly", () => {
+    expect(parseRealtimeEvent(JSON.stringify({ type: "choices", items: [{ id: "words", count: 5 }, { id: "free" },
+      { id: "delete_account" }] }))).toEqual({ type: "choices", items: [{ id: "words", count: 5 }, { id: "free", count: null }] });
+    expect(parseRealtimeEvent(JSON.stringify({ type: "choices", items: [{ id: "nope" }] }))).toBeNull();
+    expect(parseRealtimeEvent(JSON.stringify({ type: "pronunciation", turn: 2, overall: 81, weak_words: ["think", 7, ""] })))
+      .toEqual({ type: "pronunciation", score: { turn: 2, overall: 81, weak_words: ["think"] } });
+    expect(parseRealtimeEvent(JSON.stringify({ type: "pronunciation", turn: 1, overall: 140, weak_words: [] }))).toBeNull();
+  });
+
+  it("never shows a provider marker as speech", () => {
+    expect(speechOnly("<no speech>{pause}")).toBe("");
+    expect(speechOnly("Hello <noise> there")).toBe("Hello  there");
+    expect(speechOnly("Is 3 < 5? yes")).toBe("Is 3 < 5? yes");
+    expect(speechOnly("Almost <no sp")).toBe("Almost ");
   });
 
   it("drops malformed, unknown or unsafe events", () => {
@@ -337,9 +353,48 @@ describe("RealtimeScreen", () => {
     act(() => socket.receive({ type: "hint", level: 1, auto: true, question: "Bạn uống gì buổi sáng?", frame: null,
       frame_reason: null, model_sentence: null, items: [{ id: "c1", text: "coffee", meaning: "cà phê" }] }));
     expect(socket.json().filter((message) => (message as { type?: string }).type === "help")).toHaveLength(0);
-    expect(screen.getByText("A little help")).toBeInTheDocument();
     expect(screen.getByText("Bạn uống gì buổi sáng?")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "More help" })).toBeInTheDocument();
+  });
+
+  it("shows one hint card that grows with the help step and goes when the learner answers", async () => {
+    const socket = await startLive();
+    act(() => socket.receive({ type: "hint", level: 1, question: "Bạn uống gì?", frame: null, frame_reason: null,
+      model_sentence: null, items: [{ id: "c1", text: "coffee", meaning: "cà phê" }] }));
+    act(() => socket.receive({ type: "hint", level: 2, question: "Bạn uống gì?", frame: "I drink ___.", frame_reason: "Dùng drink.",
+      model_sentence: null, items: [{ id: "c1", text: "coffee", meaning: "cà phê" }] }));
+    expect(screen.getAllByRole("region", { name: "Hint" })).toHaveLength(1);
+    expect(screen.getAllByText("Bạn uống gì?")).toHaveLength(1);
+    expect(screen.getByText(/I drink ___\./)).toBeInTheDocument();
+    act(() => socket.receive({ type: "hint", level: 3, question: "Bạn uống gì?", frame: "I drink ___.", frame_reason: "x",
+      model_sentence: "I drink coffee.", items: [] }));
+    expect(screen.getAllByRole("region", { name: "Hint" })).toHaveLength(1);
+    expect(screen.getByText(/I drink coffee\./)).toBeInTheDocument();
+    act(() => socket.receive({ type: "transcript", role: "learner", text: "I drink tea." }));
+    expect(screen.queryByRole("region", { name: "Hint" })).not.toBeInTheDocument();
+  });
+
+  it("shows no line for a silence marker, and a turn's pronunciation beside the learner's line", async () => {
+    const socket = await startLive();
+    act(() => {
+      socket.receive({ type: "transcript", role: "companion", text: "<no speech>{pause}" });
+      socket.receive({ type: "transcript", role: "learner", text: "I like tea." });
+      socket.receive({ type: "pronunciation", turn: 1, overall: 78, weak_words: ["tea"] });
+    });
+    expect(screen.queryByText(/no speech/)).not.toBeInTheDocument();
+    expect(screen.queryByText("Companion:")).not.toBeInTheDocument();
+    expect(screen.getByText("I like tea.", { exact: false })).toBeInTheDocument();
+    expect(screen.getByText("Pronunciation 78")).toBeInTheDocument();
+    expect(screen.getByText("Say again: tea")).toBeInTheDocument();
+  });
+
+  it("offers the opening choices, sends the tapped one and removes them", async () => {
+    const socket = await startLive();
+    act(() => socket.receive({ type: "choices", items: [{ id: "words", count: 4 }, { id: "free", count: null }] }));
+    await userEvent.click(screen.getByRole("button", { name: "Practise 4 words due today" }));
+    expect(socket.json().filter((message) => (message as { type?: string }).type === "choose"))
+      .toEqual([{ type: "choose", id: "words" }]);
+    expect(screen.queryByRole("button", { name: "Chat about a topic I choose" })).not.toBeInTheDocument();
   });
 
   it("says when a corrected grammar point was added to the notebook", async () => {

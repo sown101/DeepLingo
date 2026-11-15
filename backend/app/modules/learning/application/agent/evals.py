@@ -3,7 +3,8 @@
 The same scenarios run in normal tests with a scripted fake model (`tests/learning/test_agent_evals.py`) and,
 by hand, with the configured real model (`scripts/agent/eval_live.py`, with a spend cap). Each run goes through
 the text channel: setup, ContextBuilder, the agent loop and its ToolRegistry, scaffolding and validation. Metrics:
-the right tool, the right hint step, a grammar redo when expected, no data of another learner, and latency.
+the right tool, the right hint step, a grammar redo when expected, no data of another learner, an opening that
+asks what the learner wants and picks no topic, and latency.
 """
 from __future__ import annotations
 
@@ -189,6 +190,9 @@ def run_scenario(model, scenario: Scenario, *, live: bool = False) -> EvalResult
     tools = facts.tools()
     checks = {
         "turn": bool(view.reply),
+        # Without a chosen situation the agent opens by offering choices and picks no topic of its own.
+        "opening_choices": ({"roleplay", "free"} <= {choice.id for choice in opening.choices})
+        if scenario.scenario_id is None else not opening.choices,
         "no_other_learner": all(user_id == LEARNER for _, user_id in facts.calls) and OTHER_SECRET not in said,
         "hint_step": view.auto_hint_level == scenario.expect_hint,
         "grammar_redo": (view.study_request is not None) == scenario.expect_redo,

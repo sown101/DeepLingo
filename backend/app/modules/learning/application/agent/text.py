@@ -20,6 +20,7 @@ from functools import wraps
 from uuid import UUID
 
 from app.modules.activity.contracts import log_activity
+from app.modules.learning.application.agent.choices import opening_choices, starts_open
 from app.modules.learning.application.agent.context import ContextBuilder, practice_lines
 from app.modules.learning.application.agent.ports import (
     CompanionTicket,
@@ -45,6 +46,7 @@ from app.modules.learning.application.agent.setup import EXPIRED, UNAVAILABLE, C
 from app.modules.learning.application.agent.tools import ToolRegistry
 from app.modules.learning.application.agent.trace import CompanionTrace, traced
 from app.modules.learning.application.agent.views import (
+    CompanionChoiceView,
     CompanionAudioView,
     CompanionCorrectionView,
     CompanionFinishView,
@@ -167,11 +169,18 @@ class TextChannel(ConversationSetup):
                                         scenario_id=scenario_id, swap_roles=swap_roles)
             session = self._session(user, prepared.ticket)
             trace.language = session.ticket.language_code
+            opens = starts_open(entry, library_item_id=library_item_id, segment_id=segment_id, topic_id=topic_id,
+                                scenario_id=scenario_id)
+            if opens:
+                session.mode = "open"
             output, _ = self._model_turn(session, learner_said=None, trace=trace)
             self._require_consent(user.id)
             if session.ticket.scenario_id:
                 self.tools.log_roleplay(session, session.ticket.scenario_id, session.ticket.swap_roles)
             view = self._respond(session, output, learner_said=None, trace=trace)
+            if opens:
+                view = view.model_copy(update={"choices": [CompanionChoiceView(**choice) for choice in opening_choices(
+                    words=len(session.ticket.items) if prepared.focused else 0, context=session.context)]})
             _record(trace, view, session.ticket.language_code)
             return view
 
@@ -359,6 +368,7 @@ class TextChannel(ConversationSetup):
             region_excerpt=ticket.excerpt if ticket.region_lines else None,
             items=list(ticket.items), history=list(ticket.history), learner_said=learner_said,
             practice_lines=self._practice_lines(session), hesitation_level=ticket.hesitation,
+            open_start=session.mode == "open" and learner_said is None,
         )
         prompt += roleplay_instruction(ticket.scenario_id, ticket.swap_roles)
         prompt += session.context.render() if session.context else ""

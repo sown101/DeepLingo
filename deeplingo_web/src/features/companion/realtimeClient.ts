@@ -10,13 +10,33 @@ import { tr } from "../../i18n/i18n";
 export interface RealtimeHint {
   /** The server's help step: 1 question and words, 2 adds a frame, 3 adds a model answer. */
   level: 1 | 2 | 3;
-  /** Shown because the learner hesitated (silence, fillers, "I can't say it"), not because they tapped Hint. */
-  auto: boolean;
   question: string | null;
   frame: string | null;
   frame_reason: string | null;
   model_sentence: string | null;
   items: { id: string; text: string; meaning: string | null }[];
+}
+
+/** One thing the agent offers when the learner opens it without a topic; the label is the client's. */
+export interface OpeningChoice {
+  id: "video" | "words" | "roleplay" | "free";
+  count: number | null;
+}
+
+/** One turn's pronunciation: an overall number and the few words that sounded wrong. */
+export interface TurnPronunciation {
+  turn: number;
+  overall: number;
+  weak_words: string[];
+}
+
+// Provider markers that are not speech ("<no speech>", "{pause}", "[silence]"); the server removes them too.
+const MARKER = /<[A-Za-z_][^<>\n]{0,39}>|\{[A-Za-z_][^{}\n]{0,39}\}|\[(?:no speech|noise|silence|pause|music|applause|laughter|inaudible)\]/gi;
+const OPEN_MARKER = /[<{](?:[A-Za-z_][^<>{}\n]{0,39})?$/;
+
+/** What the learner may read: speech only, without markers (a marker still arriving is hidden as well). */
+export function speechOnly(text: string): string {
+  return text.replace(MARKER, "").replace(OPEN_MARKER, "");
 }
 
 export interface RealtimeSuggestion {
@@ -91,6 +111,8 @@ export type RealtimeEvent =
   | { type: "audio_format"; sample_rate: number }
   | { type: "transcript"; role: "learner" | "companion"; text: string }
   | { type: "turn_complete" }
+  | { type: "choices"; items: OpeningChoice[] }
+  | { type: "pronunciation"; score: TurnPronunciation }
   | { type: "tasks"; items: PlanItem[] }
   | { type: "offer"; kind: OfferKind }
   | { type: "roleplay"; title: string }
@@ -137,6 +159,22 @@ export function parseRealtimeEvent(raw: string): RealtimeEvent | null {
     case "turn_complete":
     case "interrupted":
       return { type: message.type };
+    case "choices": {
+      const ids = ["video", "words", "roleplay", "free"];
+      const items = (Array.isArray(message.items) ? message.items : []).flatMap((item) => {
+        const row = (item ?? {}) as Record<string, unknown>;
+        const id = typeof row.id === "string" && ids.includes(row.id) ? row.id as OpeningChoice["id"] : null;
+        return id ? [{ id, count: count(row.count) }] : [];
+      }).slice(0, 4);
+      return items.length > 0 ? { type: "choices", items } : null;
+    }
+    case "pronunciation": {
+      const [turn, overall] = [count(message.turn), count(message.overall)];
+      const weak = (Array.isArray(message.weak_words) ? message.weak_words : [])
+        .filter((word): word is string => typeof word === "string" && word.trim() !== "" && word.length <= 60).slice(0, 3);
+      return turn !== null && overall !== null && overall <= 100
+        ? { type: "pronunciation", score: { turn, overall, weak_words: weak } } : null;
+    }
     case "tasks":
       try {
         return { type: "tasks", items: Array.isArray(message.items) ? message.items.map(parsePlanItem) : [] };
@@ -153,7 +191,6 @@ export function parseRealtimeEvent(raw: string): RealtimeEvent | null {
         type: "hint",
         hint: {
           level: message.level === 2 || message.level === 3 ? message.level : 1,
-          auto: message.auto === true,
           question: str(message.question), frame: str(message.frame), frame_reason: str(message.frame_reason),
           model_sentence: str(message.model_sentence),
           items: items.flatMap((item) => {
@@ -337,6 +374,11 @@ export class RealtimeSession {
   /** The learner asked for ideas of what to say. */
   suggest(): void {
     this.sendControl("suggest");
+  }
+
+  /** The learner tapped one of the opening choices. */
+  choose(id: OpeningChoice["id"]): void {
+    if (this.socket?.readyState === WebSocket.OPEN) this.socket.send(JSON.stringify({ type: "choose", id }));
   }
 
   end(): void {

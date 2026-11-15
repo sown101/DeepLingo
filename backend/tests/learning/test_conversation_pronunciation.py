@@ -187,3 +187,15 @@ def test_nothing_of_the_audio_reaches_the_analysis_or_the_ended_message():
 
     asyncio.run(scenario())
     assert not any(isinstance(value, (bytes, bytearray)) for message in run.json for value in message.values())
+
+
+def test_each_scored_turn_shows_one_overall_number_and_its_weak_words_on_screen():
+    _, channel = run_session([(tone(1000), "I like to travel by train."), (tone(1000), "It is fun.")])
+    shown = [message for message in channel.json if message["type"] == "pronunciation"]
+    assert shown == [{"type": "pronunciation", "turn": 1, "overall": 80, "weak_words": ["travel"]},
+                     {"type": "pronunciation", "turn": 2, "overall": 80, "weak_words": ["travel"]}]
+
+
+def test_a_turn_that_cannot_be_scored_shows_nothing():
+    _, channel = run_session([(tone(1000), "I like to travel.")], assessor=FakeAssessor(SpeechProviderFailure("busy")))
+    assert "pronunciation" not in channel.types()

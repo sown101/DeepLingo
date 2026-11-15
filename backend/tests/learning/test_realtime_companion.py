@@ -527,3 +527,102 @@ def test_only_known_activities_are_offered():
     assert handle(relay, channel, session, ToolCall("1", "offer_activity", {"kind": "grammar"})) == {"shown": True}
     assert handle(relay, channel, session, ToolCall("2", "offer_activity", {"kind": "payments"})) == {"shown": False}
     assert channel.json == [{"type": "offer", "kind": "grammar"}]
+
+
+# --- Provider markers are not speech ----------------------------------------------------------
+
+@pytest.mark.parametrize("raw, shown", [
+    ("<no speech>{pause}", ""), ("<noise>", ""), ("  {pause} ", ""), ("[Silence]", ""),
+    ("Hello <noise> there", "Hello  there"), ("I like it.", "I like it."), ("3 < 5 and 7 > 4", "3 < 5 and 7 > 4"),
+])
+def test_provider_markers_never_become_text(raw, shown):
+    assert clean_transcript(raw) == shown
+
+
+def test_a_silence_marker_makes_no_line_and_no_turn_even_when_it_arrives_in_pieces():
+    voice = FakeVoice()
+    relay = service(voice=voice)
+    channel = FakeChannel([auth(), start()])
+
+    async def scenario():
+        task = asyncio.create_task(relay.run(channel))
+        await asyncio.sleep(0.05)
+        for event in (TranscriptPiece("companion", "<no speech>{pause}"), TranscriptPiece("learner", "<noi"),
+                      TranscriptPiece("learner", "se>"), TranscriptPiece("companion", "<no sp"),
+                      TranscriptPiece("companion", "eech>{pause}"), TurnComplete(),
+                      TranscriptPiece("learner", "I like it."), TurnComplete()):
+            await voice.connection.events_queue.put(event)
+        await asyncio.sleep(0.05)
+        await channel.inbound.put(("text", '{"type": "end"}'))
+        await task
+
+    run(scenario())
+    assert [(m["role"], m["text"]) for m in channel.json if m["type"] == "transcript"] == [("learner", "I like it.")]
+    assert channel.json[-1]["summary"]["spoken_turns"] == 1
+
+
+# --- Opening without a topic: the agent asks and offers choices, it picks nothing ----------------
+
+def home(**extra):
+    return ("text", json.dumps({"type": "start", "entry": "home", **extra}))
+
+
+def open_session(inbound_after=(), *, start_message=None, voice=None):
+    voice = voice or FakeVoice()
+    relay = service(voice=voice)
+    channel = FakeChannel([auth(), start_message or home()])
+
+    async def scenario():
+        task = asyncio.create_task(relay.run(channel))
+        await asyncio.sleep(0.05)
+        for message in inbound_after:
+            await channel.inbound.put(("text", json.dumps(message)))
+            await asyncio.sleep(0.02)
+        await channel.inbound.put(("text", '{"type": "end"}'))
+        await task
+
+    run(scenario())
+    return voice, channel
+
+
+def test_opening_from_home_asks_what_the_learner_wants_and_offers_choices():
+    voice, channel = open_session()
+    instruction = voice.opened[0][1]
+    assert "has not chosen what to talk about" in instruction and "Do not pick a topic" in instruction
+    assert "Start from this topic" not in instruction and "show_tasks" not in instruction
+    ready, choices = channel.json[0], channel.json[1]
+    assert ready["type"] == "ready" and ready["mode"] == "open"
+    assert choices["type"] == "choices" and {"roleplay", "free"} <= {item["id"] for item in choices["items"]}
+
+
+def test_a_video_topic_or_roleplay_start_is_not_an_open_start():
+    voice, channel = open_session()
+    assert "choices" in channel.types()
+    voice, channel = open_session(start_message=start())
+    assert "choices" not in channel.types() and "has not chosen" not in voice.opened[0][1]
+
+
+def test_tapping_a_choice_cues_the_agent_once_and_an_unknown_choice_does_nothing():
+    voice, channel = open_session([{"type": "choose", "id": "bogus"}, {"type": "choose", "id": "free"},
+                                   {"type": "choose", "id": "roleplay"}])
+    assert len(voice.connection.texts) == 1 and "do not pick one" in voice.connection.texts[0]
+
+
+def test_nothing_is_hinted_while_the_learner_has_not_chosen(monkeypatch):
+    monkeypatch.setattr(realtime_module, "SCAFFOLD_TICK_S", 0.01)
+    voice = FakeVoice()
+    relay = service(voice=voice)
+    channel = FakeChannel([auth(), home()])
+
+    async def scenario():
+        task = asyncio.create_task(relay.run(channel))
+        await asyncio.sleep(0.05)
+        await voice.connection.events_queue.put(TranscriptPiece("companion", "Hi! What would you like to do today?"))
+        await voice.connection.events_queue.put(TurnComplete())
+        await asyncio.sleep(0.1)
+        await channel.inbound.put(("text", '{"type": "end"}'))
+        await task
+
+    relay.monotonic = iter(range(0, 10_000, 10)).__next__  # every clock read is ten seconds later
+    run(scenario())
+    assert voice.connection.texts == []

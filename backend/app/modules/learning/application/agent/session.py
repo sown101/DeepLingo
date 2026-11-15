@@ -1,7 +1,8 @@
 """AgentSession: one conversation with Tata, whatever the channel (TARGET_DESIGN §7).
 
-A small state machine: greeting -> practice -> wrap_up -> ended, in one of three modes: `region` (a video part
-the learner studies), `topic` (free talk about a topic or the words due), `roleplay` (a server-owned situation).
+A small state machine: greeting -> practice -> wrap_up -> ended, in one of four modes: `region` (a video part
+the learner studies), `topic` (free talk about a topic or the words due), `roleplay` (a server-owned situation),
+`open` (nothing chosen yet: the agent asks what the learner wants and offers choices; it picks no topic).
 `start_roleplay` switches the mode during practice. The session holds what the server must decide on its own:
 the hint ladder (Scaffolding), which help the learner asked for, what was shown, the closed codes noticed and
 the support delivered (so a copied hint never counts as independent use). Voice and text are adapters around it.
@@ -19,7 +20,7 @@ from app.modules.learning.application.agent.scaffolding import Scaffolding
 from app.modules.learning.application.session_events import LearnerTurn, contains_form
 from app.modules.learning.domain.companion import CompanionMessage, clip_message
 
-Mode = Literal["region", "topic", "roleplay"]
+Mode = Literal["region", "topic", "roleplay", "open"]
 MAX_EXAMPLES = 80
 MAX_SUPPORT_CHARS = 300
 
@@ -76,6 +77,7 @@ class AgentSession:
     goals: list[str] = field(default_factory=list)
     reuse_words: list[str] = field(default_factory=list)
     tasks_shown: bool = False
+    choices: list[dict] = field(default_factory=list)  # the opening choices still on offer (mode "open")
     study_requests: int = 0
     redo_points: set[str] = field(default_factory=set)
     looked_up: dict[str, list] = field(default_factory=dict)  # word -> dictionary entries shown this session
@@ -105,6 +107,7 @@ class AgentSession:
     # --- State machine ---------------------------------------------------------------------
 
     def learner_spoke(self) -> None:
+        self.choices = []
         if self.phase == Phase.GREETING:
             self.phase = Phase.PRACTICE
 

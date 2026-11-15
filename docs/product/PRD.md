@@ -378,6 +378,8 @@ Hướng đã chốt ngày 2026-10-29: từ người học lưu nằm trong **s�
 
 **Hiện có.** Một màn Agent dùng chung; các đường dẫn agent cũ chuyển về đây. Không còn chế độ `mode=conversation` riêng (2026-11-14, giai đoạn 4 của 8.10): màn Agent mở giọng nói; khi micro hoặc giọng nói trực tiếp không dùng được, cùng cuộc nói tiếp tục ngay trong màn đó bằng chữ gõ hoặc ghi âm từng lượt (code written, tested locally). Shadowing, Dictation và Questions là công cụ của màn xem video, dùng chung cột với Phụ đề và ẩn phụ đề khi công cụ được mở.
 
+**Sửa theo phản hồi của chủ dự án trên bản dev (2026-11-14, nhánh `fix/agent`; code written, tested locally).** (1) Màn giọng nói không còn chồng chữ: khung giữa màn cuộn khi nội dung dài hơn chỗ còn lại thay vì đè lên các nút; danh sách chi tiết mở ra cuộn tại chỗ. (2) Dấu hiệu của nhà cung cấp như `<no speech>{pause}` không bao giờ hiện thành lời; server lọc (kể cả khi đến từng mảnh) và web lọc thêm một lần; im lặng không tạo dòng của Tata. (3) Chỉ có **một** thẻ Gợi ý, lớn dần theo bậc (câu hỏi và từ, rồi khung câu, rồi câu mẫu), thay thẻ trước thay vì thêm thẻ mới; khi người học nói thì thẻ mất. (4) Mỗi lượt nói có điểm phát âm gọn (một số tổng và tối đa ba từ cần nói lại) hiện ngay trên màn và cạnh dòng của người học trong chi tiết, từ chính kết quả chấm hội thoại (FR-3.8) khi còn đồng ý giọng nói; điểm vẫn được lưu như trước và vẫn không đổi bậc từ. (5) Mở tab Tata không kèm video, chủ đề hay tình huống: Tata chào ngắn và **hỏi người học muốn làm gì**, kèm vài lựa chọn bấm được dựng từ ngữ cảnh (nói về một đoạn video vừa học, luyện các từ đến hạn hôm nay, một tình huống, trò chuyện về chủ đề mình chọn); Tata không tự chọn chủ đề, và trong lúc chưa chọn thì không tự gợi ý. Từ đến hạn chỉ là một lựa chọn, không ép. Kênh theo lượt (chữ, ghi âm) cũng chào như vậy và trả cùng các lựa chọn. Vào từ một video, một sổ tay hoặc một tình huống thì giữ nguyên cách bắt đầu cũ.
+
 #### FR-3.1 Một agent: một màn hội thoại và biểu tượng ở các màn khác
 **Mục đích.** Là người học, tôi muốn gặp cùng một agent dù ở màn nào, có một nơi để nói chuyện thoải mái, và có thể thu gọn khung trò chuyện để quay lại nội dung đang xem.
 
@@ -538,6 +540,7 @@ Hội thoại giọng nói kiểm tra lại quyền trước khi xử lý audio 
 **Hiện có (trong code).**
 - **Shadowing** (đọc theo một câu của transcript, văn bản mẫu do server chọn): người học ghi âm, server gửi âm thanh **một lần** cho Azure và trả về phản hồi.
 - Điểm thang 100: phát âm, độ chính xác, trôi chảy, độ đầy đủ; **ngữ điệu chỉ có cho tiếng Anh (en-US)**. Có chi tiết theo từng từ và từng âm, loại lỗi (đọc sai, bỏ sót, thêm, ngắt sai chỗ, thiếu ngắt, giọng đều) và danh sách từ yếu. Mã ngôn ngữ chấm được gồm en và zh cùng một số ngôn ngữ khác.
+- **Hội thoại (code written, tested locally, 2026-11-14):** mỗi lượt nói được chấm một lần và hiện một số tổng cùng tối đa ba từ cần nói lại trên màn; kết quả vẫn được lưu như trước.
 - Khóa Azure chỉ nằm ở server. DeepLingo không lưu âm thanh. Dữ liệu nhà cung cấp được kiểm tra trước khi dùng và không ghi log. Nếu chưa cấu hình khóa Azure thì tính năng tắt.
 
 **Quy tắc.**
@@ -975,6 +978,8 @@ Chủ dự án chốt hướng ngày 2026-11-14. Khi một quy tắc cũ trong m
 - **Âm thanh:** mọi từ đã lưu đều đọc được: từ điển trước, rồi đọc theo id từ (TTS) khi từ điển không có. Lỗi "Từ này chưa có âm thanh" là do giới hạn tần suất `word_audio` chưa được khai báo nên mọi yêu cầu âm thanh đều lỗi.
 - Bỏ mục "Tất cả từ"; các mức của biểu đồ kệ vẫn mở được (`/words?level=N`). Bộ thẻ ôn tách theo ngôn ngữ giữ nguyên.
 - Migration `20261114150000_review_match_order.sql` thêm hai loại nhật ký `match`, `order`.
+
+**Sửa Agent sau phản hồi bản dev (2026-11-14, nhánh `fix/agent`): code written, tested locally; không có migration.** Năm sửa đổi nằm ở 8.3 (không chồng chữ, không hiện dấu hiệu hệ thống, một thẻ Gợi ý, điểm phát âm mỗi lượt, Tata hỏi người học muốn làm gì thay vì tự chọn chủ đề). Chưa chạy với giọng người thật; chưa gọi AI thật cho lời chào mới (đánh giá tự động dùng mô hình giả).
 
 **Thứ tự làm.** (1) Nhật ký học tập và yêu cầu học; (2) Sổ tay: một engine ôn FSRS theo ngôn ngữ, nhiều cách luyện, ngữ pháp riêng; (3) Video: phụ đề song ngữ, luyện theo vùng học và thẻ kết quả vùng; (4) Agent: một lõi dùng chung cho giọng nói và chữ, tool đọc nhật ký, tự gợi mở, ba chế độ (vùng học, chủ đề, đóng vai); (5) Tiến bộ.
 
