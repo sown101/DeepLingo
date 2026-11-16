@@ -24,6 +24,7 @@ Ba nhánh từ `a18ce176`: `refactor/slim-backend`, `refactor/slim-web`, `chore/
 - Backend: `python -m pytest -q` đạt 2061, bỏ qua 1 (trước đợt: 2478; số giảm là test của code đã xóa). Bỏ app Flutter, engine phiên học cũ, module `assessment`, 13 route không client nào gọi, tính năng "bỏ qua từ". Code backend khoảng 38.000 → 32.000 dòng; 105 → 90 route.
 - Web: `npm run typecheck`, `npm run lint`, `npm test` (561 đạt) và `npm run build` đạt. Bỏ file và CSS chết (`styles.css` 2.330 → 1.886 dòng), bỏ phần "Thêm lại" ở Sổ tay. Bộ E2E tất định chạy một lần trước khi bỏ "Thêm lại": 256/257, ca trượt đạt khi chạy riêng; chưa chạy lại sau đó. Chưa có so sánh ảnh chụp.
 - Migration trên Supabase development `sqlcckgdfxyrepqawahn`, **verified in a real environment** (kiểm catalog sau khi áp): đã áp cả bốn file nháp `20261116091000`, `…092000`, `…094000`, `…095000` (bảng trí nhớ `v3.learner_agent_memory` có mặt) cùng hai file trước đó `…090000` và `…093000`. Đã mất: bảng phiên học cũ (31 phiên, 39 hoạt động, 18 bài làm, 9 kết quả ngữ pháp cũ) và bảng "bỏ qua từ" (rỗng). Cột `self_usage` và `learning_objects.supported_activity_types` đã bỏ.
+- Dọn sót sau đợt thu gọn (2026-11-16): xóa script smoke Quick review cũ và harness `runHarness`/`quickReview`, bỏ mock của endpoint đã xóa trong test e2e, sửa `e2e_learner.py` cho đúng bảng hiện tại, sửa chú thích còn nhắc Flutter/known check. **Tested locally** (xem PR). Bảng `learner_known_concepts` và `known_concepts.py` vẫn còn: chờ quyết định 8.8.
 - Kho: còn 6 worktree và 6 nhánh local. Phần chưa gộp của các worktree và nhánh đã xóa được sao lưu ở `D:\DeepLingo-archive\2026-11-15` (patch, tệp chưa theo dõi, bundle ba nhánh chưa gộp, tệp môi trường build web).
 
 ## Agent v2 (PRD 8.12; 2026-11-15 đến 2026-11-16)
@@ -44,7 +45,7 @@ Chuẩn bị phần học và video:
 
 Sổ tay và ôn tập (web):
 - Một engine ôn tập (`practice`): sáu loại bài cho từ, bộ thẻ theo ngôn ngữ, FSRS đổi lịch tối đa một lần mỗi thẻ mỗi lượt, ngữ pháp không dùng FSRS. Migration đã áp, chỉ **verified in a real environment** phần schema.
-- Đơn giản hóa Sổ tay (bỏ đánh giá "Dùng được", bỏ luyện viết chữ Latin, Tập viết chữ Hán theo Hanzii): đã deploy; **tested locally**. Cột `saved_concepts.self_usage` còn trong DB nhưng không dùng, chờ migration dọn; trường `self_usage` trong phản hồi đã bỏ ở nhánh `refactor/slim-backend` (chưa deploy); migration nháp `20261116092000` bỏ cột.
+- Đơn giản hóa Sổ tay (bỏ đánh giá "Dùng được", bỏ luyện viết chữ Latin, Tập viết chữ Hán theo Hanzii): đã deploy; **tested locally**. Cột `saved_concepts.self_usage` và trường `self_usage` trong phản hồi đã bỏ (migration `20261116092000` đã áp trên development).
 - Phần còn lại của Sổ tay (kệ, trang sổ tay, thẻ ghi nhớ, tab Ngữ pháp, tra cụm, thẻ Home heatmap): **tested locally** với dữ liệu giả và đã deploy; chưa người học thật dùng. Chưa chứng minh: đánh giá ghi nhớ, âm thanh từ Azure, ảnh Openverse, micro, dữ liệu nét hanzi-writer. Prompt `word_lookup_sense_v2` chưa thử với model thật.
 - Điền chỗ trống: AI viết câu cho từ chưa có câu, đã deploy, mới thử với model giả.
 

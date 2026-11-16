@@ -1,9 +1,0 @@
-{
-  "run_id": "00000000-0000-4000-8000-000000000000",
-  "web_origin": "https://web.example.invalid",
-  "api_base": "https://34-143-205-183.sslip.io/api/v1/v3",
-  "supabase_url": "https://sqlcckgdfxyrepqawahn.supabase.co",
-  "backend_runtime_inspect": "C:/private/m1/backend-inspect.json",
-  "backend_observed_at": "REPLACE_WITH_UTC_TIME_OF_DEPLOYED_CONTAINER_CAPTURE",
-  "recipe": { "language": "en", "support": "vi" }
-}

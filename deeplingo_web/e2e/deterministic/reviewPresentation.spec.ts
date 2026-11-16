@@ -17,7 +17,6 @@ for (const width of [390, 1440]) {
         if (route.request().method() !== "GET") { writes.push(url.pathname); return route.abort(); }
         if (url.pathname.endsWith("/language-profile")) return json({ learning_language: "en", support_language: "vi", is_complete: true, declared_level: "A2" });
         if (url.pathname.endsWith("/lists")) return json([]);
-        if (url.pathname.endsWith("/quick-review/skips")) return json({ concept_ids: [], words: [] });
         if (url.pathname.endsWith("/words")) return json({ words: ["reservation", "itinerary"].map((text, index) => ({
           concept_id: `33333333-3333-4333-8333-${String(index + 1).padStart(12, "0")}`, language_code: "en", text,
           kind: "word", gloss: index ? "A plan for a journey." : "An arrangement to keep a place.", list: "saved", saved: true,

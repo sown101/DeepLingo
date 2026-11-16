@@ -154,7 +154,7 @@ class TextChannel(ConversationSetup):
         # Where conversations live between turns; one process's memory unless the composition passes a shared store.
         self.sessions = sessions if sessions is not None else MemorySessionStore()
         self.lookups = lookups
-        # The Flutter session summary still counts companion turns about a video from the practice log (write only).
+        # Companion turns about a video are also written to the practice log (write only).
         self.practice = practice
         self.consent, self.session_events = consent, session_events
         self.pronunciation, self.activity = pronunciation, activity
@@ -453,7 +453,7 @@ class TextChannel(ConversationSetup):
         return feedback
 
     def _record_turn(self, session: TextSession, view: CompanionTurnView, *, typed: bool) -> None:
-        """One learner turn in the learning log, and (for the Flutter session summary) a turn about this video."""
+        """One learner turn in the learning log, and a turn about this video in the practice log."""
         ticket = session.ticket
         log_activity(self.learning_log, user_id=ticket.user_id, language_code=ticket.language_code,
                      client_event_id=f"speaking_turn:{session.id}:{view.turn}", kind="speaking_turn",

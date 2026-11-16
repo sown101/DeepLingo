@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from app.modules.review.domain.models import ReviewGrade
 
-# The learner's own ratings, and the older notebook labels the Flutter app still sends.
+# The learner's own ratings, and the notebook flashcard labels the web sends.
 SELF_RATINGS: dict[str, ReviewGrade] = {
     "again": ReviewGrade.AGAIN, "hard": ReviewGrade.HARD, "good": ReviewGrade.GOOD, "easy": ReviewGrade.EASY,
     "not_yet": ReviewGrade.AGAIN, "unsure": ReviewGrade.HARD, "remembered": ReviewGrade.GOOD,

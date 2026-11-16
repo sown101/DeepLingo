@@ -14,8 +14,6 @@ export const SEG_ID = "33333333-4444-5555-6666-777777777777";
 export const LO_ID = "55555555-6666-7777-8888-999999999999";
 export const QUESTION_ID = "66666666-7777-8888-9999-aaaaaaaaaaaa";
 export const CONCEPT_ID = "53a24597-033f-461e-95f7-4c8e8ad02ed5";
-export const QR_SESSION = "77777777-8888-4999-8aaa-bbbbbbbbbbbb";
-export const QR_ACTIVITY = "88888888-9999-4aaa-8bbb-cccccccccccc";
 
 const readyVideo = {
   library_item_id: LIB_ID,
@@ -86,7 +84,6 @@ async function mockStudyParts(page: Page) {
 
 export async function mockBackend(page: Page): Promise<string[]> {
   const seen: string[] = [];
-  let quickReviewAnswered = false;
   await page.route("**/*", (route) => {
     const url = new URL(route.request().url());
     if (url.pathname.startsWith(`${API}/`)) {
@@ -106,32 +103,6 @@ export async function mockBackend(page: Page): Promise<string[]> {
       if (url.pathname === `${API}/learner/me/words` && route.request().method() === "GET") {
         return json(route, { summary: null, words: [{ concept_id: CONCEPT_ID, language_code: "en", text: "elephant", kind: "word", gloss: "con voi",
           list: "saved", saved: true, explicit: true, save_source: "manual", status: "active", rung: 0, next_review_at: null }] });
-      }
-      if (url.pathname === `${API}/learner/me/quick-review/skips`) return json(route, { concept_ids: [], words: [] });
-      if (url.pathname === `${API}/learner/me/quick-review`) {
-        return json(route, { language_code: "en", due_count: 1, new_count: 2 });
-      }
-      // M1 Quick review: one stored meaning question, served by Quick review's own next.
-      if (url.pathname === `${API}/learner/me/quick-review/sessions` && route.request().method() === "POST") {
-        if (quickReviewAnswered) return json(route, { detail: { code: "quick_review_empty" } }, 409);
-        // A default server batch is 10 questions (the web once rejected anything above 3).
-        return json(route, { session_id: QR_SESSION, session_type: "practice", status: "active", created: true,
-          activity_count: 10, next_session_activity_id: QR_ACTIVITY });
-      }
-      if (url.pathname === `${API}/learner/me/quick-review/sessions/${QR_SESSION}/next`) {
-        return json(route, quickReviewAnswered
-          ? { session_id: QR_SESSION, status: "completed", activity_count: 10, completed_count: 10, current_activity: null }
-          : { session_id: QR_SESSION, status: "active", activity_count: 10, completed_count: 0, current_activity: {
-            status: "ready", reason: null, metadata: {}, activity: {
-              session_activity_id: QR_ACTIVITY, activity_type: "mcq", learning_object_id: null, language_code: "en",
-              execution: { question: "What does “elephant” mean?", options: ["con voi", "con hổ", "con mèo", "Không nhớ"] },
-            } } });
-      }
-      if (url.pathname === `${API}/learner/me/session-activities/${QR_ACTIVITY}/answer`) {
-        const body = route.request().postDataJSON() as { raw_response: unknown; submission_id: string };
-        expect.soft(body.raw_response, "only the chosen option is sent").toEqual({ selected_option: 0 });
-        quickReviewAnswered = true;
-        return json(route, { outcome: "correct", correct: true, score: 1, feedback_text: "Đúng rồi." });
       }
       // FR-4.2: Home is led by the agent: the server's plan holds the suggestions.
       if (url.pathname === `${API}/learner/me/plan` && route.request().method() === "GET") {

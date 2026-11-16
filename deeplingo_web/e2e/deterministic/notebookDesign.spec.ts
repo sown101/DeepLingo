@@ -106,7 +106,6 @@ async function fixture(page: Page) {
       if (path === `${API}/word-sets`) return json([{ key: "hsk-1", language_code: "zh", name: "HSK 1", word_count: 150 }, { key: "oxford-a1", language_code: "en", name: "Oxford A1", word_count: 900 }]);
       if (path === `${API}/grammar/zh`) return json(GRAMMAR);
       if (path === `${API}/grammar/zh/exercises`) return json({ language_code: "zh", grammar_key: url.searchParams.get("grammar_key"), exercises: [GRAMMAR_EXERCISE] });
-      if (path === `${API}/quick-review/skips`) return json({ concept_ids: [], words: [] });
       if (path === `${API}/review/decks`) return json({ decks: [{ language_code: "zh", due_count: 4, new_count: 0, total_count: chinese.length },
         { language_code: "en", due_count: 4, new_count: 0, total_count: english.length }] });
       if (path.startsWith(`${API}/review/`) && path.endsWith("/due")) {

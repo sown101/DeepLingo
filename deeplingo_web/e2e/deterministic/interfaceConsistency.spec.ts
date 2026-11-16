@@ -23,7 +23,6 @@ async function fixture(page: Page) {
       if (path === `${API}/words`) return json({ words: [{ concept_id: WORD, language_code: "en", text: "reservation", gloss: "a booking", kind: "word",
         saved: true, explicit: true, list: "saved", status: "active", rung: 0, save_source: "manual", next_review_at: null }], summary: null });
       if (path === `${API}/lists` || path === `${API}/library/videos` || path === `${API}/word-sets`) return json([]);
-      if (path === `${API}/quick-review/skips`) return json({ concept_ids: [], words: [] });
       if (path === `${API}/speaking-sessions`) return json({ sessions: [], next_cursor: null });
       if (path === `${API}/progress`) return json(progressBody());
       if (path === `${API}/agent/consent`) return json({ status: "granted", decided_at: "2026-10-31T01:00:00Z" });
