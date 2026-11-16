@@ -15,7 +15,6 @@ from pydantic import BaseModel, ConfigDict
 from app.modules.content.contracts import Concept
 from app.modules.identity.contracts import CurrentUser
 from app.modules.learner.application.ports import (
-    KnownIdsReader,
     LanguagePreferenceStore,
     ProfileStore,
     TargetEventStore,
@@ -54,19 +53,17 @@ class TargetSummary(BaseModel):
     backlog: int = 0
     active: int = 0
     suspended: int = 0
-    known: int = 0
     activated_today: int = 0
     daily_new_limit: int = DEFAULT_DAILY_NEW_LIMIT
     declared_level: str | None = None
 
 
 class WordTargetsService:
-    def __init__(self, *, targets: TargetStore, events: TargetEventStore, known: KnownIdsReader,
+    def __init__(self, *, targets: TargetStore, events: TargetEventStore,
                  preferences: LanguagePreferenceStore, profiles: ProfileStore,
                  clock: Callable[[], datetime] = lambda: datetime.now(UTC)):
         self.targets = targets
         self.events = events
-        self.known = known
         self.preferences = preferences
         self.profiles = profiles
         self.clock = clock
@@ -115,8 +112,6 @@ class WordTargetsService:
 
     def set_status(self, user: CurrentUser, concept_id: UUID, status: TargetStatus) -> dict:
         """Pause or resume a target; legacy backlog requests mean active."""
-        if self.known.concept_ids_for(user.id, [concept_id]):
-            raise WordTargetsError("This word is already known.", status_code=409, code="word_known")
         effective = TargetStatus.ACTIVE if status == TargetStatus.BACKLOG else status
         row = self.targets.set_status(user.id, concept_id=concept_id, status=effective.value, now=self.clock())
         if row is None:
@@ -125,7 +120,7 @@ class WordTargetsService:
 
     # --- Summary ---------------------------------------------------------------------------
 
-    def summary(self, user_id: UUID, language_code: str, statuses: list[str], known_count: int) -> TargetSummary:
+    def summary(self, user_id: UUID, language_code: str, statuses: list[str]) -> TargetSummary:
         settings = self.settings(user_id, language_code)
         since = local_day_start(self.clock(), self._timezone_name(user_id))
         counts = {status.value: 0 for status in TargetStatus}
@@ -133,7 +128,7 @@ class WordTargetsService:
             effective = "active" if status == "backlog" else status
             counts[effective] = counts.get(effective, 0) + 1
         return TargetSummary(
-            backlog=counts["backlog"], active=counts["active"], suspended=counts["suspended"], known=known_count,
+            backlog=counts["backlog"], active=counts["active"], suspended=counts["suspended"],
             activated_today=self.targets.count_activated_since(user_id, language_code=language_code, since=since),
             daily_new_limit=settings.daily_new_limit, declared_level=settings.declared_level,
         )

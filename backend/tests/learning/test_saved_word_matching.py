@@ -206,11 +206,8 @@ def test_a_selected_word_session_is_still_analysed_when_the_saved_word_lookup_fa
     assert [target.concept_id for target in processor.submit.call_args.args[0].targets] == [PLAIN]
 
 
-def test_a_paused_saved_word_still_counts_but_a_word_marked_known_does_not():
+def test_a_paused_saved_word_still_counts():
     from tests.learning.test_l2_speaking import FIRST, SECOND, catalog
     items = catalog(statuses=("active", "suspended")).saved_items(
         OWNER, language_code="en", support_language_code="vi")
     assert sorted(item.concept_id for item in items) == sorted([str(FIRST), str(SECOND)])
-    known = catalog(statuses=("active", "suspended"), known=(SECOND,)).saved_items(
-        OWNER, language_code="en", support_language_code="vi")
-    assert [item.concept_id for item in known] == [str(FIRST)]

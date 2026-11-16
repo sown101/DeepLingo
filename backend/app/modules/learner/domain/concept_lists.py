@@ -1,8 +1,6 @@
 """The learner's "My words".
 
-A saved word is a learner request: it raises practice priority and nothing else. A known
-word (a row written before the known check was removed, PRD 8.11) is never written from client
-input; it is left out of new practice.
+A saved word is a learner request: it raises practice priority and nothing else.
 """
 from __future__ import annotations
 
@@ -15,7 +13,6 @@ from pydantic import BaseModel, ConfigDict
 
 class ConceptList(str, Enum):
     SAVED = "saved"
-    KNOWN = "known"
 
 
 class SaveSource(str, Enum):
@@ -42,11 +39,3 @@ class SavedWord(BaseModel):
     rung: int = 0
     activated_at: datetime | None = None
     language_code: str | None = None
-
-
-class KnownWord(BaseModel):
-    model_config = ConfigDict(extra="ignore")
-
-    concept_id: UUID
-    language_code: str
-    created_at: datetime | None = None

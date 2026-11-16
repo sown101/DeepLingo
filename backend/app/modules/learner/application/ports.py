@@ -90,10 +90,6 @@ class TargetEventStore(Protocol):
     def list_for_concept(self, user_id: UUID, concept_id: UUID) -> list[dict]: ...
 
 
-class KnownIdsReader(Protocol):
-    def concept_ids_for(self, user_id: UUID, concept_ids: list[UUID]) -> set[UUID]: ...
-
-
 # --- Named word lists and bulk import (L1b) --------------------------------------
 
 class GroupStore(Protocol):
@@ -155,5 +151,5 @@ class VideoProfileSource(Protocol):
 
 class KnownLexemes(Protocol):
     def known_among(self, user_id: UUID, language_code: str, lexemes: list[str]) -> set[str]:
-        """Which of these words the learner proved they know or has already recognised in practice."""
+        """Which of these words the learner has already recognised in practice (rung 1 or higher)."""
         ...

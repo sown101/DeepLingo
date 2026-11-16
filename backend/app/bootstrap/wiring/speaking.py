@@ -395,13 +395,12 @@ def get_companion_service() -> TextChannel:
     from app.modules.content.application.library_occurrences import LibraryOccurrenceService
     from app.modules.content.infrastructure.repositories.saved_concepts import SavedConceptRepository
     from app.modules.content.infrastructure.repositories.sense_translations import SenseTranslationRepository
-    from app.modules.learner.infrastructure.known_concepts import KnownConceptRepository
     from app.modules.learner.infrastructure.word_groups import WordGroupItemRepository, WordGroupRepository
     from app.modules.learning.application.focus_words import FocusWordChooser
     client = _require_database()
     audio_model = _language_model(settings.SPEAKING_TRANSCRIPTION_MODEL)
     target_catalog = SelectedTargetCatalog(
-        targets=SavedConceptRepository(client), known=KnownConceptRepository(client),
+        targets=SavedConceptRepository(client),
         concepts=ConceptRepository(client), meanings=SenseTranslationRepository(client),
         occurrences=LibraryOccurrenceService(
             library=LearnerVideoRepository(client), videos=VideoRepository(client),

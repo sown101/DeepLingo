@@ -119,14 +119,6 @@ class FakeEvents:
                       key=lambda row: row["occurred_at"])
 
 
-class FakeKnown:
-    def __init__(self):
-        self.ids: set[UUID] = set()
-
-    def concept_ids_for(self, user_id, concept_ids):
-        return {item for item in concept_ids if item in self.ids}
-
-
 def concept(text="give up", *, level="B1", language="en"):
     return Concept(id=uuid4(), language_code=language, type=ConceptType.EXPRESSION, canonical_text=text,
                    normalized_text=text, sense_key=text, difficulty_level=level)
@@ -138,15 +130,15 @@ class Env(SimpleNamespace):
 
 def build(*, declared="A2", limit=10):
     clock = {"now": START}
-    targets, events, known = FakeTargets(), FakeEvents(), FakeKnown()
+    targets, events = FakeTargets(), FakeEvents()
     preference = SimpleNamespace(declared_level=declared, daily_new_limit=limit)
     service = WordTargetsService(
-        targets=targets, events=events, known=known,
+        targets=targets, events=events,
         preferences=SimpleNamespace(get_by_language_for_user=lambda **kw: preference if kw["language_code"] in ("en", "zh") else None),
         profiles=SimpleNamespace(get_by_user_id=lambda user_id: SimpleNamespace(timezone="Asia/Ho_Chi_Minh")),
         clock=lambda: clock["now"],
     )
-    return Env(service=service, targets=targets, events=events, known=known, clock=clock, preference=preference)
+    return Env(service=service, targets=targets, events=events, clock=clock, preference=preference)
 
 
 def add_backlog(env, count, *, priority=PRIORITY_EXPLICIT, language="en"):
@@ -223,13 +215,8 @@ def test_pausing_resuming_and_legacy_backlog_requests_work():
     assert env.service.set_status(USER, words[2].id, TargetStatus.BACKLOG)["status"] == "active"
 
 
-def test_setting_the_status_of_a_known_or_unknown_word_is_refused():
+def test_setting_the_status_of_an_unknown_word_is_refused():
     env = build()
-    word = add_backlog(env, 1)[0]
-    env.known.ids.add(word.id)
-    with pytest.raises(WordTargetsError) as known:
-        env.service.set_status(USER, word.id, TargetStatus.ACTIVE)
-    assert (known.value.status_code, known.value.code) == (409, "word_known")
     with pytest.raises(WordTargetsError) as missing:
         env.service.set_status(USER, uuid4(), TargetStatus.ACTIVE)
     assert (missing.value.status_code, missing.value.code) == (404, "word_not_found")
@@ -240,8 +227,8 @@ def test_the_summary_treats_legacy_backlog_as_active_and_keeps_compatibility_fie
     words = add_backlog(env, 4)
     env.targets.rows[words[0].id]["status"] = "backlog"
     env.targets.rows[words[0].id]["activated_at"] = None
-    summary = env.service.summary(USER_ID, "en", [row["status"] for row in env.targets.rows.values()], known_count=5)
-    assert (summary.backlog, summary.active, summary.known, summary.activated_today, summary.daily_new_limit) == (0, 4, 5, 3, 2)
+    summary = env.service.summary(USER_ID, "en", [row["status"] for row in env.targets.rows.values()])
+    assert (summary.backlog, summary.active, summary.activated_today, summary.daily_new_limit) == (0, 4, 3, 2)
     assert summary.declared_level == "A2"
 
 

@@ -47,7 +47,6 @@ class LearnerOwnDataSection:
                 "id,concept_id,note,save_source,created_at,status,explicit,priority,level_label,rung,activated_at,"
                 "language_code"),
             "target_events": rows("target_events", "concept_id,kind,outcome,context_key,quote,error_type,occurred_at"),
-            "known_concepts": rows("learner_known_concepts", "concept_id,language_code,created_at"),
             "video_words": rows("learner_video_words", "library_item_id,concept_id,created_at"),
             "word_groups": [{**group, "items": [item for item in group_items if item["group_id"] == group["id"]]}
                             for group in groups],

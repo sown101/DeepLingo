@@ -1,8 +1,7 @@
 """How much of a video a learner is likely to understand: lexical coverage (pure rules).
 
 Coverage is the share of a video's word tokens the learner knows. A word counts as known when it is at or
-below the level the learner declared, when the learner proved they know it, or when they have already
-recognised it in practice (rung R1 or higher). About 95% coverage is the usual comfort line for
+below the level the learner declared, or when they have already recognised it in practice (rung R1 or higher). About 95% coverage is the usual comfort line for
 following spoken video; below 90% it is mostly hard. These are estimates from a transcript and a
 dictionary, never a promise, and the callers always say so.
 """

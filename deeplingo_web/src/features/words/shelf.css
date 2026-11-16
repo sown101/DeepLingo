@@ -8,7 +8,6 @@
   --shelf-learning: var(--shelf-recalled);
   --shelf-can-use: var(--success-text);
   --shelf-paused: var(--blue-strong);
-  --shelf-known: var(--danger);
 }
 .shelf-page { width: 100%; display: flex; flex-direction: column; gap: 12px; }
 
@@ -51,7 +50,6 @@
 .shelf-legend b[data-tone="learning"] { background: color-mix(in srgb, var(--shelf-learning) 32%, var(--card)); }
 .shelf-legend b[data-tone="can-use"] { background: color-mix(in srgb, var(--shelf-can-use) 32%, var(--card)); }
 .shelf-legend b[data-tone="paused"] { background: color-mix(in srgb, var(--shelf-paused) 32%, var(--card)); }
-.shelf-legend b[data-tone="known"] { background: color-mix(in srgb, var(--shelf-known) 32%, var(--card)); }
 .shelf-due { display: flex; align-items: center; gap: 6px; width: 100%; min-height: 50px; padding: 0 14px; border-radius: 16px; font-size: 15px; }
 .shelf-page .shelf-due { background: var(--blue-strong); color: var(--on-blue); }
 .shelf-due b { font-size: 24px; font-weight: 700; }

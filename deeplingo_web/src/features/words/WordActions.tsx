@@ -69,7 +69,7 @@ export function WordActions({
           onClick={() => mutation.mutate(false)}
           disabled={mutation.isPending || saved !== undefined}
         >
-          {saved ? (saved.list === "known" ? <T>Already known</T> : <T>Saved to my words</T>) : mutation.isPending ? <T>Saving…</T> : addLabel}
+          {saved ? <T>Saved to my words</T> : mutation.isPending ? <T>Saving…</T> : addLabel}
         </button>
       </div>
       {saved && chosen.length && !notebookFailed ? <p className="small muted" role="status"><T n={chosen.length}>{"Also added to {n} notebooks."}</T></p> : null}

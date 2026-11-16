@@ -1,7 +1,6 @@
 """Target statuses and compatibility settings for the learner API.
 
 Legacy backlog rows are treated as active; new saves need no activation gate.
-`known` is kept only for rows written before the known check was removed (PRD 8.11).
 """
 from __future__ import annotations
 

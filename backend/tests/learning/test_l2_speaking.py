@@ -17,7 +17,7 @@ from tests.learning.test_realtime_companion import service, FakeChannel, auth, T
 FIRST, SECOND = uuid4(), uuid4()
 
 
-def catalog(statuses=("active", "backlog"), known=()):
+def catalog(statuses=("active", "backlog")):
     targets = Mock()
     targets.list_for_user.return_value = [{"concept_id": str(cid), "status": state}
                                           for cid, state in zip((FIRST, SECOND), statuses)]
@@ -25,12 +25,10 @@ def catalog(statuses=("active", "backlog"), known=()):
     concepts.list_by_ids.return_value = [SimpleNamespace(id=cid, language_code="en", canonical_text=text,
                                                         metadata={}, type="vocabulary")
                                         for cid, text in ((FIRST, "airport"), (SECOND, "travel"))]
-    marks = Mock()
-    marks.concept_ids_for.return_value = set(known)
     meanings, occurrences = Mock(), Mock()
     meanings.for_senses.return_value = {}
     occurrences.sentences_for.return_value = {}
-    return SelectedTargetCatalog(targets=targets, known=marks, concepts=concepts,
+    return SelectedTargetCatalog(targets=targets, concepts=concepts,
                                   meanings=meanings, occurrences=occurrences)
 
 
@@ -56,13 +54,12 @@ def test_bad_selection_is_rejected_before_content_reads(ids):
     reader.targets.list_for_user.assert_not_called()
 
 
-@pytest.mark.parametrize("statuses,known,ids", [
-    (("active", "backlog"), (), [uuid4()]),
-    (("active", "suspended"), (), [SECOND]),
-    (("active", "backlog"), (SECOND,), [SECOND]),
+@pytest.mark.parametrize("statuses,ids", [
+    (("active", "backlog"), [uuid4()]),
+    (("active", "suspended"), [SECOND]),
 ])
-def test_other_learners_paused_and_fully_known_words_are_not_offered(statuses, known, ids):
-    reader = catalog(statuses, known)
+def test_other_learners_and_paused_words_are_not_offered(statuses, ids):
+    reader = catalog(statuses)
     with pytest.raises(SpeakingPracticeError) as exc:
         select(reader, ids)
     assert exc.value.code == "companion_targets_unavailable"

@@ -11,8 +11,6 @@ from app.bootstrap.wiring.learner import get_my_words_service
 from app.main import app
 from app.modules.identity.contracts import CurrentUser
 from app.modules.learner.application.my_words import MyWordsService
-from app.modules.learner.domain.concept_lists import KnownWord
-from tests.learner.test_my_words import FakeKnown
 from tests.learner.test_word_targets import USER_ID, build, concept
 
 URL = "/api/v1/v3/learner/me/words"
@@ -29,10 +27,8 @@ def api():
     resolved = {"concept": concept("rely on", level="A2")}
     resolver = Mock()
     resolver.from_occurrence.side_effect = lambda *a, **k: resolved["concept"]
-    known = FakeKnown()
-    env.service.known = known
     words = MyWordsService(
-        saved=env.targets, known=known, resolver=resolver,
+        saved=env.targets, resolver=resolver,
         concepts=SimpleNamespace(list_by_ids=lambda ids: [resolved["concept"]] if resolved["concept"].id in ids else []),
         reviews=SimpleNamespace(next_due_by_concept=lambda **_: {}),
         preferences=SimpleNamespace(get_by_language_for_user=lambda **kw: object()),
@@ -43,7 +39,7 @@ def api():
     app.dependency_overrides[get_jwt_verifier] = lambda: verifier
     app.dependency_overrides[get_my_words_service] = lambda: words
     try:
-        yield SimpleNamespace(client=TestClient(app), env=env, resolved=resolved, known=known,
+        yield SimpleNamespace(client=TestClient(app), env=env, resolved=resolved,
                               headers={"Authorization": "Bearer owner.test.jwt"})
     finally:
         app.dependency_overrides.clear()
@@ -89,12 +85,9 @@ def test_the_learner_can_activate_pause_and_return_a_word(api):
                           headers=api.headers).status_code == 422
 
 
-def test_known_and_unlisted_words_refuse_status_changes(api):
+def test_unlisted_words_refuse_status_changes(api):
     api.client.post(URL, json=occurrence_body(), headers=api.headers)
     concept_id = api.resolved["concept"].id
-    api.known.rows[concept_id] = KnownWord(concept_id=concept_id, language_code="en")
-    known = api.client.put(f"{URL}/{concept_id}/status", json={"status": "active"}, headers=api.headers)
-    assert known.status_code == 409 and known.json()["detail"]["code"] == "word_known"
     missing = api.client.put(f"{URL}/{uuid4()}/status", json={"status": "active"}, headers=api.headers)
     assert missing.status_code == 404
 

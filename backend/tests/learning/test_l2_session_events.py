@@ -338,7 +338,6 @@ def test_confirmed_session_use_updates_the_existing_l1_ladder_without_activating
     s.submit(data);assert s.process(data.id)["status"]=="completed"
     assert env.targets.rows[word.id]["rung"]==expected_rung
     assert env.targets.rows[word.id]["status"]=="backlog"
-    assert not env.known.ids
 
 
 def test_projection_failure_replays_durable_events_without_repeating_the_model():

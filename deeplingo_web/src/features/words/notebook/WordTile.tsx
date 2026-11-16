@@ -48,7 +48,6 @@ export function WordTile({ word, show, picture, withPicture, selected, selecting
       <div className="nbp-word__line">
         {word.reading ? <span className={show.reading ? "nbp-word__reading" : "nbp-word__reading is-hidden"}>{word.reading}</span> : null}
         {word.status === "suspended" ? <span className="nbp-word__status"><T>Paused</T></span> : null}
-        {word.status === "known" ? <span className="nbp-word__status"><T>Known</T></span> : null}
       </div>
       {word.gloss ? <div className={show.meaning ? "nbp-word__mean" : "nbp-word__mean is-hidden"}>{word.gloss}</div> : null}
       {show.notes && word.note ? <div className="nbp-word__note">{word.note}</div> : null}

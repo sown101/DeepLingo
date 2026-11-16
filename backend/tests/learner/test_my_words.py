@@ -1,4 +1,4 @@
-"""My words: saving is a request, known comes only from the server's check."""
+"""My words: saving is a request, the server resolves the concept."""
 from datetime import UTC, datetime
 from types import SimpleNamespace
 from unittest.mock import Mock
@@ -19,7 +19,7 @@ from app.modules.learner.application.my_words import (
     SaveFromLookup,
     SaveFromOccurrence,
 )
-from app.modules.learner.domain.concept_lists import ConceptList, KnownWord, SaveSource
+from app.modules.learner.domain.concept_lists import ConceptList, SaveSource
 
 USER = UUID("11111111-1111-1111-1111-111111111111")
 ITEM = uuid4()
@@ -41,20 +41,6 @@ class FakeSaved:
         return self.rows.pop(concept_id, None) is not None
 
 
-class FakeKnown:
-    def __init__(self):
-        self.rows: dict[UUID, KnownWord] = {}
-
-    def list_for_user(self, user_id):
-        return list(self.rows.values()) if user_id == USER else []
-
-    def concept_ids_for(self, user_id, concept_ids):
-        return {item for item in concept_ids if item in self.rows} if user_id == USER else set()
-
-    def remove(self, user_id, *, concept_id):
-        return self.rows.pop(concept_id, None) is not None
-
-
 def concept(text="give up"):
     return Concept(id=uuid4(), language_code="en", type=ConceptType.EXPRESSION, canonical_text=text,
                    normalized_text=text, sense_key=text, metadata={"sense_gloss": "To stop trying."})
@@ -68,7 +54,7 @@ def service(resolved=None, *, learns_en=True):
     resolver.from_occurrence.return_value = resolved
     due = datetime(2026, 10, 20, tzinfo=UTC)
     return MyWordsService(
-        saved=FakeSaved(), known=FakeKnown(), resolver=resolver,
+        saved=FakeSaved(), resolver=resolver,
         concepts=SimpleNamespace(list_by_ids=lambda ids: [resolved] if resolved.id in ids else []),
         reviews=SimpleNamespace(next_due_by_concept=lambda **kwargs: {resolved.id: due}),
         preferences=SimpleNamespace(get_by_language_for_user=lambda **kwargs: (
@@ -90,15 +76,14 @@ def test_saving_from_a_lookup_passes_only_selectors_to_the_content_resolver():
     assert words.resolver.from_lookup.call_args.args[1] == ITEM
 
 
-def test_saving_a_known_word_keeps_it_known():
+def test_saving_a_word_lists_it_and_removing_it_clears_it():
     words, resolved = service()
-    words.known.rows[resolved.id] = KnownWord(concept_id=resolved.id, language_code="en")
     view = words.save(me(), SaveFromOccurrence(source="occurrence", library_item_id=ITEM,
                                                learning_object_id=uuid4()))
-    assert view.list == ConceptList.KNOWN and view.saved is True
-    assert [row.list for row in words.list(me(), "en").words] == [ConceptList.KNOWN]
-    words.remove(me(), resolved.id)  # removing also offers the word in practice again
-    assert not words.known.rows and not words.saved.rows
+    assert view.list == ConceptList.SAVED and view.saved is True
+    assert [row.list for row in words.list(me(), "en").words] == [ConceptList.SAVED]
+    words.remove(me(), resolved.id)
+    assert not words.saved.rows
 
 
 def test_manual_words_need_a_language_the_learner_studies():

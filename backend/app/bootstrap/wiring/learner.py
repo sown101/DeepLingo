@@ -52,12 +52,10 @@ def get_word_targets_service():
     """L1a: the learner's targets, level warnings and the usage ladder."""
     from app.modules.content.infrastructure.repositories.saved_concepts import SavedConceptRepository
     from app.modules.learner.application.word_targets import WordTargetsService
-    from app.modules.learner.infrastructure.known_concepts import KnownConceptRepository
     from app.modules.learner.infrastructure.target_events import TargetEventRepository
     client = service_client()
     return WordTargetsService(
         targets=SavedConceptRepository(client), events=TargetEventRepository(client),
-        known=KnownConceptRepository(client),
         preferences=UserLanguagePreferenceRepository(client), profiles=ProfileRepository(client),
     )
 
@@ -141,17 +139,16 @@ class _LibraryVideoProfiles:
                 for item_id, found in self.library_profiles.for_library(user, build_budget=build_budget)]
 
 
-class _KnownLexemes:
-    """L1c: which words of a video the learner proved they know or already recognised in practice (rung R1+)."""
+class _RecognisedLexemes:
+    """L1c: which words of a video the learner already recognised in practice (rung R1+)."""
 
-    def __init__(self, known, targets, concepts):
-        self.known, self.targets, self.concepts = known, targets, concepts
+    def __init__(self, targets, concepts):
+        self.targets, self.concepts = targets, concepts
 
     def known_among(self, user_id, language_code, lexemes):
         from uuid import UUID
         wanted = set(lexemes)
-        ids = {word.concept_id for word in self.known.list_for_user(user_id) if word.language_code == language_code}
-        ids |= {UUID(str(row["concept_id"])) for row in self.targets.list_for_user(user_id, language_code=language_code)
+        ids = {UUID(str(row["concept_id"])) for row in self.targets.list_for_user(user_id, language_code=language_code)
                 if int(row.get("rung") or 0) >= 1}
         found: set[str] = set()
         ordered = sorted(ids, key=str)
@@ -166,11 +163,10 @@ def get_video_coverage_service():
     from app.bootstrap.wiring.content import get_library_lexical_profiles
     from app.modules.content.infrastructure.repositories.saved_concepts import SavedConceptRepository
     from app.modules.learner.application.video_coverage import VideoCoverageService
-    from app.modules.learner.infrastructure.known_concepts import KnownConceptRepository
     client = service_client()
     return VideoCoverageService(
         profiles=_LibraryVideoProfiles(get_library_lexical_profiles()),
-        known=_KnownLexemes(KnownConceptRepository(client), SavedConceptRepository(client), ConceptRepository(client)),
+        known=_RecognisedLexemes(SavedConceptRepository(client), ConceptRepository(client)),
         targets=get_word_targets_service(),
     )
 
@@ -197,17 +193,16 @@ def get_word_list_service():
 
 
 def get_my_words_service():
-    """The learner's saved and known words, with their target status (L1a)."""
+    """The learner's saved words, with their target status (L1a)."""
     from app.bootstrap.wiring.content import get_word_concept_service
     from app.modules.learner.application.my_words import MyWordsService
     from app.modules.content.infrastructure.repositories.dictionary_entries import DictionaryEntryRepository
     from app.modules.content.infrastructure.repositories.saved_concepts import SavedConceptRepository
-    from app.modules.learner.infrastructure.known_concepts import KnownConceptRepository
     from app.modules.review.infrastructure.review_states import ReviewStateRepository
     from app.modules.learner.infrastructure.video_words import VideoWordRepository
     client = service_client()
     return MyWordsService(
-        saved=SavedConceptRepository(client), known=KnownConceptRepository(client),
+        saved=SavedConceptRepository(client),
         resolver=get_word_concept_service(),
         concepts=ConceptRepository(client),
         reviews=ReviewStateRepository(client), preferences=UserLanguagePreferenceRepository(client),
