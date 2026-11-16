@@ -11,8 +11,13 @@ from app.main import app
 from app.modules.identity.api.dependencies import require_authenticated_user
 from app.modules.identity.contracts import CurrentUser
 from app.modules.progress.application.service import ProgressError, ProgressService
-from app.modules.progress.domain.models import CardRow, LogRow, PronunciationRow
-from app.modules.progress.infrastructure.repositories import PAGE, ProgressRepository
+from app.modules.progress.domain.models import (
+    CardRow,
+    LogRow,
+    PronunciationRow,
+    totals_from_rows,
+)
+from app.modules.progress.infrastructure.repositories import ProgressRepository
 
 PREFIX = "/api/v1/v3"
 USER = UUID("00000000-0000-0000-0000-00000000000a")
@@ -29,7 +34,8 @@ def row(days_ago: int, kind: str = "flashcard", outcome: str = "correct", langua
 
 
 class Store:
-    """The log and the cards of two learners; reads filter by learner and language like the real queries."""
+    """The log and the cards of two learners; reads filter by learner and language like the real function, and the
+    totals use the reference arithmetic that `v3.learner_progress_totals` reproduces in SQL."""
 
     def __init__(self, rows: dict[UUID, list[LogRow]], cards: dict[UUID, list[CardRow]] | None = None,
                  languages: dict[UUID, list[str]] | None = None, scores: dict[UUID, list[tuple[str, PronunciationRow]]] | None = None):
@@ -46,6 +52,13 @@ class Store:
 
     def languages(self, *, user_id):
         return self.langs.get(user_id, [])
+
+    def totals(self, *, user_id, language_code, now, utc_offset_minutes):
+        since = now - timedelta(days=366)
+        return totals_from_rows(self.log_rows(user_id=user_id, language_code=language_code, since=since),
+                                self.card_rows(user_id=user_id, language_code=language_code),
+                                self.pronunciation_rows(user_id=user_id, language_code=language_code, since=since),
+                                now=now, utc_offset_minutes=utc_offset_minutes)
 
 
 def service(store: Store) -> ProgressService:
@@ -191,52 +204,53 @@ def test_the_route_validates_its_filters(http):
 
 # --- Repository ---------------------------------------------------------------------------------
 
-class Query:
-    def __init__(self, source, calls):
-        self.source, self.calls, self.window = source, calls, None
+class Client:
+    """Records every call; answers the progress function with the JSON the database returns."""
+
+    def __init__(self, totals, preferences):
+        self.totals, self.preferences, self.calls = totals, preferences, []
+
+    def schema(self, name):
+        self.calls.append(("schema", (name,)))
+        return self
+
+    def rpc(self, name, params):
+        self.calls.append(("rpc", (name, params)))
+        return type("Call", (), {"execute": lambda _: type("Result", (), {"data": self.totals})()})()
+
+    def table(self, name):
+        self.calls.append(("table", (name,)))
+        return self
 
     def __getattr__(self, name):
         def record(*args, **kwargs):
             self.calls.append((name, args))
-            if name == "range":
-                self.window = args
             return self
         return record
 
     def execute(self):
-        start, end = self.window or (0, len(self.source) - 1)
-        return type("Result", (), {"data": self.source[start:end + 1]})()
+        return type("Result", (), {"data": self.preferences})()
 
 
-class Client:
-    def __init__(self, tables):
-        self.tables, self.calls = tables, []
-
-    def schema(self, name):
-        return self
-
-    def table(self, name):
-        self.calls.append(("table", (name,)))
-        return Query(self.tables[name], self.calls)
-
-
-def test_the_repository_names_the_learner_on_every_query_and_pages_past_one_thousand():
-    stamp = "2026-11-14T09:00:00+00:00"
-    log = [{"language_code": "en", "kind": "speaking_session", "outcome": "done", "occurred_at": stamp,
-            "seconds": "90"} for _ in range(PAGE + 5)]
-    cards = [{"language_code": "en", "fsrs_state": "review", "due_at": stamp}]
-    prefs = [{"language_code": "zh"}, {"language_code": "en"}, {"language_code": "zh"}]
-    scores = [{"occurred_at": stamp, "pronunciation": "81.5", "accuracy": 70, "fluency": 90, "completeness": None,
-               "prosody": None, "weak_words": ["water"]}]
-    client = Client({"learner_activity_log": log, "review_states": cards, "user_language_preferences": prefs,
-                     "learner_pronunciation_scores": scores})
-    repo = ProgressRepository(client)
-    rows = repo.log_rows(user_id=USER, language_code="en", since=NOW - timedelta(days=366))
-    assert len(rows) == PAGE + 5 and rows[0].seconds == 90
-    assert repo.card_rows(user_id=USER, language_code=None)[0].state == "review"
-    assert repo.languages(user_id=USER) == ["zh", "en"]
-    assert client.calls.count(("eq", ("user_id", str(USER)))) == 4  # two log pages, cards, languages
-    found = repo.pronunciation_rows(user_id=USER, language_code="en", since=NOW - timedelta(days=366))
-    assert found[0].pronunciation == 81.5 and found[0].prosody is None and found[0].weak_words == ("water",)
-    assert client.calls.count(("eq", ("user_id", str(USER)))) == 5
-    assert ("eq", ("language_code", "en")) in client.calls
+def test_the_repository_asks_the_database_for_the_callers_totals_in_one_call():
+    data = {"days": [{"day": "2026-11-14", "count": 3}], "graded": [{"kind": "choice", "attempts": 4, "correct": 3}],
+            "grammar_learned": 2, "grammar_correct": 1, "regions": 1, "speaking_sessions": 2, "speaking_seconds": 150,
+            "weeks": [{"week": "2026-11-09", "seconds": 150}],
+            "cards": [{"language_code": "en", "state": "review", "total": 2, "due": 1},
+                      {"language_code": "en", "state": "new", "total": 1, "due": 0}],
+            "scores": [{"day": "2026-11-14", "sessions": 2, "pronunciation_sum": 163, "pronunciation_count": 2,
+                        "accuracy_sum": 70, "accuracy_count": 1, "fluency_sum": None, "fluency_count": 0}],
+            "weak": [{"word": "water", "count": 2}], "languages": ["zh", "en"]}
+    client = Client(data, [{"language_code": "zh"}, {"language_code": "en"}, {"language_code": "zh"}])
+    service = ProgressService(store=ProgressRepository(client), clock=lambda: NOW)
+    view = service.progress(USER, language="en", utc_offset_minutes=420)
+    rpc = [args for name, args in client.calls if name == "rpc"]
+    assert rpc == [("learner_progress_totals", {"p_user_id": str(USER), "p_language_code": "en",
+                                                 "p_now": NOW.isoformat(), "p_utc_offset_minutes": 420})]
+    assert ("eq", ("user_id", str(USER))) in client.calls and not [c for c in client.calls if c == ("range",)]
+    assert view.languages == ["zh", "en"] and view.streak.active_days == 1
+    assert (view.accuracy[0].kind, view.accuracy[0].accuracy) == ("choice", 75.0)
+    assert (view.cards[0].total, view.cards[0].review, view.cards[0].new, view.cards[0].due) == (3, 2, 1, 1)
+    assert (view.pronunciation[0].pronunciation, view.pronunciation[0].accuracy, view.pronunciation[0].fluency) == (
+        81.5, 70.0, None)
+    assert view.weak_words == ["water"] and view.speaking.minutes == 2.5 and view.regions_completed == 1

@@ -1,86 +1,55 @@
-"""Progress reads. Service-role access with the learner named on every query; bounded by a window and a row cap."""
+"""Progress reads. Service-role access with the learner named on every call; the database sums the rows
+(`v3.learner_progress_totals`), so nothing is paged or capped here."""
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import date, datetime
 from uuid import UUID
 
-from app.modules.progress.domain.models import CardRow, LogRow, PronunciationRow
+from app.modules.progress.domain.models import METRICS, ProgressTotals, ScoreDay
 from app.platform.persistence import V3Repository
 
-PAGE = 1000  # the most rows one request returns
-MAX_LOG_ROWS = 20000
-MAX_CARD_ROWS = 20000
-_COLUMNS = ("language_code,kind,outcome,occurred_at,item_type,item_id,source_type,source_id,"
-            "seconds:detail->>seconds")
+
+def _int(value) -> int:
+    return int(value or 0)
 
 
-def _time(value) -> datetime:
-    return value if isinstance(value, datetime) else datetime.fromisoformat(str(value).replace("Z", "+00:00"))
+def _day(value) -> date:
+    return value if isinstance(value, date) else date.fromisoformat(str(value)[:10])
 
 
-def _seconds(value) -> int | None:
-    try:
-        return max(0, int(float(value))) if value is not None else None
-    except (TypeError, ValueError):
-        return None
-
-
-def _score(value) -> float | None:
-    try:
-        return float(value) if value is not None else None
-    except (TypeError, ValueError):
-        return None
+def totals_from_json(data: dict | None) -> ProgressTotals:
+    data = data or {}
+    cards: dict[str, dict[str, int]] = {}
+    for row in data.get("cards") or []:
+        deck = cards.setdefault(row["language_code"], {})
+        deck[row["state"]] = deck.get(row["state"], 0) + _int(row["total"])
+        deck["due"] = deck.get("due", 0) + _int(row["due"])
+    return ProgressTotals(
+        days={_day(row["day"]): _int(row["count"]) for row in data.get("days") or []},
+        graded={row["kind"]: (_int(row["attempts"]), _int(row["correct"])) for row in data.get("graded") or []},
+        grammar_learned=_int(data.get("grammar_learned")), grammar_correct=_int(data.get("grammar_correct")),
+        regions=_int(data.get("regions")),
+        speaking_sessions=_int(data.get("speaking_sessions")), speaking_seconds=_int(data.get("speaking_seconds")),
+        week_seconds={_day(row["week"]): _int(row["seconds"]) for row in data.get("weeks") or []},
+        cards=cards,
+        scores={_day(row["day"]): ScoreDay(sessions=_int(row["sessions"]), sums={
+            metric: (float(row.get(metric + "_sum") or 0), _int(row.get(metric + "_count"))) for metric in METRICS})
+            for row in data.get("scores") or []},
+        weak={str(row["word"]): _int(row["count"]) for row in data.get("weak") or []},
+        data_languages=tuple(sorted(str(code) for code in data.get("languages") or [])),
+    )
 
 
 class ProgressRepository(V3Repository):
     table_name = "learner_activity_log"
 
-    def _pages(self, build, limit: int) -> list[dict]:
-        rows: list[dict] = []
-        while len(rows) < limit:
-            page = build().range(len(rows), len(rows) + PAGE - 1).execute().data or []
-            rows += page
-            if len(page) < PAGE:
-                break
-        return rows[:limit]
-
-    def log_rows(self, *, user_id: UUID, language_code: str | None, since: datetime) -> list[LogRow]:
-        def build():
-            query = self.table().select(_COLUMNS).eq("user_id", str(user_id)).gte("occurred_at", since.isoformat())
-            if language_code is not None:
-                query = query.eq("language_code", language_code)
-            return query.order("occurred_at", desc=True).order("id")
-        return [LogRow(language_code=row["language_code"], kind=row["kind"], outcome=row["outcome"],
-                       occurred_at=_time(row["occurred_at"]), item_type=row.get("item_type"),
-                       item_id=row.get("item_id"), source_type=row.get("source_type"),
-                       source_id=row.get("source_id"), seconds=_seconds(row.get("seconds")))
-                for row in self._pages(build, MAX_LOG_ROWS)]
-
-    def card_rows(self, *, user_id: UUID, language_code: str | None) -> list[CardRow]:
-        def build():
-            query = (self.client.schema(self.schema).table("review_states").select("language_code,fsrs_state,due_at")
-                     .eq("user_id", str(user_id)).eq("review_mode", "concept_to_meaning"))
-            if language_code is not None:
-                query = query.eq("language_code", language_code)
-            return query.order("id")
-        return [CardRow(language_code=row["language_code"], state=row["fsrs_state"],
-                        due_at=_time(row["due_at"]) if row.get("due_at") else None)
-                for row in self._pages(build, MAX_CARD_ROWS)]
-
-    def pronunciation_rows(self, *, user_id: UUID, language_code: str | None, since: datetime) -> list[PronunciationRow]:
-        """Average scores and weak words per practice; never audio or what was said."""
-        def build():
-            query = (self.client.schema(self.schema).table("learner_pronunciation_scores")
-                     .select("occurred_at,pronunciation,accuracy,fluency,completeness,prosody,weak_words")
-                     .eq("user_id", str(user_id)).gte("occurred_at", since.isoformat()))
-            if language_code is not None:
-                query = query.eq("language_code", language_code)
-            return query.order("occurred_at").order("id")
-        return [PronunciationRow(occurred_at=_time(row["occurred_at"]), pronunciation=_score(row.get("pronunciation")),
-                                 accuracy=_score(row.get("accuracy")), fluency=_score(row.get("fluency")),
-                                 completeness=_score(row.get("completeness")), prosody=_score(row.get("prosody")),
-                                 weak_words=tuple(str(word) for word in row.get("weak_words") or ()))
-                for row in self._pages(build, MAX_LOG_ROWS)]
+    def totals(self, *, user_id: UUID, language_code: str | None, now: datetime,
+               utc_offset_minutes: int) -> ProgressTotals:
+        data = self.client.schema(self.schema).rpc("learner_progress_totals", {
+            "p_user_id": str(user_id), "p_language_code": language_code, "p_now": now.isoformat(),
+            "p_utc_offset_minutes": utc_offset_minutes,
+        }).execute().data
+        return totals_from_json(data)
 
     def languages(self, *, user_id: UUID) -> list[str]:
         rows = (self.client.schema(self.schema).table("user_language_preferences").select("language_code")

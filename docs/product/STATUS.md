@@ -58,6 +58,7 @@ Agent và giọng nói:
 
 Tiến bộ và Home:
 - Module `progress` (`GET /learner/me/progress`: chuỗi ngày, heatmap 365 ngày, thẻ theo trạng thái FSRS, độ chính xác, điểm phát âm, ngữ pháp, vùng học, phút nói), trang Tiến bộ dạng biểu đồ, thẻ Home: **code written**, **tested locally**, đã deploy. Chưa **verified in a real environment**.
+- Tổng hợp tiến bộ chuyển vào hàm SQL `v3.learner_progress_totals` (migration `20261116110000`, nhánh `perf/progress-sql`): API gọi một lần thay vì đọc từng trang tối đa 20.000 dòng nhật ký và 20.000 thẻ. **Code written**, **tested locally**; thân hàm chạy dạng SELECT chỉ đọc trên dev cho ra cùng số với cách cũ (một tài khoản có dữ liệu). Ngày 2026-11-16, với phê duyệt của chủ dự án: migration đã áp trên Supabase development (ledger `20261116155406`; chỉ `service_role` được gọi) và backend image `d98e438120ca` (commit `50893041`, chưa gộp vào `main`) đã deploy, `rollout.py verify` đạt. Gọi service tiến bộ trong container API cho tài khoản có dữ liệu ra đúng số đã so; route trả 401 khi chưa đăng nhập (**verified in a real environment** ở mức máy chủ, chưa mở trang Tiến bộ bằng tài khoản người học).
 
 Web chung:
 - Giao diện tiếng Việt theo ngôn ngữ hỗ trợ (khoảng 800 chuỗi); bản dịch do agent viết, chỉ kiểm bằng test.
