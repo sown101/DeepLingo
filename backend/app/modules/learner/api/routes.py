@@ -274,7 +274,7 @@ def list_my_words(
     current_user: CurrentUser = Depends(require_authenticated_user),
     service: MyWordsService = Depends(get_my_words_service),
 ) -> MyWordsView:
-    """The learner's saved and known words, optionally scoped to an owned Library video."""
+    """The learner's saved words, optionally scoped to an owned Library video."""
     if recognition_only:
         return _words_call(service.list, current_user, language_code, library_item_id, recognition_only=True)
     if library_item_id is not None:
@@ -305,8 +305,7 @@ def set_my_word_status(
     current_user: CurrentUser = Depends(require_authenticated_user),
     service: MyWordsService = Depends(get_my_words_service),
 ) -> MyWordView:
-    """Pause or resume a word; legacy backlog requests mean active. A known word
-    keeps its status; the server alone decides "known"."""
+    """Pause or resume a word; legacy backlog requests mean active."""
     return _words_call(service.set_status, current_user, concept_id, update.status)
 
 

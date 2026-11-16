@@ -19,7 +19,7 @@ export type SaveWordRequest =
   | { source: "occurrence"; library_item_id: string; learning_object_id: string; acknowledge_above_level?: boolean; region_id?: string };
 
 // Learners send selectors only (a lookup span, a dictionary sense or an occurrence);
-// the server resolves the Concept. Nothing here can mark a word known.
+// the server resolves the Concept.
 export class WordsApi {
   constructor(private readonly client: ApiClient) {}
 
@@ -33,7 +33,7 @@ export class WordsApi {
   }
 
   // Pause or resume a saved word; status remains server-owned.
-  async setStatus(conceptId: string, status: Exclude<WordStatus, "known">): Promise<MyWord> {
+  async setStatus(conceptId: string, status: WordStatus): Promise<MyWord> {
     return parseMyWord(await this.client.put<unknown>(`/learner/me/words/${encodeURIComponent(conceptId)}/status`, { status }));
   }
 

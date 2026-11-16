@@ -104,7 +104,6 @@ function statusCounts(words: MyWord[]) {
     { label: "Learning", tone: "learning", n: count(w => w.saved && w.status === "active" && w.rung < 3) },
     { label: "Can use", tone: "can-use", n: count(w => w.saved && w.status === "active" && w.rung >= 3) },
     { label: "Paused", tone: "paused", n: count(w => w.saved && w.status === "suspended") },
-    { label: "Known", tone: "known", n: count(w => w.status === "known") },
   ];
 }
 

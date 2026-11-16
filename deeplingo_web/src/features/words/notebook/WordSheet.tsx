@@ -13,7 +13,7 @@ import { LatestPronunciationNote } from "../../notebookStudy/PronunciationResult
 
 type Tab = "vocabulary" | "characters" | "examples" | "compounds";
 
-const STATUS_LABEL: Record<WordStatus, string> = { active: "Learning", backlog: "Learning", suspended: "Paused", known: "Known" };
+const STATUS_LABEL: Record<WordStatus, string> = { active: "Learning", backlog: "Learning", suspended: "Paused" };
 
 // One word in full. Read-only reference data comes from the server; every section without data is left out.
 export function WordSheet({ word, inNotebook, image, playing, audioFailed, onPlay, onImage, onChanged, onPronounce, onNote, onRemove, onClose }: {
@@ -51,7 +51,7 @@ export function WordSheet({ word, inNotebook, image, playing, audioFailed, onPla
     onSuccess: (found) => { queryClient.setQueryData(imageKey, found); onImage(found); },
   });
   const status = useMutation({
-    mutationFn: (next: Exclude<WordStatus, "known">) => words.setStatus(id, next),
+    mutationFn: (next: WordStatus) => words.setStatus(id, next),
     onSuccess: onChanged,
   });
   const favorite = useMutation({
@@ -148,10 +148,10 @@ export function WordSheet({ word, inNotebook, image, playing, audioFailed, onPla
     </div>
     {status.isError ? <p className="error small" role="alert"><T>That word could not be updated. Please try again.</T></p> : null}
     <div className="nb-m-foot">
-      {word.status !== "known" ? <button type="button" className="nb-btn" disabled={status.isPending} onClick={() => status.mutate(word.status === "suspended" ? "active" : "suspended")}>
+      <button type="button" className="nb-btn" disabled={status.isPending} onClick={() => status.mutate(word.status === "suspended" ? "active" : "suspended")}>
         <Icon name={word.status === "suspended" ? "play" : "pause"} />
         {word.status === "suspended" ? <T>Resume review</T> : <T>Pause review</T>}
-      </button> : null}
+      </button>
       <button type="button" className="nb-btn red" onClick={onRemove}>{inNotebook ? <T>Remove from notebook</T> : <T>Remove word</T>}</button>
     </div>
   </NotebookDialog>;

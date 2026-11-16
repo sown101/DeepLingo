@@ -9,8 +9,8 @@ from app.modules.learning.domain.companion import MAX_ITEMS
 
 
 class SelectedTargetCatalog:
-    def __init__(self, *, targets, known, concepts, meanings, occurrences):
-        self.targets, self.known, self.concepts = targets, known, concepts
+    def __init__(self, *, targets, concepts, meanings, occurrences):
+        self.targets, self.concepts = targets, concepts
         self.meanings, self.occurrences = meanings, occurrences
 
     def select(self, user_id: UUID, concept_ids: list[UUID], *, language_code: str,
@@ -20,7 +20,7 @@ class SelectedTargetCatalog:
                                         "Choose between one and twelve different words.")
         owned = {UUID(str(row["concept_id"])) for row in self.targets.list_for_user(
             user_id, language_code=language_code) if row.get("status") in {"active", "backlog"}}
-        if not set(concept_ids) <= owned or self.known.concept_ids_for(user_id, concept_ids):
+        if not set(concept_ids) <= owned:
             raise self._unavailable()
         concepts = {concept.id: concept for concept in self.concepts.list_by_ids(concept_ids)
                     if concept.language_code == language_code}
@@ -29,11 +29,9 @@ class SelectedTargetCatalog:
         return self._items(user_id, concept_ids, concepts, support_language_code)
 
     def saved_items(self, user_id: UUID, *, language_code: str, support_language_code: str) -> list[LearnedItem]:
-        """Every word the learner saved in this language, paused ones included, read-only. Words marked as
-        already known stay out, as in ``select``."""
+        """Every word the learner saved in this language, paused ones included, read-only."""
         owned = {UUID(str(row["concept_id"])) for row in self.targets.list_for_user(
             user_id, language_code=language_code) if row.get("status") in {"active", "backlog", "suspended"}}
-        owned -= self.known.concept_ids_for(user_id, list(owned))
         if not owned:
             return []
         concepts = {concept.id: concept for concept in self.concepts.list_by_ids(list(owned))

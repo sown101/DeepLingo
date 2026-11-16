@@ -66,8 +66,6 @@ def database():
     return FakeClient({
         "profiles": [{"id": USER, "display_name": "Sơn", "timezone": "Asia/Ho_Chi_Minh", "created_at": "t"},
                      {"id": OTHER, "display_name": "Someone else"}],
-        "learner_known_concepts": [{"user_id": USER, "concept_id": CONCEPT, "language_code": "en", "created_at": "t"},
-                                   {"user_id": OTHER, "concept_id": str(uuid4()), "language_code": "en", "created_at": "t"}],
         "learner_speaking_activity": [
             {"user_id": USER, "language_code": "en", "source": "jam", "seconds": 61, "occurred_at": "t"},
             {"user_id": OTHER, "language_code": "en", "source": "conversation", "seconds": 9, "occurred_at": "t"}],
@@ -104,7 +102,7 @@ def test_export_contains_only_the_learners_rows_and_labels_referenced_concepts()
 
     assert document["format"] == EXPORT_FORMAT and document["user_id"] == USER
     assert document["learner"]["profile"]["display_name"] == "Sơn"
-    assert [row["concept_id"] for row in document["learner"]["known_concepts"]] == [CONCEPT]
+    assert "known_concepts" not in document["learner"]
     # FR-6.2: the export carries the voice consent record and the personalization signals, only the learner's own.
     assert document["learner"]["voice_consent"]["voice_consent"] is True
     assert [(row["kind"], row["code"], row["usage_count"]) for row in document["learner"]["personalization_signals"]]         == [("error_type", "verb_tense", 3)]
@@ -117,7 +115,7 @@ def test_export_contains_only_the_learners_rows_and_labels_referenced_concepts()
     assert document["review"]["review_events"][0]["rating"] == 3
     assert document["concepts"] == {CONCEPT: "fly"}
     for table, _, filters in db.queries:
-        if table in {"learner_known_concepts", "review_states", "learner_videos",
+        if table in {"review_states", "learner_videos",
                      "learner_agent_consent", "learner_personalization_signals", "learner_video_workspaces",
                      "learner_speaking_activity"}:
             assert filters == {"user_id": USER}

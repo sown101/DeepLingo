@@ -98,7 +98,7 @@ def ids(count):
     return [uuid4() for _ in range(count)]
 
 
-def make_chooser(*, due, notebooks, targets=None, known=(), video_titles=None, titles_fail=False):
+def make_chooser(*, due, notebooks, targets=None, video_titles=None, titles_fail=False):
     """``notebooks``: {name: [concept ids]}; each concept gets a saved row id of its own."""
     saved = {}
     rows = []
@@ -118,7 +118,6 @@ def make_chooser(*, due, notebooks, targets=None, known=(), video_titles=None, t
         next(name for name, gid in groups.items() if gid == group_id)]]
     target_store.list_for_user.return_value = rows
     catalog = Mock()
-    catalog.known.concept_ids_for.return_value = set(known)
     catalog.select.side_effect = lambda user_id, concept_ids, **kw: [
         LearnedItem(str(concept_id), f"w-{str(concept_id)[:4]}", "vocabulary", "nghĩa", "selected",
                     (f"w-{str(concept_id)[:4]}",)) for concept_id in concept_ids]
@@ -175,12 +174,12 @@ def test_without_notebooks_all_due_words_are_practised_together():
     assert len(choose(chooser).items) == 4
 
 
-def test_nothing_due_means_no_focus_and_paused_or_known_words_are_left_out():
+def test_nothing_due_means_no_focus_and_paused_words_are_left_out():
     due = ids(4)
     nothing, _ = make_chooser(due=[], notebooks={})
     assert choose(nothing) is None
-    chooser, _ = make_chooser(due=due, notebooks={}, targets={due[0]: "suspended"}, known=(due[1],))
-    assert [item.concept_id for item in choose(chooser).items] == [str(due[2]), str(due[3])]
+    chooser, _ = make_chooser(due=due, notebooks={}, targets={due[0]: "suspended"})
+    assert [item.concept_id for item in choose(chooser).items] == [str(due[1]), str(due[2]), str(due[3])]
 
 
 # --- Words in no notebook are grouped by the video they came from ---------------------------------

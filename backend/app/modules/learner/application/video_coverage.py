@@ -1,7 +1,7 @@
 """Which videos are within reach (L1c): personal lexical coverage of the learner's own Library videos.
 
 Everything here is an estimate from a transcript and a dictionary. The learner sends only a Library item
-id; the server resolves ownership, the profile, the learner's declared level and known words. Coverage
+id; the server resolves ownership, the profile, the learner's declared level and recognised words. Coverage
 never changes learner state.
 """
 from __future__ import annotations

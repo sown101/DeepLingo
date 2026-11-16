@@ -1,10 +1,10 @@
 import { ApiError } from "../../lib/api/errors";
 
-// My words. The server resolves every Concept and alone decides "known";
+// My words. The server resolves every Concept;
 // the client only shows these views and sends selectors.
-export type WordList = "saved" | "known";
-// L1a: where a word is in the learner's plan. `known` is decided by the server's known check only.
-export type WordStatus = "backlog" | "active" | "suspended" | "known";
+export type WordList = "saved";
+// L1a: where a word is in the learner's plan.
+export type WordStatus = "backlog" | "active" | "suspended";
 
 // Self-declared scales; English and Chinese are never converted into each other.
 export const DECLARED_LEVELS: Record<string, readonly string[]> = {
@@ -42,7 +42,6 @@ export interface TargetSummary {
   backlog: number;
   active: number;
   suspended: number;
-  known: number;
   activatedToday: number;
   dailyNewLimit: number;
   declaredLevel: string | null;
@@ -95,12 +94,12 @@ function optionalText(value: unknown): string | null {
 export function parseMyWord(raw: unknown): MyWord {
   const r = record(raw);
   const list = r.list;
-  if (list !== "saved" && list !== "known") fail();
+  if (list !== "saved") fail();
   const source = r.save_source;
   if (source !== null && source !== undefined && source !== "lookup" && source !== "manual" && source !== "occurrence" && source !== "import") fail();
   if (typeof r.saved !== "boolean") fail();
   const status = r.status === undefined ? "active" : r.status;
-  if (status !== "backlog" && status !== "active" && status !== "suspended" && status !== "known") fail();
+  if (status !== "backlog" && status !== "active" && status !== "suspended") fail();
   const rung = r.rung === undefined ? 0 : r.rung;
   if (typeof rung !== "number" || !Number.isInteger(rung) || rung < 0 || rung > 5) fail();
   const priority = r.priority === undefined ? 0 : r.priority;
@@ -149,7 +148,6 @@ export function parseTargetSummary(raw: unknown): TargetSummary | null {
     backlog: count(r.backlog),
     active: count(r.active),
     suspended: count(r.suspended),
-    known: count(r.known),
     activatedToday: count(r.activated_today),
     dailyNewLimit: count(r.daily_new_limit),
     declaredLevel: optionalText(r.declared_level),

@@ -56,7 +56,7 @@ describe("My words models", () => {
 describe("My words screen", () => {
   function words() {
     return {
-      list: vi.fn(async () => ({ words: [word(), word({ conceptId: "c2", text: "airport", list: "known", status: "known" })], summary: null })),
+      list: vi.fn(async () => ({ words: [word(), word({ conceptId: "c2", text: "airport" })], summary: null })),
       remove: vi.fn(async () => undefined),
       search: vi.fn(async () => [{
         entryId: "e1", headword: "take off", level: "A2", sourceName: "Wiktionary", sourceLicense: "CC BY-SA 4.0",
@@ -68,14 +68,13 @@ describe("My words screen", () => {
   }
   const onboarding = { loadProfile: vi.fn(async () => ({ learning_language: "en", support_language: "vi" })) };
 
-  it("lists saved and known words, finds one and removes it after saying the removal is complete", async () => {
+  it("lists saved words, finds one and removes it after saying the removal is complete", async () => {
     const api = words();
     mount(<MyWordsScreen />, { words: api, onboarding });
     expect(await screen.findByText("give up")).toBeInTheDocument();
     expect(api.list).toHaveBeenCalledWith("en");
     // M1 Q1: mastery is not shown on web.
     expect(screen.queryByText(/Mastery/)).not.toBeInTheDocument();
-    expect(screen.getByText("Known")).toBeInTheDocument();
 
     await userEvent.type(screen.getByRole("searchbox", { name: "Search words" }), "airp");
     expect(screen.queryByText("give up")).not.toBeInTheDocument();
@@ -355,10 +354,10 @@ describe("My words targets: models", () => {
     });
     const view = parseMyWordsView({
       words: [{ ...rawWord, status: "backlog", explicit: false, priority: 50, level_label: "B1", rung: 4, above_level: true }],
-      summary: { backlog: 4, active: 3, suspended: 1, known: 2, activated_today: 3, daily_new_limit: 10, declared_level: "A2" },
+      summary: { backlog: 4, active: 3, suspended: 1, activated_today: 3, daily_new_limit: 10, declared_level: "A2" },
     });
     expect(view.words[0]).toMatchObject({ status: "backlog", explicit: false, priority: 50, levelLabel: "B1", rung: 4, aboveLevel: true });
-    expect(view.summary).toEqual({ backlog: 4, active: 3, suspended: 1, known: 2, activatedToday: 3, dailyNewLimit: 10, declaredLevel: "A2" });
+    expect(view.summary).toEqual({ backlog: 4, active: 3, suspended: 1, activatedToday: 3, dailyNewLimit: 10, declaredLevel: "A2" });
     expect(parseMyWordsView({ words: [] }).summary).toBeNull();
   });
 
@@ -383,28 +382,26 @@ describe("My words targets: screen", () => {
       learning_language: "en", support_language: "vi", is_complete: true, declared_level: "A2", daily_new_limit: 10,
     })),
   };
-  const summary = { backlog: 1, active: 1, suspended: 1, known: 1, activatedToday: 1, dailyNewLimit: 10, declaredLevel: "A2" };
+  const summary = { backlog: 1, active: 1, suspended: 1, activatedToday: 1, dailyNewLimit: 10, declaredLevel: "A2" };
 
   function api() {
     // All on the top level of the shelf chart, the page these tests open.
     const waiting = word({ conceptId: "w1", text: "rely on", status: "backlog", levelLabel: "B1", rung: 4, explicit: true });
     const learning = word({ conceptId: "w2", text: "give up", status: "active", rung: 4 });
     const paused = word({ conceptId: "w3", text: "look up", status: "suspended", aboveLevel: true, levelLabel: "C1", rung: 4 });
-    const known = word({ conceptId: "w4", text: "airport", list: "known", status: "known", rung: 4 });
     return {
-      list: vi.fn(async () => ({ words: [waiting, learning, paused, known], summary })),
+      list: vi.fn(async () => ({ words: [waiting, learning, paused], summary })),
       remove: vi.fn(), search: vi.fn(), save: vi.fn(),
       setStatus: vi.fn(async () => waiting),
     };
   }
 
-  it("shows learning, paused and known words without waiting or a daily gate", async () => {
+  it("shows learning and paused words without waiting or a daily gate", async () => {
     mount(<MyWordsScreen />, { words: api(), onboarding }, "/words?level=4");
     await screen.findByText("rely on");
     expect(screen.queryByText(/new words started|Today:|priority/i)).not.toBeInTheDocument();
     expect(screen.queryByRole("tab", { name: /Waiting/ })).not.toBeInTheDocument();
     expect(screen.getByText("Paused")).toBeInTheDocument();
-    expect(screen.getByText("Known")).toBeInTheDocument();
     expect(screen.queryByRole("link", { name: "Set your level in Profile" })).not.toBeInTheDocument();
     await openSheet("give up");
     expect(await screen.findByText("Used on your own")).toBeInTheDocument();
@@ -416,7 +413,7 @@ describe("My words targets: screen", () => {
     expect(await screen.findByText("Learning")).toBeInTheDocument();
   });
 
-  it("resumes paused words, pauses learning words, and offers no status action for known words", async () => {
+  it("resumes paused words and pauses learning words", async () => {
     const words = api();
     mount(<MyWordsScreen />, { words, onboarding }, "/words?level=4");
     await openSheet("look up");
@@ -429,10 +426,6 @@ describe("My words targets: screen", () => {
     await userEvent.click(screen.getByRole("button", { name: "Close" }));
     await openSheet("rely on");
     expect(screen.queryByRole("button", { name: /Learn/ })).not.toBeInTheDocument();
-    await userEvent.click(screen.getByRole("button", { name: "Close" }));
-    await openSheet("airport");
-    expect(screen.queryByRole("button", { name: "Resume review" })).not.toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Pause review" })).not.toBeInTheDocument();
   });
 
   it("keeps level settings out of My words even when the learner has not declared one", async () => {
@@ -519,9 +512,9 @@ describe("Shared video word actions", () => {
     const word = await new WordsApi({ post } as never).save({ source: "dictionary", entry_id: "e", sense_id: "s" } as never);
     expect(word.conceptId).toBe(CONCEPT);
     expect(post.mock.calls.map(call => call[0])).toEqual(["/learner/me/words", `/learner/me/words/${CONCEPT}/examples`]);
-    const known = vi.fn(async () => ({ ...saved, list: "known", saved: false }));
-    await new WordsApi({ post: known } as never).save({ source: "dictionary", entry_id: "e", sense_id: "s" } as never);
-    expect(known).toHaveBeenCalledTimes(1);
+    const unsaved = vi.fn(async () => ({ ...saved, saved: false }));
+    await new WordsApi({ post: unsaved } as never).save({ source: "dictionary", entry_id: "e", sense_id: "s" } as never);
+    expect(unsaved).toHaveBeenCalledTimes(1);
   });
 
   it("serializes only an optional owned-video selector in the existing word-list request", async () => {

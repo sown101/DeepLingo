@@ -1,9 +1,8 @@
-"""My words: the learner's saved and known words.
+"""My words: the learner's saved words.
 
 Saving is a learner request stored in `saved_concepts`; the Concept is always resolved by
-the content module from a trusted lookup, a dictionary sense or an owned occurrence. Known
-words come only from a passed quick check (`v3.mark_concept_known`). Nothing here changes
-mastery, skills or review; the view only reads them.
+the content module from a trusted lookup, a dictionary sense or an owned occurrence. Nothing
+here changes mastery, skills or review; the view only reads them.
 """
 from __future__ import annotations
 
@@ -19,7 +18,7 @@ from app.modules.content.contracts import Concept
 from app.modules.identity.contracts import CurrentUser
 from app.modules.learner.application.ports import ConceptListReader, LanguagePreferenceStore
 from app.modules.learner.application.word_targets import TargetSummary, WordTargetsError, WordTargetsService
-from app.modules.learner.domain.concept_lists import ConceptList, KnownWord, SavedWord, SaveSource
+from app.modules.learner.domain.concept_lists import ConceptList, SavedWord, SaveSource
 from app.modules.learner.domain.levels import is_above_level
 from app.modules.learner.domain.word_targets import PRIORITY_EXPLICIT, TargetStatus
 
@@ -82,8 +81,8 @@ class MyWordView(BaseModel):
     save_source: SaveSource | None
     added_at: datetime | None
     next_review_at: datetime | None
-    # L1a: the target's lifecycle. `known` only appears on rows written before the known check was removed (PRD 8.11).
-    status: Literal["backlog", "active", "suspended", "known"] = "active"
+    # L1a: the target's lifecycle.
+    status: Literal["backlog", "active", "suspended"] = "active"
     explicit: bool = True
     priority: int = 0
     level_label: str | None = None
@@ -116,12 +115,6 @@ class SavedConceptStore(Protocol):
     def remove(self, user_id: UUID, *, concept_id: UUID) -> bool: ...
 
 
-class KnownConceptStore(Protocol):
-    def list_for_user(self, user_id: UUID) -> list[KnownWord]: ...
-    def concept_ids_for(self, user_id: UUID, concept_ids: list[UUID]) -> set[UUID]: ...
-    def remove(self, user_id: UUID, *, concept_id: UUID) -> bool: ...
-
-
 class NextReviewReader(Protocol):
     def next_due_by_concept(self, *, user_id: UUID, concept_ids: list[UUID],
                             recognition_only: bool = False) -> dict[UUID, datetime]: ...
@@ -139,7 +132,7 @@ def _region_source(request) -> dict:
 
 
 class MyWordsService:
-    def __init__(self, *, saved: SavedConceptStore, known: KnownConceptStore, resolver: WordConceptResolver,
+    def __init__(self, *, saved: SavedConceptStore, resolver: WordConceptResolver,
                  concepts: ConceptListReader, reviews: NextReviewReader,
                  preferences: LanguagePreferenceStore, targets: WordTargetsService | None = None,
                  video_words: VideoWordLinks | None = None, readings=None, learning_log=None):
@@ -148,7 +141,6 @@ class MyWordsService:
         self.video_words = video_words
         self.targets = targets
         self.saved = saved
-        self.known = known
         self.resolver = resolver
         self.concepts = concepts
         self.reviews = reviews
@@ -208,14 +200,11 @@ class MyWordsService:
                      client_event_id=f"word_saved:{concept.id}", kind="word_saved", outcome="done",
                      item_type="concept", item_id=str(concept.id), detail={"save_source": source.value},
                      **_region_source(request))
-        known = self.known.concept_ids_for(user.id, [concept.id])
-        return self._views([saved], [], {concept.id: concept}, user, known_ids=known)[0]
+        return self._views([saved], {concept.id: concept}, user)[0]
 
     def remove(self, user: CurrentUser, concept_id: UUID) -> None:
-        """Removes the word from My words; a known word is offered in practice again."""
-        removed_saved = self.saved.remove(user.id, concept_id=concept_id)
-        removed_known = self.known.remove(user.id, concept_id=concept_id)
-        if not (removed_saved or removed_known):
+        """Removes the word from My words."""
+        if not self.saved.remove(user.id, concept_id=concept_id):
             raise MyWordsError("Word not found.", status_code=404, code="word_not_found")
 
     def set_status(self, user: CurrentUser, concept_id: UUID, status: TargetStatus) -> MyWordView:
@@ -229,7 +218,7 @@ class MyWordsService:
         concept = next(iter(self.concepts.list_by_ids([concept_id])), None)
         if concept is None:
             raise MyWordsError("Word not found.", status_code=404, code="word_not_found")
-        return self._views([SavedWord(**row)], [], {concept_id: concept}, user, known_ids=set())[0]
+        return self._views([SavedWord(**row)], {concept_id: concept}, user)[0]
 
     def list(self, user: CurrentUser, language_code: str | None = None,
              library_item_id: UUID | None = None, *, recognition_only: bool = False) -> MyWordsView:
@@ -242,19 +231,16 @@ class MyWordsService:
                 raise MyWordsError("Video not found in your Library.", status_code=404, code="library_item_not_found")
         language = language_code.strip().casefold() if language_code else None
         saved = [SavedWord(**row) for row in self.saved.list_for_user(user.id)]
-        known = self.known.list_for_user(user.id)
-        ids = list(dict.fromkeys([item.concept_id for item in saved] + [item.concept_id for item in known]))
+        ids = list(dict.fromkeys(item.concept_id for item in saved))
         if linked is not None:
             ids = [concept_id for concept_id in ids if concept_id in linked]
         concepts = {item.id: item for item in (self.concepts.list_by_ids(ids) if ids else [])
                     if language is None or item.language_code == language}
-        views = self._views(saved, known, concepts, user, known_ids={item.concept_id for item in known},
-                            recognition_only=recognition_only)
+        views = self._views(saved, concepts, user, recognition_only=recognition_only)
         summary = None
         if self.targets is not None and language:
             summary = self.targets.summary(
-                user.id, language, [item.status for item in saved if item.language_code == language],
-                known_count=len([item for item in known if item.language_code == language]))
+                user.id, language, [item.status for item in saved if item.language_code == language])
         return MyWordsView(words=views, summary=summary)
 
     def _readings(self, concepts) -> dict[UUID, tuple[str | None, str | None]]:
@@ -277,14 +263,12 @@ class MyWordsService:
         concept = self.concepts.get_by_id(concept_id)
         if concept is None:
             raise MyWordsError("Word not found.", status_code=404, code="word_not_found")
-        known = self.known.concept_ids_for(user.id, [concept_id])
-        return self._views([SavedWord(**row)], [], {concept_id: concept}, user, known_ids=known)[0]
+        return self._views([SavedWord(**row)], {concept_id: concept}, user)[0]
 
-    def _views(self, saved: list[SavedWord], known: list[KnownWord], concepts: dict, user: CurrentUser, *,
-               known_ids: set[UUID], recognition_only: bool = False) -> list[MyWordView]:
+    def _views(self, saved: list[SavedWord], concepts: dict, user: CurrentUser, *,
+               recognition_only: bool = False) -> list[MyWordView]:
         saved_by_id = {item.concept_id: item for item in saved}
-        known_by_id = {item.concept_id: item for item in known}
-        order = list(dict.fromkeys([item.concept_id for item in saved] + [item.concept_id for item in known]))
+        order = list(dict.fromkeys(item.concept_id for item in saved))
         ids = [concept_id for concept_id in order if concept_id in concepts]
         due = self.reviews.next_due_by_concept(user_id=user.id, concept_ids=ids,
                                                **({"recognition_only": True} if recognition_only else {})) if ids else {}
@@ -294,7 +278,6 @@ class MyWordsService:
         for concept_id in ids:
             concept = concepts[concept_id]
             entry = saved_by_id.get(concept_id)
-            known_entry = known_by_id.get(concept_id)
             if self.targets is not None and concept.language_code not in declared:
                 declared[concept.language_code] = self.targets.settings(user.id, concept.language_code).declared_level
             gloss = (concept.metadata or {}).get("sense_gloss")
@@ -302,12 +285,11 @@ class MyWordsService:
                 concept_id=concept_id, language_code=concept.language_code, text=concept.canonical_text,
                 kind=concept.type.value if hasattr(concept.type, "value") else str(concept.type),
                 gloss=gloss if isinstance(gloss, str) else None,
-                list=ConceptList.KNOWN if concept_id in known_ids else ConceptList.SAVED,
+                list=ConceptList.SAVED,
                 saved=entry is not None and entry.explicit, save_source=entry.save_source if entry else None,
-                added_at=entry.created_at if entry else (known_entry.created_at if known_entry else None),
+                added_at=entry.created_at if entry else None,
                 next_review_at=due.get(concept_id),
-                status="known" if concept_id in known_ids else (
-                    "active" if entry is None or entry.status == "backlog" else entry.status),
+                status="active" if entry is None or entry.status == "backlog" else entry.status,
                 explicit=entry.explicit if entry else False, priority=entry.priority if entry else 0,
                 level_label=entry.level_label if entry else None, rung=entry.rung if entry else 0,
                 above_level=bool(entry and is_above_level(concept.language_code, entry.level_label,

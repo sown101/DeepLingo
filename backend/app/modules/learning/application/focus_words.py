@@ -41,8 +41,6 @@ class FocusWordChooser:
                 if row.get("status") in {"active", "backlog"}]
         concept_of = {str(row["id"]): str(row["concept_id"]) for row in rows}
         saved = set(concept_of.values())
-        saved -= {str(item) for item in self.catalog.known.concept_ids_for(
-            user_id, [UUID(value) for value in saved])} if saved else set()
         # Due order is kept: the most overdue word first.
         due = [value for value in dict.fromkeys(self.due.due_concept_ids(user_id, limit=_DUE_READ)) if value in saved]
         notebooks = {str(group["id"]): group for group in
