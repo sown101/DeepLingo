@@ -304,7 +304,7 @@ Hướng đã chốt ngày 2026-10-29: từ người học lưu nằm trong **s�
 **Quy tắc.**
 - **Đã chốt, chưa làm:** mọi từ đã lưu vào lịch ôn ngay; không có bước "chờ" và **không có giới hạn từ mới mỗi ngày**.
 - **Hiện có (sẽ bỏ):** từ mới vào `backlog`; chỉ `active` mới có thẻ ôn; hệ thống kích hoạt mỗi ngày tối đa 10 từ (đổi được trong khoảng 1–50) theo mức ưu tiên (lưu chủ động 100, từ tra 50, nhập danh sách 40, gợi ý từ nội dung 10). Người học cũng có thể tự chuyển một từ sang đang học, tạm dừng hoặc xóa.
-- "Đã biết" vẫn do luồng kiểm tra riêng của server (known check), không phải người học tự đặt.
+- Không còn khái niệm "đã biết": known check, bảng và mã đã xóa 2026-11-16 (xem 8.8).
 - Lưu lặp không tạo trùng, không xóa hay làm lùi bằng chứng đã có. Từ lưu trong ngữ cảnh một video được liên kết riêng với video đó (một từ có thể gắn nhiều video); xóa từ hoặc video thì xóa liên kết, không xóa nội dung dùng chung.
 
 **Lỗi và biên.** Nguồn lưu không hợp lệ hoặc đã đổi → báo lỗi, không gắn nhầm. Từ đã biết thì không đổi trạng thái được (409).
@@ -924,7 +924,7 @@ Không coi chính sách cũ của các phần sau là đã duyệt; làm việc 
 | Phần | Còn ở đâu | Ghi chú |
 |---|---|---|
 | Nghe chép (Dictation), câu hỏi theo đoạn (Questions), Shadowing | Ba tab công cụ trên màn xem video | Công cụ video, không phải màn agent; chưa quyết định chúng có tính vào bậc từ hay tiến bộ không. Shadowing có chấm phát âm qua Azure (FR-3.8) |
-| Known check (dấu "đã biết") | **Đã xóa 2026-11-15 (8.11)** cùng app Flutter và engine phiên học cũ; không còn cách nào ghi "đã biết" | Nguồn duy nhất của "đã biết". **Đã rà 2026-11-05: giữ**. Giai đoạn 2 (TARGET_DESIGN mục 5) bỏ màn known check và nút "Tôi biết từ này" trên web; web hiện không có cách đánh dấu đã biết. **Cần chốt:** có cần lối "đã biết" trong engine mới không |
+| Known check (dấu "đã biết") | **Đã xóa hẳn 2026-11-16 (chủ dự án chốt)**: known check xóa 2026-11-15 (8.11); bảng `learner_known_concepts` (rỗng trên dev), `known_concepts.py`, trạng thái `known` ở API và web, và điều kiện loại từ "đã biết" trong bảy hàm SQL của ôn tập và nói đã bỏ | Không còn cách ghi hay đọc "đã biết". Độ phủ video vẫn tính từ trình độ khai báo và các từ người học đã nhận ra khi luyện (rung R1 trở lên) |
 | Luyện câu ví dụ | Đã bỏ trên web 2026-11-05; API `POST /learner/me/words/{id}/practice` bỏ ở giai đoạn 2 (không client nào gọi) | Thay bằng phiên ôn chung |
 | Kế hoạch học hằng ngày (study plan) | API "Study Plan"; thư mục `plan` ở web | Là nền cho Home do agent dẫn (FR-4.2) |
 | Các màn companion, bộ nhớ companion (JAM đã bỏ 2026-11-11) | `/companion`, `/companion/realtime`, `/companion/speak`, `/speaking`, `/companion/memory` | **Sẽ gộp thành một agent** (FR-3.1); bộ nhớ thay bằng tín hiệu cá nhân hóa (FR-3.6) |
@@ -1002,7 +1002,7 @@ Chủ dự án quyết định thu gọn: chỉ còn một client là web; bỏ 
 - **Bỏ các endpoint chỉ Flutter dùng:** `activity-calendar`, `review-forecast`, `grammar-review` (2 route), `progress/pronunciation`. Trường `self_usage` luôn rỗng trong phản hồi sổ tay cũng bỏ.
 - **Bỏ tính năng "bỏ qua từ" (Bỏ mục này / Thêm lại).** Việc ghi một từ bị bỏ qua thuộc engine cũ; danh sách và nút "Thêm lại" ở Sổ tay, hai route `quick-review/skips` đã xóa. Bộ thẻ ôn không còn loại trừ từ bị bỏ qua.
 - **Database (migration `20261116090000`–`20261116094000`, đã áp trên development):** bỏ 11 hàm không ai gọi; bỏ bảng `learning_sessions`, `session_activities`, `attempts`, `learner_grammar_review_results`; bỏ cột `saved_concepts.self_usage`; bỏ schema `public` của sản phẩm trước; bỏ bảng `learner_quick_review_skips`. Các file bỏ bảng chỉ áp sau khi backend mới đã deploy.
-- **Hệ quả cần biết:** web hiện không có cách đánh dấu một từ là "đã biết" (mục 8.8 vẫn **Cần chốt**).
+- **Hệ quả cần biết:** không còn khái niệm "đã biết" (chốt 2026-11-16, xem 8.8).
 
 ### 8.12. Agent thực thụ (Đã chốt 2026-11-15)
 
