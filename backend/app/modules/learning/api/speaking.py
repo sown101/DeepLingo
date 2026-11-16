@@ -1,4 +1,4 @@
-"""Learner speaking practice: shadowing; the agent's text channel (turn-based, used by the Flutter app).
+"""Learner speaking practice: shadowing; the agent's turn-based text channel.
 
 Learners submit only selectors and raw audio. The backend chooses references,
 calls speech providers and returns non-evidential practice feedback.

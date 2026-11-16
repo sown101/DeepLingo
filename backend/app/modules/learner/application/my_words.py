@@ -82,7 +82,7 @@ class MyWordView(BaseModel):
     save_source: SaveSource | None
     added_at: datetime | None
     next_review_at: datetime | None
-    # L1a: the target's lifecycle. `known` is reported for words proved in a known check.
+    # L1a: the target's lifecycle. `known` only appears on rows written before the known check was removed (PRD 8.11).
     status: Literal["backlog", "active", "suspended", "known"] = "active"
     explicit: bool = True
     priority: int = 0

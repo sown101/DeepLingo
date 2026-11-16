@@ -144,7 +144,7 @@ class ReviewService:
         return self._commit(request, card, graded)
 
     def rate_memory(self, user_id: UUID, concept_id: UUID, rating: str, client_event_id: str):
-        """The Flutter notebook flashcard ("not yet / unsure / remembered") as a flashcard answer outside any pass;
+        """The notebook flashcard ("not yet / unsure / remembered") as a flashcard answer outside any pass;
         returns the next review time."""
         context = self.store.answer_context(user_id, concept_id, None) or {}
         if not context.get("eligible") or not context.get("language_code"):

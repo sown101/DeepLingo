@@ -39,7 +39,6 @@ async function fixture(page: Page, signedIn: boolean) {
         { code: "vi", name_en: "Vietnamese", name_native: "Tiếng Việt", script: "Latn", is_active: true, display_order: 3 },
       ]);
       if (url.pathname === `${API}/words`) return json({ words, summary: null });
-      if (url.pathname === `${API}/quick-review/skips`) return json({ concept_ids: [], words: [] });
       if (url.pathname === `${API}/review/decks`) return json({ decks: [{ language_code: "en", due_count: 2, new_count: 1, total_count: 3 }] });
       if (url.pathname === `${API}/review/en/due`) {
         const mode = url.searchParams.get("mode");

@@ -126,14 +126,15 @@ def _remove_learner_rows(user_id: str) -> None:
         return table(name).select("*").eq("user_id", user_id).execute().data or []
 
     review_ids = [row["id"] for row in owned("review_states")]
-    session_ids = [row["id"] for row in owned("learning_sessions")]
+    group_ids = [row["id"] for row in owned("word_groups")]
     for review_id in review_ids:
         table("review_events").delete().eq("review_state_id", review_id).execute()
-    table("attempts").delete().eq("user_id", user_id).execute()
-    for session_id in session_ids:
-        table("session_activities").delete().eq("session_id", session_id).execute()
-    table("learning_sessions").delete().eq("user_id", user_id).execute()
+    for group_id in group_ids:
+        table("word_group_items").delete().eq("group_id", group_id).execute()
     for name in (
+        "word_groups",
+        "learner_activity_log",
+        "learner_agent_memory",
         "review_states",
         "saved_concepts",
         "learner_videos",

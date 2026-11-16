@@ -4,25 +4,16 @@ import { expect, test, type Page, type Route } from "@playwright/test";
 const ITEM = "11111111-1111-1111-1111-111111111111";
 const VIDEO = "22222222-2222-2222-2222-222222222222";
 const CONCEPT = "66666666-6666-6666-6666-666666666666";
-const SESSION = "33333333-3333-3333-3333-333333333333";
 const LO = "55555555-5555-5555-5555-555555555555";
-const ACTIVITY = "44444444-4444-4444-4444-444444444444";
 const API = "/api/v1/v3";
-type NextMode = "materialization_failed" | "active" | "completed" | "failure";
 
 function json(route: Route, value: unknown, status = 200) {
   return route.fulfill({status,contentType:"application/json",body:JSON.stringify(value)});
 }
 async function fixture(page: Page, incompleteB = false) {
   const calls: Array<{owner:string;path:string;method:string;body:unknown}> = [];
-  let nextMode: NextMode = "active";
-  let delay: Promise<void> | null = null;
-  let release!: () => void;
   let authOwner = "A";
-  let loseReceipt = false;
-  const fakeAttempts = new Map<string, string>(); // Synthetic persistence, NOT real DB proof.
   const user = (owner:string) => ({id:owner === "A" ? "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa" : "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb",aud:"authenticated",role:"authenticated",email:owner+"@ci.invalid",app_metadata:{},user_metadata:{},created_at:"2026-01-01T00:00:00Z"});
-  const activity = (owner:string) => ({status:"ready",reason:null,metadata:{},activity:{session_activity_id:ACTIVITY,activity_type:"cloze",learning_object_id:null,language_code:"en",execution:{cloze_text:owner+" private ______ phrase."}}});
   await page.route("**/*", async (route) => {
     const req = route.request();
     const url = new URL(req.url());
@@ -46,34 +37,12 @@ async function fixture(page: Page, incompleteB = false) {
       if (path === "/languages") return json(route,[{code:"en",name_en:"English",name_native:"English",script:"Latin",is_active:true,display_order:1},{code:"vi",name_en:"Vietnamese",name_native:"Vietnamese",script:"Latin",is_active:true,display_order:2}]);
       if (path === "/learner/me/library/videos") return json(route,[item]);
       if (path === "/learner/me/library/videos/"+ITEM) return json(route,item);
-      // The "I know this" check carries the session-authority proofs since the one-word practice was removed (2026-11-05).
-      if (path === "/learner/me/library/videos/"+ITEM+"/known-checks") return json(route,{session_id:SESSION,session_type:"practice",status:"planned",created:false,activity_count:2,next_session_activity_id:ACTIVITY});
-      if (path === "/learner/me/video-learning-sessions/"+SESSION+"/next") {
-        if (delay) await delay;
-        if (nextMode === "failure") return json(route,{detail:{message:"synthetic transient failure"}},503);
-        return json(route,{session_id:SESSION,status:nextMode,activity_count:2,completed_count:nextMode==="completed"?2:0,current_activity:nextMode==="active"?activity(owner):null});
-      }
-      if (path === "/learner/me/session-activities/"+ACTIVITY+"/execute") return json(route,activity(owner));
-      if (path === "/learner/me/session-activities/"+ACTIVITY+"/answer") {
-        expect(body).toEqual({raw_response:{text:"learner answer"},submission_id:expect.stringMatching(/^[0-9a-f-]{36}$/)});
-        const command = body as {submission_id:string;raw_response:unknown};
-        const key = owner+":"+command.submission_id, payload = JSON.stringify(command.raw_response);
-        if (fakeAttempts.has(key) && fakeAttempts.get(key)!==payload) return json(route,{detail:"submission_conflict"},409);
-        fakeAttempts.set(key,payload);
-        if (loseReceipt) { loseReceipt=false; return route.abort("failed"); }
-        return json(route,{outcome:"incorrect",correct:false,score:0,feedback_text:"Not quite."});
-      }
       return json(route,{detail:{message:"unmocked route"}},404);
     }
     if (url.origin === "http://localhost:5173") return route.continue();
     return route.abort();
   });
-  return {
-    loseNextReceipt:() => {loseReceipt=true;}, fakeAttemptCount:()=>fakeAttempts.size,
-    calls, setNext:(value: NextMode) => { nextMode=value; },
-    holdNext:() => { delay=new Promise<void>((yes) => {release=yes;}); },
-    releaseNext:() => { release(); delay=null; },
-  };
+  return { calls };
 }
 async function login(page: Page, owner: string) {
   await page.getByLabel("Email").fill(owner+"@ci.invalid");
@@ -134,6 +103,3 @@ test("W01 B onboarding is rechecked rather than inheriting A's complete profile"
   await expect(page).toHaveURL(/\/onboarding$/);
   await expect(page.getByRole("heading",{name:"Home",exact:true})).toHaveCount(0);
 });
-
-// The known-check session screen left the web in restructure phase 2; its server-authority proofs (materialization
-// failures, a lost receipt replayed after reload) stay with the backend tests of the stored-session endpoints Flutter uses.

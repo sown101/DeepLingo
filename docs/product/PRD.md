@@ -995,13 +995,13 @@ Chủ dự án chốt hướng ngày 2026-11-14. Khi một quy tắc cũ trong m
 
 ### 8.11. Thu gọn dự án (Đã chốt 2026-11-15)
 
-Chủ dự án quyết định thu gọn: chỉ còn một client là web; bỏ những phần không còn ai dùng. **Code written, tested locally**; chưa deploy; các migration dưới đây là bản nháp, chưa áp (trừ khi STATUS ghi khác).
+Chủ dự án quyết định thu gọn: chỉ còn một client là web; bỏ những phần không còn ai dùng. **Code written, tested locally**; đã gộp vào `main` và deploy development 2026-11-16; các migration dưới đây đã áp trên Supabase development (**verified in a real environment**: kiểm catalog sau khi áp, xem STATUS).
 
 - **Bỏ app Flutter (FR-7.2).** `deeplingo_app/` và pipeline `flutter-quality` đã xóa; bản cuối ở tag `archive/flutter-app-20261115`.
 - **Bỏ engine phiên học cũ và module `assessment`.** Quick review theo bộ câu lưu trên server, known check ("đã biết"), `session-activities`, `video-learning-sessions` không còn trong backend. Ôn tập chỉ còn engine `practice` (8.10 giai đoạn 2).
 - **Bỏ các endpoint chỉ Flutter dùng:** `activity-calendar`, `review-forecast`, `grammar-review` (2 route), `progress/pronunciation`. Trường `self_usage` luôn rỗng trong phản hồi sổ tay cũng bỏ.
 - **Bỏ tính năng "bỏ qua từ" (Bỏ mục này / Thêm lại).** Việc ghi một từ bị bỏ qua thuộc engine cũ; danh sách và nút "Thêm lại" ở Sổ tay, hai route `quick-review/skips` đã xóa. Bộ thẻ ôn không còn loại trừ từ bị bỏ qua.
-- **Database (migration nháp `20261116090000`–`20261116094000`):** bỏ 11 hàm không ai gọi; bỏ bảng `learning_sessions`, `session_activities`, `attempts`, `learner_grammar_review_results`; bỏ cột `saved_concepts.self_usage`; bỏ schema `public` của sản phẩm trước; bỏ bảng `learner_quick_review_skips`. Các file bỏ bảng chỉ áp sau khi backend mới đã deploy.
+- **Database (migration `20261116090000`–`20261116094000`, đã áp trên development):** bỏ 11 hàm không ai gọi; bỏ bảng `learning_sessions`, `session_activities`, `attempts`, `learner_grammar_review_results`; bỏ cột `saved_concepts.self_usage`; bỏ schema `public` của sản phẩm trước; bỏ bảng `learner_quick_review_skips`. Các file bỏ bảng chỉ áp sau khi backend mới đã deploy.
 - **Hệ quả cần biết:** web hiện không có cách đánh dấu một từ là "đã biết" (mục 8.8 vẫn **Cần chốt**).
 
 ### 8.12. Agent thực thụ (Đã chốt 2026-11-15)

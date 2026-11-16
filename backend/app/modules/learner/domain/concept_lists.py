@@ -1,7 +1,7 @@
 """The learner's "My words".
 
 A saved word is a learner request: it raises practice priority and nothing else. A known
-word is written only by the database after a fully correct known check, never from client
+word (a row written before the known check was removed, PRD 8.11) is never written from client
 input; it is left out of new practice.
 """
 from __future__ import annotations
