@@ -145,83 +145,133 @@ def _streaks(days: set[date], today: date) -> tuple[int, int]:
     return current, longest
 
 
-def _mean(values: list[float | None]) -> float | None:
-    present = [value for value in values if value is not None]
-    return round(sum(present) / len(present), 1) if present else None
 
 
-def build_progress(rows: list[LogRow], cards: list[CardRow], languages: list[str], *, language: str | None,
-                   now: datetime, utc_offset_minutes: int,
-                   pronunciation: list[PronunciationRow] | tuple[PronunciationRow, ...] = ()) -> ProgressView:
-    offset, now = timedelta(minutes=utc_offset_minutes), as_utc(now)
-    today = (now + offset).date()
-    first = today - timedelta(days=WINDOW_DAYS - 1)
+METRICS = ("pronunciation", "accuracy", "fluency", "completeness", "prosody")
+
+
+@dataclass(frozen=True)
+class ScoreDay:
+    """The scored practices of one local day: how many, and per metric the sum and count of recorded values."""
+    sessions: int
+    sums: dict[str, tuple[float, int]]
+
+
+@dataclass(frozen=True)
+class ProgressTotals:
+    """Everything progress shows, already summed for one learner, one language filter, one window and one offset.
+
+    Production sums it in SQL (`v3.learner_progress_totals`); `totals_from_rows` is the same arithmetic over rows and
+    is the reference the SQL must match."""
+    days: dict[date, int]  # local day -> log rows, inside the window
+    graded: dict[str, tuple[int, int]]  # kind -> (attempts, correct)
+    grammar_learned: int
+    grammar_correct: int
+    regions: int
+    speaking_sessions: int
+    speaking_seconds: int
+    week_seconds: dict[date, int]  # Monday -> speaking seconds
+    cards: dict[str, dict[str, int]]  # language -> state or "due" -> count
+    scores: dict[date, ScoreDay]
+    weak: dict[str, int]  # weak word -> times
+    data_languages: tuple[str, ...]  # languages that have log rows (since the window start) or cards
+
+
+def _window(now: datetime, utc_offset_minutes: int) -> tuple[timedelta, date, date]:
+    offset = timedelta(minutes=utc_offset_minutes)
+    today = (as_utc(now) + offset).date()
+    return offset, today - timedelta(days=WINDOW_DAYS - 1), today
+
+
+def totals_from_rows(rows: list[LogRow], cards: list[CardRow], pronunciation: list[PronunciationRow] | tuple = (),
+                     *, now: datetime, utc_offset_minutes: int) -> ProgressTotals:
+    """The reference arithmetic: the rows of one learner already narrowed to the language filter and to the time since
+    one day before the window (every local offset)."""
+    offset, first, today = _window(now, utc_offset_minutes)
+    now = as_utc(now)
 
     def local_day(value: datetime) -> date:
         return (as_utc(value) + offset).date()
 
+    data_languages = tuple(sorted({row.language_code for row in rows} | {card.language_code for card in cards}))
     rows = [row for row in rows if first <= local_day(row.occurred_at) <= today]
-    per_day = Counter(local_day(row.occurred_at) for row in rows)
-    current, longest = _streaks(set(per_day), today)
-
-    graded: dict[str, list[LogRow]] = defaultdict(list)
+    graded: dict[str, list[int]] = defaultdict(lambda: [0, 0])
     for row in rows:
         if row.outcome in GRADED_OUTCOMES:
-            graded[row.kind].append(row)
-    accuracy = []
-    for kind, items in sorted(graded.items()):
-        correct = sum(item.outcome == "correct" for item in items)
-        accuracy.append(KindAccuracy(kind=kind, attempts=len(items), correct=correct,
-                                     accuracy=round(100 * correct / len(items), 1)))
+            graded[row.kind][0] += 1
+            graded[row.kind][1] += row.outcome == "correct"
 
-    def points(kind: str, outcome: str | None = None) -> set[tuple[str, str]]:
-        return {(row.language_code, row.item_id) for row in rows
-                if row.kind == kind and row.item_type == "grammar_point" and row.item_id
-                and outcome in (None, row.outcome)}
+    def points(kind: str, outcome: str | None = None) -> int:
+        return len({(row.language_code, row.item_id) for row in rows
+                    if row.kind == kind and row.item_type == "grammar_point" and row.item_id
+                    and outcome in (None, row.outcome)})
 
     sessions = [row for row in rows if row.kind == "speaking_session"]
     week_seconds: Counter = Counter()
     for row in sessions:
         day = local_day(row.occurred_at)
         week_seconds[day - timedelta(days=day.weekday())] += row.seconds or 0
-
-    by_day: dict[date, list[PronunciationRow]] = defaultdict(list)
-    weak: Counter = Counter()
-    for item in pronunciation:
-        if first <= local_day(item.occurred_at) <= today:
-            by_day[local_day(item.occurred_at)].append(item)
-            weak.update(item.weak_words)
     decks: dict[str, Counter] = defaultdict(Counter)
     for card in cards:
         deck = decks[card.language_code]
-        deck["total"] += 1
-        deck[card.state if card.state in CARD_STATES else "new"] += 1
+        deck[card.state] += 1
         if card.due_at is not None and as_utc(card.due_at) <= now:
             deck["due"] += 1
+    scores: dict[date, list[PronunciationRow]] = defaultdict(list)
+    weak: Counter = Counter()
+    for item in pronunciation:
+        if first <= local_day(item.occurred_at) <= today:
+            scores[local_day(item.occurred_at)].append(item)
+            weak.update(item.weak_words)
+    return ProgressTotals(
+        days=dict(Counter(local_day(row.occurred_at) for row in rows)),
+        graded={kind: (n, c) for kind, (n, c) in graded.items()},
+        grammar_learned=points("grammar_lesson"), grammar_correct=points("grammar_exercise", "correct"),
+        regions=len({(row.language_code, row.source_id) for row in rows
+                     if row.source_type == "video_region" and row.source_id and row.kind in REGION_KINDS}),
+        speaking_sessions=len(sessions), speaking_seconds=sum(row.seconds or 0 for row in sessions),
+        week_seconds=dict(week_seconds),
+        cards={code: dict(deck) for code, deck in decks.items()},
+        scores={day: ScoreDay(sessions=len(items), sums={
+            metric: (sum(v for v in (getattr(i, metric) for i in items) if v is not None),
+                     sum(1 for i in items if getattr(i, metric) is not None)) for metric in METRICS})
+            for day, items in scores.items()},
+        weak=dict(weak), data_languages=data_languages,
+    )
+
+
+def _mean(total: tuple[float, int]) -> float | None:
+    value, count = total
+    return round(value / count, 1) if count else None
+
+
+def build_progress(totals: ProgressTotals, languages: list[str], *, language: str | None, now: datetime,
+                   utc_offset_minutes: int) -> ProgressView:
+    _, _, today = _window(now, utc_offset_minutes)
+    current, longest = _streaks(set(totals.days), today)
+    decks = []
+    for code, counts in sorted(totals.cards.items()):
+        states = {state: counts.get(state, 0) for state in CARD_STATES}
+        states["new"] += sum(n for state, n in counts.items() if state not in CARD_STATES and state != "due")
+        decks.append(DeckProgress(language_code=code, total=sum(states.values()), due=counts.get("due", 0), **states))
     return ProgressView(
         language=language,
         languages=languages,
         utc_offset_minutes=utc_offset_minutes,
         window_days=WINDOW_DAYS,
-        streak=StreakView(current=current, longest=longest, active_days=len(per_day)),
-        heatmap=[HeatDay(date=day, count=count) for day, count in sorted(per_day.items())],
-        cards=[DeckProgress(language_code=code, total=deck["total"], due=deck["due"], new=deck["new"],
-                            learning=deck["learning"], review=deck["review"], relearning=deck["relearning"])
-               for code, deck in sorted(decks.items())],
-        accuracy=accuracy,
-        pronunciation=[PronunciationDay(date=day, pronunciation=_mean([i.pronunciation for i in items]),
-                                        accuracy=_mean([i.accuracy for i in items]),
-                                        fluency=_mean([i.fluency for i in items]),
-                                        completeness=_mean([i.completeness for i in items]),
-                                        prosody=_mean([i.prosody for i in items]), sessions=len(items))
-                       for day, items in sorted(by_day.items())],
-        weak_words=[word for word, _ in sorted(weak.items(), key=lambda pair: (-pair[1], pair[0]))[:MAX_WEAK_WORDS]],
-        grammar=GrammarProgress(learned=len(points("grammar_lesson")),
-                                done_correctly=len(points("grammar_exercise", "correct"))),
-        regions_completed=len({(row.language_code, row.source_id) for row in rows
-                               if row.source_type == "video_region" and row.source_id and row.kind in REGION_KINDS}),
-        speaking=SpeakingProgress(sessions=len(sessions),
-                                  minutes=round(sum(row.seconds or 0 for row in sessions) / 60, 1),
+        streak=StreakView(current=current, longest=longest, active_days=len(totals.days)),
+        heatmap=[HeatDay(date=day, count=count) for day, count in sorted(totals.days.items())],
+        cards=decks,
+        accuracy=[KindAccuracy(kind=kind, attempts=n, correct=c, accuracy=round(100 * c / n, 1))
+                  for kind, (n, c) in sorted(totals.graded.items()) if n],
+        pronunciation=[PronunciationDay(date=day, sessions=item.sessions,
+                                        **{metric: _mean(item.sums.get(metric, (0, 0))) for metric in METRICS})
+                       for day, item in sorted(totals.scores.items())],
+        weak_words=[word for word, _ in sorted(totals.weak.items(), key=lambda pair: (-pair[1], pair[0]))[:MAX_WEAK_WORDS]],
+        grammar=GrammarProgress(learned=totals.grammar_learned, done_correctly=totals.grammar_correct),
+        regions_completed=totals.regions,
+        speaking=SpeakingProgress(sessions=totals.speaking_sessions,
+                                  minutes=round(totals.speaking_seconds / 60, 1),
                                   weeks=[SpeakingWeek(week_start=week, minutes=round(seconds / 60, 1))
-                                         for week, seconds in sorted(week_seconds.items())[-WEEKS_SHOWN:]]),
+                                         for week, seconds in sorted(totals.week_seconds.items())[-WEEKS_SHOWN:]]),
     )
