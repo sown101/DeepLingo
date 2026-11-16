@@ -34,7 +34,7 @@ export function HomeScreen() {
       {planQuery.isError ? (
         <div className="home-error" role="alert">
           <p><T>Your suggestions could not be loaded.</T></p>
-          <button type="button" className="dl-btn dl-btn--sm" onClick={() => void planQuery.refetch()}><T>Retry suggestions</T></button>
+          <button type="button" className="dl-btn dl-btn--secondary dl-btn--sm" onClick={() => void planQuery.refetch()}><T>Retry suggestions</T></button>
         </div>
       ) : null}
       {planQuery.data ? <Today items={planQuery.data.items} progress={progressQuery.data} progressFailed={progressQuery.isError} retryProgress={() => void progressQuery.refetch()} /> : null}

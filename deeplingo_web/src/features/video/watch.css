@@ -1,3 +1,214 @@
+/* Moved from the old styles.css; kept first so the rules below still win where both apply. */
+
+.watch-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1.4fr) minmax(280px, 1fr);
+  /* Stretch: the transcript column fills the row height set by the player
+     column, aligning bottom edges on desktop. */
+  align-items: stretch;
+}
+
+.watch-left {
+  min-width: 0;
+}
+
+.watch-right {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+  min-height: 0;
+}
+
+.player-frame {
+  position: relative;
+  padding-top: 56.25%;
+}
+
+.player-frame iframe {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  border: 0;
+}
+
+.transcript-scroll {
+  flex: 1 1 auto;
+  min-height: 0;
+  max-height: 65vh;
+  overflow-y: auto;
+  border: 1px solid var(--separator);
+  border-radius: var(--radius-lg);
+  background: var(--card);
+}
+
+.transcript-row {
+  padding: 12px 16px;
+  cursor: pointer;
+  transition: background var(--dur) ease;
+}
+
+.transcript-row:hover {
+  background: var(--fill);
+}
+
+.transcript-row:last-child {
+  border-bottom: 0;
+}
+
+.segment-text {
+  margin: 0;
+}
+
+@media (max-width: 900px) {
+  .watch-layout,
+  .shadowing-layout {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* Watch: roomier transcript; the Concept sheet slides in as a side panel. */
+.watch-left .transcript-scroll,
+.watch-right .transcript-scroll {
+  border-radius: 24px;
+  padding: 8px;
+  border: 1px solid var(--separator);
+}
+
+.transcript-row {
+  border-radius: 16px;
+  border-bottom: 0;
+  margin-bottom: 2px;
+}
+
+.segment-text {
+  font-size: 1.15rem;
+  line-height: 1.6;
+}
+
+.mode-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-height: 0;
+}
+
+/* M1 workspace: study part on the transcript, resume note and the non-tool tabs. */
+.watch-left .transcript-scroll {
+  max-height: 42vh;
+}
+
+.region-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 10px 14px;
+  border-radius: var(--radius-sm);
+  background: var(--fill);
+}
+
+.region-error {
+  margin: 0;
+  color: var(--danger);
+}
+
+.resume-note {
+  padding: 6px 12px;
+  border-radius: var(--radius-sm);
+  background: var(--blue-tint);
+}
+
+.transcript-row.in-region {
+  box-shadow: inset 4px 0 0 var(--blue);
+}
+
+.choice-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  border: 0;
+  margin: 0;
+  padding: 0;
+}
+
+.choice-row legend {
+  width: 100%;
+  margin-bottom: 6px;
+  font-weight: 600;
+  font-size: 0.9rem;
+}
+
+.chip-answer,
+.chip-pool {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  min-height: 48px;
+  padding: 10px;
+  border-radius: var(--radius-sm);
+}
+
+.chip-answer {
+  align-items: center;
+}
+
+.dictation-hint {
+  font-family: ui-monospace, "SFMono-Regular", Consolas, monospace;
+  letter-spacing: 0.05em;
+  padding: 10px 12px;
+  border-radius: var(--radius-sm);
+  background: var(--blue-tint);
+  overflow-wrap: anywhere;
+}
+
+.dictation-diff {
+  font-size: 1.1rem;
+  line-height: 1.8;
+}
+
+.dictation-hint .hint-word {
+  display: inline-block;
+  margin-right: 1.4em;
+  white-space: nowrap;
+}
+
+.dictation-hint .hint-char {
+  display: inline-block;
+  margin-right: 0.15em;
+}
+
+/* M1 S6 region questions (practice only). */
+.question-card {
+  border: none;
+  padding: 0;
+  margin: 0;
+  width: 100%;
+}
+
+.question-card legend {
+  font-weight: 600;
+  margin-bottom: 8px;
+}
+
+.question-options {
+  display: grid;
+  gap: 8px;
+}
+
+.question-result {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+}
+
+.question-result .result-right {
+  font-weight: 600;
+}
+
 .watch-screen > .page-head { display:flex; justify-content:flex-start; gap:var(--space-1); margin:0; }
 .watch-screen > .page-head h1 { margin:0; font:600 20px/25px var(--font-sans); }
 .watch-screen .watch-layout { display:grid; grid-template-columns:minmax(0,3fr) minmax(0,2fr); gap:var(--space-3); align-items:stretch; }
