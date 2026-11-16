@@ -1,3 +1,12 @@
+/* Moved from the old styles.css; kept first so the rules below still win where both apply. */
+
+/* Home (mockup layout): greeting, review hero, continue watching, practice row. */
+.home-date {
+  margin: 0;
+  font-size: 0.95rem;
+  color: var(--label-3);
+}
+
 /* Home.dc.html and Nav.dc.html geometry, scoped to this route. */
 .home-design { --surface:var(--card); --surface-subtle:var(--fill); --text:var(--label); --muted:var(--label-3); --primary:var(--blue-strong); --primary-text:var(--on-blue); --border:var(--separator); background:var(--bg); color:var(--label); font-family:var(--font-sans); }
 .home-design .content { max-width:1760px; margin:0 auto; padding:108px clamp(var(--space-3), 6vw, 128px) 136px; }

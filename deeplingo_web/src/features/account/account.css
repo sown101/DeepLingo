@@ -1,3 +1,9 @@
+/* Moved from the old styles.css; kept first so the rules below still win where both apply. */
+
+.account-screen {
+  margin: 0 auto;
+}
+
 /* Profile: identity and numbers on the left, settings in grouped boxes on the right. */
 .account-screen { display:flex; flex-direction:column; gap:var(--space-2); }
 .account-screen h1 { margin:0 0 var(--space-1); font:700 34px/41px var(--font-display); }

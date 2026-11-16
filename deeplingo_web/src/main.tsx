@@ -9,7 +9,6 @@ import "@fontsource/wix-madefor-text/400.css";
 import "@fontsource/wix-madefor-text/500.css";
 import "@fontsource/wix-madefor-text/600.css";
 import "@fontsource/wix-madefor-text/700.css";
-import "./styles.css";
 import "./design/tokens.css";
 import "./design/components.css";
 import "./design/app.css";
