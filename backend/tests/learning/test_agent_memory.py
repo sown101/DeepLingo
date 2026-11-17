@@ -2,6 +2,7 @@
 routes, export and the migration. A fake client and fake memory: no database, no model."""
 import asyncio
 import re
+from datetime import date
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock
@@ -28,14 +29,19 @@ from app.modules.learning.application.agent.prompts import (
 from app.modules.learning.application.agent.session import AgentSession
 from app.modules.learning.application.agent.text import TextChannel
 from app.modules.learning.application.agent.tools import TOOL_SPECS, ToolRegistry
-from app.modules.learning.domain.companion import level_policy
+from app.modules.learning.application.speaking_ports import SpeakingPracticeError
+from app.modules.learning.domain.companion import CompanionEntry, level_policy
 from app.modules.learning.infrastructure.agent_memory import MAX_ROWS, AgentMemoryRepository
 from app.modules.learning.infrastructure.data_export import LearningDataSection
 from app.modules.learning.infrastructure.speech.gemini_live import TOOLS as LIVE_TOOLS
+from app.platform.llm.port import ChatReply, ToolCall
+from tests.learning.test_companion import OWNER, Turn, make_service
+from tests.learning.test_companion import USER as LEARNER
 
 USER, OTHER = uuid4(), uuid4()
 URL = "/api/v1/v3/learner/me/agent/memory"
 MIGRATION = Path(__file__).parents[2] / "supabase" / "migrations" / "20261116095000_agent_memory.sql"
+ADD_MIGRATION = Path(__file__).parents[2] / "supabase" / "migrations" / "20261117090000_agent_memory_add.sql"
 
 
 # --- A fake Supabase client for the one table ---------------------------------------------------
@@ -98,8 +104,9 @@ class Query:
 
 
 class FakeClient:
-    def __init__(self, rows=(), broken=False):
+    def __init__(self, rows=(), broken=False, added=None):
         self.rows, self.broken, self.log, self.clock = list(rows), broken, [], 0
+        self.added, self.calls = added, []  # what the add function returns; the function calls made
 
     def schema(self, name):
         assert name == "v3"
@@ -107,6 +114,17 @@ class FakeClient:
 
     def table(self, name):
         return Query(self, name)
+
+    def rpc(self, name, params):
+        self.calls.append((name, params))
+        client = self
+
+        class Call:
+            def execute(self):
+                if client.broken:
+                    raise RuntimeError("function v3.add_agent_memory does not exist")
+                return SimpleNamespace(data=client.added)
+        return Call()
 
 
 def row(user=USER, kind="goal", text="Wants a hotel job.", language_code=None, at="2026-11-16T09:0000"):
@@ -126,23 +144,22 @@ def test_the_repository_lists_only_this_learners_rows_newest_first_and_capped():
     assert all(filters == {"user_id": str(USER)} for _, filters in client.log)
 
 
-def test_adding_a_row_at_the_cap_removes_the_oldest_first():
-    client = FakeClient([row(text=f"fact {index}", at=f"2026-11-16T09:{index:04d}") for index in range(MAX_ROWS)]
-                        + [row(OTHER, text="theirs")])
+def test_adding_a_row_is_one_call_to_the_database_function_with_the_cap():
+    client = FakeClient(added=str(uuid4()))
     memory = AgentMemoryRepository(client)
-    assert memory.add(USER, kind="interest", text="Likes football.", language_code=None) is True
-    mine = [item for item in client.rows if item["user_id"] == str(USER)]
-    assert len(mine) == MAX_ROWS
-    assert "fact 0" not in [item["text"] for item in mine] and "Likes football." in [item["text"] for item in mine]
-    assert any(item["text"] == "theirs" for item in client.rows)  # another learner's rows are never touched
-    assert all(filters.get("user_id") == str(USER) for mode, filters in client.log if mode != "insert")  # an insert carries it
+    assert memory.add(USER, kind="error", text="Mixes up he and she.", language_code="en") is True
+    assert client.calls == [("add_agent_memory", {"p_user_id": str(USER), "p_kind": "error",
+                                                  "p_text": "Mixes up he and she.", "p_language_code": "en",
+                                                  "p_max_rows": MAX_ROWS})]
+    assert client.log == []  # no separate read, delete or insert: the function does all three in one transaction
 
 
-def test_adding_below_the_cap_removes_nothing_and_keeps_the_language():
-    client = FakeClient([row()])
-    assert AgentMemoryRepository(client).add(USER, kind="error", text="Mixes up he and she.", language_code="en")
-    assert [mode for mode, _ in client.log].count("delete") == 0
-    assert client.rows[-1]["language_code"] == "en" and client.rows[-1]["user_id"] == str(USER)
+def test_a_row_the_database_did_not_store_reports_failure_and_is_never_logged(caplog):
+    stored_nothing = AgentMemoryRepository(FakeClient(added=None))
+    assert stored_nothing.add(USER, kind="goal", text="Secret goal", language_code=None) is False
+    broken = AgentMemoryRepository(FakeClient(broken=True))
+    assert broken.add(USER, kind="goal", text="Secret goal", language_code=None) is False
+    assert "Secret goal" not in caplog.text
 
 
 def test_delete_one_removes_only_the_learners_own_row_and_delete_all_only_theirs():
@@ -277,6 +294,97 @@ def test_the_prompts_carry_the_memory_rules_for_both_channels():
                                      topic="t", mode="topic", items=[], excerpt=None, region=False)
     voice = build_voice_instruction(mode="topic", learning_language="en", topic="t", items=[], excerpt=None)
     assert MEMORY_RULES in text and MEMORY_RULES in voice
+
+
+def test_with_deferred_writes_remember_and_forget_wait_for_the_commit():
+    memory = Memory()
+    memory.add(USER, kind="goal", text="Mine.", language_code=None)
+    shown = memory.rows[0]["id"]
+    tools, session = ToolRegistry(memory=memory), session_for()
+    session.defer_memory = True
+    session.context = LearnerContext("en", "vi", memory=({"id": shown, "kind": "goal", "text": "Mine."},))
+    assert call(tools, session, "remember", {"kind": "interest", "text": "Likes football."}).response == {
+        "remembered": True}
+    assert call(tools, session, "forget", {"id": shown}).response == {"forgotten": True}
+    assert call(tools, session, "forget", {"id": str(uuid4())}).response == {"forgotten": False}  # never shown to it
+    assert [item["text"] for item in memory.rows] == ["Mine."] and session.memories == 1  # nothing written yet
+    asyncio.run(tools.commit_memory(session))
+    assert [item["text"] for item in memory.rows] == ["Likes football."] and session.memory_ops == []
+
+
+def test_deferred_remembering_keeps_the_limit_of_three_a_conversation():
+    memory = Memory()
+    tools, session = ToolRegistry(memory=memory), session_for()
+    session.defer_memory = True
+    answers = [call(tools, session, "remember", {"kind": "interest", "text": f"Likes thing {n}."}).response
+               for n in range(5)]
+    assert [answer["remembered"] for answer in answers] == [True, True, True, False, False]
+    asyncio.run(tools.commit_memory(session))
+    assert len(memory.rows) == 3
+
+
+def remember_call(text="Wants a hotel job."):
+    return ChatReply(None, (ToolCall("m1", "remember", {"kind": "goal", "text": text}),))
+
+
+def forget_call(memory_id):
+    return ChatReply(None, (ToolCall("f1", "forget", {"id": memory_id}),))
+
+
+def text_service(outputs, memory):
+    service = make_service(outputs=outputs)
+    service.memory = memory
+    service.context_builder = ContextBuilder(None, memory=memory)
+    return service
+
+
+DAY = date(2026, 11, 16)
+
+
+def test_a_text_turn_that_fails_after_remember_stores_nothing_and_its_retry_stores_one():
+    memory = Memory()
+    service = text_service([Turn("Hello!"), remember_call(), RuntimeError("provider down"),
+                            remember_call(), Turn("Nice!")], memory)
+    token = service.start(LEARNER, CompanionEntry.HOME, None).session_ticket
+    with pytest.raises(SpeakingPracticeError):
+        service.turn(LEARNER, token, text="I want a hotel job", day=DAY)
+    assert memory.rows == []  # the learner saw an error: nothing about them was kept
+    service.turn(LEARNER, token, text="I want a hotel job", day=DAY)  # the same ticket, tried again
+    assert [item["text"] for item in memory.rows] == ["Wants a hotel job."]  # kept once
+
+
+def test_a_text_turn_whose_consent_is_withdrawn_in_flight_keeps_nothing():
+    memory = Memory()
+    service = text_service([Turn("Hello!"), remember_call(), Turn("Nice!")], memory)
+    allowed = {"on": True}
+    service.consent = SimpleNamespace(has_consent=lambda _: allowed["on"])
+    token = service.start(LEARNER, CompanionEntry.HOME, None).session_ticket
+    generate = service.model.generate_with_tools
+
+    def revoke_once_the_agent_asked_to_remember(messages, tools, **kwargs):
+        reply = generate(messages, tools, **kwargs)
+        if reply.tool_calls:
+            allowed["on"] = False
+        return reply
+    service.model.generate_with_tools = revoke_once_the_agent_asked_to_remember
+    with pytest.raises(SpeakingPracticeError):
+        service.turn(LEARNER, token, text="I want a hotel job", day=DAY)
+    assert memory.rows == []
+
+
+def test_a_text_turn_that_fails_after_forget_keeps_the_row_and_only_shown_rows_can_be_forgotten():
+    memory = Memory()
+    memory.add(OWNER, kind="goal", text="Old goal.", language_code=None)
+    memory.add(OTHER, kind="goal", text="Theirs.", language_code=None)
+    mine, theirs = memory.rows[0]["id"], memory.rows[1]["id"]
+    service = text_service([Turn("Hello!"), forget_call(mine), RuntimeError("provider down"),
+                            forget_call(mine), forget_call(theirs), Turn("Done.")], memory)
+    token = service.start(LEARNER, CompanionEntry.HOME, None).session_ticket
+    with pytest.raises(SpeakingPracticeError):
+        service.turn(LEARNER, token, text="Forget my old goal", day=DAY)
+    assert [item["text"] for item in memory.rows] == ["Old goal.", "Theirs."]
+    service.turn(LEARNER, token, text="Forget my old goal", day=DAY)
+    assert [item["text"] for item in memory.rows] == ["Theirs."]  # only the learner's own row was removed
 
 
 # --- Context -------------------------------------------------------------------------------------
@@ -443,3 +551,17 @@ def test_the_count_of_things_remembered_is_kept_with_the_text_conversation_betwe
     assert load_state(dump_state(session), learner, session.id).memories == 0
     session.memories = 2
     assert load_state(dump_state(session), learner, session.id).memories == 2
+
+
+def test_the_add_function_stores_and_trims_in_one_transaction_for_the_service_role_only():
+    lines = ADD_MIGRATION.read_text(encoding="utf-8").casefold().splitlines()
+    sql = "\n".join(line for line in lines if not line.lstrip().startswith("--"))
+    assert "create or replace function v3.add_agent_memory(" in sql and "security invoker" in sql
+    assert "set search_path = ''" in sql
+    assert "pg_advisory_xact_lock" in sql  # one writer per learner, so two conversations cannot both pass the cap
+    assert sql.index("insert into v3.learner_agent_memory") < sql.index("delete from v3.learner_agent_memory")
+    assert "p_max_rows" in sql and "clock_timestamp()" in sql
+    signature = "v3.add_agent_memory(uuid, text, text, text, integer)"
+    assert f"revoke all on function {signature} from public, anon, authenticated;" in sql
+    assert f"grant execute on function {signature} to service_role;" in sql
+    assert "cascade" not in sql and "drop " not in sql

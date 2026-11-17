@@ -281,6 +281,9 @@ class TextChannel(ConversationSetup):
             self._claim(reference)
             # A revocation while transcription/model work was in flight suppresses the result too.
             self._require_consent(user.id)
+            # What the agent remembered or forgot is written only now: a turn that failed above is tried again with
+            # the same ticket and must not have changed the learner's memory.
+            _run(self.tools.commit_memory(session))
             if said and len(session.analysis_turns) < MAX_KEPT_LEARNER_TURNS:
                 session.analysis_turns.append(LearnerTurn(text=clip_message(said), occurred_at=datetime.now(UTC),
                                                           examples_seen=examples_seen, truncated=len(said) > 300))

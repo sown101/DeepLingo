@@ -50,6 +50,7 @@ class TextSession(AgentSession):
     weak_words: list[str] = field(default_factory=list)
     speech_ms: int = 0
     token_id: str = ""  # the one token that may continue this conversation
+    defer_memory: bool = True  # a turn that fails is retried with the same ticket: memory is written once it is spent
 
 
 def bounded(messages: list[dict], limit: int = MAX_STATE_MESSAGE_CHARS) -> list[dict]:
