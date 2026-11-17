@@ -16,6 +16,7 @@ import logging
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
+from functools import partial
 from uuid import UUID
 
 from app.modules.activity.contracts import ACTIVITY_KINDS, log_activity
@@ -623,6 +624,10 @@ class ToolRegistry:
         # What lasts for every language (a goal, an interest) is kept without one; a mistake or a promise belongs to
         # the language of this conversation.
         language = session.ticket.language_code if kind in ("error", "follow_up") else None
+        if session.defer_memory:  # written by `commit_memory` once the turn is spent
+            session.memory_ops.append(("add", kind, text, language))
+            session.memories += 1
+            return ToolResult({"remembered": True})
         stored = await self._read("remember", lambda: self.memory.add(
             session.user.id, kind=kind, text=text, language_code=language))
         if stored is not True:
@@ -639,5 +644,23 @@ class ToolRegistry:
             memory_id = None
         if self.memory is None or memory_id is None:
             return ToolResult({"forgotten": False})
+        if session.defer_memory:  # only a row the agent was shown can be forgotten; removed once the turn is spent
+            shown = {str(row["id"]) for row in (session.context.memory if session.context else ())}
+            if str(memory_id) not in shown:
+                return ToolResult({"forgotten": False})
+            session.memory_ops.append(("forget", memory_id))
+            return ToolResult({"forgotten": True})
         removed = await self._read("forget", lambda: self.memory.delete_one(session.user.id, memory_id))
         return ToolResult({"forgotten": removed is True})
+
+    async def commit_memory(self, session: AgentSession) -> None:
+        """Writes what the agent remembered or forgot in a turn that has been spent; a failed write is dropped (memory
+        never fails a conversation) and nothing stays queued."""
+        operations, session.memory_ops = session.memory_ops, []
+        for operation in operations:
+            if operation[0] == "add":
+                _, kind, text, language = operation
+                await self._read("remember", partial(self.memory.add, session.user.id, kind=kind, text=text,
+                                                     language_code=language))
+            else:
+                await self._read("forget", partial(self.memory.delete_one, session.user.id, operation[1]))

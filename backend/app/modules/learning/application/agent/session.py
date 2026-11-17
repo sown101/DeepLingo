@@ -78,6 +78,10 @@ class AgentSession:
     choices: list[dict] = field(default_factory=list)  # the opening choices still on offer (mode "open")
     study_requests: int = 0
     memories: int = 0  # things the agent remembered in this conversation (at most three)
+    # A channel that can fail a turn after the agent used a tool (text) keeps what the agent remembers or forgets here
+    # and writes it once the turn is spent; the voice channel writes at once.
+    defer_memory: bool = False
+    memory_ops: list[tuple] = field(default_factory=list)
     today_edits: int = 0  # changes the agent made to today's tasks in this conversation (at most three)
     redo_points: set[str] = field(default_factory=set)
     looked_up: dict[str, list] = field(default_factory=dict)  # word -> dictionary entries shown this session

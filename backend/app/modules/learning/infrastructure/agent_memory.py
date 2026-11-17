@@ -29,16 +29,13 @@ class AgentMemoryRepository(V3Repository):
         return [dict(row) for row in rows]
 
     def add(self, user_id: UUID, *, kind: str, text: str, language_code: str | None) -> bool:
-        """Stores one row; at MAX_ROWS the oldest ones are removed first. False when it could not be stored."""
+        """Stores one row; past MAX_ROWS the oldest ones are removed. One database function does the insert and the
+        trim in one transaction, one writer per learner at a time. False when it could not be stored."""
         try:
-            kept = (self.table().select("id").eq("user_id", str(user_id)).order("created_at", desc=True)
-                    .limit(1000).execute().data or [])
-            surplus = [row["id"] for row in kept[MAX_ROWS - 1:]]
-            if surplus:
-                self.table().delete().eq("user_id", str(user_id)).in_("id", surplus).execute()
-            stored = self.table().insert({"user_id": str(user_id), "kind": kind, "text": text,
-                                          "language_code": language_code}).execute()
-            return bool(stored.data)
+            stored = self.client.schema(self.schema).rpc("add_agent_memory", {
+                "p_user_id": str(user_id), "p_kind": kind, "p_text": text, "p_language_code": language_code,
+                "p_max_rows": MAX_ROWS}).execute().data
+            return bool(stored)
         except Exception as exc:
             logger.warning("agent memory unavailable op=add error=%s", type(exc).__name__)
             return False
