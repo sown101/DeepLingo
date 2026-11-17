@@ -86,7 +86,7 @@ export function SignalsRow() {
           </button>
         </li>)}
       </ul>
-      <div><button type="button" className="pf-link-btn danger" disabled={busy} onClick={() => removeAll.mutate()}><T>Delete everything the agent knows</T></button></div>
+      <div><button type="button" className="pf-link-btn danger" disabled={busy} onClick={() => removeAll.mutate()}><T>Delete all signals</T></button></div>
     </> : null}
   </ProfileRow>;
 }

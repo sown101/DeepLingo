@@ -181,7 +181,8 @@ describe("Profile agent consent and personalization signals", () => {
     await userEvent.click(screen.getByRole("button", { name: "Delete signal: Travel" }));
     await waitFor(() => expect(screen.queryByText("Travel")).not.toBeInTheDocument());
     expect(api.companion.deleteAgentSignal).toHaveBeenCalledWith(TRAVEL.id);
-    await userEvent.click(screen.getByRole("button", { name: "Delete everything the agent knows" }));
+    expect(screen.queryByRole("button", { name: "Delete everything the agent knows" })).not.toBeInTheDocument(); // it removes the labels only
+    await userEvent.click(screen.getByRole("button", { name: "Delete all signals" }));
     expect(await screen.findByText("The agent has not noted anything about you yet.")).toBeInTheDocument();
     expect(api.companion.deleteAllAgentSignals).toHaveBeenCalledTimes(1);
   });

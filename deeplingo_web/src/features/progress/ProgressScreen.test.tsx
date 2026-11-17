@@ -24,8 +24,7 @@ const BASE: Progress = {
 const CHINESE: Progress = { ...BASE, language: "zh", cards: [BASE.cards[1]], accuracy: [{ kind: "cloze", attempts: 2, correct: 0, accuracy: 0 }],
   streak: { current: 1, longest: 1, active_days: 1 }, calendar: { days: [], active_days: 1, current_streak_days: 1 } };
 
-function mount() {
-  const loadProgress = vi.fn(async (language?: string) => language === "zh" ? CHINESE : BASE);
+function mount(loadProgress = vi.fn(async (language?: string) => language === "zh" ? CHINESE : BASE)) {
   render(<MemoryRouter><QueryClientProvider client={new QueryClient()}>
     <ContainerProvider container={{ progress: { loadProgress } } as unknown as AppContainer}><ProgressScreen /></ContainerProvider>
   </QueryClientProvider></MemoryRouter>);
@@ -73,6 +72,26 @@ it("narrows the heatmap and the facts to the chosen period", async () => {
   fireEvent.click(screen.getByRole("button", { name: "1 month" }));
   expect(screen.getByText("0 of 30 days")).toBeInTheDocument();
   expect(document.querySelectorAll(".act-heatmap__grid .act-cell")).toHaveLength(5 * 7);
+});
+
+it("offers a retry when the progress cannot be loaded and shows the numbers once it loads", async () => {
+  const loadProgress = vi.fn(async (_language?: string) => BASE);
+  loadProgress.mockRejectedValueOnce(new Error("private provider detail"));
+  mount(loadProgress);
+  expect(await screen.findByText("Your progress could not be loaded.")).toBeInTheDocument();
+  expect(screen.queryByText("private provider detail")).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "Retry progress" }));
+  const streak = (await screen.findByText("Current streak")).parentElement!;
+  expect(await within(streak).findByText("3")).toBeInTheDocument();
+  expect(screen.queryByText("Your progress could not be loaded.")).not.toBeInTheDocument();
+  expect(loadProgress).toHaveBeenCalledTimes(2);
+});
+
+it("says that the speaking time covers the last 12 months whatever period is chosen", async () => {
+  mount();
+  expect(await screen.findByText("2 speaking sessions in the last 12 months")).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "1 month" }));
+  expect(screen.getByText("2 speaking sessions in the last 12 months")).toBeInTheDocument();
 });
 
 it("keeps every pronunciation score readable without the chart and shows a day on hover", async () => {
