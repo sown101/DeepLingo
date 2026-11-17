@@ -402,7 +402,7 @@ export const VI: Record<string, string> = {
   "Create your account": "Tạo tài khoản",
   "Create your learner account.": "Tạo tài khoản người học của bạn.",
   "Delete": "Xóa",
-  "Delete everything the agent knows": "Xóa mọi điều trợ lý biết về bạn",
+  "Delete all signals": "Xóa tất cả tín hiệu",
   "Delete my account": "Xóa tài khoản của tôi",
   "Delete my account and data": "Xóa tài khoản và dữ liệu của tôi",
   "Delete notebook": "Xóa sổ tay",

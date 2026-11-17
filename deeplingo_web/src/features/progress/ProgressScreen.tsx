@@ -51,13 +51,16 @@ export function ProgressScreen() {
       {languages.map(code => <button key={code} type="button" aria-pressed={language === code} onClick={() => setLanguage(code)}>{languageName(code, locale)}</button>)}
     </div> : null}
 
-    {query.isError ? <p role="alert"><T>Your progress could not be loaded.</T></p> : null}
+    {query.isError ? <div role="alert" className="progress-alert">
+      <p><T>Your progress could not be loaded.</T></p>
+      <button type="button" className="dl-btn dl-btn--secondary dl-btn--sm" onClick={() => void query.refetch()}><T>Retry progress</T></button>
+    </div> : null}
 
     <div className="progress-stats dl-stagger">
       <Stat label={t("Current streak")} value={data?.streak.current} unit={t("days")} note={t("Practise today to keep it going")} highlight />
       <Stat label={t("Longest streak")} value={facts?.longest} unit={t("days")} note={t("in this period")} />
       <Stat label={t("Days practised")} value={facts?.share} unit="%" note={facts ? t("{n} of {total} days", { n: facts.activeDays, total: facts.days }) : ""} />
-      <Stat label={t("Speaking time")} value={data?.speaking.minutes} unit={t("minutes")} note={data ? t("{n} speaking sessions", { n: data.speaking.sessions }) : ""} />
+      <Stat label={t("Speaking time")} value={data?.speaking.minutes} unit={t("minutes")} note={data ? t("{n} speaking sessions in the last 12 months", { n: data.speaking.sessions }) : ""} />
     </div>
 
     <section className="dl-card progress-card" aria-label={t("Activity")}>

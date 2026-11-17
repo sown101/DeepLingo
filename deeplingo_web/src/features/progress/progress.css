@@ -1,4 +1,6 @@
 .progress-top { display:flex; align-items:flex-end; justify-content:space-between; gap:var(--space-2); flex-wrap:wrap; }
+.progress-alert { display:flex; align-items:center; gap:var(--space-2); flex-wrap:wrap; }
+.progress-alert p { margin:0; }
 .progress-periods { display:flex; padding:3px; border-radius:14px; background:var(--fill); }
 .progress-periods button { min-height:34px; padding:0 14px; border:0; border-radius:11px; background:transparent; color:var(--label-2); font:500 14px/1 var(--font-sans); cursor:pointer; }
 .progress-periods button[aria-pressed="true"] { background:var(--card); color:var(--label); font-weight:600; box-shadow:0 1px 3px rgba(0,0,0,.08); }
