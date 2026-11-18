@@ -28,3 +28,11 @@ def test_nothing_in_the_backend_still_names_the_dropped_tables() -> None:
     for path in (ROOT / "app").rglob("*.py"):
         text = path.read_text(encoding="utf-8")
         assert not any(table in text for table in GONE), path
+
+
+def test_the_conversation_cutoff_is_read_before_any_row_is_copied() -> None:
+    # Copying the practice rows first moved "the oldest row of the log" back and dropped older conversations.
+    sql = _sql()
+    conversations = sql.index("insert into v3.learner_activity_log (user_id, language_code, client_event_id, kind, outcome")
+    practice = sql.index("insert into v3.learner_activity_log (user_id, language_code, client_event_id, kind, item_type")
+    assert conversations < practice < sql.index("drop table")
