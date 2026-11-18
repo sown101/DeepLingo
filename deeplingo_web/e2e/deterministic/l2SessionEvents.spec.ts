@@ -31,6 +31,7 @@ for (const scenario of [{ language: "en", word: "airport", width: 1280, entry: "
           learning_language: scenario.language, support_language: "vi", is_complete: true,
         };
         else if (url.pathname.endsWith("/learner/me/agent/consent")) body = { status: "granted", decided_at: "2026-10-29T10:00:00Z" };
+        else if (url.pathname.endsWith("/learner/me/agent/study-requests")) body = { items: [] };
         else if (url.pathname.endsWith("/learner/me/agent/transcripts/consent")) body = { status: "revoked", decided_at: "2026-11-07T10:00:00Z", active: false };
         else if (url.pathname.endsWith("/learner/me/lists")) body = [];
         else if (url.pathname.endsWith("/learner/me/words")) body = { words: [{ concept_id: CONCEPT, language_code: scenario.language, text: scenario.word, kind: "word", list: "saved", saved: true, status: "active", rung: 0 }], summary: null };
