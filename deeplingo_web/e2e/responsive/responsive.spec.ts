@@ -75,7 +75,7 @@ async function prepare(page: Page, signedIn: boolean): Promise<void> {
   }
 }
 
-type Findings = { overflowPx: number; sticksOut: string[]; underFixedBar: string[] };
+type Findings = { overflowPx: number; sticksOut: string[]; underFixedBar: string[]; stuckUnderFixedBar?: string[] };
 
 async function measure(page: Page): Promise<Findings> {
   return page.evaluate(() => {
@@ -132,9 +132,20 @@ for (const screen of SCREENS) {
       const base = `${screen.name}__${width}x${height}`;
       await page.screenshot({ path: `${dir}/${base}.png` });
       const findings = await measure(page);
+      // A control under a bar at the top is fine when scrolling reveals it, and one under the top bar at the end
+      // is revealed by scrolling back: only a control covered at both ends of the page can never be tapped.
+      await page.evaluate(() => {
+        window.scrollTo(0, document.documentElement.scrollHeight);
+        document.querySelectorAll("*").forEach((el) => {
+          if (el.scrollHeight > el.clientHeight + 4 && /(auto|scroll)/.test(getComputedStyle(el).overflowY)) el.scrollTop = el.scrollHeight;
+        });
+      });
+      await page.waitForTimeout(150);
+      findings.stuckUnderFixedBar = (await measure(page)).underFixedBar.filter((control) => findings.underFixedBar.includes(control));
       writeFileSync(`${dir}/${base}.json`, JSON.stringify({ screen: screen.name, path: screen.path, width, height, browser: browserName, ...findings }));
 
       expect(findings.overflowPx, `${screen.name} scrolls horizontally by ${findings.overflowPx}px (${findings.sticksOut.join(", ")})`).toBeLessThanOrEqual(1);
+      expect(findings.stuckUnderFixedBar, `${screen.name}: controls stay under a fixed bar at the end of the page`).toEqual([]);
     });
   }
 }
