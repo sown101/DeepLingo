@@ -13,6 +13,7 @@ import httpx
 
 from app.modules.learning.application.agent.ports import SpeechSynthesisUnavailable, SynthesizedSpeech
 from app.modules.learning.domain.speaking import primary_language
+from app.platform.ai_budget import daily_budget, tts_cost
 
 logger = logging.getLogger(__name__)
 
@@ -45,6 +46,8 @@ class AzureSpeechSynthesizer:
         cleaned = " ".join(text.split())
         if voice is None or not cleaned or len(cleaned) > MAX_TEXT_CHARS:
             raise SpeechSynthesisUnavailable("unsupported text or language")
+        if not daily_budget().allows():
+            raise SpeechSynthesisUnavailable("daily AI budget used up")
         locale, name = voice
         ssml = (
             f"<speak version='1.0' xml:lang={quoteattr(locale)}>"
@@ -69,4 +72,5 @@ class AzureSpeechSynthesizer:
             logger.warning("speech synthesis failed provider=azure status=%s", response.status_code)
             raise SpeechSynthesisUnavailable(f"status {response.status_code}")
         logger.info("speech_synthesis_usage provider=azure characters=%s", len(cleaned))
+        daily_budget().charge(tts_cost(len(cleaned)))
         return SynthesizedSpeech(audio=response.content, mime_type="audio/mpeg", characters=len(cleaned))
