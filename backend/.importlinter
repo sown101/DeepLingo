@@ -252,11 +252,13 @@ source_modules =
     app.modules.identity.domain
     app.modules.identity.contracts
 forbidden_modules =
+    app.modules.activity
     app.modules.content
     app.modules.learner
     app.modules.learning
     app.modules.review
     app.modules.practice
+    app.modules.progress
 
 [importlinter:contract:dag-activity]
 name = DAG: activity values depend on no business module
@@ -270,6 +272,7 @@ forbidden_modules =
     app.modules.learning
     app.modules.review
     app.modules.practice
+    app.modules.progress
 
 [importlinter:contract:dag-content]
 name = DAG: content values never depend on learner/learning/review
@@ -282,6 +285,7 @@ forbidden_modules =
     app.modules.learning
     app.modules.review
     app.modules.practice
+    app.modules.progress
 
 [importlinter:contract:dag-learner]
 name = DAG: learner values never depend on learning/review
@@ -293,6 +297,7 @@ forbidden_modules =
     app.modules.learning
     app.modules.review
     app.modules.practice
+    app.modules.progress
 
 [importlinter:contract:dag-learning]
 name = DAG: learning values never depend on review
@@ -303,6 +308,7 @@ source_modules =
 forbidden_modules =
     app.modules.review
     app.modules.practice
+    app.modules.progress
 
 [importlinter:contract:dag-review]
 name = DAG: review values never depend on practice
@@ -312,3 +318,13 @@ source_modules =
     app.modules.review.contracts
 forbidden_modules =
     app.modules.practice
+    app.modules.progress
+
+[importlinter:contract:dag-practice]
+name = DAG: practice values never depend on progress
+type = forbidden
+source_modules =
+    app.modules.practice.domain
+    app.modules.practice.contracts
+forbidden_modules =
+    app.modules.progress
