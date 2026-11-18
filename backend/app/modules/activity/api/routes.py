@@ -53,11 +53,6 @@ class StudyRequestView(BaseModel):
     closed_at: datetime | None
 
 
-class StudyRequestsView(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-    requests: list[StudyRequestView]
-
-
 def _request_view(request) -> StudyRequestView:
     return StudyRequestView(**request.model_dump(exclude={"user_id"}))
 
@@ -77,18 +72,6 @@ def list_my_activity(
         raise HTTPException(422, {"code": "activity_kind_invalid", "message": "Unknown activity kind."})
     rows = service.recent(user.id, language_code=language, since=since, kinds=wanted, limit=limit)
     return ActivityPageView(items=[ActivityItemView(**row.model_dump()) for row in rows])
-
-
-@router.get("/learner/me/study-requests", response_model=StudyRequestsView)
-def list_my_study_requests(
-    language: str = Query(min_length=2, max_length=16, pattern=LANGUAGE),
-    status: Literal["open", "done", "dismissed"] | None = None,
-    user: CurrentUser = Depends(require_authenticated_user),
-    service: ActivityService = Depends(get_activity_service),
-) -> StudyRequestsView:
-    """What the agent asked the learner to study in one language, newest first."""
-    return StudyRequestsView(requests=[_request_view(row) for row in
-                                       service.study_requests(user.id, language_code=language, status=status)])
 
 
 @router.post("/learner/me/study-requests/{request_id}/dismiss", response_model=StudyRequestView)

@@ -398,15 +398,15 @@ describe("RealtimeScreen", () => {
     expect(screen.queryByRole("button", { name: "Chat about a topic I choose" })).not.toBeInTheDocument();
   });
 
-  it("says when a corrected grammar point was added to the notebook", async () => {
+  it("says when a corrected grammar point was put on the practise-again list", async () => {
     const socket = await startLive();
     act(() => {
       socket.receive({ type: "correction", quote: "I go", suggestion: "I went", note: "Dùng quá khứ." });
       socket.receive({ type: "study_request", kind: "grammar_redo", item: "en.a1.past_simple", title: "Past simple" });
     });
-    expect(screen.getByText("Added to your notebook")).toBeInTheDocument();
+    expect(screen.getByText("Tata will remind you to practise this")).toBeInTheDocument();
     expect(screen.getByText("Past simple")).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Open notebook" })).toHaveAttribute("href", "/words/lists?tab=grammar");
+    expect(screen.getByRole("link", { name: "Do the grammar exercise" })).toHaveAttribute("href", "/words/lists?tab=grammar");
   });
 
   it("saves a looked-up word only when the learner taps Save", async () => {

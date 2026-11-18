@@ -3,6 +3,7 @@ import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { RouteContentLoading } from "../../app/RouteSuspense";
 import { T, useT } from "../../i18n/i18n";
 import { entryFrom } from "./agentConversationParams";
+import { AgentStudyRequests } from "./AgentStudyRequests";
 import "./agent.css";
 
 const RealtimeScreen = lazy(() => import("./RealtimeScreen").then(module => ({ default: module.RealtimeScreen })));
@@ -26,6 +27,7 @@ export function AgentScreen() {
         <Link className="dl-icon-btn" to={back} aria-label={t("Back home")} title={t("Back home")}>
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6.4 5 5 6.4l5.6 5.6L5 17.6 6.4 19l5.6-5.6 5.6 5.6 1.4-1.4-5.6-5.6L19 6.4 17.6 5 12 10.6z" /></svg>
         </Link>
+        <AgentStudyRequests />
       </div>
     </header>
     <Suspense fallback={<RouteContentLoading />}>

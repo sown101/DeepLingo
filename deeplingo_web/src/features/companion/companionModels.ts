@@ -488,3 +488,27 @@ export function parseAgentMemory(raw: unknown): AgentMemoryItem[] {
   }
   return notes;
 }
+
+/** Practice Tata asked for again, as the agent screen lists it (`title` is null when the item no longer exists). */
+export type AgentStudyRequest = { id: string; kind: "grammar_redo" | "word_review"; title: string | null; reason: string | null };
+
+/** Kinds the screen cannot show are dropped, as is a malformed row; a response that is not `{ items: [...] }` is an error. */
+export function parseAgentStudyRequests(raw: unknown): AgentStudyRequest[] {
+  const r = obj(raw, "study requests");
+  if (!Array.isArray(r.items)) fail("Invalid study requests");
+  const found: AgentStudyRequest[] = [];
+  for (const entry of r.items) {
+    try {
+      const item = obj(entry, "study request");
+      found.push({
+        id: text(item.id, "study request id"),
+        kind: oneOf(item.kind, ["grammar_redo", "word_review"] as const, "study request kind"),
+        title: nullableText(item.title, "study request title"),
+        reason: nullableText(item.reason, "study request reason"),
+      });
+    } catch {
+      // Dropped: one row the screen cannot show must not hide the rest.
+    }
+  }
+  return found;
+}

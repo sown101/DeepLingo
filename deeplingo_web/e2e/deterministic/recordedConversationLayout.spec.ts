@@ -49,6 +49,7 @@ for (const [width, height] of [[390, 844], [1280, 900], [1920, 1080]]) {
       const json = (body: unknown) => route.fulfill({ contentType: "application/json", body: JSON.stringify(body) });
       if (url.pathname.endsWith("/learner/me/language-profile")) return json({ learning_language: "en", support_language: "vi", is_complete: true });
       if (url.pathname.endsWith("/learner/me/agent/consent")) return json({ status: "granted", decided_at: "2026-11-06T00:00:00Z" });
+      if (url.pathname.endsWith("/learner/me/agent/study-requests")) return json({ items: [] });
       if (url.pathname.endsWith("/learner/me/agent/transcripts/consent")) return json({ status: "revoked", decided_at: "2026-11-07T00:00:00Z", active: false });
       if (url.pathname.endsWith("/learner/me/words")) return json({ words: [], summary: null });
       if (url.pathname.endsWith("/learner/me/lists")) return json([]);

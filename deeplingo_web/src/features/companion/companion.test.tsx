@@ -227,9 +227,9 @@ describe("the text conversation", () => {
     expect(await screen.findByText("Bạn có thể kể về một công việc khó.")).toBeInTheDocument();
     expect(screen.getByText("difficult")).toBeInTheDocument();
     expect(screen.queryByText("Yes, I had a ___ job.")).toBeNull();
-    expect(screen.getByText("Added to your notebook")).toBeInTheDocument();
+    expect(screen.getByText("Tata will remind you to practise this")).toBeInTheDocument();
     expect(screen.getByText("Past simple")).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Open notebook" })).toHaveAttribute("href", "/words/lists?tab=grammar");
+    expect(screen.getByRole("link", { name: "Do the grammar exercise" })).toHaveAttribute("href", "/words/lists?tab=grammar");
   });
 
   it("parses the hint step and the notebook notice strictly", () => {
