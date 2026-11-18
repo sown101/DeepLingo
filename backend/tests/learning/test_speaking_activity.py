@@ -1,14 +1,13 @@
 """FR-4.2: every speaking session counts towards the streak: a conversation and Shadowing.
 
-Only that a session happened is recorded (when, language, which kind, how long): no content."""
+Since 2026-11-18 (owner: one learning log) the fact lives in the learning log row of the practice: when,
+language, which kind, how long; never what the learner said."""
 import asyncio
-from datetime import UTC, datetime
 from unittest.mock import Mock
 
 import pytest
 
 from app.modules.identity.contracts import CurrentUser
-from app.modules.learning.infrastructure.speaking_activity import SpeakingActivityRepository
 from tests.learning.test_companion import OWNER
 from tests.learning.test_realtime_companion import (
     FakeChannel, FakeVoice, TranscriptPiece, TurnComplete, auth, service as relay_service, start,
@@ -17,47 +16,38 @@ from tests.learning.test_speaking_services_and_api import (  # noqa: F401  (fixt
     OWNER as SPEAKER, shadowing, speech,
 )
 
-NOW = datetime(2026, 10, 29, 10, 0, tzinfo=UTC)
 
-
-# --- The record ---------------------------------------------------------------------------------
-
-def test_the_repository_stores_only_when_where_and_how_long():
-    client = Mock()
-    SpeakingActivityRepository(client).record(OWNER, language_code="en", source="shadowing", seconds=7, occurred_at=NOW)
-    row = client.schema.return_value.table.return_value.insert.call_args.args[0]
-    assert row == {"user_id": str(OWNER), "language_code": "en", "source": "shadowing", "seconds": 7,
-                   "occurred_at": NOW.isoformat()}
+def entries(log, kind):
+    return [call.args[0] for call in log.record.call_args_list if call.args[0].kind == kind]
 
 
 # --- Shadowing --------------------------------------------------------------------------
 
-def test_a_scored_shadowing_attempt_counts_and_a_failed_one_does_not(shadowing):
-    shadowing.service.activity = Mock()
+def test_a_scored_shadowing_attempt_logs_its_seconds_and_a_failed_one_logs_nothing(shadowing):
+    shadowing.service.learning_log = Mock()
     shadowing.service.assess(CurrentUser(id=SPEAKER), shadowing.item, shadowing.segment_id, speech())
-    call = shadowing.service.activity.record.call_args
-    assert call.args == (SPEAKER,) and call.kwargs["source"] == "shadowing" and call.kwargs["language_code"] == "en"
-    assert call.kwargs["seconds"] == 2
-    shadowing.service.activity.reset_mock()
+    [row] = entries(shadowing.service.learning_log, "shadowing")
+    assert row.user_id == SPEAKER and row.language_code == "en" and row.detail["seconds"] == 2
+    shadowing.service.learning_log.reset_mock()
     shadowing.assessor.outcome = RuntimeError("down")
     with pytest.raises(Exception):
         shadowing.service.assess(CurrentUser(id=SPEAKER), shadowing.item, shadowing.segment_id, speech())
-    shadowing.service.activity.record.assert_not_called()
+    shadowing.service.learning_log.record.assert_not_called()
 
 
-def test_a_failing_activity_record_never_breaks_shadowing(shadowing):
-    shadowing.service.activity = Mock()
-    shadowing.service.activity.record.side_effect = RuntimeError("database down")
+def test_a_failing_learning_log_never_breaks_shadowing(shadowing):
+    shadowing.service.learning_log = Mock()
+    shadowing.service.learning_log.record.side_effect = RuntimeError("database down")
     view = shadowing.service.assess(CurrentUser(id=SPEAKER), shadowing.item, shadowing.segment_id, speech())
     assert view.band
 
 
 # --- The conversation ----------------------------------------------------------------------------
 
-def run_conversation(*, turns, activity, consent=None):
+def run_conversation(*, turns, log, consent=None):
     voice = FakeVoice()
     relay = relay_service(voice=voice)
-    relay.activity = activity
+    relay.learning_log = log
     if consent is not None:
         relay.consent = consent
     channel = FakeChannel([auth(), start()])
@@ -76,32 +66,31 @@ def run_conversation(*, turns, activity, consent=None):
     return channel
 
 
-def test_a_conversation_where_the_learner_spoke_is_recorded_once():
-    activity = Mock()
-    run_conversation(turns=["I like to fly.", "Every summer."], activity=activity)
-    activity.record.assert_called_once()
-    call = activity.record.call_args
-    assert call.args == (OWNER,) and call.kwargs["source"] == "conversation" and call.kwargs["language_code"] == "en"
-    assert "fly" not in str(call)
+def test_a_conversation_where_the_learner_spoke_is_logged_once_without_what_was_said():
+    log = Mock()
+    run_conversation(turns=["I like to fly.", "Every summer."], log=log)
+    [row] = entries(log, "speaking_session")
+    assert row.user_id == OWNER and row.language_code == "en" and row.detail["channel"] == "voice"
+    assert row.detail["turns"] == 2 and row.detail["reuse_words"] == [] and "fly" not in str(row)
 
 
-def test_a_conversation_where_the_learner_said_nothing_is_not_recorded():
-    activity = Mock()
-    run_conversation(turns=[], activity=activity)
-    activity.record.assert_not_called()
+def test_a_conversation_where_the_learner_said_nothing_is_not_logged():
+    log = Mock()
+    run_conversation(turns=[], log=log)
+    assert entries(log, "speaking_session") == []
 
 
-def test_a_revoked_consent_or_a_failing_record_changes_nothing_for_the_learner():
+def test_a_revoked_consent_or_a_failing_log_changes_nothing_for_the_learner():
     class Revoked:
         calls = 0
 
         def has_consent(self, user_id):
             Revoked.calls += 1
             return Revoked.calls == 1  # granted at the start, revoked by the end
-    activity = Mock()
-    run_conversation(turns=["I like to fly."], activity=activity, consent=Revoked())
-    activity.record.assert_not_called()
+    log = Mock()
+    run_conversation(turns=["I like to fly."], log=log, consent=Revoked())
+    assert entries(log, "speaking_session") == []
     broken = Mock()
     broken.record.side_effect = RuntimeError("down")
-    channel = run_conversation(turns=["I like to fly."], activity=broken)
+    channel = run_conversation(turns=["I like to fly."], log=broken)
     assert channel.json[-1]["type"] == "ended"

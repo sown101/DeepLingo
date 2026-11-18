@@ -60,7 +60,6 @@ def _review_speech():
     from app.bootstrap.wiring.learner import get_agent_signals_service
     from app.bootstrap.wiring.speaking import (
         PronunciationScoreRepository,
-        SpeakingActivityRepository,
         _pronunciation_assessor,
         _speech_synthesizer,
     )
@@ -69,5 +68,4 @@ def _review_speech():
     client = service_client()
     return WordSpeechService(dictionary=DictionaryEntryRepository(client), synthesizer=_speech_synthesizer(),
                              assessor=_pronunciation_assessor(), consent=get_agent_signals_service(),
-                             activity=SpeakingActivityRepository(client), scores=PronunciationScoreRepository(client),
-                             learning_log=None)
+                             scores=PronunciationScoreRepository(client), learning_log=None)

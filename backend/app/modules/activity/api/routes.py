@@ -3,7 +3,7 @@
 The client sends filters and selectors only; nothing here writes a log row or decides a result.
 """
 from datetime import datetime
-from typing import Any, Literal
+from typing import Any
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Query

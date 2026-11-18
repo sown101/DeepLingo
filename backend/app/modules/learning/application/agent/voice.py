@@ -49,7 +49,7 @@ from app.modules.learning.application.conversation_pronunciation import (
 )
 from app.modules.learning.application.learned_items import LearnedItem
 from app.modules.learning.application.session_events import LearnerTurn, SelectedWord, SessionEventsService, SessionText
-from app.modules.learning.application.speaking_activity import record_activity, record_pronunciation
+from app.modules.learning.application.speaking_activity import record_pronunciation
 from app.modules.learning.application.speaking_ports import NoSpeechDetected, SpeakingPracticeError, SpeechProviderFailure
 from app.modules.learning.application.speaking_prompts import language_name
 from app.modules.learning.application.speaking_signals import pace_code, turn_length_code, turn_units
@@ -386,7 +386,7 @@ class VoiceChannel:
     def __init__(self, *, setup: ConversationSetup, voice: RealtimeVoice | None, gate: RealtimeGate,
                  verifier: TokenVerifier, policy: VoicePolicy,
                  session_events: SessionEventsService | None = None, pronunciation=None, signals=None,
-                 consent=None, activity=None, transcripts=None, tasks=None, scores=None,
+                 consent=None, transcripts=None, tasks=None, scores=None,
                  learning_log=None, facts=None, lookups=None, memory=None, plan=None, video_regions=None,
                  monotonic: Callable[[], float] = time.monotonic):
         self.setup = setup
@@ -398,7 +398,6 @@ class VoiceChannel:
         self.pronunciation = pronunciation
         self.signals = signals
         self.consent = consent
-        self.activity = activity
         self.transcripts = transcripts
         self.tasks = tasks  # (user, day) -> today's plan items as JSON-ready dicts; None when not wired
         self.scores = scores
@@ -964,13 +963,11 @@ class VoiceChannel:
                                     results=list(session.pron_results))
             if session.learner_turns:
                 seconds = session.spoken_ms // 1000  # what the learner said, not how long the call lasted
-                record_activity(self.activity, session.user.id, language_code=ticket.language_code,
-                                source="conversation", seconds=seconds, turns=session.learner_turns,
-                                reuse_words=session.reuse_words[:6])
                 log_activity(self.learning_log, user_id=session.user.id, language_code=ticket.language_code,
                              client_event_id=f"speaking_session:{session.id}", kind="speaking_session",
                              outcome="done", source_type="agent_session", source_id=str(session.id),
                              detail={"turns": session.learner_turns, "channel": "voice", "seconds": seconds,
+                                     "reuse_words": session.reuse_words[:6],
                                      "corrections": session.corrections, "mode": session.mode,
                                      "auto_hints": session.scaffolding.auto_hints})
         session.kept_turns = []  # without consent at the end nothing of them is kept

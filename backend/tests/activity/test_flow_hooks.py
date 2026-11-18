@@ -122,7 +122,7 @@ def test_a_dictionary_pronunciation_attempt_logs_its_band(shadowing):  # noqa: F
     from tests.learning.test_speaking_services_and_api import speech as audio
     activity, log, _, _ = make_activity()
     service = WordSpeechService(dictionary=SimpleNamespace(has_headword=lambda language, text: True), synthesizer=None,
-                                assessor=FakeAssessor(), consent=None, activity=None, scores=None,
+                                assessor=FakeAssessor(), consent=None, scores=None,
                                 learning_log=activity)
     view = service.assess(CurrentUser(id=SPEAKER), "en", "leaves", audio())
     row = only(log, "pronunciation")
@@ -218,5 +218,6 @@ def test_a_log_that_is_down_does_not_break_dictation():
     broken, _, _, _ = make_activity(BrokenLog())
     service, _ = log_service()
     service.learning_log = broken
-    assert service.record_dictation(LEARNER, LOG_ITEM, dictation()).status == "created"
+    view = service.record_dictation(LEARNER, LOG_ITEM, dictation())
+    assert view.total and view.correct is not None  # the learner still gets the server's check
     assert datetime.now(UTC)

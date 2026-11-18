@@ -1,5 +1,5 @@
-"""M1 S4: the practice log (server-rechecked Dictation, lookups, Shadowing) and the companion's view of it."""
-from pathlib import Path
+"""M1 S4: the practice log (server-rechecked Dictation and lookups, written to the learning log only since
+2026-11-18) and the companion's view of it."""
 from types import SimpleNamespace
 from unittest.mock import Mock
 from uuid import uuid4
@@ -15,51 +15,28 @@ from app.modules.identity.contracts import CurrentUser
 from app.modules.learning.application.practice_log import (
     DictationEventRequest,
     LookupEventRequest,
-    PracticeEventConflict,
     PracticeLogError,
     PracticeLogService,
 )
 from app.modules.learning.domain.companion import CompanionEntry
 from app.modules.learning.domain.practice_log import (
-    PracticeEvent,
-    PracticeKind,
-    PracticeOrigin,
     dictation_diff,
     dictation_summary,
     dictation_tokens,
     is_unspaced,
 )
-from app.modules.learning.infrastructure.practice_events import PracticeEventRepository
 from app.platform.rate_limit import SlidingWindowLimiter
+from tests.activity.fakes import BrokenLog, make_activity
 from tests.learning.test_companion import ITEM_ID, OWNER, USER, make_service, speech, turn_output
 from tests.learning.test_companion_region import REGION, SEG_B
 
-ROOT = Path(__file__).resolve().parents[2]
-MIGRATION = ROOT / "supabase/migrations/20261019150000_practice_log_m1s4.sql"
 OTHER = uuid4()
 VIDEO_ID, TRACK_ID = uuid4(), uuid4()
 SENTENCE = SimpleNamespace(id=uuid4(), transcript_id=TRACK_ID, text="So I ended up taking a taxi.",
                            start_ms=12_000, end_ms=15_500)
 
 
-class MemoryEvents:
-    def __init__(self, fail=False):
-        self.rows: dict = {}
-        self.fail = fail
-
-    def record(self, event):
-        if self.fail:
-            raise RuntimeError("database unavailable")
-        existing = self.rows.get(event.id)
-        if existing is not None:
-            if (existing.user_id, existing.kind, existing.segment_id) != (event.user_id, event.kind, event.segment_id):
-                raise PracticeEventConflict("reused")
-            return existing, False
-        self.rows[event.id] = event
-        return event, True
-
-
-def log_service(*, language="en", events=None, video_status="learning_objects_ready"):
+def log_service(*, language="en", log=None, video_status="learning_objects_ready"):
     library, videos, transcripts, segments = Mock(), Mock(), Mock(), Mock()
     library.get_for_user.side_effect = lambda library_item_id, user_id: (
         SimpleNamespace(video_id=VIDEO_ID) if (library_item_id, user_id) == (ITEM_ID, OWNER) else None)
@@ -69,8 +46,10 @@ def log_service(*, language="en", events=None, video_status="learning_objects_re
         id=TRACK_ID, video_id=VIDEO_ID, is_original=True, language_code=language) if transcript_id == TRACK_ID else None
     foreign = SimpleNamespace(id=uuid4(), transcript_id=uuid4(), text="Elsewhere.")
     segments.get_by_id.side_effect = {SENTENCE.id: SENTENCE, foreign.id: foreign}.get
+    activity, memory, _, _ = make_activity(log)
     service = PracticeLogService(library=library, videos=videos, transcripts=transcripts, segments=segments,
-                                 events=events or MemoryEvents())
+                                 learning_log=activity)
+    service.log = memory
     return service, foreign
 
 
@@ -106,9 +85,10 @@ def test_dictation_is_rechecked_by_the_server_and_stored_once_per_id():
     again = service.record_dictation(USER, ITEM_ID, request)
     assert (first.status, again.status) == ("created", "reused")
     assert (first.total, first.correct, first.missed) == (7, 5, ["ended", "a"])
-    stored = next(iter(service.events.rows.values()))
-    assert stored.kind == PracticeKind.DICTATION_CHECKED and stored.origin == PracticeOrigin.OBSERVED
-    assert stored.transcript_id == TRACK_ID and "answer" not in stored.payload
+    [row] = service.log.of("dictation")  # one learning-log row per id
+    assert (row.outcome, row.item_type, row.item_id) == ("partial", "segment", str(SENTENCE.id))
+    assert row.detail == {"total": 7, "correct": 5, "missed": ["ended", "a"], "level": "hard"}
+    assert "end up taking" not in str(row.detail)  # never the learner's answer
 
 
 def test_chinese_dictation_counts_characters():
@@ -119,7 +99,7 @@ def test_chinese_dictation_counts_characters():
     assert (view.total, view.correct, view.missed) == (6, 5, ["了"])
 
 
-def test_wrong_owner_foreign_sentence_unready_video_and_reused_ids_are_refused():
+def test_wrong_owner_foreign_sentence_and_unready_video_are_refused():
     service, foreign = log_service()
     with pytest.raises(PracticeLogError) as other:
         service.record_dictation(CurrentUser(id=OTHER), ITEM_ID, dictation())
@@ -130,12 +110,7 @@ def test_wrong_owner_foreign_sentence_unready_video_and_reused_ids_are_refused()
     with pytest.raises(PracticeLogError) as waiting:
         unready.record_dictation(USER, ITEM_ID, dictation())
     assert waiting.value.code == "video_not_ready"
-    request = dictation()
-    service.record_dictation(USER, ITEM_ID, request)
-    with pytest.raises(PracticeLogError) as reused:
-        service.record_lookup(USER, ITEM_ID, LookupEventRequest(id=request.id, segment_id=SENTENCE.id,
-                                                                start_codepoint=5, end_codepoint=13))
-    assert reused.value.status_code == 409
+    assert service.log.entries == []
 
 
 def test_lookups_store_the_server_text_of_a_valid_span_only():
@@ -143,7 +118,7 @@ def test_lookups_store_the_server_text_of_a_valid_span_only():
     view = service.record_lookup(USER, ITEM_ID, LookupEventRequest(id=uuid4(), segment_id=SENTENCE.id,
                                                                    start_codepoint=5, end_codepoint=13))
     assert view.kind == "word_lookup"
-    assert next(iter(service.events.rows.values())).payload["text"] == "ended up"
+    assert service.log.of("lookup")[0].detail == {"text": "ended up"}
     for start, end in [(5, 99), (13, 5), (0, 28 + 50)]:
         with pytest.raises((PracticeLogError, ValidationError)):
             service.record_lookup(USER, ITEM_ID, LookupEventRequest(id=uuid4(), segment_id=SENTENCE.id,
@@ -159,13 +134,10 @@ def test_requests_carry_selectors_and_raw_input_only():
         DictationEventRequest(id=uuid4(), segment_id=SENTENCE.id, level="hard", answer="x" * 601)
 
 
-def test_a_shadowing_record_never_fails_the_attempt_and_keeps_no_score():
-    service, _ = log_service()
-    service.record_shadowing(user_id=OWNER, library_item_id=ITEM_ID, transcript_id=TRACK_ID, segment_id=SENTENCE.id)
-    stored = next(iter(service.events.rows.values()))
-    assert stored.kind == PracticeKind.SHADOWING_ATTEMPTED and stored.payload == {}
-    failing, _ = log_service(events=MemoryEvents(fail=True))
-    failing.record_shadowing(user_id=OWNER, library_item_id=ITEM_ID, transcript_id=TRACK_ID, segment_id=SENTENCE.id)
+def test_a_learning_log_failure_never_fails_the_dictation_check():
+    service, _ = log_service(log=BrokenLog())
+    view = service.record_dictation(USER, ITEM_ID, dictation())
+    assert (view.total, view.correct) == (7, 5)  # the learner still gets the server's check
 
 
 # --- Companion ------------------------------------------------------------------------
@@ -208,61 +180,6 @@ def test_a_learning_log_failure_never_fails_a_companion_turn():
 
 # --- Repository and API -----------------------------------------------------------------
 
-class _Query:
-    def __init__(self, table):
-        self.table = table
-
-    def __getattr__(self, name):
-        def chain(*args, **kwargs):
-            self.table.calls.append((name, args, kwargs))
-            return self
-        return chain
-
-    def execute(self):
-        return SimpleNamespace(data=self.table.data.pop(0) if self.table.data else [])
-
-
-class _Table:
-    def __init__(self, data=(), fail_insert=None):
-        self.data, self.calls, self.fail_insert = list(data), [], fail_insert
-
-    def select(self, *args):
-        return _Query(self)
-
-    def delete(self):
-        return _Query(self)
-
-    def insert(self, payload):
-        self.calls.append(("insert", (payload,), {}))
-        if self.fail_insert:
-            raise self.fail_insert
-        return _Query(self)
-
-
-def _row(**overrides):
-    row = {"id": str(uuid4()), "user_id": str(OWNER), "library_item_id": str(ITEM_ID), "kind": "dictation_checked",
-           "origin": "observed", "transcript_id": str(TRACK_ID), "segment_id": str(SENTENCE.id),
-           "payload": {"total": 1}, "created_at": "2026-10-19T10:00:00Z"}
-    row.update(overrides)
-    return row
-
-
-def test_the_repository_reconciles_duplicate_ids_and_never_purges():
-    event = PracticeEvent(id=uuid4(), user_id=OWNER, library_item_id=ITEM_ID, kind=PracticeKind.DICTATION_CHECKED,
-                          origin=PracticeOrigin.OBSERVED, transcript_id=TRACK_ID, segment_id=SENTENCE.id)
-    duplicate = type("APIError", (Exception,), {"code": "23505"})("duplicate key value")
-    same = _Table(data=[[_row(id=str(event.id))]], fail_insert=duplicate)
-    repo = PracticeEventRepository(SimpleNamespace(table=lambda name: same))
-    repo.table = lambda: same
-    stored, created = repo.record(event)
-    assert not created and stored.id == event.id
-    assert not any(call[0] in ("lte", "gt") and call[1][0] == "expires_at" for call in same.calls)  # kept, not purged
-    other = _Table(data=[[_row(id=str(event.id), user_id=str(OTHER))]], fail_insert=duplicate)
-    repo.table = lambda: other
-    with pytest.raises(PracticeEventConflict):
-        repo.record(event)
-
-
 @pytest.fixture
 def api():
     verifier = Mock()
@@ -287,13 +204,3 @@ def test_the_api_rejects_client_authority_and_is_rate_limited(api):
     assert created.status_code == 200 and created.json()["status"] == "created"
     assert "answer" not in created.json()
     assert api.client.post(url, headers=api.headers, json=body).status_code == 429
-
-
-def test_the_migration_keeps_the_log_owner_bound_bounded_and_service_written():
-    sql = MIGRATION.read_text(encoding="utf-8")
-    assert "foreign key (library_item_id, user_id)" in sql and "on delete cascade" in sql
-    assert "pg_column_size(payload) <= 2048" in sql and "interval '90 days'" in sql
-    assert "check (kind in ('dictation_checked', 'shadowing_attempted', 'word_lookup'))" in sql
-    assert "revoke all privileges on v3.learner_practice_events from public, anon, authenticated;" in sql
-    assert "grant select on v3.learner_practice_events to authenticated;" in sql
-    assert "using ((select auth.uid()) = user_id)" in sql and "grant insert" not in sql

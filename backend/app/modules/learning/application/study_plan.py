@@ -244,15 +244,16 @@ class StudyPlanService:
                 raise StudyPlanError("unavailable", "plan_unavailable", "Your plan is not available right now.")
         return StudyPlanView(plan_id=stored.id, day=stored.plan_day, language_code=stored.language_code,
                              intro=stored.intro, items=[_item_view(item) for item in stored.items],
-                             yesterday=self._yesterday(user, day, utc_offset_minutes))
+                             yesterday=self._yesterday(user, day, utc_offset_minutes, stored.language_code))
 
-    def _yesterday(self, user, day: date, utc_offset_minutes: int) -> YesterdaySpeaking | None:
+    def _yesterday(self, user, day: date, utc_offset_minutes: int, language: str) -> YesterdaySpeaking | None:
         """Best effort: the greeting is an extra, never a reason for the plan to fail."""
         if self.speaking is None:
             return None
         try:
             start = datetime(day.year, day.month, day.day, tzinfo=UTC) - timedelta(days=1, minutes=utc_offset_minutes)
-            return summarize_yesterday(self.speaking.rows_between(user.id, start, start + timedelta(days=1)),
+            return summarize_yesterday(self.speaking.rows_between(user.id, start, start + timedelta(days=1),
+                                                                  language_code=language),
                                        today=day, utc_offset_minutes=utc_offset_minutes)
         except Exception as exc:
             logger.warning("study plan yesterday unavailable error=%s", type(exc).__name__)

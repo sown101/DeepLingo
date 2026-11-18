@@ -2,14 +2,15 @@
 
 Every write resolves the learner's own Library item -> Video -> current original transcript and
 checks the sentence belongs to it. The client sends selectors and its raw Dictation answer; the
-server re-checks the answer and stores only a summary. Each client event carries a UUID so a
-retried request is stored once. Nothing here creates Attempts, Evidence, mastery or review.
+server re-checks the answer and writes only a summary to the learning log (owner 2026-11-18: one log).
+Each client event carries a UUID so a retried request is logged once. Nothing here creates Attempts,
+Evidence, mastery or review.
 """
 from __future__ import annotations
 
 import logging
-from typing import Literal, Protocol
-from uuid import UUID, uuid4
+from typing import Literal
+from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -18,9 +19,6 @@ from app.modules.learning.application.region_source import region_source
 from app.modules.learning.domain.practice_log import (
     MAX_ANSWER_CHARS,
     MAX_LOOKUP_CHARS,
-    PracticeEvent,
-    PracticeKind,
-    PracticeOrigin,
     dictation_summary,
     is_unspaced,
 )
@@ -34,15 +32,6 @@ class PracticeLogError(Exception):
         super().__init__(message)
         self.status_code, self.code, self.message = status_code, code, message
 
-
-class PracticeEventConflict(Exception):
-    """The event UUID was already used for a different event."""
-
-
-class PracticeEventStore(Protocol):
-    def record(self, event: PracticeEvent) -> tuple[PracticeEvent, bool]:
-        """Insert once by ID; (stored event, created). Raises PracticeEventConflict on ID reuse."""
-        ...
 
 
 
@@ -77,36 +66,31 @@ class PracticeEventView(_Strict):
 
 
 class PracticeLogService:
-    def __init__(self, *, library, videos, transcripts, segments, events: PracticeEventStore, learning_log=None):
+    def __init__(self, *, library, videos, transcripts, segments, learning_log=None):
         self.learning_log = learning_log  # the learning log (activity module); None = not recording
         self.library = library
         self.videos = videos
         self.transcripts = transcripts
         self.segments = segments
-        self.events = events
 
     def record_dictation(self, user, library_item_id: UUID, request: DictationEventRequest) -> PracticeEventView:
         track, segment = self._sentence(user, library_item_id, request.segment_id)
         summary = dictation_summary(segment.text, request.answer, unspaced=is_unspaced(track.language_code),
                                     level=request.level, hint_shown=request.hint_shown)
-        stored, created = self._record(PracticeEvent(
-            id=request.id, user_id=user.id, library_item_id=library_item_id, kind=PracticeKind.DICTATION_CHECKED,
-            origin=PracticeOrigin.OBSERVED, transcript_id=track.id, segment_id=segment.id, payload=summary,
-        ))
-        total, correct = stored.payload.get("total") or 0, stored.payload.get("correct") or 0
-        log_activity(
+        total, correct = summary.get("total") or 0, summary.get("correct") or 0
+        created = log_activity(
             self.learning_log, user_id=user.id, language_code=track.language_code,
             client_event_id=f"dictation:{request.id}", kind="dictation",
-            outcome="correct" if total and correct == total and not stored.payload.get("extra")
+            outcome="correct" if total and correct == total and not summary.get("extra")
             else "partial" if correct else "incorrect",
             item_type="segment", item_id=str(segment.id), source_type="video_region",
             source_id=region_source(self.segments, segment, library_item_id, request.region_id),
             score=round(100 * correct / total, 1) if total else None,
-            detail={"total": total, "correct": correct, "missed": list(stored.payload.get("missed", [])),
-                    "level": stored.payload.get("level")})
-        return PracticeEventView(id=stored.id, kind=stored.kind.value, status="created" if created else "reused",
-                                 total=stored.payload.get("total"), correct=stored.payload.get("correct"),
-                                 missed=list(stored.payload.get("missed", [])))
+            detail={"total": total, "correct": correct, "missed": list(summary.get("missed", [])),
+                    "level": summary.get("level")})
+        return PracticeEventView(id=request.id, kind="dictation_checked", status="created" if created else "reused",
+                                 total=summary.get("total"), correct=summary.get("correct"),
+                                 missed=list(summary.get("missed", [])))
 
     def record_lookup(self, user, library_item_id: UUID, request: LookupEventRequest) -> PracticeEventView:
         track, segment = self._sentence(user, library_item_id, request.segment_id)
@@ -116,66 +100,13 @@ class PracticeLogService:
         text = " ".join(segment.text[request.start_codepoint:request.end_codepoint].split())
         if not text:
             raise PracticeLogError(422, "lookup_span_invalid", "That part of the sentence cannot be recorded.")
-        stored, created = self._record(PracticeEvent(
-            id=request.id, user_id=user.id, library_item_id=library_item_id, kind=PracticeKind.WORD_LOOKUP,
-            origin=PracticeOrigin.OBSERVED, transcript_id=track.id, segment_id=segment.id,
-            payload={"text": text, "start_codepoint": request.start_codepoint, "end_codepoint": request.end_codepoint},
-        ))
-        log_activity(
+        created = log_activity(
             self.learning_log, user_id=user.id, language_code=track.language_code,
             client_event_id=f"lookup:{request.id}", kind="lookup", outcome="done", item_type="segment",
             item_id=str(segment.id), source_type="video_region",
             source_id=region_source(self.segments, segment, library_item_id, request.region_id),
             detail={"text": text})
-        return PracticeEventView(id=stored.id, kind=stored.kind.value, status="created" if created else "reused")
-
-    def record_shadowing(self, *, user_id: UUID, library_item_id: UUID, transcript_id: UUID,
-                         segment_id: UUID) -> None:
-        """Called by Shadowing after the server assessed an attempt; never fails that response.
-
-        Only the fact of the attempt is kept: no score, band, audio or transcript.
-        """
-        try:
-            self.events.record(PracticeEvent(
-                id=uuid4(), user_id=user_id, library_item_id=library_item_id,
-                kind=PracticeKind.SHADOWING_ATTEMPTED, origin=PracticeOrigin.OBSERVED, transcript_id=transcript_id,
-                segment_id=segment_id, payload={},
-            ))
-        except Exception as exc:
-            logger.warning("practice log shadowing not recorded error=%s", type(exc).__name__)
-
-    def record_region_opened(self, *, user_id: UUID, library_item_id: UUID, transcript_id: UUID,
-                             start_segment_id: UUID, end_segment_id: UUID, start_ms: int, end_ms: int,
-                             segment_count: int) -> None:
-        """M1 S7: the learner chose a new study part (already checked by the workspace). Best effort."""
-        self._best_effort(PracticeEvent(
-            id=uuid4(), user_id=user_id, library_item_id=library_item_id, kind=PracticeKind.REGION_OPENED,
-            origin=PracticeOrigin.OBSERVED, transcript_id=transcript_id, segment_id=start_segment_id,
-            payload={"end_segment_id": str(end_segment_id), "start_ms": start_ms, "end_ms": end_ms,
-                     "segment_count": segment_count},
-        ))
-
-    def record_companion_turn(self, *, user_id: UUID, library_item_id: UUID, turn: int,
-                              transcript_id: UUID | None = None, segment_id: UUID | None = None) -> None:
-        """M1 S7: one successful companion turn about this video: the fact only. Best effort."""
-        self._best_effort(PracticeEvent(
-            id=uuid4(), user_id=user_id, library_item_id=library_item_id, kind=PracticeKind.COMPANION_TURN,
-            origin=PracticeOrigin.OBSERVED, transcript_id=transcript_id if segment_id else None,
-            segment_id=segment_id if transcript_id else None, payload={"turn": turn},
-        ))
-
-    def _best_effort(self, event: PracticeEvent) -> None:
-        try:
-            self.events.record(event)
-        except Exception as exc:
-            logger.warning("practice log %s not recorded error=%s", event.kind.value, type(exc).__name__)
-
-    def _record(self, event: PracticeEvent) -> tuple[PracticeEvent, bool]:
-        try:
-            stored, created = self.events.record(event)
-        except PracticeEventConflict as exc:
-            raise PracticeLogError(409, "practice_event_conflict", "This practice record was already sent.") from exc
-        return stored, created
+        return PracticeEventView(id=request.id, kind="word_lookup", status="created" if created else "reused")
 
     def _sentence(self, user, library_item_id: UUID, segment_id: UUID):
         association = self.library.get_for_user(library_item_id=library_item_id, user_id=user.id)

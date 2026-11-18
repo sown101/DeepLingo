@@ -1,4 +1,4 @@
-"""M1 S6: learners answer region questions; the server checks them and logs practice only."""
+"""M1 S6: learners answer region questions; the server checks them and writes the learning log only."""
 from types import SimpleNamespace
 from unittest.mock import Mock
 from uuid import uuid4
@@ -22,9 +22,8 @@ from app.modules.learning.application.region_questions import (
     RegionQuestionService,
 )
 from app.modules.learning.application.agent.context import practice_line
-from app.modules.learning.domain.practice_log import PracticeKind, PracticeOrigin
 from app.platform.rate_limit import SlidingWindowLimiter
-from tests.learning.test_practice_log import MemoryEvents
+from tests.activity.fakes import make_activity
 
 OWNER, ITEM, TRACK, SEGMENT = uuid4(), uuid4(), uuid4(), uuid4()
 USER = SimpleNamespace(id=OWNER)
@@ -44,9 +43,11 @@ class Reader:
         return self.current_set
 
 
-def make(current=None, events=None):
-    events = events or MemoryEvents()
-    return RegionQuestionService(questions=Reader(current), events=events), events
+def make(current=None):
+    activity, log, _, _ = make_activity()
+    transcripts = SimpleNamespace(get_by_id=lambda transcript_id: SimpleNamespace(language_code="en"))
+    service = RegionQuestionService(questions=Reader(current), transcripts=transcripts, learning_log=activity)
+    return service, log
 
 
 def test_questions_are_listed_without_their_answer_key():
@@ -58,30 +59,27 @@ def test_questions_are_listed_without_their_answer_key():
 
 
 def test_the_server_checks_the_answer_and_logs_a_practice_fact_only():
-    service, events = make()
+    service, log = make()
     wrong = service.answer(USER, ITEM, QUESTION.id, RegionQuestionAnswerRequest(id=uuid4(), selected_option=2))
     assert not wrong.correct and wrong.correct_index == 0 and wrong.evidence_quote == "taking a taxi"
     right = service.answer(USER, ITEM, QUESTION.id, RegionQuestionAnswerRequest(id=uuid4(), selected_option=0))
     assert right.correct and right.status == "created"
-    stored = events.rows[right.id]
-    assert stored.kind == PracticeKind.REGION_QUESTION_ANSWERED and stored.origin == PracticeOrigin.OBSERVED
-    assert stored.transcript_id == TRACK and stored.segment_id == SEGMENT
-    assert stored.payload == {"question_id": str(QUESTION.id), "selected_option": 0, "correct": True}
+    row = next(entry for entry in log.of("region_question") if entry.client_event_id == f"region_question:{right.id}")
+    assert (row.outcome, row.item_type, row.item_id, row.language_code) == ("correct", "segment", str(SEGMENT), "en")
+    assert row.detail == {"question_id": str(QUESTION.id)}
 
 
-def test_a_retried_answer_is_stored_once_and_a_reused_id_is_refused():
-    service, events = make()
+def test_a_retried_answer_is_logged_once():
+    service, log = make()
     event_id = uuid4()
     first = service.answer(USER, ITEM, QUESTION.id, RegionQuestionAnswerRequest(id=event_id, selected_option=1))
     again = service.answer(USER, ITEM, QUESTION.id, RegionQuestionAnswerRequest(id=event_id, selected_option=1))
-    assert (first.status, again.status) == ("created", "reused") and len(events.rows) == 1
-    with pytest.raises(PracticeLogError) as error:
-        service.answer(USER, ITEM, QUESTION.id, RegionQuestionAnswerRequest(id=event_id, selected_option=0))
-    assert error.value.code == "practice_event_conflict"
+    assert (first.status, again.status) == ("created", "reused") and len(log.of("region_question")) == 1
+    assert (first.correct, again.correct) == (False, False)  # checked again, the same answer
 
 
 def test_unknown_foreign_or_unavailable_questions_are_refused():
-    service, events = make()
+    service, log = make()
     with pytest.raises(PracticeLogError) as error:
         service.answer(USER, ITEM, uuid4(), RegionQuestionAnswerRequest(id=uuid4(), selected_option=0))
     assert error.value.status_code == 404 and error.value.code == "question_not_found"
@@ -93,7 +91,7 @@ def test_unknown_foreign_or_unavailable_questions_are_refused():
     with pytest.raises(PracticeLogError) as error:
         preparing.answer(USER, ITEM, QUESTION.id, RegionQuestionAnswerRequest(id=uuid4(), selected_option=0))
     assert error.value.code == "questions_unavailable"
-    assert events.rows == {}
+    assert log.entries == []
 
 
 @pytest.mark.parametrize("body", [
@@ -133,13 +131,13 @@ def test_the_adapter_maps_content_questions_and_library_errors():
 def api():
     verifier = Mock()
     verifier.verify.side_effect = lambda token: CurrentUser(id=OWNER)
-    service, events = make()
+    service, log = make()
     limiter = SlidingWindowLimiter({"practice_event": (2, 60)})
     app.dependency_overrides[get_jwt_verifier] = lambda: verifier
     app.dependency_overrides[get_region_question_service] = lambda: service
     app.dependency_overrides[get_practice_log_limiter] = lambda: limiter
     try:
-        yield SimpleNamespace(client=TestClient(app), events=events,
+        yield SimpleNamespace(client=TestClient(app), log=log,
                               headers={"Authorization": "Bearer owner.test.jwt"})
     finally:
         app.dependency_overrides.clear()
@@ -161,4 +159,4 @@ def test_the_api_lists_answers_and_rejects_client_authority(api):
     assert missing.status_code == 404 and missing.json()["detail"]["code"] == "question_not_found"
     limited = api.client.post(answer, headers=api.headers, json={"id": str(uuid4()), "selected_option": 0})
     assert limited.status_code == 429
-    assert len(api.events.rows) == 1
+    assert len(api.log.of("region_question")) == 1
