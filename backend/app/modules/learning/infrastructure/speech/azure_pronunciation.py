@@ -24,6 +24,7 @@ from app.modules.learning.domain.speaking import (
     primary_language,
 )
 from app.modules.learning.domain.speech_audio import SpeechAudio
+from app.platform.ai_budget import daily_budget, speech_cost
 
 logger = logging.getLogger(__name__)
 
@@ -105,6 +106,8 @@ class AzurePronunciationAssessor:
         locale = AZURE_PRONUNCIATION_LOCALES.get(primary_language(language_code))
         if locale is None or not self._key:
             raise SpeechProviderFailure("unsupported")
+        if not daily_budget().allows():
+            raise SpeechProviderFailure("budget")
         config = {
             "ReferenceText": reference_text, "GradingSystem": "HundredMark", "Granularity": "Phoneme",
             "Dimension": "Comprehensive", "EnableMiscue": True,
@@ -128,6 +131,7 @@ class AzurePronunciationAssessor:
         except httpx.HTTPError as exc:
             logger.warning("azure pronunciation transport failure error=%s", type(exc).__name__)
             raise SpeechProviderFailure("transport") from exc
+        daily_budget().charge(speech_cost(audio.duration_ms / 1000))  # billed once Azure received the audio
 
         if response.status_code != 200:
             logger.warning("azure pronunciation rejected status=%s", response.status_code)

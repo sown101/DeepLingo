@@ -39,6 +39,10 @@ class Settings(BaseSettings):
     # The Celery broker. When set, the API also keeps the request rate limits and the voice limits (counts only,
     # never learner text) there, shared by every API process and kept across restarts; when empty they are per process.
     REDIS_URL: str = ""
+    # Owner 2026-11-18: a daily cap on estimated paid AI spend for the whole system (app/platform/ai_budget.py).
+    # 2 USD covers the busiest development day seen (about 0.44 USD of text) plus one long Live session with
+    # scoring (about 1 USD), and keeps the ~40 USD credit for at least 20 days. 0 turns the guard off.
+    AI_DAILY_BUDGET_USD: float = Field(default=2.0, ge=0, le=1000)
     # Per-IO producer bounds, isolated from Worker/Beat connection policy.
     CONTENT_PUBLISH_CONNECT_TIMEOUT_SECONDS: float = Field(default=2.0, gt=0, le=10)
     CONTENT_PUBLISH_SOCKET_TIMEOUT_SECONDS: float = Field(default=2.0, gt=0, le=10)

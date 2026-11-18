@@ -68,6 +68,7 @@ from app.modules.learning.domain.realtime import (
 )
 from app.modules.learning.domain.roleplay import roleplay_instruction
 from app.modules.learning.domain.speech_audio import SpeechAudio, trim_to_speech, voice_activity
+from app.platform.ai_budget import daily_budget, live_cost
 
 logger = logging.getLogger(__name__)
 
@@ -438,6 +439,10 @@ class VoiceChannel:
             await self._refuse(channel, 4403, "voice_consent_required",
                                "Allow voice processing in Profile to talk with the agent.")
             return
+        if not daily_budget().allows():  # the system's estimated AI spend for today
+            await self._refuse(channel, 4429, "realtime_limit",
+                               "You have reached the realtime limit for now. Try the regular conversation.")
+            return
         try:
             budget = self.gate.acquire(user.id)
         except RealtimeGateUnavailable:
@@ -475,6 +480,8 @@ class VoiceChannel:
             await self._converse(channel, session, budget)
         finally:
             self.gate.release(user.id, time.monotonic() - session.started if session else 0.0)
+            if session is not None:  # the audio sent to and received from Live, at its list price
+                daily_budget().charge(live_cost(session.audio_in_s, session.audio_out_s))
 
     # --- Steps -------------------------------------------------------------------------------
 

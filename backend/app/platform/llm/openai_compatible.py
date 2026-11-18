@@ -13,6 +13,7 @@ from openai import APIConnectionError, APIStatusError, APITimeoutError, OpenAI
 from pydantic import BaseModel, ValidationError
 
 from app.platform.config import settings
+from app.platform.ai_budget import daily_budget, text_cost
 from app.platform.llm.ledger import record_usage
 from app.platform.llm.usage import current_usage_scope
 from app.platform.llm.port import (
@@ -205,6 +206,7 @@ class OpenAICompatibleLLMProvider:
         if self._require_supported_parameters:
             request["extra_body"] = {"provider": {"require_parameters": True}}
         try:
+            _require_budget()
             response = self.client.chat.completions.create(**request)
             _log_usage(response, provider=self, response_model=_TOOL_CHAT)
             if not response.choices:
@@ -279,6 +281,7 @@ class OpenAICompatibleLLMProvider:
                 {"extra_body": {"provider": {"require_parameters": True}}}
                 if self._require_supported_parameters else {}
             )
+            _require_budget()
             response = self.client.beta.chat.completions.parse(
                 model=self.model_name,
                 messages=messages,
@@ -390,6 +393,12 @@ def _provider_error(exc: Exception) -> LLMProviderError:
     return LLMProviderError("Tool-calling provider failed", category=LLMProviderFailureCategory.TRANSPORT)
 
 
+def _require_budget() -> None:
+    """Refuses a paid call once today's estimated AI spend reached the daily cap (never sent, never billed)."""
+    if not daily_budget().allows():
+        raise LLMProviderError("The daily AI budget is used up.", category=LLMProviderFailureCategory.BUDGET_REFUSED)
+
+
 def _log_usage(response, *, provider, response_model: type[BaseModel]) -> None:
     """Token counts only: no prompt, output, learner or key material is logged. `scope` (M1 S7) names
     the region or Library item the call is spent on; `at` is UTC so it can be matched to sessions."""
@@ -413,6 +422,11 @@ def _log_usage(response, *, provider, response_model: type[BaseModel]) -> None:
                  scope=current_usage_scope(), prompt_tokens=getattr(usage, "prompt_tokens", None),
                  completion_tokens=getattr(usage, "completion_tokens", None),
                  reasoning_tokens=getattr(details, "reasoning_tokens", None) if details is not None else None)
+    def tokens(value) -> int:
+        return value if isinstance(value, int) and value > 0 else 0
+    reasoning = getattr(details, "reasoning_tokens", None) if details is not None else None
+    daily_budget().charge(text_cost(provider.model_name, tokens(getattr(usage, "prompt_tokens", None)),
+                                    tokens(getattr(usage, "completion_tokens", None)) + tokens(reasoning)))
 
 
 def _log_provider_failure(
