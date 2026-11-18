@@ -55,16 +55,6 @@ class PracticeEventRepository(V3Repository):
             return existing, False
         return _event(result.data[0]), True
 
-    def since(self, *, user_id: UUID, library_item_id: UUID, after: datetime, limit: int) -> list[PracticeEvent]:
-        """M1 S7: the learner's events in this video after `after`, newest first (bounded)."""
-        rows = (
-            self.table().select("*")
-            .eq("user_id", str(user_id)).eq("library_item_id", str(library_item_id))
-            .gt("created_at", after.isoformat())
-            .order("created_at", desc=True).limit(limit).execute().data or []
-        )
-        return [_event(row) for row in rows]
-
     def _by_id(self, event_id: UUID) -> PracticeEvent | None:
         rows = self.table().select("*").eq("id", str(event_id)).limit(1).execute().data or []
         return _event(rows[0]) if rows else None

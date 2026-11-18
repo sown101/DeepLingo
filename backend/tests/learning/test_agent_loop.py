@@ -17,7 +17,7 @@ from app.modules.learning.application.agent.setup import PreparedConversation
 from app.modules.learning.application.agent.tools import TOOL_SPECS, ToolRegistry
 from app.platform.llm.port import ChatReply, LLMProviderError
 from app.platform.llm.port import ToolCall
-from tests.learning.test_companion import AIRPORT, FLY, FakeFacts, ticket
+from tests.learning.test_companion import FLY, FakeFacts, ticket
 
 LEARNER = uuid4()
 

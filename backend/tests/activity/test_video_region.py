@@ -334,4 +334,3 @@ def test_the_old_practice_event_endpoints_answer_in_their_old_shapes_without_a_r
     finally:
         app.dependency_overrides.clear()
     assert [row.source_id for row in log.entries] == [str(ITEM_ID), str(ITEM_ID)]
-    assert any(route.path.endswith("/session-summary") for route in app.routes)

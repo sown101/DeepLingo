@@ -1,5 +1,4 @@
 from datetime import datetime
-from enum import Enum
 from typing import Any
 from uuid import UUID
 
@@ -26,15 +25,5 @@ class UserLanguagePreference(BaseModel):
     is_primary: bool = False
     preferences: dict[str, Any] = Field(default_factory=dict)
     updated_at: datetime | None = None
-
-
-class MasteryDimension(str, Enum):
-    RECOGNITION = "recognition"
-    COMPREHENSION = "comprehension"
-    LISTENING = "listening"
-    RECALL = "recall"
-    PRODUCTION = "production"
-    SPEAKING = "speaking"
-    PRONUNCIATION = "pronunciation"
 
 

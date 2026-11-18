@@ -10,7 +10,6 @@ from fastapi import APIRouter, Depends, HTTPException
 from app.bootstrap.wiring.speaking import (
     get_practice_log_limiter,
     get_practice_log_service,
-    get_session_summary_service,
 )
 from app.modules.identity.api.dependencies import require_authenticated_user
 from app.modules.identity.contracts import CurrentUser
@@ -20,11 +19,6 @@ from app.modules.learning.application.practice_log import (
     PracticeEventView,
     PracticeLogError,
     PracticeLogService,
-)
-from app.modules.learning.application.session_summary import (
-    SessionSummaryRequest,
-    SessionSummaryService,
-    SessionSummaryView,
 )
 from app.platform.rate_limit import SlidingWindowLimiter
 
@@ -58,12 +52,3 @@ def record_lookup(library_item_id: UUID, request: LookupEventRequest,
                   limiter: SlidingWindowLimiter = Depends(get_practice_log_limiter)):
     """A word the learner looked up in a sentence of this video. Practice only."""
     return _call(user, limiter, lambda: service.record_lookup(user, library_item_id, request))
-
-
-@router.post("/learner/me/library/videos/{library_item_id}/session-summary", response_model=SessionSummaryView)
-def summarize_session(library_item_id: UUID, request: SessionSummaryRequest,
-                      user: CurrentUser = Depends(require_authenticated_user),
-                      service: SessionSummaryService = Depends(get_session_summary_service),
-                      limiter: SlidingWindowLimiter = Depends(get_practice_log_limiter)):
-    """M1 S7: the learner finished; the server summarizes this session from its own log. Practice only."""
-    return _call(user, limiter, lambda: service.summarize(user, library_item_id, request))

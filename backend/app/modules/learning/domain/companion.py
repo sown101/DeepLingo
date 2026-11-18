@@ -23,12 +23,6 @@ class CompanionEntry(str, Enum):
     HOME = "home"
 
 
-class CompanionNext(str, Enum):
-    CONTINUE = "continue"
-    RETRY = "retry"
-    CLOSE = "close"
-
-
 @dataclass(frozen=True)
 class LevelPolicy:
     band: str

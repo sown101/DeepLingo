@@ -1,9 +1,8 @@
 # DeepLingo
 
-DeepLingo turns trusted real content (YouTube videos with transcripts) into an
-adaptive language-learning loop: content -> learning objects -> practice ->
-assessment -> review -> next session. The backend owns all pedagogy;
-clients present it.
+DeepLingo helps learners study a language from real content (YouTube videos with
+transcripts) with a companion, Tata: watch, look up and save words, practise and
+review them, and speak. The backend owns all pedagogy; the web client presents it.
 
 ## Repository
 

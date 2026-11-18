@@ -3,7 +3,7 @@
 learning-log row together, and closing study requests on a correct answer."""
 from __future__ import annotations
 
-from datetime import UTC, datetime, timedelta
+from datetime import datetime, timedelta
 from types import SimpleNamespace
 from uuid import UUID, uuid4
 

@@ -8,7 +8,6 @@ retried request is stored once. Nothing here creates Attempts, Evidence, mastery
 from __future__ import annotations
 
 import logging
-from datetime import datetime
 from typing import Literal, Protocol
 from uuid import UUID, uuid4
 
@@ -45,9 +44,6 @@ class PracticeEventStore(Protocol):
         """Insert once by ID; (stored event, created). Raises PracticeEventConflict on ID reuse."""
         ...
 
-    def since(self, *, user_id: UUID, library_item_id: UUID, after: datetime, limit: int) -> list[PracticeEvent]:
-        """M1 S7: events after `after`, newest first."""
-        ...
 
 
 class _Strict(BaseModel):

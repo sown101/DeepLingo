@@ -147,69 +147,6 @@ export const conceptInteractionFromDictionary = {
   },
 };
 
-export const activity = (activityType: string, execution: unknown) => ({
-  status: "ready",
-  activity: {
-    session_activity_id: ids.sessionActivity,
-    activity_type: activityType,
-    learning_object_id: ids.learningObject,
-    language_code: "en",
-    execution,
-  },
-  reason: null,
-  metadata: { read_only: true },
-});
-
-export const activityExecutions = {
-  mcq: activity("mcq", { question: "Choose one", options: ["a", "b", "c", "d"] }),
-  cloze: activity("cloze", { cloze_text: "I ______ yesterday." }),
-  dictation: activity("dictation", {
-    audio: { kind: "source_media_window", provider: "youtube", external_video_id: "jNQXAC9IVRw", start_ms: 100, end_ms: 2100, watch_url: null },
-    start_ms: 100,
-    end_ms: 2100,
-    prompt: "Type what you hear.",
-  }),
-  unsupportedKnown: activity("watch", { video_id: ids.video, transcript_segment_id: ids.segment, start_ms: 0, end_ms: 1000, transcript_text: "Hello world." }),
-};
-
-export const practiceStart = {
-  session_id: ids.session,
-  session_type: "practice",
-  status: "planned",
-  created: true,
-  activity_count: 2,
-  next_session_activity_id: ids.sessionActivity,
-};
-
-export const practiceNext = {
-  active: {
-    session_id: ids.session,
-    status: "active",
-    activity_count: 2,
-    completed_count: 0,
-    current_activity: activityExecutions.cloze,
-  },
-  completed: {
-    session_id: ids.session,
-    status: "completed",
-    activity_count: 2,
-    completed_count: 2,
-    current_activity: null,
-  },
-  materializationFailed: {
-    session_id: ids.session,
-    status: "materialization_failed",
-    activity_count: 2,
-    completed_count: 1,
-    current_activity: null,
-  },
-};
-
-export const assessmentFeedback = {
-  correct: { outcome: "correct", correct: true, score: 1, feedback_text: "Correct." },
-  incorrect: { outcome: "incorrect", correct: false, score: 0, feedback_text: "Not quite." },
-};
-
 export const apiErrorBodies = {
   unauthorized401: { detail: "Not authenticated" },
   validation400: { detail: "Bad request" },

@@ -10,7 +10,7 @@ ROOT = Path(__file__).resolve().parents[2]
 PUBLIC_SURFACES = sorted(
     ".".join(path.relative_to(ROOT).with_suffix("").parts)
     for path in (ROOT / "app" / "modules").glob("*/contracts.py")
-) + ["app.kernel.activity_types"]
+)
 
 
 def test_import_linter_contracts_are_kept():

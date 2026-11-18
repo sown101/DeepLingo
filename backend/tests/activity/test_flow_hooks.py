@@ -7,7 +7,6 @@ from uuid import uuid4
 
 import pytest
 
-from app.modules.activity.contracts import ActivityEntry
 from app.modules.identity.contracts import CurrentUser
 from app.modules.learning.application.agent import voice as realtime_module
 from app.modules.learning.application.practice_log import LookupEventRequest

@@ -22,8 +22,6 @@ export interface StudyDisplay {
 export const MAX_REVIEW_WORDS = 50;
 const MAX_MATCH_PAIRS = 4;
 
-export const isNotebookScope = (scope: NotebookScope) => scope !== "all" && !/^level-[0-4]$/.test(scope);
-
 /** Where a scope lives: a notebook id, "all" (the shelf) or "level-0" .. "level-4" of the shelf chart. */
 export function scopeHref(scope: NotebookScope): string {
   if (scope === "all") return "/words/lists";

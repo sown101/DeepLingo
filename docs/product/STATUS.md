@@ -30,6 +30,11 @@ Ba nhánh từ `a18ce176`: `refactor/slim-backend`, `refactor/slim-web`, `chore/
 - Gộp CSS web (2026-11-16): bỏ `styles.css` (1.886 dòng); 285 khối quy tắc dùng chung chuyển lên đầu `design/components.css`, 35 khối chỉ một màn dùng chuyển vào `watch.css`, `home.css`, `account.css`; bỏ 4 quy tắc và 1 keyframe không còn ai dùng; nút "Retry suggestions" ở Home có kiểu `dl-btn--secondary`. **Tested locally**: 170 ảnh chụp (17 màn × 10 kích thước, Chromium, tối và sáng) so với trước khi đổi không khác về kiểu dáng (khác biệt còn lại là trạng thái tải dữ liệu, xuất hiện cả khi chạy lại mã cũ), `typecheck`, `lint`, `npm test` 596, `build`, `check:bundle` 113,8 KiB, E2E tất định 257/257. Chưa deploy.
 - Kho: còn 6 worktree và 6 nhánh local. Phần chưa gộp của các worktree và nhánh đã xóa được sao lưu ở `D:\DeepLingo-archive\2026-11-15` (patch, tệp chưa theo dõi, bundle ba nhánh chưa gộp, tệp môi trường build web).
 
+## Rà soát codebase 2026-11-18 (nhánh `chore/audit-cleanup`, chưa gộp)
+
+- Đã xóa phần không còn ai dùng: route `POST .../session-summary` cùng service, test và phần đọc lại nhật ký luyện chỉ nó dùng (web đã bỏ tính năng này); `app/kernel/activity_types.py`; enum `CompanionNext`, `MasteryDimension`; protocol `LearningObjectReader`; hai hàm đọc của repository không ai gọi; fixture của engine phiên cũ trong web; hàm `isNotebookScope`; 312 khóa tiếng Việt không còn chuỗi nào dùng; `design-system/deeplingo-web/MASTER.md` (mô tả `styles.css` đã xóa). **Tested locally:** backend `pytest` 2188 đạt, 1 bỏ qua; web typecheck, lint, `npm test` 598, build, `audit:build`, `check:bundle` 113,8 KiB, E2E tất định 257/257.
+- Database development (truy vấn chỉ đọc): 55 bảng trong `v3`, bảng nào cũng có code hoặc hàm SQL dùng. Chồng chéo còn lại là việc của chủ dự án: nhật ký học tập nằm ở năm bảng (`learner_activity_log`, `learner_practice_events`, `learner_speaking_activity`, `speaking_sessions`, `target_events`). Route `study-requests` chưa có màn web nào gọi, dù PRD 8.10 nói yêu cầu học hiện ở Sổ tay và Home.
+
 ## Agent v2 (PRD 8.12; 2026-11-15 đến 2026-11-16)
 
 - **Toàn vẹn trí nhớ (nhánh `fix/agent-memory-integrity`, 2026-11-17):** kênh chữ trước đây ghi trí nhớ ngay trong vòng lặp agent, trước khi lượt thành công, nên lượt báo lỗi vẫn để lại bản ghi và lần thử lại ghi thêm. Giờ `remember` và `forget` của kênh chữ chỉ ghi vào hàng đợi trong phiên và được áp sau khi vé của lượt đã dùng và sự đồng ý còn hiệu lực (`ToolRegistry.commit_memory`); `forget` chỉ nhận id agent đã được cho xem. Thêm trí nhớ đi qua hàm SQL `v3.add_agent_memory` (migration `20261117090000`: thêm rồi cắt còn 40 dòng trong một giao dịch, khóa theo người học). **Code written**, **tested locally** (backend 2202 đạt, 1 bỏ qua; có test thất bại trước khi sửa cho lượt lỗi, đồng ý bị thu hồi giữa chừng và `forget`). Chưa áp migration lên development, chưa deploy; migration phải áp trước khi deploy backend. Chưa kiểm hàm SQL trên PostgreSQL thật. Các tool khác ghi ngay trong vòng lặp (sửa kế hoạch hôm nay, ghi nhật ký nhập vai) chưa đổi.
@@ -62,7 +67,7 @@ Agent và giọng nói:
 
 Tiến bộ và Home:
 - Module `progress` (`GET /learner/me/progress`: chuỗi ngày, heatmap 365 ngày, thẻ theo trạng thái FSRS, độ chính xác, điểm phát âm, ngữ pháp, vùng học, phút nói), trang Tiến bộ dạng biểu đồ, thẻ Home: **code written**, **tested locally**, đã deploy. Chưa **verified in a real environment**.
-- Tổng hợp tiến bộ chuyển vào hàm SQL `v3.learner_progress_totals` (migration `20261116110000`, nhánh `perf/progress-sql`): API gọi một lần thay vì đọc từng trang tối đa 20.000 dòng nhật ký và 20.000 thẻ. **Code written**, **tested locally**; thân hàm chạy dạng SELECT chỉ đọc trên dev cho ra cùng số với cách cũ (một tài khoản có dữ liệu). Ngày 2026-11-16, với phê duyệt của chủ dự án: migration đã áp trên Supabase development (ledger `20261116155406`; chỉ `service_role` được gọi) và backend image `d98e438120ca` (commit `50893041`, chưa gộp vào `main`) đã deploy, `rollout.py verify` đạt. Gọi service tiến bộ trong container API cho tài khoản có dữ liệu ra đúng số đã so; route trả 401 khi chưa đăng nhập (**verified in a real environment** ở mức máy chủ, chưa mở trang Tiến bộ bằng tài khoản người học).
+- Tổng hợp tiến bộ chuyển vào hàm SQL `v3.learner_progress_totals` (migration `20261116110000`, nhánh `perf/progress-sql`): API gọi một lần thay vì đọc từng trang tối đa 20.000 dòng nhật ký và 20.000 thẻ. **Code written**, **tested locally**; thân hàm chạy dạng SELECT chỉ đọc trên dev cho ra cùng số với cách cũ (một tài khoản có dữ liệu). Ngày 2026-11-16, với phê duyệt của chủ dự án: migration đã áp trên Supabase development (ledger `20261116155406`; chỉ `service_role` được gọi) và backend image `d98e438120ca` (commit `50893041`, đã gộp vào `main` qua PR #122) đã deploy, `rollout.py verify` đạt. Gọi service tiến bộ trong container API cho tài khoản có dữ liệu ra đúng số đã so; route trả 401 khi chưa đăng nhập (**verified in a real environment** ở mức máy chủ, chưa mở trang Tiến bộ bằng tài khoản người học).
 
 Web chung:
 - Giao diện tiếng Việt theo ngôn ngữ hỗ trợ (khoảng 800 chuỗi); bản dịch do agent viết, chỉ kiểm bằng test.
@@ -88,12 +93,10 @@ Flutter (`deeplingo_app`): **đã bỏ khỏi kho** trong đợt thu gọn 2026-
 ## Vấn đề đã biết
 
 - Giới hạn giọng nói (thời lượng phiên, bộ đếm giây được cấp, chống phát lại ticket) chạy trong bộ nhớ của tiến trình, mất khi khởi động lại.
-- Sổ ghi chi tiêu AI: trong code ở commit này có sổ dùng AI (`backend/app/platform/llm/ledger.py`, bảng `v3.ai_usage_events`, bật bằng `AI_USAGE_LEDGER_ENABLED`, mặc định bật). Sổ chỉ ghi số token của các lời gọi model có cấu trúc (`openai_compatible.py`), không chặn chi tiêu và không ghi số giây Gemini Live. Chưa có sổ chi tiêu bền cho giọng nói. Chưa thấy trong tệp này việc migration `20261105130000_ai_usage_events.sql` đã áp lên development: `Cần kiểm lại`.
+- Sổ ghi chi tiêu AI: trong code ở commit này có sổ dùng AI (`backend/app/platform/llm/ledger.py`, bảng `v3.ai_usage_events`, bật bằng `AI_USAGE_LEDGER_ENABLED`, mặc định bật). Sổ chỉ ghi số token của các lời gọi model có cấu trúc (`openai_compatible.py`), không chặn chi tiêu và không ghi số giây Gemini Live. Chưa có sổ chi tiêu bền cho giọng nói. Bảng `v3.ai_usage_events` có trên development và đã có dữ liệu (kiểm bằng truy vấn chỉ đọc 2026-11-18).
 - 63 ghi chú responsive (ở trên); chưa chạy trong CI.
 - Beat/hàng đợi vùng học: 2 vùng `failed` và 4 vùng còn đang chạy hoặc chờ thử lại trên development.
 - Đã bỏ khỏi code nhưng còn trong DB development cho tới khi áp migration nháp: bảng và hàm của engine phiên học cũ, cột `self_usage`, bảng `learner_quick_review_skips`.
-- Module ReadAloud cũ không còn được Home dùng; file và test của nó chưa xóa.
-- Một test cũ (`test_failed_reviewed_artifact_preserved_byte_for_byte`) thất bại trên checkout Windows vì LF thành CRLF trong migration cũ; Linux CI là chuẩn (ghi nhận 2026-10-30).
 
 ## Cách chạy các kiểm tra chính
 
