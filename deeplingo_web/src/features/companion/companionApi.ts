@@ -4,6 +4,7 @@ import {
   parseAgentConsent,
   parseAgentSignals,
   parseAgentMemory,
+  parseAgentStudyRequests,
   parseTranscriptConsent,
   parseTranscriptPage,
   parseCompanionTurn,
@@ -13,6 +14,7 @@ import {
   type AgentConsent,
   type AgentSignal,
   type AgentMemoryItem,
+  type AgentStudyRequest,
   type CompanionEntry,
   type CompanionRequest,
   type CompanionTurn,
@@ -112,6 +114,16 @@ export class CompanionApi {
 
   async deleteAllAgentMemory(): Promise<void> {
     await this.client.request<unknown>("DELETE", "/learner/me/agent/memory");
+  }
+
+  /** Practice Tata asked for again in this language, open only. */
+  async getStudyRequests(language: string, support: string): Promise<AgentStudyRequest[]> {
+    const query = new URLSearchParams({ language, support });
+    return parseAgentStudyRequests(await this.client.get<unknown>(`/learner/me/agent/study-requests?${query}`));
+  }
+
+  async dismissStudyRequest(requestId: string): Promise<void> {
+    await this.client.request<unknown>("POST", `/learner/me/study-requests/${encodeURIComponent(requestId)}/dismiss`);
   }
 
   /** FR-3.11: a second consent, separate from voice, to keep spoken turns as text. Off until the learner allows it. */

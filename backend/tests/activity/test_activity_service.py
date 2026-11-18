@@ -207,24 +207,14 @@ def test_the_activity_endpoint_filters_by_language_kinds_and_since_and_caps_rows
     assert get("").status_code == 422  # the language is always named
 
 
-def test_study_requests_are_listed_per_language_and_status_and_dismissed_by_their_owner(api):
+def test_a_study_request_is_dismissed_by_its_owner_only(api):
+    # The list lives in the agent screen (`GET /learner/me/agent/study-requests`, tests/learning); dismissing stays here.
     asked, _ = api.service.create_study_request(ANNA, language_code="en", kind="grammar_redo", item_id=POINT,
                                                 reason="Past tense", created_by="agent")
-    api.service.create_study_request(ANNA, language_code="zh", kind="word_review", item_id=str(uuid4()), reason=None,
-                                     created_by="system")
-
-    def get(query, who):
-        return api.client.get(f"{URL}/study-requests?{query}", headers=who)
-
-    rows = get("language=en", api.anna).json()["requests"]
-    assert [(row["kind"], row["status"], row["reason"]) for row in rows] == [("grammar_redo", "open", "Past tense")]
-    assert "user_id" not in str(rows) and get("language=en", api.ben).json()["requests"] == []
-    assert get("language=en&status=done", api.anna).json()["requests"] == []
-    assert get("language=en&status=nonsense", api.anna).status_code == 422
     assert api.client.post(f"{URL}/study-requests/{asked.id}/dismiss", headers=api.ben).status_code == 404
     done = api.client.post(f"{URL}/study-requests/{asked.id}/dismiss", headers=api.anna)
-    assert done.status_code == 200 and done.json()["status"] == "dismissed"
-    assert get("language=en&status=open", api.anna).json()["requests"] == []
+    assert done.status_code == 200 and done.json()["status"] == "dismissed" and "user_id" not in done.text
+    assert [row.status for row in api.service.study_requests(ANNA, language_code="en")] == ["dismissed"]
     assert api.client.post(f"{URL}/study-requests/{uuid4()}/dismiss", headers=api.anna).status_code == 404
 
 

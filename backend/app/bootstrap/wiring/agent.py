@@ -151,7 +151,8 @@ class LearnerFacts:
     values. Never another learner's rows; never free text beyond what the learner looked up.
     """
 
-    def __init__(self, *, activity, decks, concepts, brief, grammar_points, grammar_menu, declared_level=None):
+    def __init__(self, *, activity, decks, concepts, brief, grammar_points, grammar_menu, declared_level=None,
+                 grammar_titles=None):
         self.activity = activity  # ActivityService
         self.decks = decks  # ReviewDeckRepository
         self.concepts = concepts  # ConceptRepository
@@ -159,6 +160,7 @@ class LearnerFacts:
         self._grammar_points = grammar_points  # (language, support) -> set of approved point keys
         self._grammar_menu = grammar_menu  # (user_id, language, support) -> LessonMenu | None
         self._declared_level = declared_level  # (user_id, language) -> str | None
+        self._grammar_titles = grammar_titles  # (language, support) -> {point key: title}
 
     def profile_brief(self, user_id, language_code: str) -> str:
         return self._brief(user_id, language_code)
@@ -196,6 +198,16 @@ class LearnerFacts:
         texts = self._texts([row.item_id for row in rows if row.item_type == "concept"])
         return [{"kind": row.kind, "item": texts.get(row.item_id, row.item_id), "reason": row.reason,
                  "created": row.created_at.date().isoformat()} for row in rows]
+
+    def open_requests(self, user_id, language_code: str, support_language_code: str, *, limit: int = 10) -> list[dict]:
+        """The learner's open requests in one language for the agent screen, newest first, each with the word or the
+        grammar point's title (None when the item no longer exists)."""
+        rows = self.activity.study_requests(user_id, language_code=language_code, status="open", limit=limit)
+        words = self._texts([row.item_id for row in rows if row.item_type == "concept"])
+        titles = self._grammar_titles(language_code, support_language_code) if self._grammar_titles else {}
+        return [{"id": row.id, "kind": row.kind, "reason": row.reason, "created_at": row.created_at,
+                 "title": words.get(row.item_id) if row.item_type == "concept" else titles.get(row.item_id)}
+                for row in rows]
 
     def create_request(self, user_id, language_code: str, support_language_code, *, kind: str, item_id: str,
                        reason):
@@ -285,6 +297,9 @@ def build_learner_facts(client) -> LearnerFacts:
     def grammar_points(language: str, support: str) -> set[str]:
         return {point.key for bank in banks.for_language(language, support) for point in bank.points}
 
+    def grammar_titles(language: str, support: str) -> dict[str, str]:
+        return {point.key: point.title for bank in banks.for_language(language, support) for point in bank.points}
+
     def grammar_menu(user_id, language_code, support_language_code):
         preference = preferences.get_by_language_for_user(user_id=user_id, language_code=language_code)
         return build_lesson_menu(banks.for_language(language_code, support_language_code or "vi"),
@@ -296,7 +311,8 @@ def build_learner_facts(client) -> LearnerFacts:
 
     return LearnerFacts(activity=build_activity_service(client), decks=ReviewDeckRepository(client),
                         concepts=ConceptRepository(client), brief=_profile_brief(),
-                        grammar_points=grammar_points, grammar_menu=grammar_menu, declared_level=declared_level)
+                        grammar_points=grammar_points, grammar_menu=grammar_menu, declared_level=declared_level,
+                        grammar_titles=grammar_titles)
 
 
 @lru_cache(maxsize=1)

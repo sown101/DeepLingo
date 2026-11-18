@@ -87,7 +87,7 @@ LEARNER_ROUTE_ALLOWLIST = {
     ("GET", "/learner/me/activity"),
     # Restructure phase 5: progress of the signed-in learner (language filter and display offset only).
     ("GET", "/learner/me/progress"),
-    ("GET", "/learner/me/study-requests"),
+    ("GET", "/learner/me/agent/study-requests"),
     ("POST", "/learner/me/study-requests/{request_id}/dismiss"),
     # Read-only meaning of any selected word or phrase in an owned transcript.
     ("POST", "/learner/me/library/videos/{library_item_id}/lookup"),
@@ -177,6 +177,8 @@ CLIENT_CONTRACT = {
     ("POST", "/learner/me/plan/items/{item_id}/dismiss"),
     ("POST", "/learner/me/plan/items/{item_id}/undo"),
     # What the agent remembers (phase 3): the Profile lists it and deletes it.
+    ("GET", "/learner/me/agent/study-requests"),
+    ("POST", "/learner/me/study-requests/{request_id}/dismiss"),
     ("GET", "/learner/me/agent/memory"),
     ("DELETE", "/learner/me/agent/memory/{memory_id}"),
     ("DELETE", "/learner/me/agent/memory"),
