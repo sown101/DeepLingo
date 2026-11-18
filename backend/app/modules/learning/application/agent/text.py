@@ -81,7 +81,6 @@ from app.modules.learning.application.conversation_pronunciation import (
 )
 from app.modules.learning.application.session_events import LearnerTurn, SelectedWord, SessionText
 from app.modules.learning.application.shadowing import provider_failure_error
-from app.modules.learning.application.speaking_activity import record_activity
 from app.modules.learning.application.speaking_ports import (
     NoSpeechDetected,
     SpeakingPracticeError,
@@ -143,8 +142,8 @@ class TextChannel(ConversationSetup):
 
     def __init__(self, *, model: ToolCallingModel | None, transcriber: SpeechTranscriber | None,
                  synthesizer: SpeechSynthesizer | None, tickets: CompanionTicketCodec | None,
-                 sessions: SessionStore | None = None, lookups: LookupRecorder | None = None, practice=None, consent=None, session_events=None,
-                 pronunciation=None, activity=None, learning_log=None, facts=None, memory=None, plan=None, video_regions=None,
+                 sessions: SessionStore | None = None, lookups: LookupRecorder | None = None, consent=None, session_events=None,
+                 pronunciation=None, learning_log=None, facts=None, memory=None, plan=None, video_regions=None,
                  context_builder: ContextBuilder | None = None, enabled: bool = True, **setup):
         super().__init__(**setup)
         self.model = model
@@ -154,10 +153,8 @@ class TextChannel(ConversationSetup):
         # Where conversations live between turns; one process's memory unless the composition passes a shared store.
         self.sessions = sessions if sessions is not None else MemorySessionStore()
         self.lookups = lookups
-        # Companion turns about a video are also written to the practice log (write only).
-        self.practice = practice
         self.consent, self.session_events = consent, session_events
-        self.pronunciation, self.activity = pronunciation, activity
+        self.pronunciation = pronunciation
         self.learning_log = learning_log  # the learning log (activity module); None = not recording
         self.enabled = enabled  # channel configuration: "text" in AGENT_CHANNELS
         self.memory = memory  # AgentMemory: what the agent remembers across conversations
@@ -425,9 +422,6 @@ class TextChannel(ConversationSetup):
         observations = session.analysis_turns
         if not observations:
             return feedback
-        record_activity(self.activity, user_id, language_code=ticket.language_code,
-                        source="conversation", seconds=session.speech_ms // 1000,
-                        turns=len(observations))
         log_activity(self.learning_log, user_id=user_id, language_code=ticket.language_code,
                      client_event_id=f"speaking_session:{session.id}", kind="speaking_session",
                      outcome="done", source_type="agent_session", source_id=str(session.id),
@@ -456,20 +450,13 @@ class TextChannel(ConversationSetup):
         return feedback
 
     def _record_turn(self, session: TextSession, view: CompanionTurnView, *, typed: bool) -> None:
-        """One learner turn in the learning log, and a turn about this video in the practice log."""
+        """One learner turn in the learning log."""
         ticket = session.ticket
         log_activity(self.learning_log, user_id=ticket.user_id, language_code=ticket.language_code,
                      client_event_id=f"speaking_turn:{session.id}:{view.turn}", kind="speaking_turn",
                      outcome="done", source_type="agent_session", source_id=str(session.id),
                      detail={"channel": "text", "typed": typed, "hint_level": session.help_level,
                              "corrected": view.correction is not None})
-        if self.practice is None or ticket.library_item_id is None:
-            return
-        try:
-            self.practice.record_companion_turn(user_id=ticket.user_id, library_item_id=ticket.library_item_id,
-                                                turn=view.turn)
-        except Exception as exc:
-            logger.warning("companion turn not recorded error=%s", type(exc).__name__)
 
     # --- The agent loop ----------------------------------------------------------------------
 

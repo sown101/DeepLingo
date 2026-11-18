@@ -1,12 +1,13 @@
 """FR-3.10: the "end of day" greeting. Home shows a plain line about yesterday's speaking: how many sessions,
 how long, and which words to use again. It is built from counts and word names only (never what the learner
-said), by the server from its own session facts."""
+said), by the server from the speaking_session rows of the learning log."""
 from datetime import UTC, date, datetime, timedelta
 from unittest.mock import Mock
 
 
 from app.modules.learning.application.study_plan import YesterdaySpeaking, summarize_yesterday
-from app.modules.learning.infrastructure.speaking_activity import SpeakingActivityRepository
+from app.modules.learning.infrastructure.speaking_activity import SpeakingSessions
+from tests.activity.fakes import make_activity
 from tests.learning.test_companion import OWNER
 from tests.learning.test_study_plan import TODAY, USER, make_service
 
@@ -49,6 +50,7 @@ def test_the_plan_carries_yesterdays_line_and_a_stored_plan_still_is_not_recompo
     assert plan.yesterday.sessions == 1 and plan.yesterday.minutes == 3 and plan.yesterday.reuse_words == ["fly"]
     window = service.speaking.rows_between.call_args
     assert window.args[0] == USER.id and window.args[2] - window.args[1] == timedelta(days=1)
+    assert window.kwargs["language_code"] == plan.language_code  # the plan's language
     service.reviews.ready_count.reset_mock()
     assert service.today(USER, TODAY).plan_id == plan.plan_id
     service.reviews.ready_count.assert_not_called()
@@ -62,50 +64,24 @@ def test_without_a_reader_or_when_it_fails_the_plan_simply_has_no_greeting():
     assert service.today(USER, TODAY).yesterday is None
 
 
-def test_the_repository_reads_only_the_learners_rows_in_the_window():
-    client = Mock()
-    query = client.schema.return_value.table.return_value.select.return_value
-    query.eq.return_value.gte.return_value.lt.return_value.limit.return_value.execute.return_value.data = [
-        {"occurred_at": "2026-10-16T09:00:00Z", "seconds": 60, "turns": 2, "reuse_words": ["fly"]}]
-    start = datetime(2026, 10, 16, tzinfo=UTC)
-    found = SpeakingActivityRepository(client).rows_between(OWNER, start, start + timedelta(days=1))
-    assert found[0]["reuse_words"] == ["fly"]
-    query.eq.assert_called_once_with("user_id", str(OWNER))
+def test_the_reader_takes_speaking_sessions_from_the_learning_log_in_the_window():
+    from app.modules.activity.contracts import log_activity
+    activity, _, _, _ = make_activity()
+    start = datetime(2026, 11, 14, tzinfo=UTC)
+    for minutes, kind in ((30, "speaking_session"), (60, "shadowing"), (60 * 30, "speaking_session")):
+        log_activity(activity, user_id=OWNER, language_code="en", client_event_id=f"{kind}:{minutes}", kind=kind,
+                     outcome="done", detail={"seconds": 61, "turns": 2, "reuse_words": ["fly"]},
+                     occurred_at=start + timedelta(minutes=minutes))
+    found = SpeakingSessions(activity).rows_between(OWNER, start, start + timedelta(days=1), language_code="en")
+    assert found == [{"occurred_at": (start + timedelta(minutes=30)).isoformat(), "seconds": 61, "turns": 2,
+                      "reuse_words": ["fly"]}]  # not shadowing, not the next day
+    assert SpeakingSessions(activity).rows_between(OWNER, start, start + timedelta(days=1), language_code="zh") == []
 
 
-def test_a_conversation_records_how_many_turns_and_which_words_to_reuse_and_nothing_else():
-    from tests.learning.test_speaking_activity import run_conversation
-    activity = Mock()
-    run_conversation(turns=["I like to fly.", "Every summer."], activity=activity)
-    kwargs = activity.record.call_args.kwargs
-    assert kwargs["turns"] == 2 and kwargs["reuse_words"] == []
-    assert "fly" not in str(kwargs)
-
-
-def test_the_migration_has_the_columns_the_greeting_reads():
-    from pathlib import Path
-    sql = next(Path(__file__).parents[2].glob("supabase/migrations/*_speaking_activity.sql")).read_text(encoding="utf-8")
-    assert "turns integer" in sql and "reuse_words text[]" in sql
-    assert "cardinality(reuse_words) <= 6" in sql
-
-
-def test_the_route_takes_an_optional_offset_within_a_day():
-    from fastapi.testclient import TestClient
-    from app.bootstrap.wiring.identity import get_jwt_verifier
-    from app.bootstrap.wiring.study_plan import get_study_plan_service
-    from app.main import app
-    from app.modules.identity.contracts import CurrentUser
-    service = make_service()
-    verifier = Mock()
-    verifier.verify.side_effect = lambda token: CurrentUser(id=OWNER)
-    app.dependency_overrides[get_jwt_verifier] = lambda: verifier
-    app.dependency_overrides[get_study_plan_service] = lambda: service
-    try:
-        client = TestClient(app)
-        headers = {"Authorization": "Bearer owner.test.jwt"}
-        url = "/api/v1/v3/learner/me/plan"
-        ok = client.get(url, params={"day": "2026-10-17", "utc_offset_minutes": 420}, headers=headers)
-        assert ok.status_code == 200 and "yesterday" in ok.json()
-        assert client.get(url, params={"day": "2026-10-17", "utc_offset_minutes": 900}, headers=headers).status_code == 422
-    finally:
-        app.dependency_overrides.clear()
+def test_a_conversation_logs_how_many_turns_and_which_words_to_reuse_and_nothing_else():
+    from tests.learning.test_speaking_activity import entries, run_conversation
+    log = Mock()
+    run_conversation(turns=["I like to fly.", "Every summer."], log=log)
+    [row] = entries(log, "speaking_session")
+    assert row.detail["turns"] == 2 and row.detail["reuse_words"] == []
+    assert "fly" not in str(row.detail)

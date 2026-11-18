@@ -49,7 +49,7 @@ from app.modules.learning.application.conversation_pronunciation import (
 )
 from app.modules.learning.application.learned_items import LearnedItem
 from app.modules.learning.application.session_events import LearnerTurn, SelectedWord, SessionEventsService, SessionText
-from app.modules.learning.application.speaking_activity import record_activity, record_pronunciation
+from app.modules.learning.application.speaking_activity import record_pronunciation
 from app.modules.learning.application.speaking_ports import NoSpeechDetected, SpeakingPracticeError, SpeechProviderFailure
 from app.modules.learning.application.speaking_prompts import language_name
 from app.modules.learning.application.speaking_signals import pace_code, turn_length_code, turn_units
@@ -82,6 +82,7 @@ MIN_FRAME_SPEECH_MS = 60  # a frame with this much voiced audio means the learne
 # it again twice; a third slip in a row means the model is not following its rules, so the session must not loop.
 MAX_LANGUAGE_SLIPS = 3
 MAX_HELP_REQUESTS = 20  # help buttons and "why?" questions per session
+MAX_SPOKEN_MS = 3_600_000  # an hour of the learner's own speech is more than any session allows
 _REQUEST_ACTIONS = {"help": "hint", "explain": "explain", "natural": "natural", "suggest": "suggest"}
 
 
@@ -326,6 +327,8 @@ class VoiceSession(AgentSession):
     turn_sizes: list[int] = field(default_factory=list)
     speech_ms: int = 0
     speech_units: int = 0
+    # How long the learner spoke in the whole conversation (voice activity of every turn), for "speaking time".
+    spoken_ms: int = 0
     recurring_errors: list[str] = field(default_factory=list)
     # Pronunciation feedback: this turn's audio lives in memory only, until it is scored and dropped.
     score_speech: bool = False
@@ -383,7 +386,7 @@ class VoiceChannel:
     def __init__(self, *, setup: ConversationSetup, voice: RealtimeVoice | None, gate: RealtimeGate,
                  verifier: TokenVerifier, policy: VoicePolicy,
                  session_events: SessionEventsService | None = None, pronunciation=None, signals=None,
-                 consent=None, activity=None, transcripts=None, tasks=None, scores=None,
+                 consent=None, transcripts=None, tasks=None, scores=None,
                  learning_log=None, facts=None, lookups=None, memory=None, plan=None, video_regions=None,
                  monotonic: Callable[[], float] = time.monotonic):
         self.setup = setup
@@ -395,7 +398,6 @@ class VoiceChannel:
         self.pronunciation = pronunciation
         self.signals = signals
         self.consent = consent
-        self.activity = activity
         self.transcripts = transcripts
         self.tasks = tasks  # (user, day) -> today's plan items as JSON-ready dicts; None when not wired
         self.scores = scores
@@ -842,6 +844,7 @@ class VoiceChannel:
         language, start scoring it in the background; the conversation never waits for it."""
         pcm, truncated = audio
         language = session.ticket.language_code
+        session.spoken_ms = min(MAX_SPOKEN_MS, session.spoken_ms + voice_activity(SpeechAudio(pcm)).speech_ms)
         units = turn_units(said, language)
         session.turn_sizes.append(units)
         clip = trim_to_speech(SpeechAudio(pcm))
@@ -959,14 +962,12 @@ class VoiceChannel:
                                     language_code=ticket.language_code, source="conversation",
                                     results=list(session.pron_results))
             if session.learner_turns:
-                seconds = int(time.monotonic() - session.started)
-                record_activity(self.activity, session.user.id, language_code=ticket.language_code,
-                                source="conversation", seconds=seconds, turns=session.learner_turns,
-                                reuse_words=session.reuse_words[:6])
+                seconds = session.spoken_ms // 1000  # what the learner said, not how long the call lasted
                 log_activity(self.learning_log, user_id=session.user.id, language_code=ticket.language_code,
                              client_event_id=f"speaking_session:{session.id}", kind="speaking_session",
                              outcome="done", source_type="agent_session", source_id=str(session.id),
                              detail={"turns": session.learner_turns, "channel": "voice", "seconds": seconds,
+                                     "reuse_words": session.reuse_words[:6],
                                      "corrections": session.corrections, "mode": session.mode,
                                      "auto_hints": session.scaffolding.auto_hints})
         session.kept_turns = []  # without consent at the end nothing of them is kept

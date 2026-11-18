@@ -16,7 +16,7 @@ from pydantic import BaseModel, ConfigDict
 from app.modules.activity.contracts import log_activity, outcome_from_band
 from app.modules.learning.application.agent.ports import SpeechSynthesisUnavailable, SpeechSynthesizer
 from app.modules.learning.application.shadowing import provider_failure_error, require_voice_consent
-from app.modules.learning.application.speaking_activity import record_activity, record_pronunciation
+from app.modules.learning.application.speaking_activity import record_pronunciation
 from app.modules.learning.application.speaking_ports import (
     NoSpeechDetected,
     PronunciationAssessor,
@@ -46,10 +46,10 @@ class HeadwordCheck(Protocol):
 
 class WordSpeechService:
     def __init__(self, *, dictionary: HeadwordCheck, synthesizer: SpeechSynthesizer | None,
-                 assessor: PronunciationAssessor | None, consent, activity, scores, learning_log=None):
+                 assessor: PronunciationAssessor | None, consent, scores, learning_log=None):
         self.learning_log = learning_log  # the learning log (activity module); None = not recording
         self.dictionary, self.synthesizer, self.assessor = dictionary, synthesizer, assessor
-        self.consent, self.activity, self.scores = consent, activity, scores
+        self.consent, self.scores = consent, scores
         self._cache: OrderedDict[tuple[str, str], bytes] = OrderedDict()
         self._lock = Lock()
 
@@ -105,8 +105,7 @@ class WordSpeechService:
         log_activity(self.learning_log, user_id=user.id, language_code=language_code,
                      client_event_id=f"pronunciation:{uuid4()}", kind="pronunciation",
                      outcome=outcome_from_band(band), score=result.scores.pronunciation,
-                     detail={"text": cleaned, "accuracy": result.scores.accuracy, "fluency": result.scores.fluency})
-        record_activity(self.activity, user.id, language_code=language_code, source="shadowing",
-                        seconds=audio.duration_ms // 1000)
+                     detail={"text": cleaned, "accuracy": result.scores.accuracy, "fluency": result.scores.fluency,
+                             "seconds": audio.duration_ms // 1000})
         record_pronunciation(self.scores, user.id, language_code=language_code, source="shadowing", results=[result])
         return cleaned, band, result

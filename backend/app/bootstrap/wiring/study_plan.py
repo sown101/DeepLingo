@@ -7,6 +7,7 @@ from __future__ import annotations
 
 from fastapi import Depends
 
+from app.bootstrap.wiring.activity import build_activity_service
 from app.bootstrap.wiring.clients import service_client
 from app.bootstrap.wiring.content import get_video_workspace_service
 from app.bootstrap.wiring.learner import get_agent_signals_service, get_my_words_service
@@ -18,7 +19,7 @@ from app.modules.content.infrastructure.repositories.videos import VideoReposito
 from app.modules.learner.domain.concept_lists import ConceptList
 from app.modules.learner.infrastructure.user_language_preferences import UserLanguagePreferenceRepository
 from app.modules.learning.application.study_plan import StudyPlanService
-from app.modules.learning.infrastructure.speaking_activity import SpeakingActivityRepository
+from app.modules.learning.infrastructure.speaking_activity import SpeakingSessions
 from app.modules.learning.infrastructure.study_plans import StudyPlanRepository
 from app.platform.config import settings
 
@@ -67,5 +68,5 @@ def get_study_plan_service(forecast=Depends(get_review_forecast_service)) -> Stu
         store=StudyPlanRepository(client),
         recurring=PersonalizationSignals(get_agent_signals_service()),
         resume=_ResumeVideo(get_video_workspace_service()),
-        speaking=SpeakingActivityRepository(client),
+        speaking=SpeakingSessions(build_activity_service(client)),
     )

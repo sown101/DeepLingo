@@ -10,7 +10,7 @@ from uuid import UUID, uuid4
 
 from app.modules.activity.contracts import log_activity, outcome_from_band
 from app.modules.learning.application.region_source import region_source
-from app.modules.learning.application.speaking_activity import record_activity, record_pronunciation
+from app.modules.learning.application.speaking_activity import record_pronunciation
 from app.modules.learning.application.speaking_ports import (
     NoSpeechDetected,
     PronunciationAssessor,
@@ -69,8 +69,7 @@ def require_voice_consent(consent, user_id) -> None:
                                     "Allow voice processing in Profile to practise speaking.")
 
 class ShadowingPracticeService:
-    def __init__(self, *, library, videos, transcripts, segments, assessor: PronunciationAssessor | None, scores=None,
-                 practice_log=None, activity=None, consent=None, learning_log=None):
+    def __init__(self, *, library, videos, transcripts, segments, assessor: PronunciationAssessor | None, scores=None, consent=None, learning_log=None):
         self.learning_log = learning_log  # the learning log (activity module); None = not recording
         self.library = library
         self.consent = consent  # Codex review 2026-11-05: voice consent before any audio is assessed
@@ -78,10 +77,6 @@ class ShadowingPracticeService:
         self.transcripts = transcripts
         self.segments = segments
         self.assessor = assessor
-        # M1 S4: records only that this sentence was shadowed (no score, audio or transcript).
-        self.practice_log = practice_log
-        # FR-4.2: that a speaking session happened (the streak), nothing about its content.
-        self.activity = activity
         self.scores = scores
 
     def assess(self, user, library_item_id: UUID, segment_id: UUID, audio: SpeechAudio,
@@ -125,9 +120,6 @@ class ShadowingPracticeService:
         except SpeechProviderFailure as exc:
             raise provider_failure_error(exc) from exc
 
-        if self.practice_log is not None:
-            self.practice_log.record_shadowing(user_id=user.id, library_item_id=library_item_id,
-                                               transcript_id=track.id, segment_id=segment.id)
         band = feedback_band(result.scores.pronunciation)
         # Every assessment is a new attempt: nothing the client sends identifies a retry of one.
         log_activity(
@@ -136,9 +128,8 @@ class ShadowingPracticeService:
             item_type="segment", item_id=str(segment.id), source_type="video_region",
             source_id=region_source(self.segments, segment, library_item_id, region_id),
             score=result.scores.pronunciation,
-            detail={"accuracy": result.scores.accuracy, "fluency": result.scores.fluency})
-        record_activity(self.activity, user.id, language_code=track.language_code, source="shadowing",
-                        seconds=audio.duration_ms // 1000)
+            detail={"accuracy": result.scores.accuracy, "fluency": result.scores.fluency,
+                    "seconds": audio.duration_ms // 1000})
         record_pronunciation(self.scores, user.id, language_code=track.language_code, source="shadowing", results=[result])
         return ShadowingAssessmentView(
             library_item_id=library_item_id,

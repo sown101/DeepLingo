@@ -421,13 +421,12 @@ def get_voice_agent_service() -> VoiceChannel:
     from app.bootstrap.wiring.learner import get_agent_signals_service, get_speech_transcripts_service
     from app.bootstrap.wiring.session_events import get_session_events_service
     from app.bootstrap.wiring.speaking import CompanionLookups, _pronunciation_assessor, get_companion_service
-    from app.modules.learning.infrastructure.speaking_activity import PronunciationScoreRepository, SpeakingActivityRepository
+    from app.modules.learning.infrastructure.speaking_activity import PronunciationScoreRepository
     return VoiceChannel(
         session_events=get_session_events_service(), pronunciation=_pronunciation_assessor(),
         signals=PersonalizationSignals(get_agent_signals_service()),
         consent=VoiceConsent(get_agent_signals_service()),
         transcripts=SpeechTranscripts(get_speech_transcripts_service()),
-        activity=SpeakingActivityRepository(service_client()),
         setup=get_companion_service(), voice=_realtime_voice(), gate=_realtime_gate(),
         verifier=get_jwt_verifier(), policy=voice_policy(),
         tasks=_today_tasks(), scores=PronunciationScoreRepository(service_client()),

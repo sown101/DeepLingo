@@ -50,7 +50,7 @@ from app.modules.content.infrastructure.repositories.video_transcripts import (
 )
 from app.modules.content.infrastructure.repositories.videos import VideoRepository
 from app.platform.llm.openai_compatible import OpenAICompatibleLLMProvider
-from app.modules.learning.infrastructure.speaking_activity import PronunciationScoreRepository, SpeakingActivityRepository
+from app.modules.learning.infrastructure.speaking_activity import PronunciationScoreRepository
 from app.modules.learning.infrastructure.speech.azure_pronunciation import (
     AzurePronunciationAssessor,
 )
@@ -114,11 +114,10 @@ def get_speaking_rate_limiter() -> SlidingWindowLimiter:
 def _practice_log(client):
     """M1 S4: the learner's practice log (learning-owned)."""
     from app.modules.learning.application.practice_log import PracticeLogService
-    from app.modules.learning.infrastructure.practice_events import PracticeEventRepository
     return PracticeLogService(
         library=LearnerVideoRepository(client), videos=VideoRepository(client),
         transcripts=VideoTranscriptRepository(client), segments=TranscriptSegmentRepository(client),
-        events=PracticeEventRepository(client), learning_log=build_activity_service(client),
+        learning_log=build_activity_service(client),
     )
 
 
@@ -169,10 +168,8 @@ def get_region_question_service():
     """M1 S6: region comprehension questions; answers go to the practice log only."""
     from app.bootstrap.wiring.content import get_video_workspace_service
     from app.modules.learning.application.region_questions import RegionQuestionService
-    from app.modules.learning.infrastructure.practice_events import PracticeEventRepository
     client = _require_database()
     return RegionQuestionService(questions=_RegionQuestions(get_video_workspace_service()),
-                                 events=PracticeEventRepository(client),
                                  transcripts=VideoTranscriptRepository(client),
                                  learning_log=build_activity_service(client))
 
@@ -195,8 +192,6 @@ def get_shadowing_practice_service() -> ShadowingPracticeService:
         transcripts=VideoTranscriptRepository(client),
         segments=TranscriptSegmentRepository(client),
         assessor=_pronunciation_assessor(),
-        practice_log=_practice_log(client),
-        activity=SpeakingActivityRepository(client),
         scores=PronunciationScoreRepository(client),
         consent=get_agent_signals_service(), learning_log=build_activity_service(client),
     )
@@ -215,8 +210,7 @@ def _word_speech_service():
     client = _require_database()
     return WordSpeechService(dictionary=DictionaryEntryRepository(client), synthesizer=_speech_synthesizer(),
                              assessor=_pronunciation_assessor(), consent=get_agent_signals_service(),
-                             activity=SpeakingActivityRepository(client), scores=PronunciationScoreRepository(client),
-                             learning_log=build_activity_service(client))
+                             scores=PronunciationScoreRepository(client), learning_log=build_activity_service(client))
 
 
 def companion_ticket_secret() -> bytes | None:
@@ -378,7 +372,6 @@ class _VideoTopics:
 def get_companion_service() -> TextChannel:
     from app.bootstrap.wiring.learner import get_agent_signals_service
     from app.bootstrap.wiring.session_events import get_session_events_service
-    from app.modules.learning.infrastructure.speaking_activity import SpeakingActivityRepository
     from app.modules.learning.application.selected_targets import SelectedTargetCatalog
     from app.modules.content.application.library_occurrences import LibraryOccurrenceService
     from app.modules.content.infrastructure.repositories.saved_concepts import SavedConceptRepository
@@ -401,7 +394,7 @@ def get_companion_service() -> TextChannel:
     )
     return TextChannel(
         consent=get_agent_signals_service(), session_events=get_session_events_service(),
-        pronunciation=_pronunciation_assessor(), activity=SpeakingActivityRepository(client),
+        pronunciation=_pronunciation_assessor(),
         preferences=UserLanguagePreferenceRepository(client),
         target_catalog=target_catalog,
         focus=FocusWordChooser(
@@ -437,6 +430,5 @@ def get_companion_service() -> TextChannel:
             store=StudyPlanRepository(client),
         ),
         regions=_study_regions(client),
-        practice=_practice_log(client),
         learning_log=build_activity_service(client),
     )

@@ -122,7 +122,7 @@ def test_a_dictionary_pronunciation_attempt_logs_its_band(shadowing):  # noqa: F
     from tests.learning.test_speaking_services_and_api import speech as audio
     activity, log, _, _ = make_activity()
     service = WordSpeechService(dictionary=SimpleNamespace(has_headword=lambda language, text: True), synthesizer=None,
-                                assessor=FakeAssessor(), consent=None, activity=None, scores=None,
+                                assessor=FakeAssessor(), consent=None, scores=None,
                                 learning_log=activity)
     view = service.assess(CurrentUser(id=SPEAKER), "en", "leaves", audio())
     row = only(log, "pronunciation")
@@ -161,6 +161,19 @@ def test_the_end_of_a_live_conversation_logs_one_speaking_session():
     row = only(log, "speaking_session")
     assert (row.outcome, row.source_type, row.source_id) == ("done", "agent_session", str(session.id))
     assert row.detail["turns"] == 4 and row.detail["channel"] == "voice"
+
+
+def test_a_live_conversation_logs_the_seconds_the_learner_spoke_not_the_time_it_lasted():
+    # Owner, 2026-11-18: "speaking time" is the learner's own speech, the same measure as the text channel.
+    activity, log, _, _ = make_activity()
+    relay = live_service()
+    relay.learning_log = activity
+    ticket = SimpleNamespace(language_code="en", scenario_id=None, swap_roles=False)
+    session = realtime_module.VoiceSession(user=LEARNER, prepared=SimpleNamespace(ticket=ticket, focused=True), day=None,
+                                       started=time.monotonic() - 600, transient=True)  # ten minutes ago
+    session.learner_turns, session.spoken_ms = 3, 3_400
+    run(relay._finish(session))
+    assert only(log, "speaking_session").detail["seconds"] == 3
 
 
 def test_a_conversation_with_no_learner_turn_logs_no_session():
@@ -205,5 +218,6 @@ def test_a_log_that_is_down_does_not_break_dictation():
     broken, _, _, _ = make_activity(BrokenLog())
     service, _ = log_service()
     service.learning_log = broken
-    assert service.record_dictation(LEARNER, LOG_ITEM, dictation()).status == "created"
+    view = service.record_dictation(LEARNER, LOG_ITEM, dictation())
+    assert view.total and view.correct is not None  # the learner still gets the server's check
     assert datetime.now(UTC)

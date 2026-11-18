@@ -25,7 +25,6 @@ from pydantic import BaseModel, ConfigDict, Field, StrictInt
 from app.kernel.region_ids import region_id
 from app.modules.content.application.library import LearnerLibraryError
 from app.modules.content.application.playback import original_track, owned_ready_video
-from app.modules.content.application.ports import RegionActivityRecorder
 from app.modules.content.application.store_ports import (
     LearnerVideoStore,
     LearnerVideoWorkspaceStore,
@@ -152,7 +151,6 @@ class VideoWorkspaceService:
         dispatcher=None,
         preparation_policy: RegionPreparationPolicy | None = None,
         questions: RegionQuestionStore | None = None,
-        activity: RegionActivityRecorder | None = None,
     ):
         if (regions is None) != (preparation_policy is None):
             raise ValueError("Region preparation needs both its store and its policy")
@@ -165,7 +163,6 @@ class VideoWorkspaceService:
         self.dispatcher = dispatcher
         self.preparation_policy = preparation_policy
         self.questions = questions
-        self.activity = activity
 
     def get(self, user, item_id: UUID) -> VideoWorkspaceView:
         video = owned_ready_video(self.library, self.videos, user, item_id)
@@ -209,23 +206,10 @@ class VideoWorkspaceService:
             start_ms, end_ms, count = region_bounds(start, end)
         except RegionRejected as exc:
             raise LearnerLibraryError(str(exc), status_code=422, code="region_invalid") from exc
-        previous = self.workspaces.get_for_user(library_item_id=item_id, user_id=user.id) if self.activity else None
         state = self.workspaces.save_region(
             library_item_id=item_id, user_id=user.id, transcript_id=track.id,
             start_segment_id=start.id, end_segment_id=end.id,
         )
-        if self.activity is not None and (
-            previous is None or (previous.region_transcript_id, previous.region_start_segment_id,
-                                 previous.region_end_segment_id) != (track.id, start.id, end.id)
-        ):
-            # Asking again for the same part (a preparation retry) does not start a new session.
-            try:
-                self.activity.region_opened(
-                    user_id=user.id, library_item_id=item_id, transcript_id=track.id, start_segment_id=start.id,
-                    end_segment_id=end.id, start_ms=start_ms, end_ms=end_ms, segment_count=count,
-                )
-            except Exception:
-                logger.warning("Region opened not recorded library_item_id=%s", item_id)
         admission = self._admit(user, item_id, track.id, start.id, end.id)
         return self._view(item_id, video, state, admission=admission)
 

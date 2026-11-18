@@ -124,7 +124,7 @@ class FakeSynth:
 
 def speech(known=True, synth=None):
     return WordSpeechService(dictionary=SimpleNamespace(has_headword=lambda language, text: known),
-                             synthesizer=synth, assessor=None, consent=None, activity=None, scores=None)
+                             synthesizer=synth, assessor=None, consent=None, scores=None)
 
 
 def test_word_audio_is_synthesised_once():

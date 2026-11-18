@@ -66,9 +66,6 @@ def database():
     return FakeClient({
         "profiles": [{"id": USER, "display_name": "Sơn", "timezone": "Asia/Ho_Chi_Minh", "created_at": "t"},
                      {"id": OTHER, "display_name": "Someone else"}],
-        "learner_speaking_activity": [
-            {"user_id": USER, "language_code": "en", "source": "jam", "seconds": 61, "occurred_at": "t"},
-            {"user_id": OTHER, "language_code": "en", "source": "conversation", "seconds": 9, "occurred_at": "t"}],
         "learner_agent_consent": [{"user_id": USER, "voice_consent": True, "decided_at": "t", "updated_at": "t"},
                                   {"user_id": OTHER, "voice_consent": False, "decided_at": "t", "updated_at": "t"}],
         "learner_personalization_signals": [
@@ -107,8 +104,8 @@ def test_export_contains_only_the_learners_rows_and_labels_referenced_concepts()
     assert document["learner"]["voice_consent"]["voice_consent"] is True
     assert [(row["kind"], row["code"], row["usage_count"]) for row in document["learner"]["personalization_signals"]]         == [("error_type", "verb_tense", 3)]
     assert "companion_memory" not in document["learner"]
-    # FR-4.2: the facts behind the practice streak are the learner's own data too.
-    assert [(row["source"], row["seconds"]) for row in document["learning"]["speaking_activity"]] == [("jam", 61)]
+    # FR-4.2: the facts behind the practice streak are in the learning log section (one log since 2026-11-18).
+    assert "speaking_activity" not in document["learning"] and "practice_events" not in document["learning"]
     assert document["library"][0]["video"]["title"] == "Neil's job"
     assert [row["watch_position_ms"] for row in document["library"]] == [520_000]
     assert "assessment" not in document and "sessions" not in document["learning"]
@@ -116,8 +113,7 @@ def test_export_contains_only_the_learners_rows_and_labels_referenced_concepts()
     assert document["concepts"] == {CONCEPT: "fly"}
     for table, _, filters in db.queries:
         if table in {"review_states", "learner_videos",
-                     "learner_agent_consent", "learner_personalization_signals", "learner_video_workspaces",
-                     "learner_speaking_activity"}:
+                     "learner_agent_consent", "learner_personalization_signals", "learner_video_workspaces"}:
             assert filters == {"user_id": USER}
 
 

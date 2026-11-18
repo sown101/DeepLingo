@@ -2,7 +2,6 @@
 from __future__ import annotations
 
 from typing import Protocol
-from uuid import UUID
 
 from app.modules.content.domain.catalog import Language
 from app.modules.content.domain.ingestion import SourceTranscriptTrack, SourceVideoMetadata
@@ -83,13 +82,4 @@ class RegionQuestionProvider(Protocol):
     model_name: str
 
     def generate(self, prompt: str) -> LLMRegionQuestionSet:
-        ...
-
-
-class RegionActivityRecorder(Protocol):
-    """M1 S7: told when a learner chooses a new study part (learning's practice log). Best effort."""
-
-    def region_opened(self, *, user_id: UUID, library_item_id: UUID, transcript_id: UUID,
-                      start_segment_id: UUID, end_segment_id: UUID, start_ms: int, end_ms: int,
-                      segment_count: int) -> None:
         ...
