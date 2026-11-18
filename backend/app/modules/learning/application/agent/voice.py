@@ -439,12 +439,12 @@ class VoiceChannel:
             await self._refuse(channel, 4403, "voice_consent_required",
                                "Allow voice processing in Profile to talk with the agent.")
             return
-        if not daily_budget().allows():  # the system's estimated AI spend for today
+        if not await asyncio.to_thread(daily_budget().allows):  # the system's estimated AI spend for today
             await self._refuse(channel, 4429, "realtime_limit",
                                "You have reached the realtime limit for now. Try the regular conversation.")
             return
         try:
-            budget = self.gate.acquire(user.id)
+            budget = await asyncio.to_thread(self.gate.acquire, user.id)
         except RealtimeGateUnavailable:
             await self._refuse(channel, 1011, "realtime_unavailable",
                                "Realtime conversation is unavailable right now. Try the regular conversation.")
@@ -471,7 +471,8 @@ class VoiceChannel:
                                                      and self.pronunciation.supports(prepared.ticket.language_code)))
             session.scaffolding.clock = self.monotonic
             if prepared.ticket.scenario_id:
-                self.tools.log_roleplay(session, prepared.ticket.scenario_id, prepared.ticket.swap_roles)
+                await asyncio.to_thread(self.tools.log_roleplay, session, prepared.ticket.scenario_id,
+                                        prepared.ticket.swap_roles)
             session.recurring_errors = await self._recurring_errors(user, prepared.ticket.language_code)
             session.keep_transcripts = await self._may_keep_transcripts(user)
             if session.keep_transcripts:
@@ -479,9 +480,10 @@ class VoiceChannel:
             await self._load_context(session)
             await self._converse(channel, session, budget)
         finally:
-            self.gate.release(user.id, time.monotonic() - session.started if session else 0.0)
+            await asyncio.to_thread(self.gate.release, user.id,
+                                    time.monotonic() - session.started if session else 0.0)
             if session is not None:  # the audio sent to and received from Live, at its list price
-                daily_budget().charge(live_cost(session.audio_in_s, session.audio_out_s))
+                await asyncio.to_thread(daily_budget().charge, live_cost(session.audio_in_s, session.audio_out_s))
 
     # --- Steps -------------------------------------------------------------------------------
 
@@ -570,7 +572,7 @@ class VoiceChannel:
             await asyncio.gather(*tasks, return_exceptions=True)
             await connection.close()
         session.wrap_up()
-        self._flush_turn(session)
+        await self._flush_turn(session)
         follow_ups = await self._finish(session)
         await self._safe(channel.send_json({"type": "ended", "reason": session.end_reason or "ended",
                                             **({"summary": self._summary(session)} if session.learner_turns else {}),
@@ -674,12 +676,12 @@ class VoiceChannel:
                     await self._tool_call(channel, connection, session, event)
                 elif isinstance(event, Interrupted):
                     if session.tracks:
-                        self._flush_turn(session, channel)
+                        await self._flush_turn(session, channel)
                     session.turn_audio_started, session.turn_audio_s = None, 0.0  # the client stops playing
                     await channel.send_json({"type": "interrupted"})
                 elif isinstance(event, TurnComplete):
                     reply = "".join(session.companion_turn)
-                    stalled = self._flush_turn(session, channel)
+                    stalled = await self._flush_turn(session, channel)
                     await channel.send_json({"type": "turn_complete"})
                     if transcript_breach(reply, language) == "grading_claim":
                         session.breach, session.end_reason = "grading_claim", "policy"
@@ -786,7 +788,7 @@ class VoiceChannel:
                 **({"weak_words": weak} if (weak := weak_words(session.pron_results)) else {}),
                 **({"study_requests": session.study_requests} if session.study_requests else {})}
 
-    def _flush_turn(self, session: VoiceSession, channel: ClientChannel | None = None) -> tuple[str, int] | None:
+    async def _flush_turn(self, session: VoiceSession, channel: ClientChannel | None = None) -> tuple[str, int] | None:
         """Close the turn; returns (kind, number in a row) when the learner's utterance was a stall (fillers,
         "I can't say it") still to be reported to the agent."""
         said = " ".join("".join(session.learner_turn).split())
@@ -810,11 +812,13 @@ class VoiceChannel:
                 ))
             session.history.append(CompanionMessage(role="learner", text=clip_message(said)))
             if session.consented:
-                log_activity(self.learning_log, user_id=session.user.id, language_code=session.ticket.language_code,
-                             client_event_id=f"speaking_turn:{session.id}:{session.learner_turns}",
-                             kind="speaking_turn", outcome="done", source_type="agent_session",
-                             source_id=str(session.id), detail={"channel": "voice", "hint_level": session.help_level,
-                                                                "stalled": stalled is not None})
+                await asyncio.to_thread(
+                    log_activity, self.learning_log, user_id=session.user.id,
+                    language_code=session.ticket.language_code,
+                    client_event_id=f"speaking_turn:{session.id}:{session.learner_turns}",
+                    kind="speaking_turn", outcome="done", source_type="agent_session",
+                    source_id=str(session.id), detail={"channel": "voice", "hint_level": session.help_level,
+                                                       "stalled": stalled is not None})
         if reply:
             session.note_support(reply)
             session.history.append(CompanionMessage(role="companion", text=clip_message(reply)))
@@ -970,13 +974,14 @@ class VoiceChannel:
                                     results=list(session.pron_results))
             if session.learner_turns:
                 seconds = session.spoken_ms // 1000  # what the learner said, not how long the call lasted
-                log_activity(self.learning_log, user_id=session.user.id, language_code=ticket.language_code,
-                             client_event_id=f"speaking_session:{session.id}", kind="speaking_session",
-                             outcome="done", source_type="agent_session", source_id=str(session.id),
-                             detail={"turns": session.learner_turns, "channel": "voice", "seconds": seconds,
-                                     "reuse_words": session.reuse_words[:6],
-                                     "corrections": session.corrections, "mode": session.mode,
-                                     "auto_hints": session.scaffolding.auto_hints})
+                await asyncio.to_thread(
+                    log_activity, self.learning_log, user_id=session.user.id, language_code=ticket.language_code,
+                    client_event_id=f"speaking_session:{session.id}", kind="speaking_session",
+                    outcome="done", source_type="agent_session", source_id=str(session.id),
+                    detail={"turns": session.learner_turns, "channel": "voice", "seconds": seconds,
+                            "reuse_words": session.reuse_words[:6],
+                            "corrections": session.corrections, "mode": session.mode,
+                            "auto_hints": session.scaffolding.auto_hints})
         session.kept_turns = []  # without consent at the end nothing of them is kept
         if session.consented and self.session_events is not None and session.analysis_turns \
                 and session.end_reason not in {"policy", "invalid_audio"}:
