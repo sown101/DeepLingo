@@ -620,6 +620,8 @@ Hội thoại giọng nói kiểm tra lại quyền trước khi xử lý audio 
 
 **Sửa sau phản hồi của chủ dự án (2026-11-14, code written, tested locally).** Tiến bộ phải dùng biểu đồ, không chỉ số: số liệu chỉ còn là bốn ô tóm tắt trên cùng. Trang có heatmap hoạt động (1 tháng, 3 tháng, 1 năm), biểu đồ cột hoạt động theo ngày (30 ngày) hoặc theo tuần (26 tuần), thẻ theo trạng thái FSRS một thanh chồng cho mỗi ngôn ngữ, độ chính xác theo loại bài dạng thanh ngang, phút nói theo tuần (12 tuần) và phần Phát âm như bản cũ: tổng điểm, độ chính xác, độ trôi chảy, độ đầy đủ, ngữ điệu (mỗi điểm một biểu đồ đường theo ngày), số buổi nói theo ngày và danh sách từ yếu nhất. `GET /learner/me/progress` nay đọc điểm phát âm từ bảng `learner_pronunciation_scores` (không còn từ cột `score` của nhật ký): `pronunciation` là danh sách theo ngày `{date, pronunciation, accuracy, fluency, completeness, prosody, sessions}` (điểm không có là `null`), thêm `weak_words` và `speaking.weeks` (`week_start` là thứ Hai, `minutes`). Bộ lọc ngôn ngữ áp cho cả phần này. Flutter không đọc endpoint này; các lớp chuyển tiếp của Flutter giữ nguyên. Không có migration.
 
+**Chủ dự án chốt (2026-11-18): "Thời gian nói" là số phút người học thật sự nói.** Cả kênh giọng (Live) và kênh chữ/ghi âm từng lượt cùng đo phần có tiếng nói trong lượt của người học (phát hiện giọng nói theo năng lượng), không tính thời gian chờ hay lúc nghe Tata. Phiên chỉ gõ chữ không cộng phút nói.
+
 #### FR-4.1 Trang Learning progress
 **Mục đích.** Là người học, tôi muốn thấy rõ mình đang ở đâu với từng từ và nên luyện gì tiếp.
 

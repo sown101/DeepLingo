@@ -163,6 +163,19 @@ def test_the_end_of_a_live_conversation_logs_one_speaking_session():
     assert row.detail["turns"] == 4 and row.detail["channel"] == "voice"
 
 
+def test_a_live_conversation_logs_the_seconds_the_learner_spoke_not_the_time_it_lasted():
+    # Owner, 2026-11-18: "speaking time" is the learner's own speech, the same measure as the text channel.
+    activity, log, _, _ = make_activity()
+    relay = live_service()
+    relay.learning_log = activity
+    ticket = SimpleNamespace(language_code="en", scenario_id=None, swap_roles=False)
+    session = realtime_module.VoiceSession(user=LEARNER, prepared=SimpleNamespace(ticket=ticket, focused=True), day=None,
+                                       started=time.monotonic() - 600, transient=True)  # ten minutes ago
+    session.learner_turns, session.spoken_ms = 3, 3_400
+    run(relay._finish(session))
+    assert only(log, "speaking_session").detail["seconds"] == 3
+
+
 def test_a_conversation_with_no_learner_turn_logs_no_session():
     activity, log, _, _ = make_activity()
     relay = live_service()

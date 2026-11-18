@@ -82,6 +82,7 @@ MIN_FRAME_SPEECH_MS = 60  # a frame with this much voiced audio means the learne
 # it again twice; a third slip in a row means the model is not following its rules, so the session must not loop.
 MAX_LANGUAGE_SLIPS = 3
 MAX_HELP_REQUESTS = 20  # help buttons and "why?" questions per session
+MAX_SPOKEN_MS = 3_600_000  # an hour of the learner's own speech is more than any session allows
 _REQUEST_ACTIONS = {"help": "hint", "explain": "explain", "natural": "natural", "suggest": "suggest"}
 
 
@@ -326,6 +327,8 @@ class VoiceSession(AgentSession):
     turn_sizes: list[int] = field(default_factory=list)
     speech_ms: int = 0
     speech_units: int = 0
+    # How long the learner spoke in the whole conversation (voice activity of every turn), for "speaking time".
+    spoken_ms: int = 0
     recurring_errors: list[str] = field(default_factory=list)
     # Pronunciation feedback: this turn's audio lives in memory only, until it is scored and dropped.
     score_speech: bool = False
@@ -842,6 +845,7 @@ class VoiceChannel:
         language, start scoring it in the background; the conversation never waits for it."""
         pcm, truncated = audio
         language = session.ticket.language_code
+        session.spoken_ms = min(MAX_SPOKEN_MS, session.spoken_ms + voice_activity(SpeechAudio(pcm)).speech_ms)
         units = turn_units(said, language)
         session.turn_sizes.append(units)
         clip = trim_to_speech(SpeechAudio(pcm))
@@ -959,7 +963,7 @@ class VoiceChannel:
                                     language_code=ticket.language_code, source="conversation",
                                     results=list(session.pron_results))
             if session.learner_turns:
-                seconds = int(time.monotonic() - session.started)
+                seconds = session.spoken_ms // 1000  # what the learner said, not how long the call lasted
                 record_activity(self.activity, session.user.id, language_code=ticket.language_code,
                                 source="conversation", seconds=seconds, turns=session.learner_turns,
                                 reuse_words=session.reuse_words[:6])
