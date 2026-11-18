@@ -8,7 +8,7 @@ from __future__ import annotations
 from typing import Protocol
 from uuid import UUID
 
-from app.modules.content.contracts import Concept, Language, LearningObject
+from app.modules.content.contracts import Concept, Language
 from app.modules.identity.contracts import CurrentUser
 from app.modules.learner.domain.models import Profile, UserLanguagePreference
 from app.modules.learner.domain.video_coverage import VideoProfile
@@ -45,10 +45,6 @@ class ConceptListReader(Protocol):
 
 class ConceptReader(Protocol):
     def get_by_id(self, concept_id) -> Concept | None: ...
-
-
-class LearningObjectReader(Protocol):
-    def get_by_id(self, learning_object_id: UUID) -> LearningObject | None: ...
 
 
 class LanguageReader(Protocol):

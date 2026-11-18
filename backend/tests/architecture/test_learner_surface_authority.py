@@ -46,7 +46,6 @@ LEARNER_ROUTE_ALLOWLIST = {
     ("POST", "/learner/me/library/videos/{library_item_id}/practice-events/lookup"),
     ("GET", "/learner/me/library/videos/{library_item_id}/region-questions"),
     ("POST", "/learner/me/library/videos/{library_item_id}/region-questions/{question_id}/answer"),
-    ("POST", "/learner/me/library/videos/{library_item_id}/session-summary"),
     # Phase 3 (2026-11-14): bilingual subtitles and the result card of a study region.
     ("POST", "/learner/me/library/videos/{library_item_id}/translations"),
     ("GET", "/learner/me/library/videos/{library_item_id}/regions/{region}/result"),
@@ -162,7 +161,6 @@ CLIENT_CONTRACT = {
     ("POST", "/learner/me/library/videos/{library_item_id}/practice-events/lookup"),
     ("GET", "/learner/me/library/videos/{library_item_id}/region-questions"),
     ("POST", "/learner/me/library/videos/{library_item_id}/region-questions/{question_id}/answer"),
-    ("POST", "/learner/me/library/videos/{library_item_id}/session-summary"),
     # Phase 3 (2026-11-14): bilingual subtitles and the result card of a study region.
     ("POST", "/learner/me/library/videos/{library_item_id}/translations"),
     ("GET", "/learner/me/library/videos/{library_item_id}/regions/{region}/result"),

@@ -158,18 +158,6 @@ def _study_regions(client) -> "_StudyRegions":
     )
 
 
-def get_session_summary_service():
-    """M1 S7: end-of-session summary from the practice log; practice only."""
-    from app.modules.learning.application.session_summary import SessionSummaryService
-    from app.modules.learning.infrastructure.practice_events import PracticeEventRepository
-    client = _require_database()
-    return SessionSummaryService(
-        library=LearnerVideoRepository(client), videos=VideoRepository(client),
-        segments=TranscriptSegmentRepository(client), regions=_study_regions(client),
-        events=PracticeEventRepository(client),
-    )
-
-
 def get_region_result_service():
     """The result card of a study region, read back from the learning log."""
     from app.modules.learning.application.region_result import RegionResultService

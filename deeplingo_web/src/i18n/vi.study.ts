@@ -62,7 +62,6 @@ export const VI_STUDY: Record<string, string> = {
   // Writing
   "Writing practice": "Tập viết",
   "Free writing": "Viết tự do",
-  "Characters in this word": "Các chữ trong từ này",
   "Writing area": "Khung viết",
   "This character could not be loaded. Check your connection and try again.": "Chưa tải được chữ này. Hãy kiểm tra kết nối rồi thử lại.",
   "Well done. Every stroke is in place.": "Giỏi lắm, bạn đã viết đủ các nét.",

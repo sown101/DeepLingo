@@ -37,12 +37,12 @@ from app.modules.learning.application.study_plan import (
     StudyPlanError,
 )
 from app.modules.learning.domain.companion import MAX_HELP_REQUESTS, CompanionEntry, level_policy
-from app.modules.learning.domain.study_plan import PlanItemDraft, PlanItemKind, PlanItemStatus
+from app.modules.learning.domain.study_plan import PlanItemKind, PlanItemStatus
 from app.platform.llm.port import ChatReply, ToolCall
 from app.platform.rate_limit import SlidingWindowLimiter
-from tests.learning.test_companion import ITEM_ID, OWNER, USER, Turn, make_service, turn_output
+from tests.learning.test_companion import OWNER, USER, Turn, make_service
 from tests.learning.test_study_plan import FakeStore as PlanStore
-from tests.learning.test_study_plan import ITEM, NOW, TODAY
+from tests.learning.test_study_plan import ITEM, TODAY
 from tests.learning.test_study_plan import OWNER as PLAN_OWNER
 from tests.learning.test_study_plan import make_service as make_plan_service
 
