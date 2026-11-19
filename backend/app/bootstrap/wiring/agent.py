@@ -339,10 +339,9 @@ def get_context_builder():
 def _today_tasks():
     """(user, day) -> what the learner could do today, for the agent's show_tasks."""
     from datetime import UTC, datetime
-    from app.bootstrap.wiring.review import get_review_forecast_service
     from app.bootstrap.wiring.study_plan import get_study_plan_service
 
-    service = get_study_plan_service(get_review_forecast_service())
+    service = get_study_plan_service()
 
     def tasks(user, day):
         plan = service.today(user, day or datetime.now(UTC).date())
@@ -355,9 +354,8 @@ def _today_tasks():
 @lru_cache(maxsize=1)
 def get_plan_editor():
     """Adds or removes one of today's tasks for the agent: the study-plan service, built once."""
-    from app.bootstrap.wiring.review import get_review_forecast_service
     from app.bootstrap.wiring.study_plan import get_study_plan_service
-    return get_study_plan_service(get_review_forecast_service())
+    return get_study_plan_service()
 
 
 class VideoRegions:
