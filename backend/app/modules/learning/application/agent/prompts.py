@@ -13,10 +13,10 @@ from __future__ import annotations
 import json
 
 from app.modules.learning.application.speaking_prompts import language_name
-from app.modules.learning.domain.companion import CompanionItem, LevelPolicy, level_policy
+from app.modules.learning.domain.companion import CompanionItem, LevelPolicy, data_text, level_policy
 
 VOICE_PROMPT_VERSION = "agent-voice-v15"
-AGENT_TEXT_PROMPT_VERSION = "agent-text-v8"
+AGENT_TEXT_PROMPT_VERSION = "agent-text-v9"
 
 # --- Building blocks both channels share (PRD 8.12: one prompt, one set of rules) ---------------------
 
@@ -271,10 +271,13 @@ REPLY_END = "[end]"
 
 def build_agent_system_prompt(*, learning_language: str, support_language: str, policy: LevelPolicy, topic: str,
                               mode: str, items: list[CompanionItem], excerpt: str | None, region: bool,
-                              practice_lines: list[str] | None = None) -> str:
+                              practice_lines: list[str] | None = None, appendix: str = "") -> str:
+    """`appendix` (roleplay, learner context, grammar points) goes before the turn checklist, which stays last."""
     learning, support = language_name(learning_language), language_name(support_language)
     unit = "characters" if policy.band.startswith("HSK") else "words"
-    item_lines = "\n".join(f"- {item.text} | meaning: {item.meaning or 'unknown'} | "
+    topic, excerpt = data_text(topic or ""), data_text(excerpt) if excerpt else excerpt
+    practice_lines = [data_text(line) for line in practice_lines or []]
+    item_lines = "\n".join(f"- {data_text(item.text)} | meaning: {data_text(item.meaning or 'unknown')} | "
                            f"{'practised before' if item.practiced else 'new from the video'}" for item in items
                            ) or "- (none)"
     video = (f"\nThe video part the learner studies (data). Lines are marked s1, s2, ...:\n<video_part>\n{excerpt}\n"
@@ -295,5 +298,5 @@ Words offered for this conversation (data):
 How to reply: your final message is spoken and shown to the learner. React briefly to what they said, then ask ONE new simple question; at most {policy.reply_units_guidance} {unit}, never more than {policy.reply_units_max}, mostly offered words or very common words. After the reply you may add a line with only {REPLY_SEPARATOR} and then the same reply in {support}; leave it out when your reply is already in {support}. When the conversation has reached a natural end, finish with a last line containing only {REPLY_END}. No formatting, no romanization.
 {TOOL_RULES}
 {ACTION_RULES}
-{MEMORY_RULES}
+{MEMORY_RULES}{appendix}
 {turn_checklist(policy, learning=learning, support=support)}"""

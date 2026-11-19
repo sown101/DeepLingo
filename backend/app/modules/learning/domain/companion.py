@@ -196,3 +196,8 @@ def reply_in_learning_script(reply: str) -> bool:
 def clip_message(text: str) -> str:
     collapsed = " ".join(text.split())
     return collapsed if len(collapsed) <= MAX_MESSAGE_CHARS else collapsed[: MAX_MESSAGE_CHARS - 1] + "…"
+
+
+def data_text(text: str) -> str:
+    """Text placed inside a prompt's data tags (<learner_said>, <topic>, ...) cannot close or open a tag."""
+    return text.replace("<", "‹").replace(">", "›")

@@ -8,6 +8,7 @@ learner state.
 from __future__ import annotations
 
 import re
+import unicodedata
 from dataclasses import dataclass
 
 from app.modules.learner.contracts import ERROR_TYPE_CODES, SIGNAL_CODES
@@ -27,9 +28,18 @@ class RealtimeLimits:
 
 
 _CJK = re.compile(r"[一-鿿㐀-䶿]")
+# A score, grade or level claimed for the learner (PRD principle 3). "point" alone is not one ("Good point!",
+# "grammar point"); points that are counted or earned are. A word's level ("this word is HSK1") is not a claim.
 _GRADING = re.compile(
-    r"\b(score|scores|grade|graded|points?|mastery|mastered|level up)\b|\b\d+\s*/\s*10\b|\bout of (10|ten)\b"
-    r"|满分|分数|得分|打分", re.IGNORECASE)
+    r"\b(score|scores|grade|graded|mastery|mastered|level up)\b|\b\d+\s*/\s*10\b|\bout of (10|ten)\b"
+    r"|\b\d+\s*points?\b|\b(?:earn(?:ed)?|gain(?:ed)?|got|get|win|won|lose|lost)\s+(?:\w+\s+)?points?\b"
+    r"|\byour (?:english |chinese |speaking )?(?:level|band|proficiency)\b"
+    r"|\byou(?:'re| are| have reached| reached)(?: now| already)?(?: at)?(?: an?)?(?: level)? "
+    r"(?:[abc][12]\+?|hsk ?[1-6])(?!\w)"
+    r"|\byour (?:ielts|toefl)\b|\b(?:ielts|toefl)(?: score| band)(?: of| is)? ?\d|\bband (?:score )?(?:of |is )?\d"
+    r"|满分|分数|得分|打分|你的\s*(?:hsk|汉语|中文|英语|口语)?\s*水平|你(?:已经)?(?:达到|是|有)了?\s*hsk\s*[1-6一二三四五六]"
+    r"|trình độ (?:của )?bạn|bạn (?:đã )?(?:đạt|ở|lên)(?: được)? (?:trình độ|band|hsk|[abc][12](?!\w))"
+    r"|\d+(?:[.,]\d+)?\s*điểm(?!\w)", re.IGNORECASE)
 
 
 _MARKUP = re.compile(r"\*+|`+|^#+\s*", re.MULTILINE)
@@ -94,12 +104,17 @@ def valid_correction(*, quote: str, suggestion: str, note: str, learner_said: st
             and 0 < len(suggestion.strip()) <= 200 and 0 < len(note.strip()) <= 300)
 
 
+def makes_grading_claim(text: str) -> bool:
+    """True when the text claims a score, grade or level for the learner (PRD principle 3)."""
+    return _GRADING.search(" ".join(text.split())) is not None
+
+
 def transcript_breach(reply: str, language_code: str) -> str | None:
     """A stable code when a companion utterance breaks the realtime policy, else None."""
     text = " ".join(reply.split())
     if not text:
         return None
-    if _GRADING.search(text):
+    if makes_grading_claim(text):
         return "grading_claim"
     if not reply_in_learning_script(text):
         return "support_language"
@@ -195,12 +210,16 @@ _STUCK = {
            "i can't think", "i cant think", "not sure what to say", "nothing to say"),
     "zh": ("不知道", "不会说", "我不会", "想不出", "说不出", "不知该"),
 }
+# Vietnamese, the support language: a stuck learner often says it there, whatever language they learn.
+_STUCK_SUPPORT = ("không biết", "khong biet", "ko biết", "không nghĩ ra", "không nhớ", "quên rồi", "bí quá",
+                  "bí rồi", "chịu rồi", "chịu thôi")
 
 
 def says_stuck(text: str, language_code: str) -> bool:
     """True when the learner plainly says they do not know what to say; then a hint may go straight to the example."""
     lowered = " ".join(text.casefold().replace("\u2019", "'").split())
-    return any(phrase in lowered for phrase in _STUCK.get(primary_language(language_code), ()))
+    lowered = unicodedata.normalize("NFC", lowered)
+    return any(phrase in lowered for phrase in (*_STUCK.get(primary_language(language_code), ()), *_STUCK_SUPPORT))
 
 
 # --- Hesitation: an utterance of fillers only (TARGET_DESIGN §7, proactive scaffolding) ------------

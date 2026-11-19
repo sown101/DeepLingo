@@ -17,6 +17,7 @@ from datetime import UTC, datetime, timedelta
 from uuid import UUID
 
 from app.modules.learning.application.agent.ports import AgentFacts, AgentMemory
+from app.modules.learning.domain.companion import data_text
 
 logger = logging.getLogger(__name__)
 
@@ -71,7 +72,7 @@ def memory_block(rows: tuple[dict, ...]) -> str:
     lines: list[str] = []
     size = 0
     for row in rows[:MEMORY_ROWS]:
-        text = " ".join(str(row.get("text") or "").split())[:MAX_MEMORY_ROW_CHARS]
+        text = data_text(" ".join(str(row.get("text") or "").split())[:MAX_MEMORY_ROW_CHARS])
         if not text or not row.get("id") or not row.get("kind"):
             continue
         line = f"- {row['id']} {row['kind']}: {text}"

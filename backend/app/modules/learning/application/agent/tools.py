@@ -102,7 +102,7 @@ TOOL_SPECS: tuple[ToolSpec, ...] = (
                   "description": "Up to three of the listed words the learner could use."},
         "frame": _string("A sentence frame in the learning language with ___ for the learner's words."),
         "frame_reason": _string("Why the frame works, in the support language."),
-        "model_sentence": _string("One model answer in the learning language.")})),
+        "model_sentence": _string("One model answer in the learning language.")}, ["question"])),
     ToolSpec("show_correction", "display", "Show the learner a correction of what they just said.", _object({
         "quote": _string("The learner's words, copied exactly from what they just said."),
         "suggestion": _string("The corrected form."),
@@ -348,11 +348,13 @@ class ToolRegistry:
                            ticket.items)
         # PRD 8.12: the agent chooses what the hint gives; its step is named from what it holds, for the screen.
         fields = {key: _text(args.get(key)) for key in ("question", "frame", "frame_reason", "model_sentence")}
-        if not (fields["question"] and valid_hint(question=fields["question"], frame=fields["frame"],
-                                                  frame_reason=fields["frame_reason"],
-                                                  model_sentence=fields["model_sentence"],
-                                                  language_code=ticket.language_code)):
-            return ToolResult({"shown": False})
+        if not fields["question"]:
+            return ToolResult({"shown": False, "reason": "question is required"})
+        if not valid_hint(question=fields["question"], frame=fields["frame"], frame_reason=fields["frame_reason"],
+                          model_sentence=fields["model_sentence"], language_code=ticket.language_code):
+            return ToolResult({"shown": False, "reason": "invalid hint: each field at most 300 characters, a frame "
+                                                         "needs ___ and frame_reason, the model sentence is in the learning language "
+                                                         "and gives no score"})
         level = 3 if fields["model_sentence"] else 2 if fields["frame"] else 1
         session.scaffolding.hint_shown(level)
         auto, session.auto_hint_pending = session.auto_hint_pending, False
@@ -448,10 +450,10 @@ class ToolRegistry:
     async def _show_tasks(self, session: AgentSession, args: dict) -> ToolResult:
         if self.tasks is None or session.tasks_shown:
             return ToolResult({"shown": False})
-        session.tasks_shown = True
         items = await self._read("show_tasks", lambda: self.tasks(session.user, session.day), 2)
-        if items is None:
+        if items is None:  # a failed read leaves the tasks to show later
             return ToolResult({"shown": False})
+        session.tasks_shown = True
         return ToolResult({"shown": True, "tasks": [item["kind"] for item in items]},
                           [{"type": "tasks", "items": items}])
 

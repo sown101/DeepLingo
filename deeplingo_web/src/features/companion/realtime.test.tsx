@@ -549,6 +549,16 @@ describe("grammar teaching in the conversation (FR-8.1)", () => {
     expect(card).toHaveTextContent("AI explanation, not yet checked");
   });
 
+  it("shows an approved grammar lesson with its title and rules and no unchecked label", async () => {
+    const socket = await live();
+    act(() => socket.receive({ type: "grammar", explanation: "Dùng cho việc đã xong.", example: "I went there.",
+      title: "Past simple", rules: ["Add -ed to regular verbs."], unverified: false }));
+    const card = screen.getByRole("region", { name: "Grammar explanation" });
+    expect(card).toHaveTextContent("Past simple");
+    expect(card).toHaveTextContent("Add -ed to regular verbs.");
+    expect(card).not.toHaveTextContent("AI explanation, not yet checked");
+  });
+
   it("asks for more natural ways to say it and shows them with their explanations", async () => {
     const socket = await live();
     await userEvent.click(screen.getByRole("button", { name: "Sound natural" }));
@@ -572,7 +582,15 @@ describe("grammar teaching in the conversation (FR-8.1)", () => {
 describe("grammar event parsing", () => {
   it("accepts a bounded explanation and drops malformed grammar and natural events", () => {
     const grammar = parseRealtimeEvent(JSON.stringify({ type: "grammar", explanation: "Quy tắc.", example: null, unverified: true }));
-    expect(grammar?.type === "grammar" && grammar.grammar).toEqual({ explanation: "Quy tắc.", example: null });
+    expect(grammar?.type === "grammar" && grammar.grammar).toEqual({ explanation: "Quy tắc.", example: null, unverified: true });
+    // A missing flag is never read as approved.
+    const unflagged = parseRealtimeEvent(JSON.stringify({ type: "grammar", explanation: "Quy tắc.", example: null }));
+    expect(unflagged?.type === "grammar" && unflagged.grammar.unverified).toBe(true);
+    // The owner's approved lesson keeps its title and rules and may be longer than an AI explanation.
+    const lesson = parseRealtimeEvent(JSON.stringify({ type: "grammar", explanation: "y".repeat(700), example: "I went.",
+      title: "Past simple", rules: ["Use it for finished actions.", 3], unverified: false, point: "past_simple" }));
+    expect(lesson?.type === "grammar" && lesson.grammar).toEqual({ explanation: "y".repeat(700), example: "I went.",
+      title: "Past simple", rules: ["Use it for finished actions."], unverified: false });
     expect(parseRealtimeEvent(JSON.stringify({ type: "grammar", explanation: "" }))).toBeNull();
     expect(parseRealtimeEvent(JSON.stringify({ type: "grammar", explanation: "x".repeat(700) }))).toBeNull();
     expect(parseRealtimeEvent(JSON.stringify({ type: "natural", items: [] }))).toBeNull();

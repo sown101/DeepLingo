@@ -1,5 +1,6 @@
 """The agent loop (TARGET_DESIGN §7): model -> tool calls -> results -> model, within a budget, through the registry."""
 import asyncio
+import json
 from types import SimpleNamespace
 from uuid import uuid4
 
@@ -137,7 +138,7 @@ def test_a_tool_the_channel_did_not_offer_is_refused_and_never_runs():
 def test_a_wrong_argument_is_refused_by_the_registry_and_the_agent_goes_on():
     model = Scripted(call("show_hint", words="not a list", question=""), ChatReply("Okay."))
     result, session = run(model)
-    assert result.events == [] and model.asked[1][0][-1]["content"] == '{"shown": false}'
+    assert result.events == [] and json.loads(model.asked[1][0][-1]["content"])["shown"] is False
     assert session.rejected_calls == 1
 
 

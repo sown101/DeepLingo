@@ -18,11 +18,13 @@ from uuid import UUID, uuid4
 from app.modules.learning.application.agent.context import LearnerContext
 from app.modules.learning.application.agent.scaffolding import Scaffolding
 from app.modules.learning.application.session_events import LearnerTurn, contains_form
-from app.modules.learning.domain.companion import CompanionMessage, clip_message
+from app.modules.learning.domain.companion import CompanionMessage
 
 Mode = Literal["region", "topic", "roleplay", "open"]
 MAX_EXAMPLES = 80
-MAX_SUPPORT_CHARS = 300
+# Support is kept whole up to this length so a copied answer can still be found in it; an explanation in the
+# support language (60 words) or a grammar summary (600 characters) fits. Longer support cannot be checked.
+MAX_SUPPORT_CHARS = 600
 
 
 class Phase(str, Enum):
@@ -141,10 +143,11 @@ class AgentSession:
         """Everything shown or said to the learner counts as support for the words it contains."""
         if not self.tracks or not text:
             return
-        if len(text) > MAX_SUPPORT_CHARS or len(self.examples) >= MAX_EXAMPLES:
+        collapsed = " ".join(text.split())
+        if len(collapsed) > MAX_SUPPORT_CHARS or len(self.examples) >= MAX_EXAMPLES:
             self.support_truncated = True
         if len(self.examples) < MAX_EXAMPLES:
-            self.examples.append(clip_message(text))
+            self.examples.append(collapsed[:MAX_SUPPORT_CHARS])
         ticket = self.ticket
         for item in ticket.items:
             if any(contains_form(text, form, ticket.language_code) for form in item.forms):

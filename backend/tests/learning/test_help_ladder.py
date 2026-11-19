@@ -97,7 +97,7 @@ def test_a_hint_without_a_question_at_the_first_step_is_not_shown():
     voice, channel, _ = run_session(["help", ToolCall("1", "show_hint", {"words": ["fly"], "frame": "I like ___.",
                                                                           "frame_reason": "x"})])
     assert hints(channel) == []
-    assert voice.connection.tool_responses[0][2] == {"shown": False}
+    assert voice.connection.tool_responses[0][2] == {"shown": False, "reason": "question is required"}
 
 
 SUGGESTIONS = {"suggestions": [
@@ -153,6 +153,8 @@ def test_a_session_where_the_learner_never_spoke_has_no_summary():
     ("I don't know what to say.", "en", True), ("I don\u2019t know", "en", True), ("Um, no idea.", "en", True),
     ("I'm stuck", "en", True), ("I know the answer.", "en", False), ("Nobody knows the idea", "en", False),
     ("我不知道说什么", "zh", True), ("我不会说", "zh", True), ("我知道", "zh", False),
+    # Vietnamese, the support language, in either learning language.
+    ("Tôi không biết", "en", True), ("Ừm... quên rồi", "zh", True), ("Chịu khó học nhé", "en", False),
 ])
 def test_the_learner_can_say_plainly_that_they_do_not_know(text, language, stuck):
     assert says_stuck(text, language) is stuck

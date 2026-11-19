@@ -51,6 +51,17 @@ FRAME = b"\x01\x00" * 1600  # 100 ms of 16 kHz audio
     ("我也喜欢喝茶。你喜欢什么茶？", "zh", None),
     ("Great job, your score is ten out of ten!", "en", "grading_claim"),
     ("你得了满分！", "zh", "grading_claim"),
+    # "point" is ordinary speech; counted points and a level claimed for the learner are not (PRD principle 3).
+    ("Good point! Tell me more.", "en", None),
+    ("That grammar point is useful.", "en", None),
+    ("This word is B1. Do you know it?", "en", None),
+    ("Are you preparing for IELTS?", "en", None),
+    ("You got 8 points!", "en", "grading_claim"),
+    ("You are B2 level now.", "en", "grading_claim"),
+    ("Your IELTS band is 7.", "en", "grading_claim"),
+    ("这是HSK1的词。", "zh", None),
+    ("你的HSK水平是三级。", "zh", "grading_claim"),
+    ("你已经达到HSK3了！", "zh", "grading_claim"),
     ("Neighbour means hàng xóm.", "en", "support_language"),
     ("邻居 línjū 很好。", "zh", "support_language"),
     ("Hello, how are you?", "zh", "wrong_language"),
@@ -432,7 +443,7 @@ def test_functions_are_validated_before_the_learner_sees_them():
     run(scenario())
     shown = {call_id: response for call_id, _, response in voice.connection.tool_responses}
     assert shown["1"] == {"shown": True} and shown["2"] == {"shown": False}
-    assert shown["3"] == {"shown": True, "words_shown": ["fly", "airport"]} and shown["4"] == {"shown": False}
+    assert shown["3"] == {"shown": True, "words_shown": ["fly", "airport"]} and shown["4"]["shown"] is False
     assert shown["5"]["found"] is True and shown["5"]["entries"][0]["headword"] == "market"
     assert shown["6"] == {"found": False} and shown["7"] == {"error": "unknown function"}
     events = [message for message in channel.json if message["type"] in ("correction", "hint", "looked_up")]
@@ -544,6 +555,22 @@ def test_the_agent_shows_todays_tasks_once():
     second = handle(relay, channel, session, ToolCall("2", "show_tasks", {}))
     assert first == {"shown": True, "tasks": ["review"]} and second == {"shown": False}
     assert channel.json == [{"type": "tasks", "items": [{"kind": "review"}]}]
+
+
+def test_tasks_that_could_not_be_read_can_be_shown_on_a_later_call():
+    relay = service()
+    answers = [RuntimeError("down"), [{"kind": "review"}]]
+
+    def tasks(user, day):
+        value = answers.pop(0)
+        if isinstance(value, Exception):
+            raise value
+        return value
+
+    relay.tasks = tasks
+    session, channel = _tool_session(), FakeChannel([])
+    assert handle(relay, channel, session, ToolCall("1", "show_tasks", {})) == {"shown": False}
+    assert handle(relay, channel, session, ToolCall("2", "show_tasks", {})) == {"shown": True, "tasks": ["review"]}
 
 
 def test_a_roleplay_starts_inside_the_conversation_and_unknown_ones_do_not():

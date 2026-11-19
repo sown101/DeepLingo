@@ -48,8 +48,6 @@ def test_a_use_whose_quote_does_not_hold_the_form_is_still_rejected():
     from datetime import UTC, datetime, timedelta
     from uuid import uuid4
 
-    import pytest as _pytest
-
     from app.modules.learning.application.session_events import ExtractedUses, SessionText, confirmed_uses
 
     water = uuid4()
@@ -60,5 +58,4 @@ def test_a_use_whose_quote_does_not_hold_the_form_is_still_rejected():
         turns=[{"occurred_at": now - timedelta(seconds=30), "text": "我喜欢苹果。我每天喝水。"}])
     output = ExtractedUses.model_validate({"uses": [
         {"concept_id": water, "turn": 0, "quote": "我喜欢苹果。", "used_form": "水", "correct_usage": True, "meaning_matches": True}]})
-    with _pytest.raises(ValueError):
-        confirmed_uses(data, output)
+    assert confirmed_uses(data, output) == []
