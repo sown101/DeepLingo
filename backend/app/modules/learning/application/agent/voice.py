@@ -217,6 +217,12 @@ class MemoryGateStore:
             return self._seconds[key]
 
 
+class SessionGrant(int):
+    """The seconds a session may last; it also remembers which slot it holds, so releasing frees that slot."""
+
+    handle: str | None = None
+
+
 class RealtimeGate:
     """Concurrent sessions and seconds per learner per UTC day, counted in a `GateStore` (one process's memory by
     default; Redis when configured, so a restart keeps the day's seconds and every API process shares them).
@@ -234,8 +240,8 @@ class RealtimeGate:
         self._held: dict[UUID, list[tuple[str, date, int]]] = {}  # this process's running sessions: slot, day, grant
         self._lock = threading.Lock()
 
-    def acquire(self, user_id: UUID) -> int | None:
-        """Seconds this session may last, or None when a limit is reached."""
+    def acquire(self, user_id: UUID) -> SessionGrant | None:
+        """Seconds this session may last (pass the result to `release`), or None when a limit is reached."""
         limits, now = self.limits, self.clock()
         day, handle, longest = now.date(), f"{user_id}:{uuid4().hex}", limits.max_session_seconds
         try:
@@ -260,13 +266,19 @@ class RealtimeGate:
             raise RealtimeGateUnavailable() from exc
         with self._lock:
             self._held.setdefault(user_id, []).append((handle, day, granted))
-        return granted
+        grant = SessionGrant(granted)
+        grant.handle = handle
+        return grant
 
-    def release(self, user_id: UUID, seconds: float) -> None:
+    def release(self, user_id: UUID, seconds: float, grant: int | None = None) -> None:
+        """Free this session's slot. Without the grant (or with one this process does not hold) the oldest slot of
+        the learner is freed."""
         used = math.ceil(max(0.0, seconds))
+        wanted = getattr(grant, "handle", None)
         with self._lock:
             held = self._held.get(user_id)
-            handle, day, granted = held.pop(0) if held else (None, self.clock().date(), 0)
+            index = next((i for i, entry in enumerate(held or []) if wanted and entry[0] == wanted), 0)
+            handle, day, granted = held.pop(index) if held else (None, self.clock().date(), 0)
         try:
             self.store.add_seconds(user_id, day, used - granted)
             if handle is not None:
@@ -481,7 +493,7 @@ class VoiceChannel:
             await self._converse(channel, session, budget)
         finally:
             await asyncio.to_thread(self.gate.release, user.id,
-                                    time.monotonic() - session.started if session else 0.0)
+                                    time.monotonic() - session.started if session else 0.0, budget)
             if session is not None:  # the audio sent to and received from Live, at its list price
                 await asyncio.to_thread(daily_budget().charge, live_cost(session.audio_in_s, session.audio_out_s))
 
