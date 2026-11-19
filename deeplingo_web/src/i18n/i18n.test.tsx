@@ -31,6 +31,13 @@ describe("interface language (FR-6.1)", () => {
     expect(screen.getByLabelText("Gợi ý cho hôm nay")).toBeTruthy();
   });
 
+  it("sets the page language on the root element to the interface language", () => {
+    const view = render(<I18nProvider language="vi"><Probe /></I18nProvider>);
+    expect(document.documentElement.lang).toBe("vi");
+    view.rerender(<I18nProvider language="en"><Probe /></I18nProvider>);
+    expect(document.documentElement.lang).toBe("en");
+  });
+
   it("shows English for any other support language", () => {
     render(<I18nProvider language="en"><Probe /></I18nProvider>);
     expect(screen.getByText("Start 3-day streak")).toBeTruthy();
