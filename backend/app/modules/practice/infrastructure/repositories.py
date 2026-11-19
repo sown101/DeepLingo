@@ -6,7 +6,7 @@ from datetime import datetime
 from typing import Any
 from uuid import UUID
 
-from app.platform.persistence import V3Repository
+from app.platform.persistence import V3Repository, fetch_pages
 
 
 def _uuid(value) -> UUID:
@@ -66,9 +66,9 @@ class GrammarProgressRepository(V3Repository):
     table_name = "learner_grammar_progress"
 
     def for_language(self, user_id: UUID, language_code: str) -> dict[str, dict[str, Any]]:
-        rows = (self.table().select("grammar_key,lesson_learned_at,attempts,correct_count,last_attempt_at,"
-                                    "last_correct_at").eq("user_id", str(user_id))
-                .eq("language_code", language_code).limit(2000).execute().data or [])
+        rows = fetch_pages(self.table().select("grammar_key,lesson_learned_at,attempts,correct_count,last_attempt_at,"
+                                               "last_correct_at").eq("user_id", str(user_id))
+                           .eq("language_code", language_code).order("grammar_key"), 2000)
         return {row["grammar_key"]: row for row in rows}
 
     def record_answer(self, user_id: UUID, language_code: str, grammar_key: str, log: dict) -> dict[str, Any]:

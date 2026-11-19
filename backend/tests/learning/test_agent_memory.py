@@ -49,7 +49,7 @@ ADD_MIGRATION = Path(__file__).parents[2] / "supabase" / "migrations" / "2026111
 class Query:
     def __init__(self, client, table):
         self.client, self.table, self.mode, self.eqs, self.ins = client, table, "select", {}, None
-        self.payload, self.desc, self.max = None, False, None
+        self.payload, self.desc, self.max, self.start = None, False, None, 0
 
     def select(self, columns):
         self.mode, self.columns = "select", columns.split(",")
@@ -79,6 +79,10 @@ class Query:
         self.max = count
         return self
 
+    def range(self, start, end):
+        self.start, self.max = start, end + 1
+        return self
+
     def matches(self, item):
         return (all(item.get(column) == value for column, value in self.eqs.items())
                 and (self.ins is None or item.get(self.ins[0]) in self.ins[1]))
@@ -100,7 +104,7 @@ class Query:
             client.rows = [item for item in client.rows if item not in found]
             return SimpleNamespace(data=found)
         found.sort(key=lambda item: item["created_at"], reverse=self.desc)
-        return SimpleNamespace(data=[{key: item[key] for key in self.columns} for item in found[:self.max]])
+        return SimpleNamespace(data=[{key: item[key] for key in self.columns} for item in found[self.start:self.max]])
 
 
 class FakeClient:
