@@ -15,7 +15,7 @@
 .nb-m-head button{font-size:22px;display:grid;place-items:center}
 .nb-field{display:flex;flex-direction:column;gap:6px;font-size:15px}
 .nb-input,.nb-field input,.nb-field textarea{width:100%;min-height:40px;border:0;border-radius:14px;background:var(--nb-tile);padding:8px 14px;font-size:14px;outline:0;color:var(--label)}
-.nb-field textarea{resize:vertical;min-height:190px}
+.nb-field textarea{resize:vertical}
 .nb-lookup{display:flex;align-items:center;gap:10px;min-height:46px;padding:0 14px;border-radius:14px;background:var(--nb-tile);font-size:18px}
 .nb-lookup input{flex:1;min-width:0;border:0;outline:0;background:transparent;font-size:14px}
 .nb-m-foot{display:flex;justify-content:flex-end;gap:8px}
