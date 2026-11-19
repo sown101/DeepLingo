@@ -29,6 +29,8 @@
   --glass-edge: rgba(255, 255, 255, 0.8);
   --scrim: rgba(0, 0, 0, 0.28);
   --focus: #0F7F78;
+  --chart-purple: #7A4FD0;
+  --chart-rose: #C2185B;
   --fur: #B48A5E;
   --shadow-card: 0 1px 2px rgba(0, 0, 0, 0.04), 0 4px 16px rgba(0, 0, 0, 0.06);
   --shadow-float: 0 1px 3px rgba(0, 0, 0, 0.08), 0 8px 32px rgba(0, 0, 0, 0.12);
@@ -40,6 +42,8 @@
   --blue-text: #7FDDD3;
   --on-blue: #06221F;
   --blue-tint: #123B38;
+  --chart-purple: #B79CF0;
+  --chart-rose: #F27BA5;
   --success: #30D158;
   --success-text: #30D158;
   --success-tint: #0E2A16;
@@ -116,6 +120,8 @@
   --blue-text: #7FDDD3;
   --on-blue: #06221F;
   --blue-tint: #123B38;
+  --chart-purple: #B79CF0;
+  --chart-rose: #F27BA5;
   --success: #30D158;
   --success-text: #30D158;
   --success-tint: #0E2A16;
