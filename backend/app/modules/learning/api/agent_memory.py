@@ -7,7 +7,7 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, HTTPException, Response, status
 from pydantic import BaseModel
 
-from app.bootstrap.wiring.agent import get_agent_memory
+from app.bootstrap.wiring.agent import forget_learner_context, get_agent_memory
 from app.modules.identity.api.dependencies import require_authenticated_user
 from app.modules.identity.contracts import CurrentUser
 from app.modules.learning.application.agent.ports import AgentMemory
@@ -49,6 +49,7 @@ def delete_agent_memory_item(
     if not memory.delete_one(user.id, memory_id):
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND,
                             detail={"code": "memory_not_found", "message": "Memory not found."})
+    forget_learner_context(user.id)
 
 
 @router.delete("/learner/me/agent/memory", status_code=status.HTTP_204_NO_CONTENT)
@@ -60,3 +61,4 @@ def delete_all_agent_memory(
         raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
                             detail={"code": "agent_memory_unavailable",
                                     "message": "Your memory could not be deleted right now. Please try again."})
+    forget_learner_context(user.id)

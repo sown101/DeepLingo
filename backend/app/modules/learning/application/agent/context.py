@@ -16,6 +16,7 @@ from datetime import UTC, datetime, timedelta
 from uuid import UUID
 
 from app.modules.learning.application.agent.ports import AgentFacts, AgentMemory
+from app.modules.learning.domain.companion import data_text
 
 logger = logging.getLogger(__name__)
 
@@ -70,7 +71,7 @@ def memory_block(rows: tuple[dict, ...]) -> str:
     lines: list[str] = []
     size = 0
     for row in rows[:MEMORY_ROWS]:
-        text = " ".join(str(row.get("text") or "").split())[:MAX_MEMORY_ROW_CHARS]
+        text = data_text(" ".join(str(row.get("text") or "").split())[:MAX_MEMORY_ROW_CHARS])
         if not text or not row.get("id") or not row.get("kind"):
             continue
         line = f"- {row['id']} {row['kind']}: {text}"
@@ -130,6 +131,12 @@ class ContextBuilder:
                 self._cache.clear()
             self._cache[key] = (now, built)
         return built
+
+    def forget_learner(self, user_id: UUID) -> None:
+        """Drop this learner's cached context, so memory they just deleted is not in the next prompt."""
+        with self._lock:
+            for key in [key for key in self._cache if key[0] == user_id]:
+                del self._cache[key]
 
     def _build(self, user_id: UUID, language_code: str, support: str, region_id: str | None) -> LearnerContext:
         memory = self._memory(user_id, language_code)

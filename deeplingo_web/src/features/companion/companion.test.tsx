@@ -142,6 +142,9 @@ describe("the text conversation", () => {
     expect(screen.getByText("Turn 0 of 20")).toBeInTheDocument();
     expect(screen.getByText(/Saved words you use correctly can update/)).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Tap to speak" })).toBeInTheDocument();
+    // The voice link goes to the agent screen (there is no /companion/realtime route) and tries live voice again.
+    expect(screen.getByRole("link", { name: "Reflex practice (trial)" }))
+      .toHaveAttribute("href", `/agent?entry=video&item=${ITEM}&voice=1`);
   });
 
   it("shows a looked-up word with its dictionary source", async () => {

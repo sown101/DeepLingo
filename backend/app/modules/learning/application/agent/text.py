@@ -96,10 +96,12 @@ from app.modules.learning.domain.companion import (
     CompanionItem,
     CompanionMessage,
     clip_message,
+    data_text,
     level_policy,
     reply_in_learning_script,
     reply_within_policy,
 )
+from app.modules.learning.domain.realtime import clean_transcript, makes_grading_claim
 from app.modules.learning.domain.roleplay import roleplay_instruction
 from app.modules.learning.domain.speaking import HintMatcher, spoken_unit_count, used_hint_ids
 from app.modules.learning.domain.speech_audio import SpeechAudio, voice_activity
@@ -467,18 +469,19 @@ class TextChannel(ConversationSetup):
         learner's words (and a hesitation event or a help request). On success the turn joins the conversation."""
         ticket = session.ticket
         policy = level_policy(ticket.language_code, _declared_level(session))
+        # The learner context and grammar points go before the turn checklist, which the model reads last.
+        appendix = (roleplay_instruction(ticket.scenario_id, ticket.swap_roles)
+                    + (session.context.render() if session.context else "")
+                    + grammar_points_block(session.lesson_menu or None))
         system = build_agent_system_prompt(
             learning_language=ticket.language_code, support_language=ticket.support_language_code, policy=policy,
             topic=ticket.topic, mode=session.mode or "topic", items=list(ticket.items), region=bool(ticket.region_lines),
-            excerpt=ticket.excerpt, practice_lines=self._practice_lines(session))
-        system += roleplay_instruction(ticket.scenario_id, ticket.swap_roles)
-        system += session.context.render() if session.context else ""
-        system += grammar_points_block(session.lesson_menu or None)
+            excerpt=ticket.excerpt, practice_lines=self._practice_lines(session), appendix=appendix)
         if learner_said is None:  # the opening turn: a greeting needs no tools
             current = {"role": "user", "content": OPEN_START_CUE if session.mode == "open" else START_CUE}
             specs: list[ToolSpec] = []
         else:
-            said = f"<learner_said>{learner_said}</learner_said>" if learner_said else ""
+            said = f"<learner_said>{data_text(learner_said)}</learner_said>" if learner_said else ""
             current = {"role": "user", "content": "\n".join(part for part in (said, event) if part)}
             specs = self._specs()
         messages = [*session.messages, current]
@@ -522,9 +525,11 @@ class TextChannel(ConversationSetup):
         """The language policy (PRD 8.12 point 2): a slip is sent back to the agent, never a reason to end the session."""
         ticket = session.ticket
         policy = level_policy(ticket.language_code, _declared_level(session))
-        reply, _, _ = split_reply(text)
+        reply, support, _ = split_reply(text)
         if not reply:
             return "(Your reply was empty. Answer the learner.)"
+        if makes_grading_claim(reply) or makes_grading_claim(support):
+            return "(Never give the learner a score, points, a grade or a level. Say it again without one.)"
         in_script = reply_in_learning_script(reply)
         if not in_script and not policy.explains_in_support:
             return language_slip_note(policy, learning=language_name(ticket.language_code),
@@ -555,6 +560,7 @@ class TextChannel(ConversationSetup):
         ticket = session.ticket
         items = {item.item_id: item for item in ticket.items}
         reply, reply_support, ended = split_reply(output.text)
+        reply, reply_support = clean_transcript(reply).strip(), clean_transcript(reply_support).strip()
         shown = _shown(output.events)
         used = _used_items(ticket, learner_said)
         # The conversation keeps what the learner heard: the spoken reply (its support-language version is a gloss).

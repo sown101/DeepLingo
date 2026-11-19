@@ -111,26 +111,29 @@ def quote_is_grounded(quote: str, turn_text: str, language: str) -> bool:
 
 
 def confirmed_uses(data: SessionText, output: ExtractedUses) -> list[dict]:
-    """Validate source/identity; assistance comes from the server, never from the judge."""
+    """Validate source/identity; assistance comes from the server, never from the judge. Each candidate stands
+    alone: one the server cannot ground (a foreign word, a fabricated quote, a bad time) is dropped and the others
+    are still checked, so one slip of the judge does not discard the session's real uses."""
     words = {word.concept_id: word for word in data.targets}
     seen, accepted = set(), []
     for use in output.uses:
         if use.concept_id in seen or use.concept_id not in words or use.turn >= len(data.turns):
-            raise ValueError("invalid_use_identity")
+            continue  # a duplicate, an unselected word or a turn that does not exist
         seen.add(use.concept_id)
         word, turn = words[use.concept_id], data.turns[use.turn]
-        if not quote_is_grounded(use.quote, turn.text, data.language_code)                 or not contains_form(use.quote, use.used_form, data.language_code):
-            raise ValueError("ungrounded_use_quote")
+        if not quote_is_grounded(use.quote, turn.text, data.language_code) \
+                or not contains_form(use.quote, use.used_form, data.language_code):
+            continue  # not the learner's words
         if use.used_form.casefold() not in {form.casefold() for form in word.forms} \
                 or not contains_form(turn.text, use.used_form, data.language_code):
-            raise ValueError("ungrounded_use_form")
+            continue  # not a form of this word
         quote = normalized(turn.text)
         copied = any(quote and quote in normalized(example) for example in data.examples[:turn.examples_seen])
         if not word.meaning or turn.truncated or copied or not use.correct_usage or not use.meaning_matches:
             continue
         when = turn.occurred_at or data.ended_at
         if not when.tzinfo or not 0 <= (data.ended_at - when).total_seconds() <= 1800:
-            raise ValueError("invalid_use_time")
+            continue  # outside this session
         accepted.append({"concept_id": str(word.concept_id), "occurred_at": when.isoformat(),
                          "kind": "framed_use" if word.concept_id in turn.assisted_ids else "spontaneous_use"})
     return accepted

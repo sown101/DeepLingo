@@ -18,10 +18,11 @@ import time
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
+from typing import get_args
 from uuid import UUID
 
 from app.modules.learning.application.agent.ports import CompanionTicket
-from app.modules.learning.application.agent.session import AgentSession
+from app.modules.learning.application.agent.session import AgentSession, Mode
 from app.modules.learning.application.agent.setup import PreparedConversation
 from app.modules.learning.application.session_events import LearnerTurn
 from app.modules.learning.domain.companion import (
@@ -91,6 +92,7 @@ def dump_state(session: TextSession) -> dict:
             "rid": ticket.region_id,
         },
         "token": session.token_id,
+        "mode": session.mode,
         "turn": session.turn,
         "messages": bounded(session.messages),
         "history": [{"r": message.role, "x": message.text} for message in session.history[-MAX_HISTORY_MESSAGES:]],
@@ -125,6 +127,10 @@ def load_state(data: dict, user, conversation_id: UUID) -> TextSession:
                           token_id=data["token"], turn=data["turn"], messages=list(data["messages"]),
                           history=[CompanionMessage(role=message["r"], text=message["x"])
                                    for message in data["history"]])
+    if data.get("mode") is not None:  # a state saved before the mode was kept falls back to the ticket's mode
+        if data["mode"] not in get_args(Mode):
+            raise ValueError("unsupported conversation mode")
+        session.mode = data["mode"]
     help_, counts, evidence = data["help"], data["counts"], data["evidence"]
     session.help_requests = help_["requests"]
     session.scaffolding.level, session.scaffolding.hint_step = help_["stalls"], help_["hint_step"]

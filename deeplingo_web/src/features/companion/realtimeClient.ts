@@ -44,10 +44,13 @@ export interface RealtimeSuggestion {
   explanation: string;
 }
 
-/** An AI-written explanation of the rule behind the learner's sentence; never from a checked grammar entry. */
+/** The rule behind the learner's sentence: an approved lesson (title, rules) or an AI-written, unchecked explanation. */
 export interface GrammarExplanation {
   explanation: string;
   example: string | null;
+  title?: string;
+  rules?: string[];
+  unverified: boolean;
 }
 
 /** Counts and word names only: no speech, no score. */
@@ -216,8 +219,14 @@ export function parseRealtimeEvent(raw: string): RealtimeEvent | null {
     case "grammar": {
       const explanation = str(message.explanation);
       const example = str(message.example);
-      return explanation && explanation.length <= 600 && (example === null || example.length <= 300)
-        ? { type: "grammar", grammar: { explanation, example } } : null;
+      // Only an explicit `false` marks the owner's approved lesson; anything else is AI-written and labelled so.
+      const unverified = message.unverified !== false;
+      const title = str(message.title);
+      const rules = (Array.isArray(message.rules) ? message.rules : [])
+        .flatMap((rule) => typeof rule === "string" && rule.trim() && rule.length <= 200 ? [rule] : []).slice(0, 4);
+      return explanation && explanation.length <= (unverified ? 600 : 2000) && (example === null || example.length <= 300)
+        ? { type: "grammar", grammar: { explanation, example, unverified,
+          ...(title && title.length <= 200 ? { title } : {}), ...(rules.length ? { rules } : {}) } } : null;
     }
     case "correction": {
       const quote = str(message.quote);

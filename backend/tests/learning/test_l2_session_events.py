@@ -123,14 +123,18 @@ def test_a_word_match_without_meaningful_correct_use_never_changes_progress(chan
 ])
 def test_foreign_unselected_fabricated_or_unsupported_model_evidence_is_rejected(changes):
     data = sample()
-    with pytest.raises(ValueError):
-        confirmed_uses(data, output(data, **changes))
+    assert confirmed_uses(data, output(data, **changes)) == []
+
+
+def test_one_ungrounded_candidate_does_not_discard_the_sessions_real_uses():
+    data = sample(); valid = output(data).uses[0]
+    fabricated = output(data, concept_id=uuid4(), quote="A fabricated learner answer.").uses[0]
+    assert [use["concept_id"] for use in confirmed_uses(data, ExtractedUses(uses=[fabricated, valid]))] == [str(WORD)]
 
 
 def test_duplicate_concepts_in_model_output_are_rejected():
     data = sample(); candidate = output(data).uses[0]
-    with pytest.raises(ValueError):
-        confirmed_uses(data, ExtractedUses(uses=[candidate, candidate]))
+    assert len(confirmed_uses(data, ExtractedUses(uses=[candidate, candidate]))) == 1
 
 
 @pytest.mark.parametrize("data", [
@@ -144,8 +148,7 @@ def test_missing_sense_truncated_speech_and_copied_model_answers_do_not_receive_
 
 def test_english_substrings_are_not_word_uses_and_chinese_uses_are_supported():
     data = sample(turns=[LearnerTurn(text="This travelogue is interesting.")])
-    with pytest.raises(ValueError):
-        confirmed_uses(data, output(data))
+    assert confirmed_uses(data, output(data)) == []
     zh = sample(language_code="zh", targets=[SelectedWord(concept_id=WORD,text="分享",meaning="to share",forms=["分享"])],
                 turns=[LearnerTurn(text="我想分享这个故事。")])
     assert confirmed_uses(zh, output(zh, used_form="分享"))[0]["kind"] == "spontaneous_use"
@@ -314,8 +317,18 @@ def test_an_incomplete_support_history_cannot_be_used_to_grant_credit():
     from tests.learning.test_companion import USER, ITEM_ID
     relay=relay_service();prepared=relay.setup.prepare(USER,"video",ITEM_ID)
     session=VoiceSession(user=USER,prepared=prepared,day=None,started=0,transient=True)
-    session.note_support("x"*301)
+    session.note_support("x"*601)
     assert session.support_truncated
+
+
+def test_a_long_explanation_still_leaves_later_turns_their_evidence():
+    from app.modules.learning.application.agent.voice import VoiceSession
+    from tests.learning.test_companion import USER, ITEM_ID
+    relay=relay_service();prepared=relay.setup.prepare(USER,"video",ITEM_ID)
+    session=VoiceSession(user=USER,prepared=prepared,day=None,started=0,transient=True)
+    explanation="Thì quá khứ đơn dùng cho việc đã xong. "*10
+    session.note_support(explanation)
+    assert not session.support_truncated and session.examples==[" ".join(explanation.split())]
 
 
 @pytest.mark.parametrize("assisted,expected_rung", [(True,3),(False,4)])
@@ -357,7 +370,7 @@ def test_word_use_keeps_its_observed_time_instead_of_the_end_or_analysis_time():
     data=sample(turns=[LearnerTurn(text="I travel with my family.",occurred_at=observed)])
     assert confirmed_uses(data,output(data))[0]["occurred_at"]==observed.isoformat()
     data.turns[0].occurred_at=NOW+timedelta(days=3)
-    with pytest.raises(ValueError):confirmed_uses(data,output(data))
+    assert confirmed_uses(data,output(data))==[]
 
 
 def test_worker_retries_only_projection_and_bounds_the_number_of_retries(monkeypatch):

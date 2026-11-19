@@ -336,6 +336,12 @@ def get_context_builder():
     return ContextBuilder(get_learner_facts(), memory=get_agent_memory())
 
 
+def forget_learner_context(user_id) -> None:
+    """After the learner deletes memory: drop their cached agent context in this process (none built, nothing to do)."""
+    if get_context_builder.cache_info().currsize:
+        get_context_builder().forget_learner(user_id)
+
+
 def _today_tasks():
     """(user, day) -> what the learner could do today, for the agent's show_tasks."""
     from datetime import UTC, datetime

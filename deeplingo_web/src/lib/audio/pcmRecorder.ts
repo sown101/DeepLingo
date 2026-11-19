@@ -28,7 +28,7 @@ export class MicrophoneError extends Error {
 export interface PcmRecorder {
   /** Samples captured since the previous takeChunk() call. */
   takeChunk(): Int16Array;
-  /** Stops capture and returns every sample captured since start. */
+  /** Stops capture and returns every sample captured since start (empty when started with `streaming`). */
   stop(): Int16Array;
   dispose(): void;
 }
@@ -38,7 +38,9 @@ export function microphoneSupported(): boolean {
     typeof window !== "undefined" && typeof window.AudioContext === "function";
 }
 
-export async function startPcmRecorder(onLevel?: (level: number) => void): Promise<PcmRecorder> {
+/** `streaming`: the caller sends takeChunk() as it goes, so the whole recording is not kept (10 minutes ≈ 19 MB). */
+export async function startPcmRecorder(onLevel?: (level: number) => void,
+  { streaming = false }: { streaming?: boolean } = {}): Promise<PcmRecorder> {
   if (!microphoneSupported()) throw new MicrophoneError("unsupported");
   let stream: MediaStream;
   try {
@@ -77,7 +79,7 @@ export async function startPcmRecorder(onLevel?: (level: number) => void): Promi
       if (!active) return;
       const samples = downsampler.push(frame);
       if (samples.length > 0) {
-        all.push(samples);
+        if (!streaming) all.push(samples);
         chunk.push(samples);
       }
       onLevel?.(rmsLevel(frame));

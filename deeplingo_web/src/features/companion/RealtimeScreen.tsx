@@ -309,7 +309,7 @@ export function RealtimeScreen({ watching, fullPage = false, topicPicker = false
       }
       // Start the player inside the click so the browser allows playback.
       player.current = createPcmPlayer();
-      const capture = await startPcmRecorder();
+      const capture = await startPcmRecorder(undefined, { streaming: true });
       // Permission may resolve after leaving the page or choosing different words.
       if (!isCurrent()) {
         capture.dispose();
@@ -569,7 +569,7 @@ function HelpCard({ card }: { card: Card }) {
   if (card.kind === "study_request") return <StudyRequestCard request={card.request} />;
   if (card.kind === "save_word") return <SaveWordCard offer={card.offer} />;
   if (card.kind === "action") return <ActionCard card={card.card} />;
-  if (card.kind === "grammar") return <GrammarCard grammar={{ ...card.grammar, unverified: true }} />;
+  if (card.kind === "grammar") return <GrammarCard grammar={card.grammar} />;
   if (card.kind === "suggestions" || card.kind === "natural") return <OptionsCard kind={card.kind} items={card.items} />;
   if (card.kind === "correction") {
     const { quote, suggestion, note } = card.correction;
