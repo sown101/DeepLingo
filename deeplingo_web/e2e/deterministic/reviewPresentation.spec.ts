@@ -37,8 +37,8 @@ for (const width of [390, 1440]) {
       await expect(main.getByRole("link", { name, exact: true })).toHaveCount(0);
     }
     await expect(page.getByText("Saved words are ready for review right away.", { exact: false })).toHaveCount(0);
-    // The review grades in place: the question stays, the chosen option and the right one are marked, and Continue sits
-    // above the Tata bar.
+    // The review grades in place: the question stays, the chosen option and the right one are marked, and Continue is
+    // not covered by the Tata bar.
     let answers = 0;
     await page.route("**/learner/me/review/en/due**", route => route.fulfill({ contentType: "application/json", body: JSON.stringify({
       language_code: "en", due_count: 1, new_count: 0, cards: [{ concept_id: "33333333-3333-4333-8333-000000000001", text: "reservation",
@@ -68,9 +68,9 @@ for (const width of [390, 1440]) {
       const color = getComputedStyle(probe).color; probe.remove(); return color;
     });
     await expect(next).toHaveCSS("background-color", primaryColor);
-    const nextBox = await next.boundingBox();
-    const dock = await page.locator(".agent-launcher").boundingBox();
-    if (dock) expect(nextBox!.y + nextBox!.height).toBeLessThanOrEqual(dock.y);
+    // Review screens stand alone: the Tata bar is not shown, so nothing covers Continue.
+    await expect(page.locator(".agent-launcher")).toHaveCount(0);
+    await expect(next).toBeInViewport();
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
     await page.screenshot({ path: info.outputPath("graded-in-place.png") });
     await next.click();
