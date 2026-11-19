@@ -267,9 +267,15 @@ def get_word_concept_service():
     )
 
 
+@lru_cache(maxsize=1)
+def _openverse_http_client():
+    """One client (one connection pool) for the whole process; the image search itself is cheap to rebuild."""
+    import httpx
+    return httpx.Client(timeout=8.0)
+
+
 def get_word_reference_service():
     """Ready-made word sets, a word's dictionary details and its picture."""
-    import httpx
     from app.modules.content.application.word_reference import WordReferenceService
     from app.modules.content.infrastructure.openverse import OpenverseImageSearch
     from app.modules.content.infrastructure.repositories.concept_images import ConceptImageRepository
@@ -278,7 +284,7 @@ def get_word_reference_service():
     client = supabase_service
     return WordReferenceService(dictionary=DictionaryEntryRepository(client), concepts=ConceptRepository(client),
                                 images=ConceptImageRepository(client),
-                                image_search=OpenverseImageSearch(httpx.Client(timeout=8.0)))
+                                image_search=OpenverseImageSearch(_openverse_http_client()))
 
 
 def get_example_sentence_service():
