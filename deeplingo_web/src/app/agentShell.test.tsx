@@ -48,6 +48,14 @@ describe("Agent in the app shell", () => {
     expect(screen.getByRole("link", { name: "Talk with Tata" })).toBeInTheDocument();
   });
 
+  it.each(["/review/en", "/notebook/all/flashcards"])("keeps the launcher bar off %s, where it would cover the buttons", (path) => {
+    render(<MemoryRouter initialEntries={[path]}><Routes>
+      <Route element={<AppShell />}><Route path={path} element={<h1>Study</h1>} /></Route>
+    </Routes></MemoryRouter>);
+    expect(screen.getByRole("heading", { name: "Study" })).toBeInTheDocument();
+    expect(screen.queryByRole("group", { name: "Tata" })).toBeNull();
+  });
+
   it("opens the shared conversation over the current screen and restores focus on close", async () => {
     mount();
     const launcher = screen.getByRole("button", { name: "Open agent" });
