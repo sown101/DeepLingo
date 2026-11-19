@@ -10,6 +10,7 @@ from __future__ import annotations
 import logging
 import threading
 import time
+import weakref
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
@@ -106,6 +107,19 @@ def progress_summary(rows: list[dict], *, days: int) -> dict:
 
 
 class ContextBuilder:
+    _instances: "weakref.WeakSet[ContextBuilder]" = weakref.WeakSet()  # the text and voice channels each hold one
+
+    @classmethod
+    def forget_learner(cls, user_id: UUID) -> None:
+        """Drop what every builder cached for this learner (their memory changed, so the context is stale)."""
+        for builder in list(cls._instances):
+            builder.forget(user_id)
+
+    def forget(self, user_id: UUID) -> None:
+        with self._lock:
+            for key in [key for key in self._cache if key[0] == user_id]:
+                del self._cache[key]
+
     def __init__(self, facts: AgentFacts | None, *, memory: AgentMemory | None = None,
                  clock: Callable[[], datetime] = lambda: datetime.now(UTC),
                  monotonic: Callable[[], float] = time.monotonic):
@@ -115,6 +129,7 @@ class ContextBuilder:
         self.monotonic = monotonic
         self._cache: dict[tuple, tuple[float, LearnerContext]] = {}
         self._lock = threading.Lock()
+        ContextBuilder._instances.add(self)
 
     def build(self, user_id: UUID, language_code: str, support_language_code: str, *,
               region_id: str | None = None) -> LearnerContext:

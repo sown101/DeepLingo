@@ -485,6 +485,21 @@ def test_the_learner_lists_their_memory(api):
     assert "submarine" not in response.text
 
 
+def test_deleting_memory_drops_what_the_context_builders_cached_for_that_learner(api):
+    api.memory.add(USER, kind="goal", text="Work in a hotel.", language_code=None)
+    api.memory.add(USER, kind="interest", text="Football.", language_code=None)
+    for item in api.memory.rows:
+        item["created_at"] = "2026-11-16T10:00:00+00:00"
+    builders = [ContextBuilder(None, memory=api.memory), ContextBuilder(None, memory=api.memory)]  # text and voice
+    assert all("hotel" in builder.build(USER, "en", "vi").render() for builder in builders)
+    one = api.memory.rows[0]["id"]
+    assert api.client.delete(f"{URL}/{one}", headers=api.headers).status_code == 204
+    assert all("hotel" not in builder.build(USER, "en", "vi").render() for builder in builders)
+    assert all("Football" in builder.build(USER, "en", "vi").render() for builder in builders)
+    assert api.client.delete(URL, headers=api.headers).status_code == 204
+    assert all("Football" not in builder.build(USER, "en", "vi").render() for builder in builders)
+
+
 def test_the_learner_deletes_one_row_or_all_and_not_another_learners(api):
     api.memory.add(USER, kind="goal", text="A.", language_code=None)
     api.memory.add(USER, kind="interest", text="B.", language_code=None)
