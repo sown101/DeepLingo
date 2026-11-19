@@ -162,6 +162,7 @@ def configure_vertex(monkeypatch, auth: GoogleADCAuth, handler) -> None:
     for field, value in {**VERTEX, "AI_API_KEY": "", "AI_EXTRACTION_MODEL": ""}.items():
         monkeypatch.setattr(settings, field, value)
     monkeypatch.setattr(providers_module, "_application_default_auth", lambda: auth)
+    monkeypatch.setattr(providers_module, "_adc_http_clients", {})  # the shared client per timeout starts empty
     original_client = httpx.Client
 
     class MockTransportClient(original_client):

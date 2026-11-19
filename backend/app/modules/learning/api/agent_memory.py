@@ -10,6 +10,7 @@ from pydantic import BaseModel
 from app.bootstrap.wiring.agent import get_agent_memory
 from app.modules.identity.api.dependencies import require_authenticated_user
 from app.modules.identity.contracts import CurrentUser
+from app.modules.learning.application.agent.context import ContextBuilder
 from app.modules.learning.application.agent.ports import AgentMemory
 
 router = APIRouter()
@@ -46,7 +47,9 @@ def delete_agent_memory_item(
     user: CurrentUser = Depends(require_authenticated_user),
     memory: AgentMemory = Depends(get_agent_memory),
 ) -> None:
-    if not memory.delete_one(user.id, memory_id):
+    deleted = memory.delete_one(user.id, memory_id)
+    ContextBuilder.forget_learner(user.id)  # the agent's cached context may still carry this note
+    if not deleted:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND,
                             detail={"code": "memory_not_found", "message": "Memory not found."})
 
@@ -56,7 +59,9 @@ def delete_all_agent_memory(
     user: CurrentUser = Depends(require_authenticated_user),
     memory: AgentMemory = Depends(get_agent_memory),
 ) -> None:
-    if not memory.delete_all(user.id):
+    deleted = memory.delete_all(user.id)
+    ContextBuilder.forget_learner(user.id)
+    if not deleted:
         raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
                             detail={"code": "agent_memory_unavailable",
                                     "message": "Your memory could not be deleted right now. Please try again."})

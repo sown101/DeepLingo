@@ -8,7 +8,7 @@ from __future__ import annotations
 from datetime import UTC, datetime
 from uuid import UUID
 
-from app.platform.persistence import V3Repository
+from app.platform.persistence import V3Repository, fetch_pages
 
 MAX_LISTED = 2000
 TARGET_COLUMNS = ("id,concept_id,save_source,created_at,status,explicit,priority,level_label,rung,activated_at,"
@@ -24,7 +24,7 @@ class SavedConceptRepository(V3Repository):
             query = query.eq("language_code", language_code)
         if status:
             query = query.eq("status", status)
-        return query.order("created_at", desc=True).limit(MAX_LISTED).execute().data or []
+        return fetch_pages(query.order("created_at", desc=True), MAX_LISTED)
 
     def update_personal(self, user_id: UUID, *, concept_id: UUID, fields: dict) -> dict | None:
         rows = (self.table().update(fields).eq("user_id", str(user_id)).eq("concept_id", str(concept_id))

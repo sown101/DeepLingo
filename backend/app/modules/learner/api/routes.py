@@ -41,7 +41,6 @@ from app.modules.learner.application.my_words import (
     SaveWordRequest,
 )
 from app.modules.learner.application.video_coverage import (
-    CoverageView,
     RecommendationView,
     VideoCoverageError,
     VideoCoverageService,
@@ -64,20 +63,8 @@ from app.modules.learner.application.views import (
     LearnerInitializationResult,
     LearnerLanguageProfile,
 )
-from app.modules.learner.domain.models import Profile
 
 router = APIRouter()
-
-
-@router.get("/learner/me/profile", response_model=Profile)
-def get_learner_profile(
-    current_user: CurrentUser = Depends(require_authenticated_user),
-    service: LearnerModelService = Depends(get_learner_model_service),
-) -> Profile:
-    profile = service.get_profile(current_user)
-    if profile is None:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Profile not found")
-    return profile
 
 
 @router.get("/learner/me/language-profile", response_model=LearnerLanguageProfile)
@@ -490,13 +477,3 @@ def recommend_videos(
     """L1c: the learner's own videos ordered by how close they are to the 95% comfort line (an estimate).
     Videos without a word profile yet are listed last; a few are profiled on each call."""
     return _coverage_call(service.recommendations, current_user)
-
-
-@router.get("/learner/me/video-coverage/{library_item_id}", response_model=CoverageView)
-def video_coverage(
-    library_item_id: UUID,
-    current_user: CurrentUser = Depends(require_authenticated_user),
-    service: VideoCoverageService = Depends(get_video_coverage_service),
-) -> CoverageView:
-    """L1c: how much of one of the learner's own videos they are likely to follow (an estimate)."""
-    return _coverage_call(service.coverage, current_user, library_item_id)

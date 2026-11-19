@@ -68,6 +68,23 @@ class V3Repository:
 
 
 
+PAGE_SIZE = 1000  # PostgREST returns at most this many rows per request, whatever `limit` asks for
+
+
+def fetch_pages(query: Any, limit: int) -> list[dict]:
+    """Rows of `query` in pages of PAGE_SIZE, until a short page or `limit` rows. Order the query first when the
+    result must not depend on the store's own order."""
+    rows: list[dict] = []
+    while len(rows) < limit:
+        start = len(rows)
+        size = min(PAGE_SIZE, limit - start)
+        page = query.range(start, start + size - 1).execute().data or []
+        rows.extend(page)
+        if len(page) < size:
+            break
+    return rows
+
+
 def select_rows(client: Any, table: str, columns: str, *, filters: dict[str, str], limit: int = 5000,
                 in_filter: tuple[str, list[str]] | None = None, schema: str = "v3") -> list[dict]:
     """Plain filtered read used by per-module data exports; every filter is an equality."""
@@ -80,7 +97,7 @@ def select_rows(client: Any, table: str, columns: str, *, filters: dict[str, str
         if not values:
             return []
         query = query.in_(column, values)
-    return list(query.limit(limit).execute().data or [])
+    return fetch_pages(query, limit)
 
 
 def unexpired(rows: list[dict]) -> list[dict]:

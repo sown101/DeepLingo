@@ -84,12 +84,28 @@ export function ContainerProvider({
   return <ContainerContext.Provider value={container}>{children}</ContainerContext.Provider>;
 }
 
+// useAuth throws outside an AuthProvider, after it has read its context. The hook still runs on every render;
+// the error is raised only when no container was provided either.
+function useAuthResult() {
+  try {
+    return { auth: useAuth(), authError: null };
+  } catch (error) {
+    return { auth: null, authError: error };
+  }
+}
+
 export function useContainer(): AppContainer {
   const provided = useContext(ContainerContext);
-  if (provided) return provided;
-  const { gateway, signOut, requestScope } = useAuth();
+  const { auth, authError } = useAuthResult();
+  const signedIn = auth !== null;
+  const gateway = auth?.gateway;
+  const signOut = auth?.signOut;
+  const requestScope = auth?.requestScope;
+  // Hooks run in the same order whether or not a container was provided.
   return useMemo(() => {
+    if (provided) return provided;
+    if (!signedIn) throw authError;
     const config = loadConfig();
-    return buildContainer(config, gateway, () => { void signOut().catch(() => {}); }, requestScope);
-  }, [gateway, signOut, requestScope]);
+    return buildContainer(config, gateway as AuthGateway, () => { void signOut?.().catch(() => {}); }, requestScope);
+  }, [provided, signedIn, authError, gateway, signOut, requestScope]);
 }

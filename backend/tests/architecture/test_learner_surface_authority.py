@@ -24,7 +24,6 @@ USER_A = UUID("00000000-0000-0000-0000-00000000000a")
 # Canonical Product V1 learner surface (method, path) after Beta-0.
 LEARNER_ROUTE_ALLOWLIST = {
     ("POST", "/learner/me/library/videos/{library_item_id}/grammar-explanations"),
-    ("GET", "/learner/me/profile"),
     ("GET", "/learner/me/language-profile"),
     ("PUT", "/learner/me/language-profile"),
     ("POST", "/learner/me/initialize"),
@@ -54,7 +53,6 @@ LEARNER_ROUTE_ALLOWLIST = {
     ("POST", "/learner/me/library/videos/{library_item_id}/shadowing/assessments"),
     # Non-evidential voice companion (raw audio + signed session ticket only).
     ("GET", "/learner/me/speaking-sessions/{session_id}"),
-    ("GET", "/learner/me/speaking-sessions"),
     ("POST", "/learner/me/companion/sessions"),
     ("GET", "/learner/me/companion/scenarios"),
     ("POST", "/learner/me/companion/turns"),
@@ -84,7 +82,6 @@ LEARNER_ROUTE_ALLOWLIST = {
     # Agent v2 phase 4 (PRD 8.12 point 4): undo of one task the agent added or removed (a choice only).
     ("POST", "/learner/me/plan/items/{item_id}/undo"),
     # Restructure phase 1: the learner's own learning log and study requests (filters and a dismiss only).
-    ("GET", "/learner/me/activity"),
     # Restructure phase 5: progress of the signed-in learner (language filter and display offset only).
     ("GET", "/learner/me/progress"),
     ("GET", "/learner/me/agent/study-requests"),
@@ -119,7 +116,6 @@ LEARNER_ROUTE_ALLOWLIST = {
     ("POST", "/learner/me/dictionary/pronunciation"),
     # L1c: lexical coverage of the learner's own videos; the client sends only a Library item id.
     ("GET", "/learner/me/video-coverage"),
-    ("GET", "/learner/me/video-coverage/{library_item_id}"),
     ("GET", "/learner/me/dictionary/search"),
     ("GET", "/learner/me/words/{concept_id}/examples"),
     ("POST", "/learner/me/words/{concept_id}/examples"),
@@ -140,7 +136,6 @@ LEARNER_ROUTE_ALLOWLIST = {
 # (deeplingo_web/src/features/**/*Api.ts).
 CLIENT_CONTRACT = {
     ("POST", "/learner/me/library/videos/{library_item_id}/grammar-explanations"),
-    ("GET", "/learner/me/speaking-sessions"),
     ("GET", "/languages"),
     ("GET", "/learner/me/language-profile"),
     ("PUT", "/learner/me/language-profile"),
@@ -212,7 +207,6 @@ CLIENT_CONTRACT = {
     ("POST", "/learner/me/dictionary/pronunciation"),
     # L1c: lexical coverage of the learner's own videos; the client sends only a Library item id.
     ("GET", "/learner/me/video-coverage"),
-    ("GET", "/learner/me/video-coverage/{library_item_id}"),
     ("GET", "/learner/me/dictionary/search"),
     ("GET", "/learner/me/words/{concept_id}/examples"),
     ("POST", "/learner/me/words/{concept_id}/examples"),

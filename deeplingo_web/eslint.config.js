@@ -43,14 +43,4 @@ export default [
       "react-hooks/exhaustive-deps": "warn",
     },
   },
-  {
-    // W07-R visibility deferment — architecture-owned file (6B-1 authority
-    // workstream). The conditional fallback hook order stays VISIBLE as a
-    // warning in every lint/CI run until the owning workstream fixes it;
-    // it is not auto-fixed or suppressed here.
-    files: ["src/app/container.tsx"],
-    rules: {
-      "react-hooks/rules-of-hooks": "warn",
-    },
-  },
 ];

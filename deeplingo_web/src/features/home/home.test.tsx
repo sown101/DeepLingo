@@ -111,6 +111,15 @@ describe("plan models for Home", () => {
     expect(planItemPath(TOPIC)).toBe("/agent?mode=voice&entry=home");
   });
 
+  it("opens every conversation suggestion on the agent route, which is the only one that exists", () => {
+    expect(planItemPath(item("aaaaaaaa-0000-4000-8000-000000000005", { kind: "conversation", companion_entry: "video",
+      library_item_id: LIB }))).toBe(`/agent?mode=voice&entry=video&item=${LIB}`);
+    expect(planItemPath(item("aaaaaaaa-0000-4000-8000-000000000006", { kind: "conversation", companion_entry: "review" })))
+      .toBe("/agent?mode=voice&entry=review");
+    expect(planItemPath(item("aaaaaaaa-0000-4000-8000-000000000007", { kind: "conversation" })))
+      .toBe("/agent?mode=voice&entry=home");
+  });
+
   it("reads yesterday's line and rejects malformed counts or long word lists", () => {
     const base = { plan_id: "p1", day: "2026-10-29", language_code: "en", intro: "Chào!", items: [] };
     const good = parseStudyPlan({ ...base, yesterday: { sessions: 2, minutes: 7, turns: 9, reuse_words: ["fly"] } });

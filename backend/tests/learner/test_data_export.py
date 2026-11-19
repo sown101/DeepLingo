@@ -23,6 +23,7 @@ CONCEPT = str(uuid4())
 class FakeQuery:
     def __init__(self, db, table):
         self.db, self.table, self.columns, self.eqs, self.ins = db, table, "*", {}, None
+        self.window = slice(None)
 
     def select(self, columns):
         self.columns = columns
@@ -39,13 +40,20 @@ class FakeQuery:
     def limit(self, _):
         return self
 
+    def order(self, *_args, **_kwargs):
+        return self
+
+    def range(self, start, end):
+        self.window = slice(start, end + 1)
+        return self
+
     def execute(self):
         self.db.queries.append((self.table, self.columns, dict(self.eqs)))
         rows = [row for row in self.db.tables.get(self.table, [])
                 if all(row.get(column) == value for column, value in self.eqs.items())
                 and (self.ins is None or row.get(self.ins[0]) in self.ins[1])]
         wanted = self.columns.split(",")
-        return SimpleNamespace(data=[{key: row.get(key) for key in wanted} for row in rows])
+        return SimpleNamespace(data=[{key: row.get(key) for key in wanted} for row in rows[self.window]])
 
 
 class FakeClient:

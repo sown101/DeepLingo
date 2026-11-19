@@ -175,38 +175,6 @@ def api():
 URL = "/api/v1/v3/learner/me"
 
 
-def test_the_activity_endpoint_needs_sign_in_and_shows_only_the_callers_rows(api):
-    api.service.record(entry(event="a1", kind="dictation"))
-    api.service.record(entry(event="a2", kind="flashcard"))
-    api.service.record(entry(event="b1", user=BEN, kind="dictation"))
-    assert api.client.get(f"{URL}/activity?language=en").status_code == 401
-    seen = api.client.get(f"{URL}/activity?language=en", headers=api.anna).json()["items"]
-    assert sorted(item["kind"] for item in seen) == ["dictation", "flashcard"]
-    assert [item["kind"] for item in api.client.get(f"{URL}/activity?language=en", headers=api.ben).json()["items"]] \
-        == ["dictation"]
-    assert "user_id" not in str(seen) and "client_event_id" not in str(seen)
-
-
-def test_the_activity_endpoint_filters_by_language_kinds_and_since_and_caps_rows(api):
-    for index in range(5):
-        api.service.record(entry(event=f"e{index}"))
-    api.service.record(entry(event="f", kind="flashcard"))
-    api.service.record(entry(event="z", language_code="zh"))
-
-    def get(query):
-        return api.client.get(f"{URL}/activity?{query}", headers=api.anna)
-
-    assert len(get("language=en").json()["items"]) == 6
-    assert [item["language_code"] for item in get("language=zh").json()["items"]] == ["zh"]
-    assert len(get("language=en&limit=2").json()["items"]) == 2
-    assert [item["kind"] for item in get("language=en&kinds=flashcard").json()["items"]] == ["flashcard"]
-    assert len(get("language=en&kinds=flashcard,dictation").json()["items"]) == 6
-    assert get("language=en&kinds=nonsense").status_code == 422
-    assert get("language=en&limit=100000").status_code == 422
-    assert get("language=en&since=2999-01-01T00:00:00Z").json()["items"] == []
-    assert get("").status_code == 422  # the language is always named
-
-
 def test_a_study_request_is_dismissed_by_its_owner_only(api):
     # The list lives in the agent screen (`GET /learner/me/agent/study-requests`, tests/learning); dismissing stays here.
     asked, _ = api.service.create_study_request(ANNA, language_code="en", kind="grammar_redo", item_id=POINT,

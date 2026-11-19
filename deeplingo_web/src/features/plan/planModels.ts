@@ -82,8 +82,8 @@ export function planItemPath(item: PlanItem): string {
       return "/review/quick"; // M1 D1: Quick review is the review on web
     case "conversation":
       return item.companion_entry === "video" && item.library_item_id
-        ? `/companion?entry=video&item=${item.library_item_id}`
-        : item.companion_entry === "home" ? "/agent?mode=voice&entry=home" : `/companion?entry=${item.companion_entry ?? "home"}`;
+        ? `/agent?mode=voice&entry=video&item=${item.library_item_id}`
+        : `/agent?mode=voice&entry=${item.companion_entry === "review" ? "review" : "home"}`;
     case "video_practice":
       return `/library/videos/${item.library_item_id}/watch`; // the old practice page is gone; Watch has the tools
     case "my_words":

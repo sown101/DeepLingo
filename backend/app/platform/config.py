@@ -88,7 +88,6 @@ class Settings(BaseSettings):
     REGION_PREPARATION_WINDOW_HOURS: int = Field(default=24, ge=1, le=720)
     AI_PREPARATION_MAX_CANDIDATES_PER_SEGMENT: int = Field(default=2, ge=1, le=8)
     AI_ACTIVITY_GENERATION_MODEL: str = ""
-    AI_ACTIVITY_GENERATION_MAX_RETRIES: int = 2
     AI_SEMANTIC_ASSESSMENT_MODEL: str = ""
     AI_PROVIDER_MODE: Literal["openai_compatible"] = "openai_compatible"
     AI_STRUCTURED_OUTPUT_MODE: Literal["json_schema"] = "json_schema"

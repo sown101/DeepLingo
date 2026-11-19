@@ -2,6 +2,7 @@
 import asyncio
 import base64
 import json
+import threading
 import time
 from types import SimpleNamespace
 from datetime import UTC, datetime
@@ -268,6 +269,40 @@ def test_a_conversation_relays_audio_and_transcripts_and_ends_with_follow_ups():
     assert "remembered" not in channel.json[-1] and channel.closed == 1000 and voice.connection.closed
     assert ended[0][1] == [("learner", "I like flying."), ("companion", "Flying is fun! Where do you fly?")]
     assert str(ended[0][2]) == "2026-10-17"
+
+
+def test_the_blocking_store_calls_of_a_session_run_off_the_event_loop(monkeypatch):
+    voice = FakeVoice()
+    relay = service(voice=voice)
+    loop_thread, threads = threading.get_ident(), {}
+
+    def on(name, inner=None):
+        def call(*args, **kwargs):
+            threads[name] = threading.get_ident()
+            return inner(*args, **kwargs) if inner else True
+        return call
+
+    relay.gate.acquire = on("acquire", relay.gate.acquire)
+    relay.gate.release = on("release", relay.gate.release)
+    relay.learning_log = SimpleNamespace(record=on("log"))
+    relay.setup.end_conversation = lambda user, prepared, history, day: []
+    budget = SimpleNamespace(allows=on("allows"), charge=on("charge"))
+    monkeypatch.setattr(realtime_module, "daily_budget", lambda: budget)
+    channel = FakeChannel([auth(), start()])
+
+    async def scenario():
+        task = asyncio.create_task(relay.run(channel))
+        await asyncio.sleep(0.05)
+        for event in (TranscriptPiece("learner", "I like flying."),
+                      TranscriptPiece("companion", "Flying is fun!"), TurnComplete()):
+            await voice.connection.events_queue.put(event)
+        await asyncio.sleep(0.05)
+        await channel.inbound.put(("text", '{"type": "end"}'))
+        await task
+
+    run(scenario())
+    assert set(threads) == {"allows", "acquire", "release", "charge", "log"}
+    assert all(ident != loop_thread for ident in threads.values()), threads
 
 
 def test_a_policy_breach_ends_the_session():

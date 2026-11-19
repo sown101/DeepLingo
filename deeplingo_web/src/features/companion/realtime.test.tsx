@@ -166,6 +166,28 @@ function renderAt(path: string, companion: unknown = { getAgentConsent: vi.fn().
 }
 
 describe("RealtimeScreen", () => {
+  it("lists the saved words of the learning language once the profile has loaded, not only if it was cached", async () => {
+    const list = vi.fn().mockResolvedValue({ words: [] });
+    const container = {
+      config: { apiBaseUrl: "https://api.example.com" },
+      gateway: { currentSession: vi.fn().mockResolvedValue({ userId: "u1", accessToken: "a.b.c" }) },
+      companion: { getAgentConsent: vi.fn().mockResolvedValue(GRANTED) },
+      lists: { list: vi.fn().mockResolvedValue([]) },
+      words: { list, save: saveWord },
+      onboarding: { loadProfile: vi.fn().mockResolvedValue({ learning_language: "zh", support_language: "vi" }) },
+    } as unknown as AppContainer;
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <ContainerProvider container={container}>
+          <MemoryRouter initialEntries={["/companion/realtime?entry=home"]}>
+            <Routes><Route path="/companion/realtime" element={<RealtimeScreen fullPage />} /></Routes>
+          </MemoryRouter>
+        </ContainerProvider>
+      </QueryClientProvider>,
+    );
+    await waitFor(() => expect(list).toHaveBeenCalledWith("zh", undefined));
+  });
+
   it("runs a conversation: transcripts, audio, hint, correction, interruption and the end", async () => {
     renderAt("/companion/realtime?entry=home");
     await userEvent.click(await screen.findByRole("button", { name: "Start" }));

@@ -353,7 +353,7 @@ export function CompanionConversation({ entry, item, embedded = false, onPractic
         {embedded ? null : (
           <>
             {" · "}
-            <Link to={`/companion/realtime?entry=${entry}${item ? `&item=${item}` : ""}`}><T>Reflex practice (trial)</T></Link>
+            <Link to={`/agent?mode=voice&entry=${entry}${item ? `&item=${item}` : ""}`}><T>Reflex practice (trial)</T></Link>
           </>
         )}
       </p>

@@ -183,11 +183,7 @@ def test_the_lookup_route_needs_a_learner_rejects_extra_fields_and_is_rate_limit
 
     from fastapi.testclient import TestClient
 
-    from app.bootstrap.wiring.content import (
-        get_looked_up_word_recorder,
-        get_word_lookup_limiter,
-        get_word_lookup_service,
-    )
+    from app.bootstrap.wiring.content import get_word_lookup_limiter, get_word_lookup_service
     from app.bootstrap.wiring.identity import get_jwt_verifier
     from app.main import app
     from app.modules.identity.contracts import CurrentUser
@@ -201,8 +197,6 @@ def test_the_lookup_route_needs_a_learner_rejects_extra_fields_and_is_rate_limit
     app.dependency_overrides[get_word_lookup_service] = lambda: built
     limiter = SlidingWindowLimiter({"lookup": (1, 60)})
     app.dependency_overrides[get_word_lookup_limiter] = lambda: limiter
-    recorder = Mock()  # M1 S7d: never the real recorder (it writes) in a unit test
-    app.dependency_overrides[get_looked_up_word_recorder] = lambda: recorder
     url = f"/api/v1/v3/learner/me/library/videos/{ITEM}/lookup"
     body = {"segment_id": str(segment.id), "start_codepoint": 13, "end_codepoint": 15}
     try:
@@ -213,10 +207,6 @@ def test_the_lookup_route_needs_a_learner_rejects_extra_fields_and_is_rate_limit
         response = client.post(url, json=body, headers=headers)
         assert response.status_code == 200
         assert response.json()["unit_text"] == "gave up" and response.json()["meaning"] == "bỏ cuộc"
-        # The word resolved to one sense becomes a Quick review candidate after the response.
-        kwargs = recorder.from_workspace.call_args.kwargs
-        assert kwargs["sense_id"] == "enwikt:giveup1" and kwargs["provenance"] == "translated_from_sense"
-        assert kwargs["segment_id"] == segment.id
         assert client.post(url, json=body, headers=headers).status_code == 429
     finally:
         app.dependency_overrides.clear()

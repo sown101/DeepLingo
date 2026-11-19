@@ -1,4 +1,4 @@
-"""The agent's voice channel WebSocket, and the learner's speaking history.
+"""The agent's voice channel WebSocket, and the learner's speaking session result.
 
 Protocol: the client's first text message is {"type": "auth", "token": "<access token>"} (browsers
 cannot set headers on a WebSocket, and a token in the URL would reach logs), then {"type": "start",
@@ -8,42 +8,16 @@ and JSON events: transcript, turn_complete, interrupted, ended, error.
 """
 import json
 from uuid import UUID
-from typing import Literal
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Response, WebSocket
+from fastapi import APIRouter, Depends, HTTPException, WebSocket
 from app.modules.identity.api.dependencies import require_authenticated_user
 from app.modules.identity.contracts import CurrentUser
-from app.bootstrap.wiring.session_events import get_session_events_service, get_speaking_history_service
-from app.modules.learning.application.speaking_history import (
-    HistoryVideoNotFound, InvalidHistoryCursor, SpeakingHistoryPage, SpeakingHistoryService,
-)
+from app.bootstrap.wiring.session_events import get_session_events_service
 
 from app.bootstrap.wiring.agent import get_voice_agent_service
 from app.modules.learning.application.agent.voice import VoiceChannel
 
 router = APIRouter()
-
-
-@router.get("/learner/me/speaking-sessions", response_model=SpeakingHistoryPage)
-def speaking_history(
-    response: Response,
-    language_code: Literal["en", "zh"] | None = None,
-    library_item_id: UUID | None = None,
-    cursor: str | None = Query(default=None, max_length=512),
-    limit: int = Query(default=20, ge=1, le=50),
-    user: CurrentUser = Depends(require_authenticated_user),
-    service: SpeakingHistoryService = Depends(get_speaking_history_service),
-):
-    response.headers["Cache-Control"] = "no-store"
-    try:
-        return service.list(user.id, language_code=language_code, library_item_id=library_item_id,
-                            cursor=cursor, limit=limit)
-    except InvalidHistoryCursor as exc:
-        raise HTTPException(422, detail={"code": "invalid_speaking_history_cursor"}) from exc
-    except HistoryVideoNotFound as exc:
-        raise HTTPException(404, detail={"code": "library_item_not_found"}) from exc
-    except Exception as exc:
-        raise HTTPException(503, detail={"code": "speaking_history_unavailable"}) from exc
 
 
 @router.get("/learner/me/speaking-sessions/{session_id}")
