@@ -209,7 +209,7 @@ def test_public_language_data_is_accessible_without_auth(client):
 
 
 def test_protected_profile_data_requires_authentication(client):
-    response = client.get("/api/v1/v3/learner/me/profile")
+    response = client.get("/api/v1/v3/learner/me/language-profile")
 
     assert response.status_code == 401
 

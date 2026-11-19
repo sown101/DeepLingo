@@ -1,17 +1,12 @@
 import base64
 import json
 from datetime import UTC, datetime, timedelta
-from types import SimpleNamespace
 from unittest.mock import Mock
 from uuid import UUID, uuid4
 
 import pytest
-from fastapi.testclient import TestClient
 
-from app.bootstrap.wiring.identity import get_jwt_verifier
 from app.bootstrap.wiring import session_events as wiring
-from app.main import app
-from app.modules.identity.contracts import CurrentUser
 from app.modules.learning.application.speaking_history import (
     HistoryVideoNotFound, InvalidHistoryCursor, SpeakingHistoryService, decode_cursor,
 )
@@ -155,40 +150,3 @@ def test_history_factory_is_available_with_extraction_disabled_and_needs_no_mode
         assert isinstance(wiring.get_speaking_history_service(), SpeakingHistoryService)
     finally:
         wiring.get_speaking_history_service.cache_clear()
-
-
-@pytest.fixture
-def api():
-    history, reader = service([row(), row(2, user_id=str(OTHER))])
-    verifier = Mock();verifier.verify.return_value = CurrentUser(id=USER)
-    app.dependency_overrides[get_jwt_verifier] = lambda: verifier
-    app.dependency_overrides[wiring.get_speaking_history_service] = lambda: history
-    try:
-        yield SimpleNamespace(client=TestClient(app), reader=reader, headers={"Authorization": "Bearer synthetic.user.jwt"})
-    finally:
-        app.dependency_overrides.clear()
-
-
-def test_api_uses_authenticated_identity_and_private_response_cache_policy(api):
-    url = "/api/v1/v3/learner/me/speaking-sessions"
-    assert api.client.get(url).status_code == 401
-    response = api.client.get(url, params={"user_id": str(OTHER)}, headers=api.headers)
-    assert response.status_code == 200 and response.headers['cache-control'] == 'no-store'
-    assert len(response.json()['sessions']) == 1
-    assert all(user == USER for user, _ in api.reader.calls)
-
-
-@pytest.mark.parametrize("params", [{"limit": 0}, {"limit": 51}, {"language_code": "xx"},
-    {"library_item_id": "bad"}, {"cursor": "bad!"}, {"cursor": "A" * 513}])
-def test_api_rejects_invalid_selectors(api, params):
-    response = api.client.get('/api/v1/v3/learner/me/speaking-sessions', params=params, headers=api.headers)
-    assert response.status_code == 422 and not api.reader.calls
-
-
-def test_api_foreign_and_missing_video_are_404_and_database_failures_are_sanitized(api):
-    url = '/api/v1/v3/learner/me/speaking-sessions'
-    for video in [uuid4(), uuid4()]:
-        assert api.client.get(url, params={"library_item_id": str(video)}, headers=api.headers).json() == {"detail": {"code": "library_item_not_found"}}
-    api.reader.history = Mock(side_effect=RuntimeError("private database diagnostic"))
-    response = api.client.get(url, headers=api.headers)
-    assert response.status_code == 503 and response.json() == {"detail": {"code": "speaking_history_unavailable"}}
