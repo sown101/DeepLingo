@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import logging
 import re
 from typing import Literal
 from uuid import UUID
@@ -18,6 +19,7 @@ from app.platform.llm.usage import usage_scope
 
 VERSION = "transcript-grammar-v1"
 MAX_SOURCE_CHARS = 1800
+logger = logging.getLogger(__name__)
 
 
 class GrammarModel(BaseModel):
@@ -202,7 +204,9 @@ class TranscriptGrammarService:
         except LearnerLibraryError:
             raise
         except Exception as exc:
-            # Provider/validation errors can contain source text; never echo or log their bodies.
+            # Provider/validation errors can contain source text; log only the kind, never the body.
+            category = getattr(getattr(exc, "category", None), "value", None)
+            logger.warning("transcript_grammar_unavailable error=%s category=%s", type(exc).__name__, category)
             raise _unavailable() from exc
 
     @staticmethod

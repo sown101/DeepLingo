@@ -47,10 +47,12 @@ export function useLookupOverlay({ pause, onLookedUp }: {
       window.getSelection()?.removeAllRanges();
       return;
     }
-    const ids = vocabulary.map(item => item.learning_object_id);
-    if (!ids.length) return;
+    if (!vocabulary.length) return;
+    // A span can carry several senses of one phrase; the concept API takes one learning object, so open the widest.
+    const chosen = vocabulary.reduce((best, item) =>
+      item.end_codepoint - item.start_codepoint > best.end_codepoint - best.start_codepoint ? item : best);
     pause();
-    setOverlay({ kind: "concept", segment, learningObjectId: ids.length === 1 ? ids[0] : ids.join("|") });
+    setOverlay({ kind: "concept", segment, learningObjectId: chosen.learning_object_id });
   }
 
   return { overlay, close: () => setOverlay(null), onGrammar, onLookup, onOccurrenceTap };
