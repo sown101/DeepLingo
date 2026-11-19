@@ -40,8 +40,6 @@
 .home-design .home-error { display:flex; flex-direction:column; align-items:flex-start; gap:var(--space-2); padding:var(--space-2); border-radius:var(--radius-lg); background:var(--danger-tint); color:var(--danger-text); font:400 16px/22px var(--font-sans); }
 .home-design .home-error .dl-btn { background:var(--card); color:var(--danger-text); }
 .home-design .home-secondary-state { font:400 13px/18px var(--font-sans); color:var(--label-3); }
-.home-design .home-empty { align-self:center; width:min(100%,var(--content-max)); align-items:center; text-align:center; padding:var(--space-4); }
-.home-design .home-empty > img { width:var(--mascot-empty); height:var(--mascot-empty); object-fit:contain; }
 .home-design .home-loading { display:flex; flex-direction:column; gap:var(--space-2); }
 .home-design .home-skeleton { min-height:155px; border-radius:var(--radius-lg); background:var(--fill); animation:home-pulse 1.6s ease-in-out infinite alternate; }
 .home-design .home-skeleton-chart { min-height:var(--space-6); border-radius:var(--radius-sm); }

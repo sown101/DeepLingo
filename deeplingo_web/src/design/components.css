@@ -456,22 +456,6 @@ label {
   background: var(--blue-tint);
 }
 
-.dictation-audio {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-}
-
-/* A hidden (display: none) embed does not start playing. YouTube requires a visible
-   player of at least 200 px in each dimension, so the clip player stays small but visible. */
-.dictation-audio iframe {
-  width: min(100%, 356px);
-  aspect-ratio: 16 / 9;
-  min-height: 200px;
-  border: 0;
-  border-radius: var(--radius-sm);
-}
-
 .feedback.correct {
   color: var(--success);
 }
@@ -592,13 +576,6 @@ label {
   font-weight: 700;
   letter-spacing: 0.06em;
   text-transform: uppercase;
-}
-
-.shadowing-layout {
-  display: grid;
-  grid-template-columns: minmax(0, 1.2fr) minmax(300px, 1fr);
-  gap: 24px;
-  align-items: start;
 }
 
 .shadowing-sentence {
@@ -1557,11 +1534,6 @@ input[type="radio"] {
   color: var(--blue-strong);
 }
 
-.badge.known {
-  background: var(--success-tint);
-  color: var(--success);
-}
-
 .above-level-confirm {
   background: var(--accent-tint);
   border: 1px solid var(--accent-text);
@@ -1754,7 +1726,6 @@ input[type="radio"] {
 .dl-icon-btn svg, .dl-btn svg { width: 20px; height: 20px; fill: currentColor; flex: none; }
 .dl-btn svg[stroke] { fill: none; }
 .dl-btn--sm svg { width: 16px; height: 16px; }
-@keyframes dl-spin { to { transform: rotate(360deg); } }
 
 /* ---------- Card ---------- */
 .dl-card {
@@ -1785,7 +1756,6 @@ input[type="radio"] {
 .dl-chip--assisted { background: var(--accent-tint); color: var(--accent-text); }
 .dl-chip--independent { background: var(--success-tint); color: var(--success-text); }
 .dl-chip--neutral { background: var(--fill); color: var(--label); }
-@keyframes dl-pop { 0% { transform: scale(1); } 40% { transform: scale(1.12); } 100% { transform: scale(1); } }
 
 /* ---------- Glass (navigation layer only) ---------- */
 .dl-glass {
@@ -1834,8 +1804,6 @@ input[type="radio"] {
 
 /* ---------- Mascot ---------- */
 @keyframes dl-breathe-soft { 50% { transform: scale(1.025); } }
-@keyframes dl-tilt { 50% { transform: rotate(-6deg); } }
-@keyframes dl-hop { 40% { transform: translateY(-10%); } }
 
 /* ---------- Transitions ---------- */
 ::view-transition-group(*) { animation-duration: var(--dur-nav); animation-timing-function: var(--spring-nav); }
