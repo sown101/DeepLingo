@@ -49,6 +49,8 @@ export function I18nProvider({ language, children }: { language: string | null |
   }, [wantsVietnamese]);
 
   const translate = useMemo(() => translatorFor(effective, catalog ?? {}), [effective, catalog]);
+  // Screen readers and the browser's own translation read the page language from the root element.
+  useEffect(() => { document.documentElement.lang = wantsVietnamese ? "vi" : "en"; }, [wantsVietnamese]);
   useEffect(() => {
     active = translate;
     return () => { active = english; };

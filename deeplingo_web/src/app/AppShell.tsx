@@ -35,7 +35,8 @@ export function AppShell() {
   }), [agentHost]);
   const onAgentPage = location.pathname === "/agent";
   // Study screens stand alone, as in the approved design; the bar would cover their controls.
-  const showAgentLauncher = !onAgentPage && !location.pathname.startsWith("/notebook/");
+  const showAgentLauncher = !onAgentPage && !location.pathname.startsWith("/notebook/")
+    && !location.pathname.startsWith("/review/");
   // A screen with context (the watch page's study part) names it on the launcher and opens Tata there.
   const agentParams = agentConversationParams(location.pathname, location.search, launcher?.segmentId ?? agentSegmentId);
 

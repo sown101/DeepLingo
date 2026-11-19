@@ -51,6 +51,21 @@ def test_concurrency_and_daily_seconds_are_the_same_with_both_stores(kind):
     assert together.acquire(OWNER) == 40
 
 
+@pytest.mark.parametrize("kind", STORES)
+def test_two_sessions_of_one_learner_closing_out_of_order_each_give_back_their_own_grant(kind):
+    clock = Clock()
+    limits = RealtimeLimits(max_session_seconds=600, daily_seconds_per_learner=1000, max_concurrent_sessions=2)
+    shared = gate(kind, limits, clock)
+    first, second = shared.acquire(OWNER), shared.acquire(OWNER)
+    assert (first, second) == (600, 400)
+    counted = lambda: shared.store.add_seconds(OWNER, DAY.date(), 0)  # noqa: E731
+    assert counted() == 1000
+    shared.release(OWNER, 100, second)  # the later session ends first
+    assert counted() == 700  # 600 for the first still held + 100 really used by the second
+    # Its slot is the one that was freed: a new session fits again, the first one's slot is still taken.
+    assert shared.acquire(OWNER) is not None and shared.acquire(OWNER) is None
+
+
 def test_with_redis_a_restart_keeps_the_days_seconds_and_two_processes_share_the_counts():
     clock = Clock()
     fake = FakeRedis(clock=lambda: clock().timestamp())

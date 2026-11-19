@@ -7,9 +7,15 @@ from pathlib import Path
 PERSISTENCE_ENTRYPOINTS = {"table", "schema", "rpc", "from_", "execute"}
 
 
+def _layer_files(*layers):
+    """Python files under any `<layers>` directory of a module, at any depth."""
+    for path in Path("app/modules").rglob("*.py"):
+        if any(part in layers for part in path.parent.parts):
+            yield path
+
+
 def _inner_layer_files():
-    for layer in ("domain", "application"):
-        yield from Path("app/modules").rglob(f"{layer}/*.py")
+    yield from _layer_files("domain", "application")
 
 
 def test_domain_and_application_never_query_persistence_directly():
@@ -24,7 +30,7 @@ def test_domain_and_application_never_query_persistence_directly():
 
 
 def test_module_domain_layer_imports_only_standard_library_and_domain():
-    for path in Path("app/modules").rglob("domain/*.py"):
+    for path in _layer_files("domain"):
         for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
             modules = ([node.module] if isinstance(node, ast.ImportFrom) and node.module
                        else [alias.name for alias in node.names] if isinstance(node, ast.Import) else [])

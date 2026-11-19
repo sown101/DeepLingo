@@ -217,6 +217,12 @@ class MemoryGateStore:
             return self._seconds[key]
 
 
+class SessionGrant(int):
+    """The seconds a session may last; it also remembers which slot it holds, so releasing frees that slot."""
+
+    handle: str | None = None
+
+
 class RealtimeGate:
     """Concurrent sessions and seconds per learner per UTC day, counted in a `GateStore` (one process's memory by
     default; Redis when configured, so a restart keeps the day's seconds and every API process shares them).
@@ -234,8 +240,8 @@ class RealtimeGate:
         self._held: dict[UUID, list[tuple[str, date, int]]] = {}  # this process's running sessions: slot, day, grant
         self._lock = threading.Lock()
 
-    def acquire(self, user_id: UUID) -> int | None:
-        """Seconds this session may last, or None when a limit is reached."""
+    def acquire(self, user_id: UUID) -> SessionGrant | None:
+        """Seconds this session may last (pass the result to `release`), or None when a limit is reached."""
         limits, now = self.limits, self.clock()
         day, handle, longest = now.date(), f"{user_id}:{uuid4().hex}", limits.max_session_seconds
         try:
@@ -260,13 +266,19 @@ class RealtimeGate:
             raise RealtimeGateUnavailable() from exc
         with self._lock:
             self._held.setdefault(user_id, []).append((handle, day, granted))
-        return granted
+        grant = SessionGrant(granted)
+        grant.handle = handle
+        return grant
 
-    def release(self, user_id: UUID, seconds: float) -> None:
+    def release(self, user_id: UUID, seconds: float, grant: int | None = None) -> None:
+        """Free this session's slot. Without the grant (or with one this process does not hold) the oldest slot of
+        the learner is freed."""
         used = math.ceil(max(0.0, seconds))
+        wanted = getattr(grant, "handle", None)
         with self._lock:
             held = self._held.get(user_id)
-            handle, day, granted = held.pop(0) if held else (None, self.clock().date(), 0)
+            index = next((i for i, entry in enumerate(held or []) if wanted and entry[0] == wanted), 0)
+            handle, day, granted = held.pop(index) if held else (None, self.clock().date(), 0)
         try:
             self.store.add_seconds(user_id, day, used - granted)
             if handle is not None:
@@ -388,7 +400,7 @@ class VoiceChannel:
                  verifier: TokenVerifier, policy: VoicePolicy,
                  session_events: SessionEventsService | None = None, pronunciation=None, signals=None,
                  consent=None, transcripts=None, tasks=None, scores=None,
-                 learning_log=None, facts=None, lookups=None, memory=None, plan=None, video_regions=None,
+                 learning_log=None, facts=None, memory=None, plan=None, video_regions=None,
                  monotonic: Callable[[], float] = time.monotonic):
         self.setup = setup
         self.voice = voice
@@ -403,7 +415,6 @@ class VoiceChannel:
         self.tasks = tasks  # (user, day) -> today's plan items as JSON-ready dicts; None when not wired
         self.scores = scores
         self.learning_log = learning_log  # the learning log (activity module); None = not recording
-        self.lookups = lookups
         self.memory = memory  # AgentMemory: what the agent remembers across conversations
         self.plan, self.video_regions = plan, video_regions  # edit today's tasks; check a video region to open
         self.monotonic = monotonic
@@ -420,7 +431,7 @@ class VoiceChannel:
 
     @property
     def tools(self) -> ToolRegistry:
-        return ToolRegistry(facts=self.facts, word_lookup=self.setup.word_lookup, lookups=self.lookups,
+        return ToolRegistry(facts=self.facts, word_lookup=self.setup.word_lookup,
                             tasks=self.tasks, learning_log=self.learning_log, memory=self.memory,
                             plan=self.plan, video_regions=self.video_regions)
 
@@ -439,12 +450,12 @@ class VoiceChannel:
             await self._refuse(channel, 4403, "voice_consent_required",
                                "Allow voice processing in Profile to talk with the agent.")
             return
-        if not daily_budget().allows():  # the system's estimated AI spend for today
+        if not await asyncio.to_thread(daily_budget().allows):  # the system's estimated AI spend for today
             await self._refuse(channel, 4429, "realtime_limit",
                                "You have reached the realtime limit for now. Try the regular conversation.")
             return
         try:
-            budget = self.gate.acquire(user.id)
+            budget = await asyncio.to_thread(self.gate.acquire, user.id)
         except RealtimeGateUnavailable:
             await self._refuse(channel, 1011, "realtime_unavailable",
                                "Realtime conversation is unavailable right now. Try the regular conversation.")
@@ -471,7 +482,8 @@ class VoiceChannel:
                                                      and self.pronunciation.supports(prepared.ticket.language_code)))
             session.scaffolding.clock = self.monotonic
             if prepared.ticket.scenario_id:
-                self.tools.log_roleplay(session, prepared.ticket.scenario_id, prepared.ticket.swap_roles)
+                await asyncio.to_thread(self.tools.log_roleplay, session, prepared.ticket.scenario_id,
+                                        prepared.ticket.swap_roles)
             session.recurring_errors = await self._recurring_errors(user, prepared.ticket.language_code)
             session.keep_transcripts = await self._may_keep_transcripts(user)
             if session.keep_transcripts:
@@ -479,9 +491,10 @@ class VoiceChannel:
             await self._load_context(session)
             await self._converse(channel, session, budget)
         finally:
-            self.gate.release(user.id, time.monotonic() - session.started if session else 0.0)
+            await asyncio.to_thread(self.gate.release, user.id,
+                                    time.monotonic() - session.started if session else 0.0, budget)
             if session is not None:  # the audio sent to and received from Live, at its list price
-                daily_budget().charge(live_cost(session.audio_in_s, session.audio_out_s))
+                await asyncio.to_thread(daily_budget().charge, live_cost(session.audio_in_s, session.audio_out_s))
 
     # --- Steps -------------------------------------------------------------------------------
 
@@ -570,7 +583,7 @@ class VoiceChannel:
             await asyncio.gather(*tasks, return_exceptions=True)
             await connection.close()
         session.wrap_up()
-        self._flush_turn(session)
+        await self._flush_turn(session)
         follow_ups = await self._finish(session)
         await self._safe(channel.send_json({"type": "ended", "reason": session.end_reason or "ended",
                                             **({"summary": self._summary(session)} if session.learner_turns else {}),
@@ -674,12 +687,12 @@ class VoiceChannel:
                     await self._tool_call(channel, connection, session, event)
                 elif isinstance(event, Interrupted):
                     if session.tracks:
-                        self._flush_turn(session, channel)
+                        await self._flush_turn(session, channel)
                     session.turn_audio_started, session.turn_audio_s = None, 0.0  # the client stops playing
                     await channel.send_json({"type": "interrupted"})
                 elif isinstance(event, TurnComplete):
                     reply = "".join(session.companion_turn)
-                    stalled = self._flush_turn(session, channel)
+                    stalled = await self._flush_turn(session, channel)
                     await channel.send_json({"type": "turn_complete"})
                     if transcript_breach(reply, language) == "grading_claim":
                         session.breach, session.end_reason = "grading_claim", "policy"
@@ -786,7 +799,7 @@ class VoiceChannel:
                 **({"weak_words": weak} if (weak := weak_words(session.pron_results)) else {}),
                 **({"study_requests": session.study_requests} if session.study_requests else {})}
 
-    def _flush_turn(self, session: VoiceSession, channel: ClientChannel | None = None) -> tuple[str, int] | None:
+    async def _flush_turn(self, session: VoiceSession, channel: ClientChannel | None = None) -> tuple[str, int] | None:
         """Close the turn; returns (kind, number in a row) when the learner's utterance was a stall (fillers,
         "I can't say it") still to be reported to the agent."""
         said = " ".join("".join(session.learner_turn).split())
@@ -810,11 +823,13 @@ class VoiceChannel:
                 ))
             session.history.append(CompanionMessage(role="learner", text=clip_message(said)))
             if session.consented:
-                log_activity(self.learning_log, user_id=session.user.id, language_code=session.ticket.language_code,
-                             client_event_id=f"speaking_turn:{session.id}:{session.learner_turns}",
-                             kind="speaking_turn", outcome="done", source_type="agent_session",
-                             source_id=str(session.id), detail={"channel": "voice", "hint_level": session.help_level,
-                                                                "stalled": stalled is not None})
+                await asyncio.to_thread(
+                    log_activity, self.learning_log, user_id=session.user.id,
+                    language_code=session.ticket.language_code,
+                    client_event_id=f"speaking_turn:{session.id}:{session.learner_turns}",
+                    kind="speaking_turn", outcome="done", source_type="agent_session",
+                    source_id=str(session.id), detail={"channel": "voice", "hint_level": session.help_level,
+                                                       "stalled": stalled is not None})
         if reply:
             session.note_support(reply)
             session.history.append(CompanionMessage(role="companion", text=clip_message(reply)))
@@ -970,13 +985,14 @@ class VoiceChannel:
                                     results=list(session.pron_results))
             if session.learner_turns:
                 seconds = session.spoken_ms // 1000  # what the learner said, not how long the call lasted
-                log_activity(self.learning_log, user_id=session.user.id, language_code=ticket.language_code,
-                             client_event_id=f"speaking_session:{session.id}", kind="speaking_session",
-                             outcome="done", source_type="agent_session", source_id=str(session.id),
-                             detail={"turns": session.learner_turns, "channel": "voice", "seconds": seconds,
-                                     "reuse_words": session.reuse_words[:6],
-                                     "corrections": session.corrections, "mode": session.mode,
-                                     "auto_hints": session.scaffolding.auto_hints})
+                await asyncio.to_thread(
+                    log_activity, self.learning_log, user_id=session.user.id, language_code=ticket.language_code,
+                    client_event_id=f"speaking_session:{session.id}", kind="speaking_session",
+                    outcome="done", source_type="agent_session", source_id=str(session.id),
+                    detail={"turns": session.learner_turns, "channel": "voice", "seconds": seconds,
+                            "reuse_words": session.reuse_words[:6],
+                            "corrections": session.corrections, "mode": session.mode,
+                            "auto_hints": session.scaffolding.auto_hints})
         session.kept_turns = []  # without consent at the end nothing of them is kept
         if session.consented and self.session_events is not None and session.analysis_turns \
                 and session.end_reason not in {"policy", "invalid_audio"}:

@@ -1,7 +1,7 @@
 import logging
 from uuid import UUID
 
-from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query
 
 from app.modules.identity.api.dependencies import require_authenticated_user
 from app.modules.identity.contracts import CurrentUser
@@ -21,7 +21,6 @@ from app.modules.content.application.segment_translation import SegmentTranslati
 from app.modules.content.application.example_sentences import ExampleSentenceService, ExampleSentencesView
 from app.modules.content.application.word_concepts import (
     DictionarySearchEntryView,
-    LookedUpWordRecorder,
     WordConceptService,
 )
 from app.modules.content.application.word_lookup import WordLookupRequest, WordLookupService, WordLookupView
@@ -55,7 +54,6 @@ from app.bootstrap.wiring.content import (
     get_word_concept_service,
     get_word_reference_service,
     get_word_lookup_limiter,
-    get_looked_up_word_recorder,
     get_word_lookup_service,
 )
 
@@ -198,23 +196,16 @@ def get_concept_for_occurrence(
 def lookup_word(
     library_item_id: UUID,
     request: WordLookupRequest,
-    background: BackgroundTasks,
     user: CurrentUser = Depends(require_authenticated_user),
     service: WordLookupService = Depends(get_word_lookup_service),
-    recorder: LookedUpWordRecorder = Depends(get_looked_up_word_recorder),
     limiter: SlidingWindowLimiter = Depends(get_word_lookup_limiter),
 ):
-    """Meaning of any word or phrase the learner selects in the transcript. M1 S7d: a word resolved
-    to one dictionary sense also becomes a Quick review candidate, recorded after the response."""
+    """Meaning of any word or phrase the learner selects in the transcript."""
     if not limiter.allow(str(user.id), "lookup"):
         raise HTTPException(429, {"code": "lookup_rate_limited",
                                   "message": "Too many lookups. Please wait a moment."})
     try:
-        view = service.lookup(user, library_item_id, request)
-        background.add_task(recorder.from_workspace, user, library_item_id, segment_id=request.segment_id,
-                            start_codepoint=request.start_codepoint, end_codepoint=request.end_codepoint,
-                            sense_id=view.sense_id, provenance=view.meaning_provenance)
-        return view
+        return service.lookup(user, library_item_id, request)
     except LearnerLibraryError as exc:
         raise HTTPException(exc.status_code, {"code": exc.code, "message": str(exc)}) from exc
     except Exception as exc:

@@ -97,6 +97,19 @@ def _application_default_auth() -> GoogleADCAuth:
         return _shared_adc_auth
 
 
+_adc_http_clients: dict[float, httpx.Client] = {}
+_adc_http_clients_lock = threading.Lock()
+
+
+def _application_default_http_client(timeout: float) -> httpx.Client:
+    """One connection pool per timeout for the whole process, not one per provider object."""
+    with _adc_http_clients_lock:
+        client = _adc_http_clients.get(timeout)
+        if client is None:
+            client = _adc_http_clients[timeout] = httpx.Client(auth=_application_default_auth(), timeout=timeout)
+        return client
+
+
 def create_openai_compatible_client(
     *,
     api_key: str | None = None,
@@ -112,7 +125,7 @@ def create_openai_compatible_client(
             base_url=resolved_base_url,
             timeout=resolved_timeout,
             max_retries=0,
-            http_client=httpx.Client(auth=_application_default_auth(), timeout=resolved_timeout),
+            http_client=_application_default_http_client(resolved_timeout),
         )
     return OpenAI(
         api_key=api_key or settings.ai_runtime_api_key,

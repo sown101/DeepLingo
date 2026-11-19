@@ -1,7 +1,8 @@
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
+import type { ReactNode } from "react";
+import { Link, MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
 import { describe, expect, it, vi } from "vitest";
 import { ContainerProvider, type AppContainer } from "../../app/container";
 import { ApiError } from "../../lib/api/errors";
@@ -57,7 +58,7 @@ function Where() {
   return <p>at {location.pathname}{location.search}</p>;
 }
 
-function mount(container: unknown, path = "/words/lists") {
+function mount(container: unknown, path = "/words/lists", extra: ReactNode = null) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
     <MemoryRouter initialEntries={[path]}>
@@ -68,6 +69,7 @@ function mount(container: unknown, path = "/words/lists") {
             <Route path="/words/sets/:setKey" element={<WordSetScreen />} />
             <Route path="*" element={<Where />} />
           </Routes>
+          {extra}
         </ContainerProvider>
       </QueryClientProvider>
     </MemoryRouter>,
@@ -179,6 +181,21 @@ describe("Notebook shelf", () => {
     await userEvent.type(within(dialog).getByLabelText("Search sets"), "a1");
     expect(within(dialog).queryByRole("link", { name: /HSK 1/ })).not.toBeInTheDocument();
     expect(within(dialog).getByRole("link", { name: /A1/ })).toHaveAttribute("href", "/words/sets/a1");
+  });
+
+  it("follows ?tab=grammar when a link changes only the query of the open shelf", async () => {
+    const overview = { languageCode: "en", levels: ["A1"], level: "A1", topics: [{ key: "verbs", title: "Verbs" }], redo: [],
+      points: [{ key: "en.a1.be", title: "The verb be", topicKey: "verbs", lesson: null, exerciseCount: 4, attempts: 0,
+        correctCount: 0, incorrectCount: 0, lessonLearnedAt: null }] };
+    const review = { decks: vi.fn(async () => []), grammar: vi.fn(async () => overview) };
+    mount({ ...shelfContainer(), review }, "/words/lists", <>
+      <Link to="/words/lists?tab=grammar">Open grammar</Link><Link to="/words/lists">Open notebooks</Link>
+    </>);
+    expect(await screen.findByRole("link", { name: /Practise with Tata/ })).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("link", { name: "Open grammar" }));
+    expect(await screen.findByRole("heading", { name: "Verbs" })).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("link", { name: "Open notebooks" }));
+    expect(await screen.findByRole("link", { name: /Practise with Tata/ })).toBeInTheDocument();
   });
 
   it("shows grammar in place of the notebooks, opens a lesson and practises it without leaving the page", async () => {

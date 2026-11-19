@@ -33,7 +33,10 @@ export function WordListsScreen() {
   const { lists, onboarding, words } = useContainer();
   // `?tab=grammar` opens the Grammar tab, for links from Tata and from the old grammar page.
   const [params] = useSearchParams();
-  const [tab, setTab] = useState<"notebooks" | "grammar">(params.get("tab") === "grammar" ? "grammar" : "notebooks");
+  const tabParam = params.get("tab");
+  const [tab, setTab] = useState<"notebooks" | "grammar">(tabParam === "grammar" ? "grammar" : "notebooks");
+  // A link that changes only the query (Tata's cards) reaches this screen without remounting it.
+  useEffect(() => { setTab(tabParam === "grammar" ? "grammar" : "notebooks"); }, [tabParam]);
   const profileQuery = useQuery({ queryKey: ["language-profile"], queryFn: () => onboarding.loadProfile() });
   const language = profileQuery.data?.learning_language ?? null;
   const listsQuery = useQuery({

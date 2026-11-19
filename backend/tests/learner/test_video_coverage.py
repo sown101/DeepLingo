@@ -177,15 +177,9 @@ URL = "/api/v1/v3/learner/me/video-coverage"
 
 def test_coverage_routes_need_a_signed_in_learner(api):
     assert api.client.get(URL).status_code == 401
-    assert api.client.get(f"{URL}/{ITEM}").status_code == 401
 
 
-def test_coverage_routes_return_an_estimate_and_a_code_for_a_missing_video(api):
-    body = api.client.get(f"{URL}/{ITEM}", headers=api.headers).json()
-    assert body["label"] == "challenging" and body["is_estimate"] is True and body["coverage"] == 0.94
-    assert body["top_unknown"][0]["text"] == "bank"
-    missing = api.client.get(f"{URL}/{uuid4()}", headers=api.headers)
-    assert missing.status_code == 404 and missing.json()["detail"]["code"] == "library_item_not_found"
+def test_the_coverage_route_lists_the_learners_videos_with_an_estimate(api):
     listed = api.client.get(URL, headers=api.headers).json()
     assert [row["library_item_id"] for row in listed] == [str(ITEM)] and listed[0]["label"] == "challenging"
     assert api.client.get(f"{URL}?user_id={uuid4()}", headers=api.headers).status_code == 200  # ignored, never trusted

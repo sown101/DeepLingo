@@ -36,7 +36,6 @@ from app.modules.learning.application.agent.ports import (
     CompanionTicket,
     CompanionTicketCodec,
     InvalidCompanionTicket,
-    LookupRecorder,
     SessionStore,
     SessionStoreUnavailable,
     SessionToken,
@@ -144,7 +143,7 @@ class TextChannel(ConversationSetup):
 
     def __init__(self, *, model: ToolCallingModel | None, transcriber: SpeechTranscriber | None,
                  synthesizer: SpeechSynthesizer | None, tickets: CompanionTicketCodec | None,
-                 sessions: SessionStore | None = None, lookups: LookupRecorder | None = None, consent=None, session_events=None,
+                 sessions: SessionStore | None = None, consent=None, session_events=None,
                  pronunciation=None, learning_log=None, facts=None, memory=None, plan=None, video_regions=None,
                  context_builder: ContextBuilder | None = None, enabled: bool = True, **setup):
         super().__init__(**setup)
@@ -154,7 +153,6 @@ class TextChannel(ConversationSetup):
         self.tickets = tickets  # signs the client's reference to a conversation
         # Where conversations live between turns; one process's memory unless the composition passes a shared store.
         self.sessions = sessions if sessions is not None else MemorySessionStore()
-        self.lookups = lookups
         self.consent, self.session_events = consent, session_events
         self.pronunciation = pronunciation
         self.learning_log = learning_log  # the learning log (activity module); None = not recording
@@ -176,7 +174,7 @@ class TextChannel(ConversationSetup):
 
     @property
     def tools(self) -> ToolRegistry:
-        return ToolRegistry(facts=self.facts, word_lookup=self.word_lookup, lookups=self.lookups,
+        return ToolRegistry(facts=self.facts, word_lookup=self.word_lookup,
                             learning_log=self.learning_log, memory=self.memory,
                             plan=self.plan, video_regions=self.video_regions)
 

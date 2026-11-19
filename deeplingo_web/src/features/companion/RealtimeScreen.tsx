@@ -120,9 +120,11 @@ export function RealtimeScreen({ watching, fullPage = false, topicPicker = false
   const t = useT();
   const [params] = useSearchParams();
   const selected = watching ? { entry: "video" as const, item: watching.item } : context ?? entryFrom(params);
-  const { config, gateway, companion, lists, words } = useContainer();
+  const { config, gateway, companion, lists, words, onboarding } = useContainer();
   const queryClient = useQueryClient();
-  const language = queryClient.getQueryData<{ learning_language: string }>(["language-profile"])?.learning_language;
+  // Subscribed, so the saved words follow the profile once it has loaded.
+  const profileQuery = useQuery({ queryKey: ["language-profile"], queryFn: () => onboarding.loadProfile(), retry: false });
+  const language = profileQuery.data?.learning_language ?? undefined;
   const previewWords = useQuery({ queryKey: ["agent", "saved-words", language, selected?.item],
     queryFn: () => words.list(language, selected?.item ?? undefined), enabled: fullPage, retry: false });
   // The learner's one voice consent is read before any conversation; the server enforces it as well.
@@ -525,13 +527,16 @@ export function RealtimeScreen({ watching, fullPage = false, topicPicker = false
 
 function SummaryCard({ summary }: { summary: SessionSummary }) {
   const t = useT();
-  const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
   return (
     <section className="card stack" aria-label={t("Session summary")}>
       <strong><T>Session summary</T></strong>
-      <p><T v1={plural(summary.spoken_turns, "time")}>{"You spoke {v1}."}</T></p>
+      <p>{summary.spoken_turns === 1 ? <T n={1}>{"You spoke {n} time."}</T> : <T n={summary.spoken_turns}>{"You spoke {n} times."}</T>}</p>
       <p className="small muted">
-        {plural(summary.corrections, "correction")} · {plural(summary.hints, "hint")} · {plural(summary.suggestions, "idea request")}
+        {summary.corrections === 1 ? <T n={1}>{"{n} correction"}</T> : <T n={summary.corrections}>{"{n} corrections"}</T>}
+        {" · "}
+        {summary.hints === 1 ? <T n={1}>{"{n} hint"}</T> : <T n={summary.hints}>{"{n} hints"}</T>}
+        {" · "}
+        {summary.suggestions === 1 ? <T n={1}>{"{n} idea request"}</T> : <T n={summary.suggestions}>{"{n} idea requests"}</T>}
       </p>
       {summary.words_to_reuse.length > 0 ? <p><T v1={summary.words_to_reuse.join(", ")}>{"Words to try again: {v1}"}</T></p> : null}
       {summary.weak_words ? <p><T v1={summary.weak_words.join(", ")}>{"Words to practise saying: {v1}"}</T></p> : null}
