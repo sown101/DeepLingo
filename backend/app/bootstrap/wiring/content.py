@@ -242,16 +242,6 @@ def _sense_translations():
     return SenseTranslationRepository(supabase_service)
 
 
-def get_looked_up_word_recorder():
-    """M1 S7d: looked-up words become Quick review candidates (recorded after the response)."""
-    from app.modules.content.application.word_concepts import LookedUpWordRecorder
-    from app.modules.content.infrastructure.repositories.looked_up_concepts import LookedUpConceptRepository
-    if supabase_service is None:
-        raise HTTPException(503, "Lookup is temporarily unavailable.")
-    return LookedUpWordRecorder(words=get_word_concept_service(),
-                                looked_up=LookedUpConceptRepository(supabase_service))
-
-
 def get_word_concept_service():
     """Concepts for saved words, from a trusted lookup, a dictionary sense or an occurrence."""
     from app.modules.content.application.word_concepts import WordConceptService

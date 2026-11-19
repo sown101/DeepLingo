@@ -415,10 +415,9 @@ def lazy_video_regions() -> _Lazy:
 
 def get_voice_agent_service() -> VoiceChannel:
     from app.bootstrap.wiring.clients import service_client
-    from app.bootstrap.wiring.content import get_looked_up_word_recorder
     from app.bootstrap.wiring.learner import get_agent_signals_service, get_speech_transcripts_service
     from app.bootstrap.wiring.session_events import get_session_events_service
-    from app.bootstrap.wiring.speaking import CompanionLookups, _pronunciation_assessor, get_companion_service
+    from app.bootstrap.wiring.speaking import _pronunciation_assessor, get_companion_service
     from app.modules.learning.infrastructure.speaking_activity import PronunciationScoreRepository
     return VoiceChannel(
         session_events=get_session_events_service(), pronunciation=_pronunciation_assessor(),
@@ -429,6 +428,6 @@ def get_voice_agent_service() -> VoiceChannel:
         verifier=get_jwt_verifier(), policy=voice_policy(),
         tasks=_today_tasks(), scores=PronunciationScoreRepository(service_client()),
         learning_log=build_activity_service(service_client()), facts=get_learner_facts(),
-        lookups=CompanionLookups(get_looked_up_word_recorder()), memory=get_agent_memory(),
+        memory=get_agent_memory(),
         plan=lazy_plan_editor(), video_regions=lazy_video_regions(),
     )

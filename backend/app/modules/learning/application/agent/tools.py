@@ -202,11 +202,10 @@ def _int(value, *, low: int, high: int, default: int) -> int:
 
 
 class ToolRegistry:
-    def __init__(self, *, facts=None, word_lookup=None, lookups=None, tasks=None, learning_log=None, memory=None,
+    def __init__(self, *, facts=None, word_lookup=None, tasks=None, learning_log=None, memory=None,
                  plan=None, video_regions=None, clock: Callable[[], datetime] = lambda: datetime.now(UTC)):
         self.facts = facts  # AgentFacts: the learner's own data; None = nothing to read
         self.word_lookup = word_lookup
-        self.lookups = lookups  # records an unambiguous looked-up word as a review candidate
         self.tasks = tasks  # (user, day) -> today's open plan items
         self.learning_log = learning_log
         self.memory = memory  # AgentMemory: what the agent remembers across conversations; None = nothing kept
@@ -322,7 +321,7 @@ class ToolRegistry:
         if not entries:
             return ToolResult({"found": False})
         session.looked_up[allowed.casefold()] = entries
-        self.record_lookup(session, allowed, entries)
+        self.record_lookup(session, allowed)
         event = {"type": "looked_up", "word": allowed, "entries": [{
             "headword": entry.headword,
             "senses": [{"text": sense.text, "part_of_speech": sense.part_of_speech} for sense in entry.senses[:3]],
@@ -333,22 +332,12 @@ class ToolRegistry:
                                                        "senses": [sense.text[:120] for sense in entry.senses[:3]]}
                                                       for entry in entries]}, [event])
 
-    def record_lookup(self, session: AgentSession, word: str, entries: list) -> None:
-        """A lookup is a learning fact: one log row, and an unambiguous word becomes a review candidate."""
+    def record_lookup(self, session: AgentSession, word: str) -> None:
+        """A lookup is a learning fact: one log row."""
         ticket = session.ticket
         log_activity(self.learning_log, user_id=session.user.id, language_code=ticket.language_code,
                      client_event_id=f"lookup:{session.id}:{word.casefold()[:60]}", kind="lookup", outcome="done",
                      source_type="agent_session", source_id=str(session.id), detail={"text": word[:80]})
-        if self.lookups is None or len(entries) != 1:
-            return
-        entry = entries[0]
-        if len(entry.senses) != 1 or entry.entry_id is None or not entry.senses[0].sense_id:
-            return
-        try:
-            self.lookups.record(session.user.id, language_code=ticket.language_code, entry_id=entry.entry_id,
-                                sense_id=entry.senses[0].sense_id)
-        except Exception as exc:
-            logger.warning("agent lookup not recorded error=%s", type(exc).__name__)
 
     # --- Display -------------------------------------------------------------------------------
 

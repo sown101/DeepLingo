@@ -400,7 +400,7 @@ class VoiceChannel:
                  verifier: TokenVerifier, policy: VoicePolicy,
                  session_events: SessionEventsService | None = None, pronunciation=None, signals=None,
                  consent=None, transcripts=None, tasks=None, scores=None,
-                 learning_log=None, facts=None, lookups=None, memory=None, plan=None, video_regions=None,
+                 learning_log=None, facts=None, memory=None, plan=None, video_regions=None,
                  monotonic: Callable[[], float] = time.monotonic):
         self.setup = setup
         self.voice = voice
@@ -415,7 +415,6 @@ class VoiceChannel:
         self.tasks = tasks  # (user, day) -> today's plan items as JSON-ready dicts; None when not wired
         self.scores = scores
         self.learning_log = learning_log  # the learning log (activity module); None = not recording
-        self.lookups = lookups
         self.memory = memory  # AgentMemory: what the agent remembers across conversations
         self.plan, self.video_regions = plan, video_regions  # edit today's tasks; check a video region to open
         self.monotonic = monotonic
@@ -432,7 +431,7 @@ class VoiceChannel:
 
     @property
     def tools(self) -> ToolRegistry:
-        return ToolRegistry(facts=self.facts, word_lookup=self.setup.word_lookup, lookups=self.lookups,
+        return ToolRegistry(facts=self.facts, word_lookup=self.setup.word_lookup,
                             tasks=self.tasks, learning_log=self.learning_log, memory=self.memory,
                             plan=self.plan, video_regions=self.video_regions)
 

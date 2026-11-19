@@ -6,7 +6,7 @@ from __future__ import annotations
 from typing import Any
 from uuid import UUID
 
-from app.platform.persistence import select_rows, unexpired
+from app.platform.persistence import select_rows
 
 
 class LearningDataSection:
@@ -22,10 +22,6 @@ class LearningDataSection:
                                 "id,plan_id,position,kind,library_item_id,video_title,companion_entry,item_count,"
                                 "minutes,reason,status,decided_at,created_at",
                                 filters={"user_id": str(user_id)})
-        # M1 S7d: the words the learner looked up (while kept).
-        looked_up = unexpired(select_rows(self.client, "learner_looked_up_concepts",
-                                          "concept_id,source,lookup_count,first_looked_up_at,last_looked_up_at,expires_at",
-                                          filters={"user_id": str(user_id)}))
         speaking = select_rows(self.client, "speaking_sessions",
                                "id,language_code,library_item_id,status,targets,events,occurred_at,created_at",
                                filters={"user_id": str(user_id)})
@@ -35,5 +31,4 @@ class LearningDataSection:
         except Exception:
             memory = []  # the table may not exist yet in this environment
         return {"speaking_sessions": speaking, "agent_memory": memory, "study_plans": plans,
-                "study_plan_proposals": proposals,
-                "looked_up_words": looked_up}
+                "study_plan_proposals": proposals}

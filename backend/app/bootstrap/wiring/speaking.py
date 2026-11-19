@@ -21,7 +21,7 @@ from app.platform.rate_limit import SlidingWindowLimiter
 from app.bootstrap.wiring.clients import redis_client, request_limiter
 from app.platform.config import settings
 from app.platform.supabase import supabase_service
-from app.bootstrap.wiring.content import get_looked_up_word_recorder, get_word_concept_service
+from app.bootstrap.wiring.content import get_word_concept_service
 from app.modules.learning.application.agent.ports import DictionarySense, DictionaryWord
 from app.modules.learning.domain.companion import RegionLine, StudyRegionContext
 from app.modules.content.domain.workspace import MAX_REGION_SEGMENTS
@@ -265,16 +265,6 @@ class _DictionaryLookup:
         ) for entry in self.words.search(language_code=language_code, query=word)]
 
 
-class CompanionLookups:
-    """M1 S7d: records an unambiguous companion lookup through the content module's recorder."""
-
-    def __init__(self, recorder):
-        self.recorder = recorder
-
-    def record(self, user_id, *, language_code, entry_id, sense_id):
-        self.recorder.from_companion(user_id, language_code=language_code, entry_id=entry_id, sense_id=sense_id)
-
-
 class _DueInLanguage:
     """Review items due now whose Concept is in the learning language (two reads)."""
 
@@ -420,7 +410,6 @@ def get_companion_service() -> TextChannel:
         synthesizer=_speech_synthesizer(),
         tickets=_companion_ticket_codec(), sessions=companion_sessions(),
         word_lookup=_DictionaryLookup(get_word_concept_service()),
-        lookups=CompanionLookups(get_looked_up_word_recorder()),
         facts=get_learner_facts(), memory=get_agent_memory(), context_builder=get_context_builder(), enabled="text" in agent_channels(),
         plan=lazy_plan_editor(), video_regions=lazy_video_regions(),
         follow_ups=ConversationFollowUpService(
