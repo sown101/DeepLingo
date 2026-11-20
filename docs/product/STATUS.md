@@ -52,6 +52,12 @@ Ba nhánh từ `a18ce176`: `refactor/slim-backend`, `refactor/slim-web`, `chore/
 - **Đã gộp và deploy development:** hàm SQL tổng hợp tiến bộ (#122); gộp style và dọn CSS (#123, #132); trí nhớ agent chỉ ghi sau khi lượt thành công (#125); sửa Tiến bộ và nhãn xóa tín hiệu (#126); dọn code thừa (#127); yêu cầu học nằm trong màn Tata (#128); thu hồi quyền ghi và thêm index (#129); một nhật ký học tập và thời gian nói là phút thật sự nói (#130); trần chi tiêu AI (#131); sửa mốc cắt migration (#134).
 - **Còn lại, cần chủ dự án hoặc người dùng thật:** thử nói thật và điện thoại thật; xem lại trần 2 USD và giá Azure khi có dữ liệu dùng thật; khoảng 67 ảnh responsive khác mốc sau khi bỏ CSS thừa chưa xem hết từng ảnh; ca unit "Start talking" ở `workspace.test.tsx` đôi khi trượt khi máy tải nặng (CI vẫn đạt); phát âm Azure và pháp lý bộ từ như mục "Chưa kiểm chứng".
 
+## Nhánh `fix/region-preparation-model-errors` (2026-11-20, chưa gộp; đã deploy development)
+
+- Chuẩn bị đoạn học: một phản hồi Gemini sai định dạng, rỗng hoặc bị từ chối cho một từ chỉ làm hỏng từ đó, không còn làm đoạn thất bại vĩnh viễn (trên development, đoạn 21–38 của video "broken heart" hỏng vì một phản hồi `provider_schema_violation`). Lỗi mạng, cấu hình, ngân sách vẫn làm cả đoạn thử lại. Sinh câu hỏi theo đoạn ghi log số câu bị loại theo lý do (không ghi nội dung). **Tested locally** (backend 2233 đạt, 1 bỏ qua).
+- Development (chủ dự án duyệt): backend commit `ff1e805c`, image `ae16dbc1487a`, `rollout.py build`, `deploy`, `verify` đạt. **Verified in a real environment**: đoạn 4 của cùng video chuẩn bị xong, `questions=ready proposed=3 kept=3 rejected=-`. Nhánh sửa lỗi phản hồi hỏng chưa được gặp lại trên development.
+- Chưa giải quyết: đoạn 11–20 trước đó ra `questions_status=none` (`proposed=1 kept=0`), lý do loại chưa biết (log mới sẽ ghi khi gặp lại). Đổi `region_questions_v1` sang `v2` làm mọi đoạn đã chuẩn bị bằng v1 thành `not_prepared` cho tới khi người học chọn lại đoạn; có tự chuẩn bị lại hay không là quyết định của chủ dự án.
+
 ## Nhánh `fix/phrase-concept-and-grammar-503` (2026-11-19, chưa gộp; đã deploy development)
 
 - Bấm cụm có nhiều nghĩa trên cùng khoảng (ví dụ "heart broken") mở một learning object thay vì nối id bằng `|` (trước đây trả 422). Grammar 503 chưa rõ nguyên nhân; service giờ log loại lỗi và category (không ghi nội dung). **Tested locally** (web 613, backend 2230 đạt).
