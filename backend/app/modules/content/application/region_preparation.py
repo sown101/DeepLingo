@@ -45,6 +45,7 @@ from app.modules.content.domain.region_preparation import (
 )
 from app.modules.content.domain.region_questions import RegionSentence
 from app.modules.content.domain.work_claims import ContentClaim
+from app.platform.llm.port import LLMProviderError, LLMProviderFailureCategory
 
 logger = logging.getLogger(__name__)
 
@@ -141,7 +142,7 @@ class RegionPreparationService:
                 logger.info("LearningObject excluded: no dictionary sense fits region_id=%s object_id=%s",
                             region.id, object_id)
             except LearningObjectEnrichmentError as exc:
-                if self.propagate_failures:
+                if self.propagate_failures and not _malformed_model_reply(exc):
                     raise
                 failures += 1
                 logger.warning("LearningObject enrichment failed region_id=%s object_id=%s", region.id, object_id)
@@ -169,3 +170,17 @@ class RegionPreparationService:
             questions_status, region.preparation_version,
         )
         return outcome
+
+
+# A reply the model got wrong for one occurrence (unparseable, empty, refused) fails that word only; a
+# transport, configuration or budget failure still propagates so the claimed region is retried as a whole.
+_PER_OCCURRENCE_CATEGORIES = frozenset({
+    LLMProviderFailureCategory.SCHEMA_VIOLATION, LLMProviderFailureCategory.EMPTY_RESPONSE,
+    LLMProviderFailureCategory.REFUSAL, LLMProviderFailureCategory.INCOMPATIBLE_RESPONSE,
+})
+
+
+def _malformed_model_reply(exc: LearningObjectEnrichmentError) -> bool:
+    cause = exc.__cause__
+    return isinstance(cause, LLMProviderError) and cause.category in _PER_OCCURRENCE_CATEGORIES
+

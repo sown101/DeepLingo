@@ -28,6 +28,7 @@ from app.modules.content.domain.region_preparation import (
 from app.modules.content.domain.work_claims import ContentClaim
 from app.modules.content.domain.workspace import LearnerVideoWorkspace
 from app.modules.content.worker import dispatch as dispatch_module
+from app.platform.llm.port import LLMProviderError, LLMProviderFailureCategory
 from app.modules.content.worker import tasks as worker
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -177,6 +178,28 @@ def test_sense_mismatch_is_excluded_and_enrichment_failure_propagates_when_claim
     tolerant, _, _ = service(target, existing=(first,), raises={first.id: LearningObjectEnrichmentError("down")})
     outcome = tolerant.prepare_claimed(claim_for(target))
     assert outcome.status == "failed" and outcome.failure_code == "preparation_incomplete"
+
+
+def test_one_malformed_model_reply_skips_that_word_instead_of_failing_the_claimed_region():
+    """A schema-violating reply for one occurrence is that word's failure; the rest of the region is kept."""
+    target = region(5, 6)
+    first, second = occurrence(5), occurrence(6, concept=CONCEPT_B)
+    bad = LearningObjectEnrichmentError("bad reply")
+    bad.__cause__ = LLMProviderError("schema", category=LLMProviderFailureCategory.SCHEMA_VIOLATION)
+    built, _, enrichment = service(target, existing=(first, second), raises={first.id: bad}, propagate=True)
+    outcome = built.prepare_claimed(claim_for(target))
+    assert [call[0] for call in enrichment.calls] == [first.id, second.id]
+    assert outcome.status == "ready" and outcome.usable_count == 1 and outcome.partial_failures == 1
+
+
+def test_a_transport_failure_still_propagates_so_the_claimed_region_is_retried():
+    target = region(5, 5)
+    first = occurrence(5)
+    down = LearningObjectEnrichmentError("down")
+    down.__cause__ = LLMProviderError("timeout", category=LLMProviderFailureCategory.TRANSPORT)
+    built, _, _ = service(target, existing=(first,), raises={first.id: down}, propagate=True)
+    with pytest.raises(LearningObjectEnrichmentError):
+        built.prepare_claimed(claim_for(target))
 
 
 @pytest.mark.parametrize("status", [RegionPreparationStatus.PENDING, RegionPreparationStatus.READY])

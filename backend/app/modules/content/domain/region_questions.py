@@ -8,6 +8,7 @@ Evidence, mastery, skills or review scheduling.
 from __future__ import annotations
 
 import unicodedata
+from collections import Counter
 from dataclasses import dataclass
 from typing import Literal
 from uuid import UUID
@@ -86,8 +87,12 @@ def _key(text: str) -> str:
 
 def validate_region_questions(
     proposed: LLMRegionQuestionSet, sentences: list[RegionSentence], *, generation_version: str,
+    rejected: Counter | None = None,
 ) -> list[dict]:
-    """Questions that pass every check, ready for the fenced write; the rest are dropped."""
+    """Questions that pass every check, ready for the fenced write; the rest are dropped.
+
+    `rejected`, when given, counts each dropped question by reason (no question text is kept).
+    """
     by_ref = {sentence.ref: sentence for sentence in sentences}
     kept: list[dict] = []
     seen: set[str] = set()
@@ -98,10 +103,20 @@ def validate_region_questions(
         sentence = by_ref.get(item.evidence_ref)
         # The quote is copied, not cleaned: it must be an exact part of the cited sentence.
         quote = item.evidence_quote.strip()
-        if (not question or not explanation or sentence is None or len(quote) < MIN_QUOTE_CHARS
-                or quote not in sentence.text):
-            continue
-        if len({_key(option) for option in options}) != OPTION_COUNT or _key(question) in seen:
+        reason = None
+        if not question or not explanation:
+            reason = "empty"
+        elif sentence is None:
+            reason = "unknown_ref"
+        elif len(quote) < MIN_QUOTE_CHARS or quote not in sentence.text:
+            reason = "quote_not_in_sentence"
+        elif len({_key(option) for option in options}) != OPTION_COUNT:
+            reason = "options_not_distinct"
+        elif _key(question) in seen:
+            reason = "duplicate"
+        if reason is not None:
+            if rejected is not None:
+                rejected[reason] += 1
             continue
         seen.add(_key(question))
         kept.append({

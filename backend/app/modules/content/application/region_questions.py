@@ -8,6 +8,7 @@ region's vocabulary preparation and is never a learner failure.
 from __future__ import annotations
 
 import logging
+from collections import Counter
 
 from pydantic import ValidationError
 
@@ -45,11 +46,14 @@ class RegionQuestionGenerationService:
             logger.warning("Region questions not generated error=%s", type(exc).__name__)
             self.writer.write(status="failed", questions=[])
             return "failed"
+        rejected: Counter = Counter()
         questions = validate_region_questions(
-            proposed, sentences, generation_version=REGION_QUESTIONS_GENERATION_VERSION,
+            proposed, sentences, generation_version=REGION_QUESTIONS_GENERATION_VERSION, rejected=rejected,
         )
         status = "ready" if questions else "none"
         self.writer.write(status=status, questions=questions)
-        logger.info("Region questions status=%s proposed=%s kept=%s version=%s", status,
-                    len(proposed.questions), len(questions), REGION_QUESTIONS_GENERATION_VERSION)
+        logger.info("Region questions status=%s proposed=%s kept=%s rejected=%s version=%s", status,
+                    len(proposed.questions), len(questions),
+                    ",".join(f"{reason}:{count}" for reason, count in sorted(rejected.items())) or "-",
+                    REGION_QUESTIONS_GENERATION_VERSION)
         return status
