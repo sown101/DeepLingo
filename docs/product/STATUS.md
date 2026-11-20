@@ -52,7 +52,11 @@ Ba nhánh từ `a18ce176`: `refactor/slim-backend`, `refactor/slim-web`, `chore/
 - **Đã gộp và deploy development:** hàm SQL tổng hợp tiến bộ (#122); gộp style và dọn CSS (#123, #132); trí nhớ agent chỉ ghi sau khi lượt thành công (#125); sửa Tiến bộ và nhãn xóa tín hiệu (#126); dọn code thừa (#127); yêu cầu học nằm trong màn Tata (#128); thu hồi quyền ghi và thêm index (#129); một nhật ký học tập và thời gian nói là phút thật sự nói (#130); trần chi tiêu AI (#131); sửa mốc cắt migration (#134).
 - **Còn lại, cần chủ dự án hoặc người dùng thật:** thử nói thật và điện thoại thật; xem lại trần 2 USD và giá Azure khi có dữ liệu dùng thật; khoảng 67 ảnh responsive khác mốc sau khi bỏ CSS thừa chưa xem hết từng ảnh; ca unit "Start talking" ở `workspace.test.tsx` đôi khi trượt khi máy tải nặng (CI vẫn đạt); phát âm Azure và pháp lý bộ từ như mục "Chưa kiểm chứng".
 
-## Nhánh `fix/region-preparation-model-errors` (2026-11-20, chưa gộp; đã deploy development)
+## Nhánh `fix/occurrence-word-boundary` (2026-11-20, chưa gộp)
+
+- Chọn ngữ pháp: với ngôn ngữ có dấu cách, mẫu ngữ pháp chỉ gắn vào từ trọn vẹn trong câu trích; trước đây mẫu "a" gắn vào chữ "a" trong "at" (video "broken heart", "looking at a photo") làm chữ bị tách đôi trên bản ghi. Không có từ trọn vẹn thì bỏ mẫu và ghi lỗi. Tiếng Trung giữ cách khớp cũ. **Tested locally** (backend 2234 đạt, 1 bỏ qua). Dữ liệu đã chuẩn bị trước bản sửa không tự đổi.
+
+## Nhánh `fix/region-preparation-model-errors` (2026-11-20, đã gộp PR #139; đã deploy development)
 
 - Chuẩn bị đoạn học: một phản hồi Gemini sai định dạng, rỗng hoặc bị từ chối cho một từ chỉ làm hỏng từ đó, không còn làm đoạn thất bại vĩnh viễn (trên development, đoạn 21–38 của video "broken heart" hỏng vì một phản hồi `provider_schema_violation`). Lỗi mạng, cấu hình, ngân sách vẫn làm cả đoạn thử lại. Sinh câu hỏi theo đoạn ghi log số câu bị loại theo lý do (không ghi nội dung). **Tested locally** (backend 2233 đạt, 1 bỏ qua).
 - Development (chủ dự án duyệt): backend commit `ff1e805c`, image `ae16dbc1487a`, `rollout.py build`, `deploy`, `verify` đạt. **Verified in a real environment**: đoạn 4 của cùng video chuẩn bị xong, `questions=ready proposed=3 kept=3 rejected=-`. Nhánh sửa lỗi phản hồi hỏng chưa được gặp lại trên development.

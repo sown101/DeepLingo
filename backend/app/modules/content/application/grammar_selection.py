@@ -100,9 +100,9 @@ class GrammarSelectionService:
                 grammar = by_key.get(use.grammar_key)
                 if grammar is None:
                     raise GrammarUseRejected("Grammar use names a grammar key that was not offered")
-                start, end, ordinal = _ground(segment.text, use)
-                if grammar.forms and not uses_form(use.surface_form, grammar.forms,
-                                                   spaced=source_language not in UNSPACED_LANGUAGES):
+                spaced = source_language not in UNSPACED_LANGUAGES
+                start, end, ordinal = _ground(segment.text, use, spaced=spaced)
+                if grammar.forms and not uses_form(use.surface_form, grammar.forms, spaced=spaced):
                     selection.form_mismatch_skipped += 1
                     continue
                 if touches_open_boundary(segment.text, start, end, previous_context, next_context):
@@ -134,7 +134,19 @@ class GrammarSelectionService:
         return self._catalogues[language_code]
 
 
-def _ground(text: str, use: LLMGrammarUse) -> tuple[int, int, int | None]:
+def _surface_start(text: str, surface: str, lo: int, hi: int, *, spaced: bool) -> int:
+    """First start of `surface` inside text[lo:hi]; in spaced languages never inside a longer word."""
+    if not spaced:
+        return text.find(surface, lo, hi)
+    before = r"(?<!\w)" if re.match(r"\w", surface[:1]) else ""
+    after = r"(?!\w)" if re.match(r"\w", surface[-1:]) else ""
+    for match in re.finditer(before + re.escape(surface) + after, text):
+        if lo <= match.start() and match.end() <= hi:
+            return match.start()
+    return -1
+
+
+def _ground(text: str, use: LLMGrammarUse, *, spaced: bool) -> tuple[int, int, int | None]:
     """The surface is located through its evidence, both copied exactly from the target segment."""
     evidence = use.sense_evidence
     if use.surface_form not in evidence:
@@ -142,7 +154,9 @@ def _ground(text: str, use: LLMGrammarUse) -> tuple[int, int, int | None]:
     evidence_start = text.find(evidence)
     if evidence_start < 0 or text.find(evidence, evidence_start + 1) >= 0:
         raise GrammarUseRejected("Grammar evidence is not uniquely grounded in the target segment")
-    start = evidence_start + evidence.index(use.surface_form)
+    start = _surface_start(text, use.surface_form, evidence_start, evidence_start + len(evidence), spaced=spaced)
+    if start < 0:
+        raise GrammarUseRejected("Grammar surface form is not a whole word in its evidence")
     end = start + len(use.surface_form)
     ordinal = text[:start].count(use.surface_form) + 1
     try:

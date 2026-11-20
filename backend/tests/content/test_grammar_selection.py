@@ -170,3 +170,14 @@ def test_the_schema_is_strict():
         LLMGrammarResponse.model_validate({"uses": [use("zh.shi_sentence", "是", "我是学生", status="maybe")]})
     with pytest.raises(ValidationError):
         LLMGrammarResponse.model_validate({"uses": [use("zh.shi_sentence", "是", "我是学生", confidence=1.5)]})
+
+
+def test_an_english_surface_is_grounded_on_a_whole_word_not_inside_a_longer_one():
+    article = GrammarCatalogueItem(key="en.article_a", title="Mạo từ a", pattern="a + danh từ số ít")
+    text = "they're looking at a photo of their romantic partner,"
+    provider = FakeProvider({"uses": [use("en.article_a", "a", "looking at a photo")]})
+    service = GrammarSelectionService(provider=provider, catalogue=FakeCatalogue(article))
+    selection = service.select(segment=segment(text), source_language="en", previous_context=None, next_context=None)
+    (candidate,) = selection.candidates
+    assert text[candidate.evidence_start:candidate.evidence_end] == "a"
+    assert candidate.evidence_start == text.index(" a ") + 1
