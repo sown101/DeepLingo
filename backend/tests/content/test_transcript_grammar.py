@@ -181,6 +181,15 @@ def test_provider_failure_is_safe_and_not_cached(source):
     assert f.cache.writes == []
 
 
+def test_unavailable_logs_the_failure_kind_without_its_text(source, caplog):
+    f = source
+    f.points.for_keys.return_value = []
+    f.provider.generate_structured.side_effect = TimeoutError("PRIVATE_PROVIDER_RESPONSE")
+    with caplog.at_level("WARNING"), pytest.raises(LearnerLibraryError):
+        f.service.explain(f.user, f.item, request(f))
+    assert "TimeoutError" in caplog.text and "PRIVATE_PROVIDER_RESPONSE" not in caplog.text
+
+
 def test_malformed_model_output_is_not_cached(source):
     f = source
     f.points.for_keys.return_value = []
