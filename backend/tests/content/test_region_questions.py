@@ -117,6 +117,20 @@ def test_generation_stores_valid_questions_or_records_none_or_failed():
     assert writer.calls[-1] == ("failed", [])
 
 
+def test_the_log_says_why_proposed_questions_were_dropped_without_their_text(caplog):
+    provider = Mock()
+    provider.generate.return_value = question_set(
+        proposed(evidence_quote="by bus"), proposed(question="Trời?", evidence_ref="s9"),
+        proposed(question="Ai?", options=["Taxi", "taxi ", "Tàu", "Xe đạp"]))
+    generation = RegionQuestionGenerationService(provider=provider, writer=Writer())
+    with caplog.at_level("INFO", logger="app.modules.content.application.region_questions"):
+        assert generation.generate(sentences=SENTENCES, source_language="en", support_language="vi") == "none"
+    line = next(record.getMessage() for record in caplog.records if "Region questions status" in record.message)
+    assert "proposed=3 kept=0" in line
+    assert "rejected=options_not_distinct:1,quote_not_in_sentence:1,unknown_ref:1" in line
+    assert "by bus" not in line and "Taxi" not in line
+
+
 def test_a_stale_claim_on_write_propagates():
     class StaleWriter:
         def write(self, **_):
