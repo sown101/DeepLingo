@@ -15,6 +15,8 @@ export interface RequestOptions {
   keepalive?: boolean;
   /** Return a successful response as a Blob, such as word audio. */
   blob?: boolean;
+  /** Read a successful NDJSON response line by line as it arrives (each line parsed as JSON). */
+  onLine?: (line: unknown) => void;
 }
 
 export interface ApiClientOptions {
@@ -57,6 +59,11 @@ export class ApiClient {
   postForm<T>(path: string, form: FormData, options: RequestOptions = {}): Promise<T> {
     return this.request<T>("POST", path, { ...options, form, body: undefined });
   }
+  /** A multipart POST whose NDJSON response is handed to `onLine` line by line; resolves when it ends. */
+  async postFormLines(path: string, form: FormData, onLine: (line: unknown) => void,
+    options: RequestOptions = {}): Promise<void> {
+    await this.request<unknown>("POST", path, { ...options, form, body: undefined, onLine });
+  }
 
   async request<T>(method: ApiMethod, path: string, options: RequestOptions = {}): Promise<T> {
     if (!path.startsWith("/") || path.startsWith("//")) {
@@ -90,6 +97,10 @@ export class ApiClient {
         signal: controller.signal,
         ...(options.keepalive ? { keepalive: true } : {}),
       });
+      if (options.onLine && response.ok && response.body) {
+        await readLines(response.body, options.onLine, () => this.assertScope(session.userId));
+        return undefined as T;
+      }
       const parsed = options.blob && response.ok ? await response.blob() : await this.parseBody(response);
       // A late old-user response (including 401) cannot affect the new session.
       this.assertScope(session.userId);
@@ -165,6 +176,34 @@ export function kindFromStatus(status: number, detail: ReturnType<typeof detailF
   if (status === 400 || status === 422) return new ApiError("validation", status, detail);
   if (status >= 500) return new ApiError("server", status, detail);
   return new ApiError("server", status, detail);
+}
+
+async function readLines(body: ReadableStream<Uint8Array>, onLine: (line: unknown) => void, check: () => void) {
+  const reader = body.getReader();
+  const decoder = new TextDecoder();
+  let buffered = "";
+  const emit = (line: string) => {
+    if (!line.trim()) return;
+    check(); // a late line for a signed-out learner is dropped
+    try {
+      onLine(JSON.parse(line));
+    } catch (error) {
+      if (error instanceof ApiError) throw error;
+      // A malformed line is skipped; the next one may still be usable.
+    }
+  };
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    buffered += decoder.decode(value, { stream: true });
+    let cut = buffered.indexOf("\n");
+    while (cut >= 0) {
+      emit(buffered.slice(0, cut));
+      buffered = buffered.slice(cut + 1);
+      cut = buffered.indexOf("\n");
+    }
+  }
+  emit(buffered + decoder.decode());
 }
 
 function isAbortError(error: unknown): boolean {

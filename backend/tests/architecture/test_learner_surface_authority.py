@@ -56,6 +56,7 @@ LEARNER_ROUTE_ALLOWLIST = {
     ("POST", "/learner/me/companion/sessions"),
     ("GET", "/learner/me/companion/scenarios"),
     ("POST", "/learner/me/companion/turns"),
+    ("POST", "/learner/me/companion/turns/stream"),  # the same turn, its speech sentence by sentence
     ("POST", "/learner/me/companion/finish"),
     # Agent voice consent and personalization signals (closed codes only; no text from the client).
     ("GET", "/learner/me/agent/consent"),
@@ -164,6 +165,7 @@ CLIENT_CONTRACT = {
     ("POST", "/learner/me/library/videos/{library_item_id}/shadowing/assessments"),
     ("POST", "/learner/me/companion/sessions"),
     ("POST", "/learner/me/companion/turns"),
+    ("POST", "/learner/me/companion/turns/stream"),  # the same turn, its speech sentence by sentence
     ("POST", "/learner/me/companion/finish"),
     ("POST", "/learner/me/account/delete"),
     ("GET", "/learner/me/export"),

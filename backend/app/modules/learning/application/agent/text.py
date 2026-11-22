@@ -16,6 +16,8 @@ from __future__ import annotations
 import asyncio
 import base64
 import logging
+import re
+from collections.abc import Iterator
 from datetime import UTC, date, datetime
 from functools import wraps
 from uuid import UUID
@@ -224,7 +226,7 @@ class TextChannel(ConversationSetup):
     # --- Turn ------------------------------------------------------------------------------
 
     def turn(self, user, token: str, audio: SpeechAudio | None = None, *, text: str | None = None,
-             day: date | None = None, request: str | None = None) -> CompanionTurnView:
+             day: date | None = None, request: str | None = None, speak: bool = True) -> CompanionTurnView:
         """One learner turn, spoken (WAV) or typed (when the microphone is unavailable). `request` is a help button
         (hint, explain, natural, suggest): the learner asked for it explicitly, with or without words."""
         with traced("turn") as trace:
@@ -283,7 +285,7 @@ class TextChannel(ConversationSetup):
                 session.weak_words = self._score_turn(session, audio, said)
                 session.speech_ms = min(600_000, session.speech_ms + voice_activity(audio).speech_ms)
             self._require_consent(user.id)
-            view = self._respond(session, output, learner_said=said or None, trace=trace, took_turn=True)
+            view = self._respond(session, output, learner_said=said or None, trace=trace, took_turn=True, speak=speak)
             if view.finished:
                 view.follow_ups = self.follow_ups_after(user, ticket, session.history, day)
             _record(trace, view, ticket.language_code)
@@ -534,7 +536,7 @@ class TextChannel(ConversationSetup):
     # --- Respond -------------------------------------------------------------------------------
 
     def _respond(self, session: TextSession, output: LoopResult, *, learner_said: str | None,
-                 trace: CompanionTrace, took_turn: bool = False) -> CompanionTurnView:
+                 trace: CompanionTrace, took_turn: bool = False, speak: bool = True) -> CompanionTurnView:
         ticket = session.ticket
         items = {item.item_id: item for item in ticket.items}
         reply, reply_support, ended = split_reply(output.text)
@@ -564,8 +566,11 @@ class TextChannel(ConversationSetup):
             self._forget(session)
         else:
             token, expires_at = self.save(session)
-        with trace.timed("synth"):
-            audio, audio_status = self._speak(reply, ticket.language_code)
+        if speak:
+            with trace.timed("synth"):
+                audio, audio_status = self._speak(reply, ticket.language_code)
+        else:  # the caller streams the reply's speech sentence by sentence (speak_parts)
+            audio, audio_status = None, "streaming" if self._speakable(reply, ticket.language_code) else "unavailable"
         suggestion = _practice_suggestion(shown.get("practice_suggestion"))
         trace.region = bool(ticket.region_lines)
         if "suggest_practice" in output.tools:
@@ -606,9 +611,24 @@ class TextChannel(ConversationSetup):
             **(self._finish_feedback(session) if finished else {}),
         )
 
-    def _speak(self, text: str, language: str) -> tuple[CompanionAudioView | None, str]:
+    def _speakable(self, text: str, language: str) -> bool:
         # A reply in the support language (an A1-A2 explanation) is shown, not spoken by the learning-language voice.
-        if self.synthesizer is None or not self.synthesizer.supports(language) or not reply_in_learning_script(text):
+        return (self.synthesizer is not None and self.synthesizer.supports(language)
+                and bool(text.strip()) and reply_in_learning_script(text))
+
+    def speak_parts(self, view: CompanionTurnView) -> Iterator[CompanionAudioView]:
+        """The reply's speech one sentence at a time (harness plan, phase 4): the first is ready long before the whole
+        reply would be. A part that cannot be synthesised ends the stream; the reply text is already shown."""
+        if view.audio_status != "streaming":
+            return
+        for part in speech_parts(view.reply, view.language_code):
+            audio, status = self._speak(part, view.language_code)
+            if audio is None:
+                return
+            yield audio
+
+    def _speak(self, text: str, language: str) -> tuple[CompanionAudioView | None, str]:
+        if not self._speakable(text, language):
             return None, "unavailable"
         try:
             speech = self.synthesizer.synthesize(text, language_code=language)
@@ -689,3 +709,28 @@ def _item_view(item: CompanionItem) -> CompanionItemView:
 
 def _text(value: str | None) -> str | None:
     return " ".join(value.split()) if value and value.strip() else None
+
+
+_SENTENCE_END = re.compile(r"(?<=[.!?。！？…])\s*")
+MIN_PART_CHARS = 12  # a shorter sentence ("Yes!") is spoken together with the next one
+MIN_PART_CHARS_ZH = 5  # Chinese packs a word into one or two characters
+
+
+def speech_parts(text: str, language: str) -> list[str]:
+    """The reply cut at sentence ends, short pieces joined to the next, so each part sounds natural on its own."""
+    pieces = [piece.strip() for piece in _SENTENCE_END.split(" ".join(text.split())) if piece.strip()]
+    parts: list[str] = []
+    carry = ""
+    chinese = language.startswith("zh")
+    joiner, minimum = ("", MIN_PART_CHARS_ZH) if chinese else (" ", MIN_PART_CHARS)
+    for piece in pieces:
+        carry = f"{carry}{joiner}{piece}" if carry else piece
+        if len(carry) >= minimum:
+            parts.append(carry)
+            carry = ""
+    if carry:
+        if parts:
+            parts[-1] = f"{parts[-1]}{joiner}{carry}"
+        else:
+            parts.append(carry)
+    return parts

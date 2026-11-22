@@ -183,16 +183,16 @@ describe("the text conversation", () => {
       expect(screen.getByRole("button", { name })).toBeInTheDocument();
     }
     await user.click(screen.getByRole("button", { name: "Hint" }));
-    expect(turnRequest).toHaveBeenLastCalledWith("signed.ticket.value", "hint", undefined);
+    expect(turnRequest).toHaveBeenLastCalledWith("signed.ticket.value", "hint", undefined, expect.any(Function));
     expect(await screen.findByText("Here is a hint.")).toBeInTheDocument();
     await user.type(screen.getByRole("textbox", { name: "Type your answer" }), "I like fly");
     await user.click(screen.getByRole("button", { name: "Sound natural" }));
-    expect(turnRequest).toHaveBeenLastCalledWith("next.ticket", "natural", "I like fly");
+    expect(turnRequest).toHaveBeenLastCalledWith("next.ticket", "natural", "I like fly", expect.any(Function));
     await waitFor(() => expect(screen.getByRole("textbox", { name: "Type your answer" })).toHaveValue(""));
     await user.click(screen.getByRole("button", { name: "Ideas" }));
-    expect(turnRequest).toHaveBeenLastCalledWith("next.ticket", "suggest", undefined);
+    expect(turnRequest).toHaveBeenLastCalledWith("next.ticket", "suggest", undefined, expect.any(Function));
     await user.click(screen.getByRole("button", { name: "Explain" }));
-    expect(turnRequest).toHaveBeenLastCalledWith("next.ticket", "explain", undefined);
+    expect(turnRequest).toHaveBeenLastCalledWith("next.ticket", "explain", undefined, expect.any(Function));
   });
 
   it("says so when the help limit is reached and keeps the conversation open", async () => {

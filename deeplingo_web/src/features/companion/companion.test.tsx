@@ -189,7 +189,7 @@ describe("the text conversation", () => {
       finish: vi.fn().mockResolvedValue(undefined) });
     await screen.findByText("Hi! What would you like to do today?");
     await user.click(screen.getByRole("button", { name: "Practise 3 words due today" }));
-    expect(turnText).toHaveBeenCalledWith("signed.ticket.value", "Practise 3 words due today");
+    expect(turnText).toHaveBeenCalledWith("signed.ticket.value", "Practise 3 words due today", expect.any(Function));
     expect(await screen.findByText("Let's start.")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Chat about a topic I choose" })).toBeNull();
   });
@@ -211,7 +211,7 @@ describe("the text conversation", () => {
     await screen.findByText("Have you ever had a difficult job?");
     await user.type(screen.getByRole("textbox", { name: "Type your answer" }), "I had a job at a farm");
     await user.click(screen.getByRole("button", { name: "Send" }));
-    expect(turnText).toHaveBeenCalledWith("signed.ticket.value", "I had a job at a farm");
+    expect(turnText).toHaveBeenCalledWith("signed.ticket.value", "I had a job at a farm", expect.any(Function));
     expect(await screen.findByText("A farm! Was it hard?")).toBeInTheDocument();
     expect(screen.getByRole("textbox", { name: "Type your answer" })).toHaveValue("");
   });

@@ -151,7 +151,7 @@ class CompanionTurnView(_View):
     used_items: list[CompanionItemView]
     next: Literal["continue", "retry", "close"]
     audio: CompanionAudioView | None
-    audio_status: Literal["ready", "unavailable"]
+    audio_status: Literal["ready", "unavailable", "streaming"]
     follow_ups: list[StudyPlanItemView] = Field(
         default_factory=list, description="Next steps added to today's plan when the conversation ends.")
     looked_up: list[CompanionWordView] = Field(

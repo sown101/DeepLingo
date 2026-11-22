@@ -52,22 +52,59 @@ export function companionErrorMessage(error: unknown): string {
 }
 
 // Reply audio is a convenience: any playback failure leaves the text conversation working.
-function playAudio(turn: CompanionTurn, current: { audio: HTMLAudioElement | null; url: string | null }) {
-  if (!turn.audio) return;
+type Clip = { mime_type: string; base64: string };
+type Player = { audio: HTMLAudioElement | null; url: string | null; queue: Clip[]; playing: boolean };
+
+function playClip(clip: Clip, current: Player) {
   try {
     current.audio?.pause();
     if (current.url) URL.revokeObjectURL(current.url);
     current.audio = null;
     current.url = null;
-    const bytes = Uint8Array.from(atob(turn.audio.base64), (char) => char.charCodeAt(0));
-    const url = URL.createObjectURL(new Blob([bytes], { type: turn.audio.mime_type }));
+    const bytes = Uint8Array.from(atob(clip.base64), (char) => char.charCodeAt(0));
+    const url = URL.createObjectURL(new Blob([bytes], { type: clip.mime_type }));
     const audio = new Audio(url);
     current.audio = audio;
     current.url = url;
-    void audio.play().catch(() => {});
+    current.playing = true;
+    const next = () => {
+      if (current.audio !== audio) return;
+      current.playing = false;
+      const following = current.queue.shift();
+      if (following) playClip(following, current);
+    };
+    audio.onended = next;
+    audio.onerror = next;
+    void audio.play().catch(next);
   } catch {
     // Unsupported audio APIs or blocked playback: the reply text is still shown.
+    current.playing = false;
   }
+}
+
+/** Plays clips one after another (a streamed reply arrives sentence by sentence). */
+function playClips(clips: Clip[], current: Player) {
+  stopAudio(current);
+  const [first, ...rest] = clips;
+  if (!first) return;
+  current.queue = rest;
+  playClip(first, current);
+}
+
+/** The next sentence of a streamed reply: played now, or after the one playing. */
+function enqueueClip(clip: Clip, current: Player) {
+  if (current.playing) current.queue.push(clip);
+  else playClip(clip, current);
+}
+
+function stopAudio(current: Player) {
+  current.queue = [];
+  current.playing = false;
+  current.audio?.pause();
+}
+
+function playAudio(turn: CompanionTurn, current: Player) {
+  if (turn.audio) playClips([turn.audio], current);
 }
 
 const TOOL_LABEL: Record<PracticeSuggestion["tool"], string> = {
@@ -125,7 +162,21 @@ export function CompanionConversation({ entry, item, embedded = false, onPractic
   const recorderRef = useRef<PcmRecorder | null>(null);
   const timerRef = useRef<number | null>(null);
   const generationRef = useRef(0);
-  const playerRef = useRef<{ audio: HTMLAudioElement | null; url: string | null }>({ audio: null, url: null });
+  const playerRef = useRef<Player>({ audio: null, url: null, queue: [], playing: false });
+  // The speech of streamed replies, by turn, for "Play again"; `clipsTick` re-renders when a part arrives.
+  const clipsRef = useRef(new WeakMap<CompanionTurn, Clip[]>());
+  const [, setClipsTick] = useState(0);
+  /** A streamed turn's speech parts: each plays as it arrives, in order, and is kept for "Play again". */
+  const streamAudio = (generation: number) => {
+    const clips: Clip[] = [];
+    const onAudio = (clip: Clip) => {
+      if (generation !== generationRef.current) return;
+      clips.push(clip);
+      enqueueClip(clip, playerRef.current);
+      setClipsTick((tick) => tick + 1);
+    };
+    return { clips, onAudio };
+  };
   const latest = turns[turns.length - 1];
   // The newest open ticket, read when leaving to let the server close the conversation.
   const openTicketRef = useRef<{ ticket: string; spoke: boolean } | null>(null);
@@ -174,7 +225,7 @@ export function CompanionConversation({ entry, item, embedded = false, onPractic
       autoStarted.current = false;
       if (timerRef.current !== null) window.clearInterval(timerRef.current);
       recorderRef.current?.dispose();
-      player.audio?.pause();
+      stopAudio(player);
       if (player.url) URL.revokeObjectURL(player.url);
     };
     // Start once per mount; the parent keys this component by its entry selection.
@@ -201,7 +252,7 @@ export function CompanionConversation({ entry, item, embedded = false, onPractic
     const generation = ++generationRef.current;
     recorderRef.current?.dispose(); recorderRef.current = null;
     if (timerRef.current !== null) window.clearInterval(timerRef.current);
-    playerRef.current.audio?.pause();
+    stopAudio(playerRef.current);
     setPhase("thinking");
     try {
       const result = await companion.finish(open.ticket);
@@ -227,7 +278,7 @@ export function CompanionConversation({ entry, item, embedded = false, onPractic
     generationRef.current += 1;
     recorderRef.current?.dispose();
     recorderRef.current = null;
-    playerRef.current.audio?.pause();
+    stopAudio(playerRef.current);
     setTurns([]);
     setError(null);
     setPhase("ready");
@@ -237,7 +288,7 @@ export function CompanionConversation({ entry, item, embedded = false, onPractic
     if (phase !== "idle" || recorderRef.current || !granted) return;
     watching?.onTalk();
     setError(null);
-    playerRef.current.audio?.pause();
+    stopAudio(playerRef.current);
     const generation = generationRef.current;
     try {
       const recorder = await startPcmRecorder();
@@ -279,8 +330,9 @@ export function CompanionConversation({ entry, item, embedded = false, onPractic
     const generation = generationRef.current;
     setPhase("thinking");
     try {
-      const turn = await companion.turn(ticket, samples);
-      if (generation === generationRef.current) { accept(turn); return turn; }
+      const speech = streamAudio(generation);
+      const turn = await companion.turn(ticket, samples, speech.onAudio);
+      if (generation === generationRef.current) { clipsRef.current.set(turn, speech.clips); accept(turn); return turn; }
     } catch (cause) {
       if (generation !== generationRef.current) return;
       setError(companionErrorMessage(cause));
@@ -296,8 +348,9 @@ export function CompanionConversation({ entry, item, embedded = false, onPractic
     setError(null);
     setPhase("thinking");
     try {
-      const turn = await companion.turnText(ticket, answer.slice(0, MAX_TYPED_CHARS));
-      if (generation === generationRef.current) { setTyped(""); accept(turn); }
+      const speech = streamAudio(generation);
+      const turn = await companion.turnText(ticket, answer.slice(0, MAX_TYPED_CHARS), speech.onAudio);
+      if (generation === generationRef.current) { clipsRef.current.set(turn, speech.clips); setTyped(""); accept(turn); }
     } catch (cause) {
       if (generation !== generationRef.current) return;
       setError(companionErrorMessage(cause));
@@ -313,8 +366,10 @@ export function CompanionConversation({ entry, item, embedded = false, onPractic
     setError(null);
     setPhase("thinking");
     try {
-      const turn = await companion.turnRequest(ticket, request, typed.trim().slice(0, MAX_TYPED_CHARS) || undefined);
-      if (generation === generationRef.current) { setTyped(""); accept(turn); }
+      const speech = streamAudio(generation);
+      const turn = await companion.turnRequest(ticket, request, typed.trim().slice(0, MAX_TYPED_CHARS) || undefined,
+        speech.onAudio);
+      if (generation === generationRef.current) { clipsRef.current.set(turn, speech.clips); setTyped(""); accept(turn); }
     } catch (cause) {
       if (generation !== generationRef.current) return;
       setError(companionErrorMessage(cause));
@@ -414,8 +469,9 @@ export function CompanionConversation({ entry, item, embedded = false, onPractic
                   <span lang={turn.language_code}>{turn.reply}</span>
                   {showSupport[index] ? <span className="support small" lang={turn.support_language_code}>{turn.reply_support}</span> : null}
                   <span className="row bubble-actions">
-                    {turn.audio ? (
-                      <button type="button" className="dl-btn dl-btn--plain dl-btn--sm" onClick={() => playAudio(turn, playerRef.current)}>
+                    {turn.audio || clipsRef.current.get(turn)?.length ? (
+                      <button type="button" className="dl-btn dl-btn--plain dl-btn--sm" onClick={() => (turn.audio
+                        ? playAudio(turn, playerRef.current) : playClips(clipsRef.current.get(turn) ?? [], playerRef.current))}>
                         <T>Play again</T>
                       </button>
                     ) : null}

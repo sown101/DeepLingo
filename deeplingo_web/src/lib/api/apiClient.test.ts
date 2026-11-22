@@ -197,4 +197,27 @@ describe("W01 request lifecycle fencing", () => {
     await expect(client.get("/learner/me/library/videos")).rejects.toMatchObject({kind:"unauthorized"});
     expect(fetchMock).not.toHaveBeenCalled();
   });
+
+  it("hands an NDJSON response over line by line, even when a line arrives in pieces", async () => {
+    const encoder = new TextEncoder();
+    const chunks = ['{"type":"turn","n":1}', String.fromCharCode(10) + '{"type":"au', 'dio"}' + String.fromCharCode(10),
+      "not json" + String.fromCharCode(10), '{"type":"done"}'];
+    const body = new ReadableStream<Uint8Array>({
+      start(controller) {
+        for (const chunk of chunks) controller.enqueue(encoder.encode(chunk));
+        controller.close();
+      },
+    });
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(body, { status: 200 })));
+    const client = new ApiClient({ baseUrl: "https://api.example.com", authGateway: fakeGateway({ userId: "u", accessToken: TOKEN }) });
+    const lines: unknown[] = [];
+    await client.postFormLines("/stream", new FormData(), (line) => lines.push(line));
+    expect(lines).toEqual([{ type: "turn", n: 1 }, { type: "audio" }, { type: "done" }]);
+  });
+
+  it("an NDJSON request that fails is an ordinary error", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => jsonResponse(409, { detail: { code: "gone", message: "Gone" } })));
+    const client = new ApiClient({ baseUrl: "https://api.example.com", authGateway: fakeGateway({ userId: "u", accessToken: TOKEN }) });
+    await expect(client.postFormLines("/stream", new FormData(), vi.fn())).rejects.toBeInstanceOf(ApiError);
+  });
 });

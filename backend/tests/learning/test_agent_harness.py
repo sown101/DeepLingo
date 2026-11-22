@@ -268,3 +268,61 @@ def test_without_a_new_socket_the_session_ends_after_the_grace_period(monkeypatc
 
     asyncio.run(scenario())
     assert relay.live == {}
+
+
+# --- Phase 4: the text turn is sent as soon as the agent answers; its speech follows ------------
+
+from fastapi.testclient import TestClient  # noqa: E402
+
+from app.bootstrap.wiring.identity import get_jwt_verifier  # noqa: E402
+from app.bootstrap.wiring.speaking import get_companion_service, get_speaking_rate_limiter  # noqa: E402
+from app.main import app  # noqa: E402
+from app.modules.learning.application.agent.text import speech_parts  # noqa: E402
+from app.modules.learning.domain.companion import CompanionEntry  # noqa: E402
+from app.platform.rate_limit import SlidingWindowLimiter  # noqa: E402
+from tests.learning.test_companion import ITEM_ID, USER, make_service, turn_output  # noqa: E402
+
+
+def test_a_reply_is_spoken_in_natural_parts():
+    assert speech_parts("Yes! I went to the market yesterday. What did you buy there?", "en") == [
+        "Yes! I went to the market yesterday.", "What did you buy there?"]
+    assert speech_parts("好！我昨天去了市场。你买了什么？", "zh") == ["好！我昨天去了市场。", "你买了什么？"]
+    assert speech_parts("Hello there", "en") == ["Hello there"]
+    assert speech_parts("Hi. Ok.", "en") == ["Hi. Ok."]  # too short to cut
+
+
+def test_the_stream_sends_the_turn_first_then_each_sentence_of_speech():
+    reply = "That sounds great. Where did you fly last year?"
+    service = make_service(outputs=(turn_output(), turn_output(reply=reply)))
+    app.dependency_overrides[get_companion_service] = lambda: service
+    app.dependency_overrides[get_jwt_verifier] = lambda: SimpleNamespace(verify=lambda token: CurrentUser(id=OWNER))
+    app.dependency_overrides[get_speaking_rate_limiter] = lambda: SlidingWindowLimiter({"companion_turn": (100, 60.0)})
+    try:
+        ticket = service.start(USER, CompanionEntry.VIDEO, ITEM_ID).session_ticket
+        service.synthesizer.calls.clear()
+        response = TestClient(app).post("/api/v1/v3/learner/me/companion/turns/stream",
+                                        data={"session_ticket": ticket, "text": "I love flying"},
+                                        headers={"Authorization": "Bearer a.b.c"})
+    finally:
+        app.dependency_overrides.clear()
+    assert response.status_code == 200 and response.headers["content-type"].startswith("application/x-ndjson")
+    lines = [json.loads(line) for line in response.text.splitlines()]
+    assert [line["type"] for line in lines] == ["turn", "audio", "audio", "done"]
+    turn = lines[0]["turn"]
+    assert turn["reply"] == reply and turn["audio"] is None and turn["audio_status"] == "streaming"
+    assert [call[0] for call in service.synthesizer.calls] == ["That sounds great.", "Where did you fly last year?"]
+    assert lines[1]["audio"]["mime_type"] == "audio/mpeg" and lines[1]["index"] == 0
+
+
+def test_a_failed_stream_turn_is_an_ordinary_error():
+    service = make_service(outputs=(turn_output(),))
+    app.dependency_overrides[get_companion_service] = lambda: service
+    app.dependency_overrides[get_jwt_verifier] = lambda: SimpleNamespace(verify=lambda token: CurrentUser(id=OWNER))
+    app.dependency_overrides[get_speaking_rate_limiter] = lambda: SlidingWindowLimiter({"companion_turn": (100, 60.0)})
+    try:
+        response = TestClient(app).post("/api/v1/v3/learner/me/companion/turns/stream",
+                                        data={"session_ticket": "not-a-ticket", "text": "hi"},
+                                        headers={"Authorization": "Bearer a.b.c"})
+    finally:
+        app.dependency_overrides.clear()
+    assert response.status_code in (409, 410, 422) and response.json()["detail"]["code"]
