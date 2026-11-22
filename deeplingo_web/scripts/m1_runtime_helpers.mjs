@@ -28,7 +28,7 @@ export const AI_CAPABLE_OPERATIONS = [
   { step: "Companion opening (POST /learner/me/companion/sessions)",
     via: "CompanionService.start -> _model_turn -> _turn_attempts, then optional Azure TTS; no speech transcription on opening",
     source: "backend/app/modules/learning/application/companion.py:197" },
-  { step: "Companion learner turn and leaving (POST .../companion/turns, .../companion/finish)",
+  { step: "Companion learner turn and leaving (POST .../companion/turns/stream, .../companion/finish)",
     via: "turn -> speech transcription -> model/optional dictionary step -> optional TTS; closing or finish can propose memory only with consent",
     source: "backend/app/modules/learning/application/companion.py:229" },
 ];
@@ -199,7 +199,7 @@ export async function workspace(page, videoUrl, { tool = process.env.E2E_PRACTIC
       const speak = page.getByRole("button", { name: "Tap to speak", exact: true });
       await speak.waitFor();
       const turned = page.waitForResponse((r) => r.request().method() === "POST" &&
-        new URL(r.url()).pathname.endsWith("/learner/me/companion/turns"));
+        /\/learner\/me\/companion\/turns(\/stream)?$/.test(new URL(r.url()).pathname));
       await speak.click();
       const send = page.getByRole("button", { name: /^Tap to send/ });
       await send.waitFor();
@@ -207,7 +207,10 @@ export async function workspace(page, videoUrl, { tool = process.env.E2E_PRACTIC
       await send.click();
       const turnResponse = await turned;
       if (!turnResponse.ok()) throw new Error("Companion turn failed");
-      const turn = await turnResponse.json();
+      // /turns/stream answers in NDJSON: the turn is the first line.
+      const body = await turnResponse.text();
+      const first = JSON.parse(body.split("\n").find((line) => line.trim()) ?? "{}");
+      const turn = first.type === "turn" ? first.turn : first;
       if (typeof turn.learner_transcript !== "string" || !turn.learner_transcript.trim() || !(turn.turn >= 1))
         throw new Error("Server did not record a learner turn");
       await page.locator(".bubble.learner").first().waitFor();

@@ -1041,11 +1041,14 @@ test.describe("live harness Companion helper (fake microphone)", () => {
       log.push("sessions");
       return json(route, turnBody(0, null));
     });
-    await page.route("**" + API + "/learner/me/companion/turns", (route) => {
+    // The conversation takes its turns on /turns/stream: the turn as one NDJSON line, then its speech, then done.
+    await page.route("**" + API + "/learner/me/companion/turns/stream", (route) => {
       expect(route.request().headers()["content-type"]).toContain("multipart/form-data");
       log.push("turns");
       turns += 1;
-      return json(route, turnBody(turns, "I see elephants"));
+      return route.fulfill({ contentType: "application/x-ndjson",
+        body: JSON.stringify({ type: "turn", turn: turnBody(turns, "I see elephants") }) + "\n"
+          + JSON.stringify({ type: "done" }) + "\n" });
     });
     await page.route("**" + API + "/learner/me/companion/finish", (route) => json(route, {}));
     await page.route(/\/regions\/[^/]+\/result$/, (route) => {

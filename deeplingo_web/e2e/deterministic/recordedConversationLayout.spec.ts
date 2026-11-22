@@ -54,9 +54,11 @@ for (const [width, height] of [[390, 844], [1280, 900], [1920, 1080]]) {
       if (url.pathname.endsWith("/learner/me/words")) return json({ words: [], summary: null });
       if (url.pathname.endsWith("/learner/me/lists")) return json([]);
       if (url.pathname.endsWith("/learner/me/companion/sessions")) return json(turn());
-      if (url.pathname.endsWith("/learner/me/companion/turns")) {
+      if (url.pathname.endsWith("/learner/me/companion/turns/stream")) {
         expect(route.request().headers()["content-type"]).toContain("multipart/form-data");
-        turns++; return json(turn());
+        turns++;
+        return route.fulfill({ contentType: "application/x-ndjson",
+          body: JSON.stringify({ type: "turn", turn: turn() }) + "\n" + JSON.stringify({ type: "done" }) + "\n" });
       }
       if (url.pathname.endsWith("/learner/me/companion/finish")) { finishes++; return json({}); }
       if (url.origin === "http://localhost:5173" && !url.pathname.startsWith("/api/")) return route.continue();
