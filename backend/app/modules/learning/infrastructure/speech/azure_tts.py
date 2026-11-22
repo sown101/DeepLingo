@@ -46,7 +46,10 @@ class AzureSpeechSynthesizer:
         cleaned = " ".join(text.split())
         if voice is None or not cleaned or len(cleaned) > MAX_TEXT_CHARS:
             raise SpeechSynthesisUnavailable("unsupported text or language")
-        if not daily_budget().allows():
+        budget = daily_budget()
+        cost = tts_cost(len(cleaned))
+        reservation = budget.reserve(cost)
+        if reservation is None:
             raise SpeechSynthesisUnavailable("daily AI budget used up")
         locale, name = voice
         ssml = (
@@ -72,5 +75,5 @@ class AzureSpeechSynthesizer:
             logger.warning("speech synthesis failed provider=azure status=%s", response.status_code)
             raise SpeechSynthesisUnavailable(f"status {response.status_code}")
         logger.info("speech_synthesis_usage provider=azure characters=%s", len(cleaned))
-        daily_budget().charge(tts_cost(len(cleaned)))
+        budget.charge(cost, reservation=reservation)
         return SynthesizedSpeech(audio=response.content, mime_type="audio/mpeg", characters=len(cleaned))

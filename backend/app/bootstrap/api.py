@@ -136,17 +136,18 @@ def create_app() -> FastAPI:
         }
 
     @app.get("/health")
-    async def health_check():
+    def health_check():
         """Kiểm tra tình trạng các services"""
-        from app.platform.supabase import supabase_client
+        from app.platform.supabase import probe_database
 
-        return {
-            "status": "healthy",
+        connected = probe_database()
+        return JSONResponse({
+            "status": "healthy" if connected else "unhealthy",
             "services": {
-                "supabase": "connected" if supabase_client.is_connected() else "disconnected",
+                "supabase": "connected" if connected else "disconnected",
             },
             "environment": settings.ENVIRONMENT
-        }
+        }, status_code=200 if connected else 503)
 
     for router, tag in v3_routers():
         app.include_router(router, prefix=f"{settings.API_V1_STR}/v3", tags=[tag])

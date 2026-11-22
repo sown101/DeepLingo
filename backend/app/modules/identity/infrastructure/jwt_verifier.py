@@ -8,9 +8,10 @@ from uuid import UUID
 import httpx
 import jwt
 from jwt import ExpiredSignatureError, InvalidTokenError, PyJWKClient
+from jwt.exceptions import PyJWKClientConnectionError, PyJWKSetError
 
 from app.platform.config import Settings, settings
-from app.modules.identity.domain.errors import AuthenticationError
+from app.modules.identity.domain.errors import AuthenticationError, AuthenticationUnavailable
 from app.modules.identity.domain.principal import CurrentUser
 
 
@@ -69,6 +70,9 @@ class SupabaseJWTVerifier:
                 algorithms=["RS256", "ES256"],
                 **self._decode_options(),
             )
+        except (PyJWKClientConnectionError, PyJWKSetError) as exc:
+            logger.warning("Supabase JWKS unavailable error=%s", type(exc).__name__)
+            raise AuthenticationUnavailable("Authentication service unavailable") from exc
         except ExpiredSignatureError as exc:
             raise AuthenticationError("Token expired") from exc
         except InvalidTokenError as exc:

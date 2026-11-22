@@ -1,8 +1,7 @@
 """A daily cap on paid AI spend for the whole system (owner, 2026-11-18: "decide it from the sources").
 
-Every paid call adds its estimated cost to a counter of the current UTC day; once the counter reaches
-`AI_DAILY_BUDGET_USD`, new paid calls are refused until the next day. The counter lives in the Redis of
-`REDIS_URL`, shared by the API and the worker; without Redis, or when Redis fails, this process counts alone.
+The counter reserves estimated cost before a paid call and reconciles it when usage is known. Redis shares the
+counter across workers. A failed shared reservation refuses admission; local development can use a local counter.
 
 Prices are list prices in USD (Google AI Studio pricing page, 2026-11-18; Azure Speech real-time recognition
 plus pronunciation assessment as reported by Microsoft Q&A and third parties, the official page showing no
@@ -12,7 +11,9 @@ from the table is priced as an expensive one, so an unknown model reaches the ca
 from __future__ import annotations
 
 import logging
+import math
 import threading
+from dataclasses import dataclass
 from datetime import UTC, datetime
 from functools import lru_cache
 
@@ -29,6 +30,15 @@ LIVE_AUDIO_OUT_PER_MINUTE = 0.018
 AZURE_SPEECH_PER_HOUR = 1.30  # real-time recognition 1.00 + pronunciation assessment 0.30
 AZURE_TTS_PER_MILLION_CHARACTERS = 15.0  # neural voices, list price
 MICRO = 1_000_000  # the counter holds micro-dollars
+_RETENTION_SECONDS = 3 * 24 * 3600
+_RESERVE_SCRIPT = """
+local used = tonumber(redis.call('GET', KEYS[1]) or '0')
+local amount = tonumber(ARGV[1])
+if used + amount > tonumber(ARGV[2]) then return 0 end
+redis.call('INCRBY', KEYS[1], amount)
+redis.call('EXPIRE', KEYS[1], ARGV[3])
+return 1
+"""
 
 
 def text_cost(model: str, prompt_tokens: int, output_tokens: int) -> float:
@@ -49,9 +59,17 @@ def tts_cost(characters: int) -> float:
     return max(0, characters) * AZURE_TTS_PER_MILLION_CHARACTERS / 1_000_000
 
 
+@dataclass(frozen=True)
+class SpendReservation:
+    key: str
+    amount: int
+
+
 class DailyBudget:
-    def __init__(self, *, cap_usd: float, redis=None, today=lambda: datetime.now(UTC).date()):
+    def __init__(self, *, cap_usd: float, redis=None, require_redis: bool = False,
+                 today=lambda: datetime.now(UTC).date()):
         self.cap_usd, self.redis, self.today = cap_usd, redis, today
+        self.require_redis = require_redis
         self._local: dict[str, int] = {}
         self._lock = threading.Lock()
 
@@ -64,7 +82,10 @@ class DailyBudget:
             try:
                 return int(self.redis.get(key) or 0) / MICRO
             except Exception as exc:
-                logger.warning("ai budget read failed; this process counts alone error=%s", type(exc).__name__)
+                logger.warning("ai budget read failed error=%s", type(exc).__name__)
+                return math.inf
+        if self.require_redis:
+            return math.inf
         with self._lock:
             return self._local.get(key, 0) / MICRO
 
@@ -72,20 +93,44 @@ class DailyBudget:
         """False once today's spend reached the cap; a cap of 0 turns the guard off."""
         return self.cap_usd <= 0 or self.spent() < self.cap_usd
 
-    def charge(self, usd: float) -> None:
-        amount = round(max(0.0, usd) * MICRO)
-        if amount <= 0:
-            return
+    def reserve(self, usd: float) -> SpendReservation | None:
         key = self._key()
+        if self.cap_usd <= 0:
+            return SpendReservation(key, 0)
+        amount = max(1, math.ceil(usd * MICRO))
+        cap = round(self.cap_usd * MICRO)
+        if self.redis is not None:
+            try:
+                accepted = self.redis.eval(_RESERVE_SCRIPT, 1, key, amount, cap, _RETENTION_SECONDS)
+            except Exception as exc:
+                logger.warning("ai budget reservation failed error=%s", type(exc).__name__)
+                return None
+            return SpendReservation(key, amount) if accepted else None
+        if self.require_redis:
+            return None
+        with self._lock:
+            used = self._local.get(key, 0)
+            if used + amount > cap:
+                return None
+            self._local = {key: used + amount}
+        return SpendReservation(key, amount)
+
+    def charge(self, usd: float, *, reservation: SpendReservation | None = None) -> None:
+        amount = round(max(0.0, usd) * MICRO) - (reservation.amount if reservation else 0)
+        if amount == 0:
+            return
+        key = reservation.key if reservation else self._key()
         if self.redis is not None:
             try:
                 self.redis.incrby(key, amount)
-                self.redis.expire(key, 3 * 24 * 3600)
-                return
+                self.redis.expire(key, _RETENTION_SECONDS)
             except Exception as exc:
-                logger.warning("ai budget write failed; this process counts alone error=%s", type(exc).__name__)
+                logger.warning("ai budget write failed error=%s", type(exc).__name__)
+            return
+        if self.require_redis or key != self._key():
+            return
         with self._lock:
-            self._local[key] = self._local.get(key, 0) + amount
+            self._local = {key: self._local.get(key, 0) + amount}
 
 
 @lru_cache(maxsize=1)
@@ -98,4 +143,5 @@ def daily_budget() -> DailyBudget:
             redis = redis_lib.Redis.from_url(settings.REDIS_URL, socket_timeout=0.5, socket_connect_timeout=0.5)
         except Exception as exc:
             logger.warning("ai budget redis unavailable error=%s", type(exc).__name__)
-    return DailyBudget(cap_usd=settings.AI_DAILY_BUDGET_USD, redis=redis)
+    shared = bool(settings.REDIS_URL) or settings.ENVIRONMENT in {"staging", "production"}
+    return DailyBudget(cap_usd=settings.AI_DAILY_BUDGET_USD, redis=redis, require_redis=shared)

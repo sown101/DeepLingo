@@ -9,6 +9,7 @@ from app.modules.learning.application.agent.loop import AgentLoop, AgentLoopErro
 from app.modules.learning.application.agent.tools import TOOL_SPECS, ToolRegistry
 from app.modules.learning.domain.companion import CompanionEntry
 from app.platform.llm.port import ChatReply
+from tests.learning.test_agent_harness import long_conversation
 from tests.learning.test_agent_loop import make_session
 from tests.learning.test_companion import ITEM_ID, USER, make_service, turn_output
 
@@ -84,3 +85,25 @@ def test_a_turn_that_fails_leaves_its_ticket_usable_for_a_retry():
     except Exception as exc:
         assert getattr(exc, "code", "") == "companion_turn_unavailable"
     assert service.turn(USER, ticket, text="I like flying").turn == 1
+
+
+def test_a_long_text_turn_uses_one_deadline_for_the_summary_and_the_reply(monkeypatch):
+    service = make_service(outputs=(turn_output(), ChatReply("Earlier notes", ()), turn_output()))
+    opening = service.start(USER, CompanionEntry.VIDEO, ITEM_ID)
+    session = service.load(USER, opening.session_ticket)
+    session.messages = long_conversation()
+    ticket, _ = service.save(session)
+    timeouts = []
+    now = [10.0]
+    generate = service.model.generate_with_tools
+    monkeypatch.setattr(text_module, "AgentLoop", lambda model, tools: AgentLoop(model, tools, clock=lambda: now[0]))
+
+    def record_timeout(messages, tools, *, timeout=None, **kwargs):
+        timeouts.append(timeout)
+        if len(timeouts) == 1:
+            now[0] += 1.5
+        return generate(messages, tools, **kwargs)
+
+    service.model.generate_with_tools = record_timeout
+    assert service.turn(USER, ticket, text="I like flying").turn == 1
+    assert timeouts == [2.0, 10.5]

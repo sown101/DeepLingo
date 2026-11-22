@@ -31,6 +31,7 @@ from app.modules.content.domain.ingestion import (
 )
 from app.modules.content.infrastructure.youtube import YouTubeService
 from app.modules.content.infrastructure.youtube_data_api import YouTubeDataApiClient, YouTubeVideoInfo
+from app.platform.ai_budget import daily_budget, text_cost
 
 logger = logging.getLogger(__name__)
 
@@ -39,6 +40,8 @@ TRANSCRIPTION_METHOD = "gemini_youtube_url"
 # Models round clip-relative end times; tolerate a little overshoot past the clip end.
 _CLIP_END_TOLERANCE_SECONDS = 2.0
 _MIN_SEGMENT_SECONDS = 0.1
+_CLIP_OUTPUT_TOKENS = 8192
+_ESTIMATED_VIDEO_TOKENS_PER_SECOND = 512
 
 
 class _ClipSegment(BaseModel):
@@ -230,10 +233,16 @@ class GeminiYouTubeTranscriber:
                  "video_metadata": {"start_offset": f"{start}s", "end_offset": f"{end}s"}},
                 {"text": build_youtube_transcription_prompt(clip_seconds=clip_length)},
             ]}],
-            "generationConfig": {"responseMimeType": "application/json", "responseSchema": self._schema()},
+            "generationConfig": {"responseMimeType": "application/json", "responseSchema": self._schema(),
+                                 "maxOutputTokens": _CLIP_OUTPUT_TOKENS},
         }
         if self.thinking_level:
             body["generationConfig"]["thinkingConfig"] = {"thinkingLevel": self.thinking_level}
+        budget = daily_budget()
+        prompt_estimate = len(json.dumps(body)) + int(clip_length * _ESTIMATED_VIDEO_TOKENS_PER_SECOND)
+        reservation = budget.reserve(text_cost(self.model, prompt_estimate, _CLIP_OUTPUT_TOKENS))
+        if reservation is None:
+            raise ContentProviderFailure("provider_rate_limit", transient=False)
         try:
             response = self._client.post(
                 GEMINI_GENERATE_URL.format(model=self.model), json=body, headers={"x-goog-api-key": self._api_key},
@@ -251,8 +260,15 @@ class GeminiYouTubeTranscriber:
             raise ContentProviderFailure("configuration_error", transient=False)
         try:
             payload = response.json()
-            if usage is not None and isinstance(payload.get("usageMetadata"), dict):
-                usage.add(payload["usageMetadata"])
+            metadata = payload.get("usageMetadata")
+            if isinstance(metadata, dict):
+                prompt_tokens = metadata.get("promptTokenCount")
+                output_tokens = metadata.get("candidatesTokenCount")
+                if isinstance(prompt_tokens, int) and isinstance(output_tokens, int):
+                    cost = text_cost(self.model, prompt_tokens, output_tokens + int(metadata.get("thoughtsTokenCount") or 0))
+                    budget.charge(cost, reservation=reservation)
+                if usage is not None:
+                    usage.add(metadata)
             candidate = payload["candidates"][0]
             if candidate.get("finishReason") != "STOP":
                 raise ValueError("incomplete generation")

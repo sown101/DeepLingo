@@ -13,7 +13,7 @@ from openai import APIConnectionError, APIStatusError, APITimeoutError, OpenAI
 from pydantic import BaseModel, ValidationError
 
 from app.platform.config import settings
-from app.platform.ai_budget import daily_budget, text_cost
+from app.platform.ai_budget import SpendReservation, daily_budget, text_cost
 from app.platform.llm.ledger import record_usage
 from app.platform.llm.usage import current_usage_scope
 from app.platform.llm.port import (
@@ -210,13 +210,12 @@ class OpenAICompatibleLLMProvider:
     ) -> ChatReply:
         """One chat turn with native function calling: the model answers in text or asks for tool calls.
 
-        Usage is recorded through the same ledger hook as structured calls, under the label `tool_chat`. With
-        `timeout` the HTTP request itself is cut at that deadline (the caller's turn budget), so an abandoned turn
-        does not keep a request running, and paying for its output, until the provider's own timeout."""
+        Usage is recorded through the same ledger hook as structured calls, under the label `tool_chat`.
+        When supplied, `timeout` overrides the HTTP client's timeout for this call."""
         request: dict = {"model": self.model_name, "messages": [_wire_message(item) for item in messages],
                          "temperature": temperature, "max_tokens": max_tokens}
         if timeout is not None:
-            request["timeout"] = max(0.5, timeout)
+            request["timeout"] = timeout
         if tools:
             request["tools"] = [{"type": "function", "function": {
                 "name": tool.name, "description": tool.description, "parameters": tool.parameters}}
@@ -224,9 +223,9 @@ class OpenAICompatibleLLMProvider:
         if self._require_supported_parameters:
             request["extra_body"] = {"provider": {"require_parameters": True}}
         try:
-            _require_budget()
+            reservation = _reserve_budget(self.model_name, request, max_tokens=max_tokens)
             response = self.client.chat.completions.create(**request)
-            _log_usage(response, provider=self, response_model=_TOOL_CHAT)
+            _log_usage(response, provider=self, response_model=_TOOL_CHAT, reservation=reservation)
             if not response.choices:
                 raise LLMProviderError("Provider returned no choices",
                                        category=LLMProviderFailureCategory.EMPTY_RESPONSE)
@@ -299,7 +298,9 @@ class OpenAICompatibleLLMProvider:
                 {"extra_body": {"provider": {"require_parameters": True}}}
                 if self._require_supported_parameters else {}
             )
-            _require_budget()
+            reservation = _reserve_budget(self.model_name, {
+                "messages": messages, "schema": response_model.model_json_schema(),
+            }, max_tokens=max_tokens)
             response = self.client.beta.chat.completions.parse(
                 model=self.model_name,
                 messages=messages,
@@ -309,7 +310,7 @@ class OpenAICompatibleLLMProvider:
                 **request_options,
             )
             # Billed even when the result is later rejected, so record before validation.
-            _log_usage(response, provider=self, response_model=response_model)
+            _log_usage(response, provider=self, response_model=response_model, reservation=reservation)
             if not response.choices:
                 raise LLMProviderError(
                     "Provider returned no structured choices",
@@ -411,13 +412,24 @@ def _provider_error(exc: Exception) -> LLMProviderError:
     return LLMProviderError("Tool-calling provider failed", category=LLMProviderFailureCategory.TRANSPORT)
 
 
-def _require_budget() -> None:
-    """Refuses a paid call once today's estimated AI spend reached the daily cap (never sent, never billed)."""
-    if not daily_budget().allows():
+def _reserve_budget(model: str, request: dict, *, max_tokens: int) -> SpendReservation:
+    input_size = len(json.dumps(request, ensure_ascii=False).encode("utf-8"))
+    for message in request["messages"]:
+        content = message.get("content")
+        if isinstance(content, list):
+            for part in content:
+                if part.get("type") == "input_audio":
+                    # The provider tokenizes the audio, not the ASCII transport encoding.
+                    size = len(part["input_audio"]["data"])
+                    input_size -= size - (size + 31) // 32
+    reservation = daily_budget().reserve(text_cost(model, input_size, max_tokens))
+    if reservation is None:
         raise LLMProviderError("The daily AI budget is used up.", category=LLMProviderFailureCategory.BUDGET_REFUSED)
+    return reservation
 
 
-def _log_usage(response, *, provider, response_model: type[BaseModel]) -> None:
+def _log_usage(response, *, provider, response_model: type[BaseModel],
+               reservation: SpendReservation | None = None) -> None:
     """Token counts only: no prompt, output, learner or key material is logged. `scope` (M1 S7) names
     the region or Library item the call is spent on; `at` is UTC so it can be matched to sessions."""
     usage = getattr(response, "usage", None)
@@ -443,8 +455,11 @@ def _log_usage(response, *, provider, response_model: type[BaseModel]) -> None:
     def tokens(value) -> int:
         return value if isinstance(value, int) and value > 0 else 0
     reasoning = getattr(details, "reasoning_tokens", None) if details is not None else None
-    daily_budget().charge(text_cost(provider.model_name, tokens(getattr(usage, "prompt_tokens", None)),
-                                    tokens(getattr(usage, "completion_tokens", None)) + tokens(reasoning)))
+    prompt = getattr(usage, "prompt_tokens", None)
+    completion = getattr(usage, "completion_tokens", None)
+    if isinstance(prompt, int) and isinstance(completion, int):
+        daily_budget().charge(text_cost(provider.model_name, tokens(prompt), tokens(completion) + tokens(reasoning)),
+                              reservation=reservation)
 
 
 def _log_provider_failure(

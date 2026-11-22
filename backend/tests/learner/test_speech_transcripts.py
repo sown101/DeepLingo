@@ -198,10 +198,12 @@ def test_the_export_carries_the_transcript_consent_and_the_learners_own_kept_tur
 
 
 def test_the_export_still_works_where_the_transcript_migration_is_not_applied():
+    from postgrest.exceptions import APIError
+
     class Missing(FakeClient):
         def table(self, name):
             if name == "learner_speech_transcripts":
-                raise RuntimeError("relation does not exist")
+                raise APIError({"message": "relation does not exist", "code": "42P01"})
             return super().table(name)
 
     section = LearnerOwnDataSection(Missing({})).export(USER)

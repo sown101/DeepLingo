@@ -516,14 +516,26 @@ class TextChannel(ConversationSetup):
             said = f"<learner_said>{data_text(learner_said)}</learner_said>" if learner_said else ""
             current = {"role": "user", "content": "\n".join(part for part in (said, event) if part)}
             specs = self._specs()
-        session.messages = compact_history(self.model, session.messages)  # a long conversation keeps its start
-        messages = [*session.messages, current]
         loop = AgentLoop(self.model, self.tools)
+
+        async def run_turn() -> LoopResult:
+            deadline = loop.clock() + loop.max_seconds
+            summary_timeout = min(2.0, loop.max_seconds / 3)
+            try:
+                session.messages = await asyncio.wait_for(asyncio.to_thread(
+                    compact_history, self.model, session.messages, timeout=summary_timeout), summary_timeout)
+            except TimeoutError:
+                logger.warning("companion history summary timed out")
+            messages = [*session.messages, current]
+            result = await loop.run(session, system, messages, specs,
+                                    validate=lambda text: self._language_note(session, text), deadline=deadline)
+            session.messages = [*messages, *result.messages]  # the answer itself is added by _respond
+            return result
+
         trace.model_attempts += 1
         try:
             with trace.timed("model"):
-                result = _run(loop.run(session, system, messages, specs,
-                                       validate=lambda text: self._language_note(session, text)))
+                result = _run(run_turn())
         except AgentLoopError as exc:
             trace.agent, trace.last_rejection = "fallback", exc.reason
             trace.model_attempts += exc.steps - 1
@@ -533,7 +545,6 @@ class TextChannel(ConversationSetup):
         trace.agent, trace.tool = ("tools" if result.tools else "respond"), (result.tools[-1] if result.tools else None)
         if result.rejections:
             trace.last_rejection = "LanguagePolicy"
-        session.messages = [*messages, *result.messages]  # the answer itself is added by _respond
         return result
 
     def _specs(self) -> list[ToolSpec]:

@@ -2,7 +2,6 @@ import logging
 import re
 import sys
 import traceback
-from logging.handlers import RotatingFileHandler
 
 # SEC-07: log records and exception chains can carry provider bodies, validation inputs or
 # credentials (a `raise ... from exc` keeps the cause's text in the traceback). Every formatted
@@ -140,20 +139,10 @@ def setup_logging():
     if hasattr(sys.stdout, 'reconfigure'):
         sys.stdout.reconfigure(encoding='utf-8')
     
-    # File Handler
-    file_handler = RotatingFileHandler(
-        'app.log',
-        maxBytes=10485760,  # 10MB
-        backupCount=5,
-        encoding='utf-8'  # ⭐ FIX: UTF-8 cho file
-    )
-    file_handler.setFormatter(formatter)
-    
     # Root Logger
     root_logger = logging.getLogger()
     if not root_logger.handlers:
         root_logger.setLevel(logging.INFO)
         root_logger.addHandler(console_handler)
-        root_logger.addHandler(file_handler)
     
     return root_logger

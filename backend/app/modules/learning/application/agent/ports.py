@@ -79,7 +79,7 @@ class StudyRegionReader(Protocol):
 class DueConceptReader(Protocol):
     """Read-only: Concept IDs currently due for review for this learner (review module data)."""
 
-    def due_concept_ids(self, user_id: UUID, *, limit: int) -> list[str]: ...
+    def due_concept_ids(self, user_id: UUID, *, language_code: str, limit: int) -> list[str]: ...
 
 
 @dataclass(frozen=True)

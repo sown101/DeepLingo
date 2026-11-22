@@ -20,6 +20,7 @@ fsrs==6.3.1
 openai>=1.57.4,<2.0.0
 google-auth[requests]>=2.30,<3
 youtube-transcript-api
+pypinyin==0.55.0
 
 # Background Tasks
 celery==5.4.0

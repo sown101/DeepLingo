@@ -2,7 +2,7 @@
 from types import SimpleNamespace
 from uuid import uuid4
 
-from app.bootstrap.wiring.speaking import _DueInLanguage
+from app.bootstrap.wiring.speaking import _DueConcepts, _DueInLanguage
 from app.bootstrap.wiring.study_plan import REVIEW_COUNT_CAP, _ReviewReadiness
 
 USER = SimpleNamespace(id=uuid4())
@@ -39,3 +39,14 @@ def test_many_due_cards_of_another_language_do_not_hide_this_languages_cards():
 
 def test_the_count_is_capped_to_what_sizes_a_proposal() -> None:
     assert readiness(english=REVIEW_COUNT_CAP + 10, chinese=0).ready_count(USER, language_code="en") == REVIEW_COUNT_CAP
+
+
+def test_the_companion_reads_due_words_of_its_language_before_the_limit():
+    english = SimpleNamespace(concept_id=uuid4(), language_code="en")
+    earlier = SimpleNamespace(concept_id=uuid4(), language_code="zh")
+
+    def due(*, limit, language_code=None, **_):
+        return [card for card in (earlier, english) if language_code in (None, card.language_code)][:limit]
+
+    adapter = _DueConcepts(SimpleNamespace(list_due_for_user=due))
+    assert adapter.due_concept_ids(USER.id, language_code="en", limit=1) == [str(english.concept_id)]

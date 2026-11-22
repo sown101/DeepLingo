@@ -42,7 +42,8 @@ class FocusWordChooser:
         concept_of = {str(row["id"]): str(row["concept_id"]) for row in rows}
         saved = set(concept_of.values())
         # Due order is kept: the most overdue word first.
-        due = [value for value in dict.fromkeys(self.due.due_concept_ids(user_id, limit=_DUE_READ)) if value in saved]
+        due_ids = self.due.due_concept_ids(user_id, language_code=language_code, limit=_DUE_READ)
+        due = [value for value in dict.fromkeys(due_ids) if value in saved]
         notebooks = {str(group["id"]): group for group in
                      self.groups.list_for_user(user_id, language_code=language_code)[:_MAX_NOTEBOOKS]}
         if topic_id is not None and str(topic_id) not in notebooks:

@@ -4,6 +4,7 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from fastapi.responses import JSONResponse, Response
 from pydantic import BaseModel, ConfigDict, Field
+from app.platform.persistence import SelectTooLarge
 
 from app.bootstrap.wiring.learner import (
     get_account_deletion_service,
@@ -238,8 +239,12 @@ def export_learner_data(
     service: LearnerDataExportService = Depends(get_learner_data_export_service),
 ) -> JSONResponse:
     """Everything stored about the signed-in learner, as a downloadable JSON file."""
+    try:
+        document = service.export(current_user.id)
+    except SelectTooLarge:
+        raise HTTPException(413, {"code": "data_export_too_large", "message": "Your data export is too large."}) from None
     return JSONResponse(
-        service.export(current_user.id),
+        document,
         headers={"Content-Disposition": 'attachment; filename="deeplingo-my-data.json"',
                  "Cache-Control": "no-store"},
     )

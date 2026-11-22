@@ -5,7 +5,7 @@ from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
 from app.bootstrap.wiring.identity import get_jwt_verifier
 from app.modules.identity.application.ports import TokenVerifier
-from app.modules.identity.domain.errors import AuthenticationError
+from app.modules.identity.domain.errors import AuthenticationError, AuthenticationUnavailable
 from app.modules.identity.domain.principal import CurrentUser
 
 
@@ -32,6 +32,9 @@ async def get_current_user(
     try:
         # Verification may call the auth server; keep it off the event loop.
         return await run_in_threadpool(verifier.verify, token)
+    except AuthenticationUnavailable:
+        raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                            detail="Authentication is temporarily unavailable") from None
     except AuthenticationError:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,

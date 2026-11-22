@@ -537,7 +537,15 @@ def test_the_export_carries_the_learners_own_memory_rows_only():
 
 
 def test_the_export_still_works_where_the_memory_table_is_not_applied():
-    assert LearningDataSection(FakeClient(broken=True)).export(USER)["agent_memory"] == []
+    from postgrest.exceptions import APIError
+
+    class Missing(FakeClient):
+        def table(self, name):
+            if name == "learner_agent_memory":
+                raise APIError({"message": "table not in schema cache", "code": "PGRST205"})
+            return super().table(name)
+
+    assert LearningDataSection(Missing()).export(USER)["agent_memory"] == []
 
 
 def test_the_migration_is_a_draft_backend_only_and_cascades_with_the_account():

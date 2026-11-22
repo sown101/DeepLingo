@@ -1,4 +1,5 @@
 from uuid import UUID
+from unittest.mock import Mock
 
 from app.modules.content.infrastructure.repositories.languages import LanguageRepository
 from app.modules.learner.infrastructure.profiles import ProfileRepository
@@ -139,19 +140,14 @@ def test_language_preference_repository_enforces_user_ownership_in_query():
     assert preference.user_id == USER_ID
 
 
-def test_language_profile_upsert_demotes_only_current_user_and_is_idempotent():
-    client = FakeSupabaseClient(
-        [
-            {
-                "id": "33333333-3333-3333-3333-333333333333",
-                "user_id": str(USER_ID),
-                "language_code": "ja",
-                "support_language_code": "vi",
-                "is_primary": True,
-                "preferences": {},
-            }
-        ]
-    )
+def test_language_profile_upsert_uses_one_transaction_for_the_authenticated_user():
+    client = Mock()
+    schema = client.schema.return_value
+    schema.rpc.return_value.execute.return_value = Result([{
+        "id": "33333333-3333-3333-3333-333333333333",
+        "user_id": str(USER_ID), "language_code": "ja", "support_language_code": "vi",
+        "is_primary": True, "preferences": {},
+    }])
     repo = UserLanguagePreferenceRepository(client)
 
     profile = repo.upsert_profile_for_user(
@@ -160,13 +156,11 @@ def test_language_profile_upsert_demotes_only_current_user_and_is_idempotent():
         support_language="vi",
     )
 
-    assert ("eq", "user_id", str(USER_ID)) in client.queries[0].calls
-    assert ("eq", "is_primary", True) in client.queries[0].calls
-    upsert_call = next(call for call in client.queries[1].calls if call[0] == "upsert")
-    assert upsert_call[1]["user_id"] == str(USER_ID)
-    assert upsert_call[1]["language_code"] == "ja"
-    assert upsert_call[1]["support_language_code"] == "vi"
-    assert upsert_call[2] == {"on_conflict": "user_id,language_code"}
+    client.schema.assert_called_once_with("v3")
+    schema.table.assert_not_called()
+    schema.rpc.assert_called_once_with("upsert_language_profile", {
+        "p_user_id": str(USER_ID), "p_learning_language": "ja", "p_support_language": "vi", "p_extra": {},
+    })
     assert profile.support_language_code == "vi"
 
 

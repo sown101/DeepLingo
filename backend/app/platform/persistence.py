@@ -4,6 +4,8 @@ from contextvars import ContextVar
 from functools import wraps
 from typing import Any, Callable, Iterator, TypeVar
 
+from postgrest.exceptions import APIError
+
 # Request-scoped read cache for shared content (videos, transcripts, segments, Concepts ...).
 # One learner request re-reads the same rows through several services; within a request
 # they are a snapshot. The cache exists only inside `request_read_cache()` (the API
@@ -117,3 +119,13 @@ def select_rows(client: Any, table: str, columns: str, *, filters: dict[str, str
         if len(rows) > limit:
             raise SelectTooLarge(table)
     return rows
+
+
+def select_optional_rows(client: Any, table: str, columns: str, *, filters: dict[str, str]) -> list[dict]:
+    """Allow an older schema to omit a section, while propagating incomplete reads and outages."""
+    try:
+        return select_rows(client, table, columns, filters=filters)
+    except APIError as exc:
+        if exc.code not in {"42P01", "42703", "PGRST205"}:
+            raise
+        return []

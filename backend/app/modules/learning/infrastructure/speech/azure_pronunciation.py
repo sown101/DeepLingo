@@ -106,7 +106,10 @@ class AzurePronunciationAssessor:
         locale = AZURE_PRONUNCIATION_LOCALES.get(primary_language(language_code))
         if locale is None or not self._key:
             raise SpeechProviderFailure("unsupported")
-        if not daily_budget().allows():
+        budget = daily_budget()
+        cost = speech_cost(audio.duration_ms / 1000)
+        reservation = budget.reserve(cost)
+        if reservation is None:
             raise SpeechProviderFailure("budget")
         config = {
             "ReferenceText": reference_text, "GradingSystem": "HundredMark", "Granularity": "Phoneme",
@@ -131,7 +134,7 @@ class AzurePronunciationAssessor:
         except httpx.HTTPError as exc:
             logger.warning("azure pronunciation transport failure error=%s", type(exc).__name__)
             raise SpeechProviderFailure("transport") from exc
-        daily_budget().charge(speech_cost(audio.duration_ms / 1000))  # billed once Azure received the audio
+        budget.charge(cost, reservation=reservation)  # billed once Azure received the audio
 
         if response.status_code != 200:
             logger.warning("azure pronunciation rejected status=%s", response.status_code)
