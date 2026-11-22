@@ -107,6 +107,9 @@ def test_a_ticket_is_claimed_once_by_the_store(kind):
     assert store.claim(conversation, OWNER, "t1", ttl_seconds=60)
     assert not store.claim(conversation, OWNER, "t1", ttl_seconds=60)
     assert store.claim(conversation, OWNER, "t2", ttl_seconds=60)
+    store.release(conversation, OWNER, "t1")  # its turn failed: the token may be used again
+    assert store.claim(conversation, OWNER, "t1", ttl_seconds=60)
+    assert not store.claim(conversation, OWNER, "t2", ttl_seconds=60)  # another token's claim is untouched
 
 
 def test_a_store_failure_is_unavailable_never_a_new_conversation_and_logs_no_text(caplog):

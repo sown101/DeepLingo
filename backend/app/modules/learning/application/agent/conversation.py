@@ -183,6 +183,10 @@ class MemorySessionStore:
             self._set(key, "1", ttl_seconds)
             return True
 
+    def release(self, conversation_id: UUID, user_id: UUID, token_id: str) -> None:
+        with self._lock:
+            self._values.pop(("used", conversation_id, user_id, token_id), None)
+
     def _set(self, key: tuple, value: str, ttl_seconds: int) -> None:
         now = self.clock()
         if len(self._values) >= self.max_entries:
