@@ -108,6 +108,7 @@ def select_rows(client: Any, table: str, columns: str, *, filters: dict[str, str
         chunks: list = [None]
     else:
         column, values = in_filter
+        # An empty `in` list makes no chunk and so returns no rows.
         chunks = [values[start:start + IN_CHUNK] for start in range(0, len(values), IN_CHUNK)]
     rows: list[dict] = []
     for chunk in chunks:
@@ -116,11 +117,3 @@ def select_rows(client: Any, table: str, columns: str, *, filters: dict[str, str
         if len(rows) > limit:
             raise SelectTooLarge(table)
     return rows
-
-
-def unexpired(rows: list[dict]) -> list[dict]:
-    """M1 S7b: rows whose `expires_at` has not passed (retained data is exported only while kept)."""
-    from datetime import UTC, datetime
-    now = datetime.now(UTC)
-    return [row for row in rows if not row.get("expires_at")
-            or datetime.fromisoformat(str(row["expires_at"]).replace("Z", "+00:00")) > now]

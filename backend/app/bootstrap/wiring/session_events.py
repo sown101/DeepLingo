@@ -7,7 +7,6 @@ from app.bootstrap.wiring.clients import service_client
 from app.bootstrap.wiring.learner import get_agent_signals_service, get_word_targets_service
 from app.bootstrap.wiring.speaking import _language_model
 from app.modules.learning.application.session_events import SessionEventsService
-from app.modules.learning.application.speaking_history import SpeakingHistoryService
 from app.modules.learning.infrastructure.session_events import RedisSessionText, SpeakingSessionRepository
 from app.modules.learning.infrastructure.session_event_queue import CelerySessionEventQueue
 from app.modules.review.application.speaking_review import SpeakingReviewService
@@ -30,9 +29,3 @@ def get_session_events_service():
         consent=get_agent_signals_service(),
         reviews=SpeakingReviewService(store=SpeakingReviewRepository(service_client()), adapter=FSRSAdapter()),
     )
-
-
-@lru_cache(maxsize=1)
-def get_speaking_history_service():
-    # History remains readable when realtime/extraction is disabled; no Redis/model dependency.
-    return SpeakingHistoryService(SpeakingSessionRepository(service_client()))

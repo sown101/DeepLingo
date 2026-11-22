@@ -85,9 +85,11 @@ class AgentLoop:
             offered = definitions if step < self.max_steps else []  # the last step must be an answer
             result.steps = step
             try:
+                # The request carries the turn's remaining time itself: waiting less is not enough, the thread
+                # (and the provider request) would go on after the turn gave up.
                 reply = await asyncio.wait_for(asyncio.to_thread(
                     self.model.generate_with_tools, conversation, offered, temperature=self.temperature,
-                    max_tokens=self.max_tokens), remaining)
+                    max_tokens=self.max_tokens, timeout=remaining), remaining)
             except TimeoutError as exc:
                 raise AgentLoopError("timeout", step) from exc
             except Exception as exc:

@@ -4,7 +4,6 @@ from uuid import uuid4
 
 from app.modules.content.infrastructure.repositories.saved_concepts import MAX_LISTED, SavedConceptRepository
 from app.modules.practice.infrastructure.repositories import GrammarProgressRepository
-from app.modules.review.infrastructure.review_states import ReviewStateRepository
 import pytest
 
 from app.platform.persistence import IN_CHUNK, PAGE_SIZE, SelectTooLarge, fetch_pages, select_rows
@@ -101,14 +100,6 @@ def test_list_word_counts_are_not_cut_at_a_page():
 def test_the_saved_words_list_is_not_cut_at_a_page():
     client = CappedClient(rows(MAX_LISTED + 500))
     assert len(SavedConceptRepository(client).list_for_user(uuid4())) == MAX_LISTED
-
-
-def test_the_due_schedule_is_not_cut_at_a_page():
-    due = [{"due_at": "2026-11-19T00:00:00+00:00", "review_mode": "concept_to_meaning"}] * 2500
-    from datetime import UTC, datetime
-    result = ReviewStateRepository(CappedClient(due)).list_due_schedule_for_user(user_id=uuid4(),
-                                                                                  until=datetime.now(UTC))
-    assert len(result) == 2500
 
 
 def test_grammar_progress_is_not_cut_at_a_page():

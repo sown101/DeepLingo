@@ -1,6 +1,5 @@
 from datetime import UTC, datetime
 from enum import Enum
-from importlib.metadata import PackageNotFoundError, version
 from typing import Any
 from uuid import UUID
 
@@ -40,24 +39,6 @@ REVIEW_RATING_TO_FSRS_VALUE = {
     ReviewRating.GOOD: 3,
     ReviewRating.EASY: 4,
 }
-
-
-class FSRSLibraryInfo(BaseModel):
-    package_name: str = "fsrs"
-    installed_version: str | None = None
-    selected_version: str = "6.3.1"
-    scheduler_class: str = "fsrs.Scheduler"
-    card_class: str = "fsrs.Card"
-    state_representation: str = "py-fsrs 6.x Card fields mapped to v3.review_states columns"
-    execution_enabled: bool = True
-
-
-def fsrs_library_info() -> FSRSLibraryInfo:
-    try:
-        installed = version("fsrs")
-    except PackageNotFoundError:
-        installed = None
-    return FSRSLibraryInfo(installed_version=installed)
 
 
 class ReviewState(BaseModel):

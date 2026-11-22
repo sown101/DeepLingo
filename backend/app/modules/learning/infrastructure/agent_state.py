@@ -62,6 +62,10 @@ class RedisSessionStore:
         key = f"{self._key(conversation_id, user_id)}:used:{token_id}"
         return bool(self._call("claim", lambda: self.client.set(key, "1", ex=max(1, ttl_seconds), nx=True)))
 
+    def release(self, conversation_id: UUID, user_id: UUID, token_id: str) -> None:
+        key = f"{self._key(conversation_id, user_id)}:used:{token_id}"
+        self._call("release", lambda: self.client.delete(key))
+
     @staticmethod
     def _call(operation: str, action):
         try:

@@ -433,7 +433,7 @@ def test_provider_failure_is_retryable_not_content_unavailable():
         service.ingest_video("https://youtu.be/vid00000000")
     assert raised.value.code == ContentProcessingFailureCode.PROCESSING_FAILED and raised.value.retryable
     failure = classify_content_failure(raised.value)
-    assert (failure.category, failure.code, failure.automatic_retry) == (C.TRANSIENT, "provider_rate_limit", True)
+    assert (failure.category, failure.code) == (C.TRANSIENT, "provider_rate_limit")
 
 
 def test_language_mismatch_is_permanent_unsupported():

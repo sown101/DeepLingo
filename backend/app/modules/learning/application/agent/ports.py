@@ -156,6 +156,10 @@ class SessionStore(Protocol):
         """Atomically mark one token of the conversation used; False when it was already used (a replayed turn)."""
         ...
 
+    def release(self, conversation_id: UUID, user_id: UUID, token_id: str) -> None:
+        """Undo a claim whose turn failed, so the same token may be used again."""
+        ...
+
 
 class AgentFacts(Protocol):
     """Everything the agent may read about the learner who is talking, and the study requests it may create.

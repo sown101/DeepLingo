@@ -133,8 +133,23 @@ def _spent_on_video(method):
 
 
 def _run(coroutine):
-    """The registry is shared with the voice channel (async); the text channel runs in a worker thread."""
-    return asyncio.run(coroutine)
+    """The registry is shared with the voice channel (async); the text channel runs in a worker thread.
+
+    Not `asyncio.run`: it joins the loop's worker threads before returning, so a request whose turn timed out would
+    still wait for the abandoned model call. Closing the loop leaves such a thread to end on its own deadline."""
+    loop = asyncio.new_event_loop()
+    try:
+        return loop.run_until_complete(coroutine)
+    finally:
+        try:
+            pending = [task for task in asyncio.all_tasks(loop) if not task.done()]
+            for task in pending:
+                task.cancel()
+            if pending:
+                loop.run_until_complete(asyncio.gather(*pending, return_exceptions=True))
+            loop.run_until_complete(loop.shutdown_asyncgens())
+        finally:
+            loop.close()  # shuts its executor down without waiting for running threads
 
 
 class TextChannel(ConversationSetup):
@@ -278,10 +293,15 @@ class TextChannel(ConversationSetup):
                 if change is not None:
                     event = "\n".join(part for part in (event, pace_note(change)) if part)
             examples_seen = len(session.examples)
-            output = self._model_turn(session, learner_said=said, trace=trace, event=event)
-            # Spend the ticket only once the turn succeeded, so a provider failure lets the
-            # learner simply try again with the same ticket; a replayed ticket is refused.
+            # The ticket is reserved before the model runs, so a second request carrying it (a double tap, a
+            # retry while this one still runs) is refused before it costs a model call. A turn that fails gives it
+            # back, so the learner can simply try again with the same ticket; a replayed ticket stays refused.
             self._claim(reference)
+            try:
+                output = self._model_turn(session, learner_said=said, trace=trace, event=event)
+            except BaseException:
+                self._release(reference)
+                raise
             # A revocation while transcription/model work was in flight suppresses the result too.
             self._require_consent(user.id)
             # What the agent remembered or forgot is written only now: a turn that failed above is tried again with
@@ -358,6 +378,13 @@ class TextChannel(ConversationSetup):
         if session.token_id != reference.token_id:
             raise SpeakingPracticeError(*EXPIRED)  # an older ticket of this conversation: its turn was taken
         return session
+
+    def _release(self, reference: SessionToken) -> None:
+        """A reserved ticket whose turn failed is usable again; a store failure leaves it spent (fail closed)."""
+        try:
+            self.sessions.release(reference.conversation_id, reference.user_id, reference.token_id)
+        except SessionStoreUnavailable:
+            logger.warning("companion ticket not released; the learner starts a new conversation")
 
     def _claim(self, reference: SessionToken) -> None:
         claimed = self._store(lambda: self.sessions.claim(

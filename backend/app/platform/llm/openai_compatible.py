@@ -206,12 +206,17 @@ class OpenAICompatibleLLMProvider:
         *,
         temperature: float = 0.5,
         max_tokens: int = 1500,
+        timeout: float | None = None,
     ) -> ChatReply:
         """One chat turn with native function calling: the model answers in text or asks for tool calls.
 
-        Usage is recorded through the same ledger hook as structured calls, under the label `tool_chat`."""
+        Usage is recorded through the same ledger hook as structured calls, under the label `tool_chat`. With
+        `timeout` the HTTP request itself is cut at that deadline (the caller's turn budget), so an abandoned turn
+        does not keep a request running, and paying for its output, until the provider's own timeout."""
         request: dict = {"model": self.model_name, "messages": [_wire_message(item) for item in messages],
                          "temperature": temperature, "max_tokens": max_tokens}
+        if timeout is not None:
+            request["timeout"] = max(0.5, timeout)
         if tools:
             request["tools"] = [{"type": "function", "function": {
                 "name": tool.name, "description": tool.description, "parameters": tool.parameters}}

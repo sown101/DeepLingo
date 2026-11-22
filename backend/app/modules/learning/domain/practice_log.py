@@ -9,11 +9,7 @@ from __future__ import annotations
 
 import re
 import unicodedata
-from dataclasses import dataclass, field
-from datetime import datetime
-from enum import Enum
 from typing import Any
-from uuid import UUID
 
 from app.modules.learning.domain.speaking import primary_language
 
@@ -23,35 +19,6 @@ MAX_MISSED_WORDS = 5
 MAX_LOOKUP_CHARS = 40
 
 _WORD = re.compile(r"[^\W_]+(?:['’-][^\W_]+)*")
-
-
-class PracticeKind(str, Enum):
-    DICTATION_CHECKED = "dictation_checked"
-    SHADOWING_ATTEMPTED = "shadowing_attempted"
-    WORD_LOOKUP = "word_lookup"
-    REGION_QUESTION_ANSWERED = "region_question_answered"  # M1 S6, server-checked
-    # M1 S7: session boundaries and companion activity, for the summary and the pilot measurement.
-    REGION_OPENED = "region_opened"
-    SESSION_SUMMARIZED = "session_summarized"
-    COMPANION_TURN = "companion_turn"  # no sentence when no part was chosen yet
-
-
-class PracticeOrigin(str, Enum):
-    OBSERVED = "observed"  # the server saw or recomputed it
-    INFERRED = "inferred"  # a model's summary: a hypothesis, never a fact
-
-
-@dataclass(frozen=True)
-class PracticeEvent:
-    id: UUID
-    user_id: UUID
-    library_item_id: UUID
-    kind: PracticeKind
-    origin: PracticeOrigin
-    transcript_id: UUID | None
-    segment_id: UUID | None
-    payload: dict[str, Any] = field(default_factory=dict)
-    created_at: datetime | None = None
 
 
 def is_unspaced(language_code: str) -> bool:

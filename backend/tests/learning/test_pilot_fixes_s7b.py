@@ -1,12 +1,10 @@
 """M1 S7b: learning fixes before the pilot (Library occurrences, retention)."""
-from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 from unittest.mock import Mock
 from uuid import uuid4
 
 from app.modules.content.application.library_occurrences import LibraryOccurrenceService
 from app.modules.learning.worker import tasks as learning_tasks
-from app.platform.persistence import unexpired
 
 
 # --- The Library occurrence reader (content module) --------------------------------------------------------------------
@@ -94,11 +92,3 @@ def test_the_purge_is_scheduled_hourly():
     schedule = celery_app.conf.beat_schedule["purge-expired-learner-data"]
     assert schedule == {"task": "deeplingo.purge_expired_learner_data", "schedule": 3600.0}
     assert "app.modules.learning.worker.tasks" in celery_app.conf.imports
-
-
-def test_exports_leave_out_expired_rows():
-    now = datetime.now(UTC)
-    rows = [{"id": 1, "expires_at": (now + timedelta(days=1)).isoformat()},
-            {"id": 2, "expires_at": (now - timedelta(seconds=1)).isoformat().replace("+00:00", "Z")},
-            {"id": 3}]
-    assert [row["id"] for row in unexpired(rows)] == [1, 3]
