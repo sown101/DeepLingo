@@ -1,4 +1,4 @@
-"""M1 S7b: retention of speech transcripts (FR-3.11) after 12 months. The practice
+"""M1 S7b: retention of speech transcripts (FR-3.11) and pronunciation scores after 12 months. The practice
 log is no longer purged: it is kept until the learner deletes it or their account (PRD 8.10).
 
 Expired rows are already unreadable (row policy and every service read filter on expiry); this
@@ -17,9 +17,9 @@ MAX_BATCHES = 5
 
 @celery_app.task(name="deeplingo.purge_expired_learner_data")
 def purge_expired_learner_data():
-    if supabase_service is None:
+    if not supabase_service:
         raise RuntimeError("Supabase service client is not configured")
-    totals = {"speech_transcripts": 0}
+    totals = {"speech_transcripts": 0, "pronunciation_scores": 0}
     for _ in range(MAX_BATCHES):
         result = supabase_service.schema("v3").rpc("purge_expired_learner_data", {"p_limit": PURGE_BATCH}).execute()
         deleted = result.data or {}
@@ -27,7 +27,8 @@ def purge_expired_learner_data():
             totals[key] += int(deleted.get(key, 0))
         if all(int(deleted.get(key, 0)) < PURGE_BATCH for key in totals):
             break
-    logger.info("Learner data purge speech_transcripts=%s", totals["speech_transcripts"])
+    logger.info("Learner data purge speech_transcripts=%s pronunciation_scores=%s",
+                totals["speech_transcripts"], totals["pronunciation_scores"])
     return totals
 
 

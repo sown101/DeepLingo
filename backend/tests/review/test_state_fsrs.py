@@ -269,6 +269,14 @@ def test_due_query_can_ask_for_one_review_mode_before_the_limit():
     assert ("limit", 10) in client.query.calls
 
 
+def test_due_query_can_ask_for_one_language_before_the_limit():
+    client = FakeSupabaseClient([])
+    ReviewStateRepository(client).list_due_for_user(user_id=USER_A, due_at=datetime.now(UTC), limit=10,
+                                                    language_code="en")
+    calls = client.query.calls
+    assert calls.index(("eq", "language_code", "en")) < calls.index(("limit", 10))
+
+
 def test_due_query_filters_notebook_members_before_the_limit():
     client = FakeSupabaseClient([])
     repo = ReviewStateRepository(client)

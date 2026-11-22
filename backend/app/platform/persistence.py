@@ -85,19 +85,37 @@ def fetch_pages(query: Any, limit: int) -> list[dict]:
     return rows
 
 
-def select_rows(client: Any, table: str, columns: str, *, filters: dict[str, str], limit: int = 5000,
+IN_CHUNK = 100  # ids per `in` filter: the ids travel in the request URL, which proxies and PostgREST bound
+MAX_SELECT_ROWS = 100_000
+
+
+class SelectTooLarge(RuntimeError):
+    """More rows than `select_rows` may return: refused rather than silently cut."""
+
+
+def select_rows(client: Any, table: str, columns: str, *, filters: dict[str, str], limit: int = MAX_SELECT_ROWS,
                 in_filter: tuple[str, list[str]] | None = None, schema: str = "v3") -> list[dict]:
-    """Plain filtered read used by per-module data exports; every filter is an equality."""
-    query = (client.schema(schema).table(table) if hasattr(client, "schema")
-             else client.table(f"{schema}.{table}")).select(columns)
-    for column, value in filters.items():
-        query = query.eq(column, value)
-    if in_filter is not None:
+    """Plain filtered read used by per-module data exports; every filter is an equality. Every row is returned (a
+    long `in` list is read in chunks); more than `limit` rows raise SelectTooLarge instead of being cut."""
+    def query():
+        built = (client.schema(schema).table(table) if hasattr(client, "schema")
+                 else client.table(f"{schema}.{table}")).select(columns)
+        for column, value in filters.items():
+            built = built.eq(column, value)
+        return built
+
+    if in_filter is None:
+        chunks: list = [None]
+    else:
         column, values = in_filter
-        if not values:
-            return []
-        query = query.in_(column, values)
-    return fetch_pages(query, limit)
+        chunks = [values[start:start + IN_CHUNK] for start in range(0, len(values), IN_CHUNK)]
+    rows: list[dict] = []
+    for chunk in chunks:
+        built = query() if chunk is None else query().in_(column, chunk)
+        rows.extend(fetch_pages(built, limit + 1 - len(rows)))
+        if len(rows) > limit:
+            raise SelectTooLarge(table)
+    return rows
 
 
 def unexpired(rows: list[dict]) -> list[dict]:

@@ -13,6 +13,7 @@ from uuid import UUID
 
 from app.modules.activity.domain.models import (
     MAX_REASON_CHARS,
+    REQUEST_CLOSED_BY,
     STUDY_REQUEST_DEDUPE_DAYS,
     STUDY_REQUEST_ITEMS,
     ActivityEntry,
@@ -53,7 +54,9 @@ class StudyRequestStore(Protocol):
     def list(self, *, user_id: UUID, language_code: str, status: str | None, limit: int) -> list[StudyRequest]: ...
 
     def close_open_for_item(self, *, user_id: UUID, language_code: str, item_type: str, item_id: str,
-                            closed_at: datetime) -> int: ...
+                            closed_at: datetime, kind: str | None = None) -> int:
+        """Open -> done for the learner's open requests of this item (only of `kind` when given)."""
+        ...
 
     def dismiss(self, *, user_id: UUID, request_id: UUID, closed_at: datetime) -> StudyRequest | None:
         """Open -> dismissed for the learner's own request; returns the row as it now is, or None if not theirs."""
@@ -72,11 +75,12 @@ class ActivityService:
         except Exception as exc:
             logger.warning("activity log write failed kind=%s error=%s", entry.kind, type(exc).__name__)
             return False
-        if created and entry.outcome == "correct" and entry.item_type is not None:
+        closes = REQUEST_CLOSED_BY.get(entry.kind)
+        if created and entry.outcome == "correct" and entry.item_type is not None and closes is not None:
             try:
                 self.requests.close_open_for_item(user_id=entry.user_id, language_code=entry.language_code,
                                                   item_type=entry.item_type, item_id=entry.item_id,
-                                                  closed_at=self.clock())
+                                                  closed_at=self.clock(), kind=closes)
             except Exception as exc:
                 logger.warning("study requests not closed kind=%s error=%s", entry.kind, type(exc).__name__)
         return created

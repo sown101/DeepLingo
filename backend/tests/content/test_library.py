@@ -310,13 +310,13 @@ def test_supported_youtube_url_shapes_normalize_to_one_external_identity():
     youtube = YouTubeService()
 
     identities = {
-        youtube.extract_video_id("https://www.youtube.com/watch?v=shared123&feature=youtu.be"),
-        youtube.extract_video_id("https://youtu.be/shared123?t=10"),
-        youtube.extract_video_id("https://www.youtube.com/embed/shared123"),
-        youtube.extract_video_id("https://www.youtube.com/shorts/shared123"),
+        youtube.extract_video_id("https://www.youtube.com/watch?v=shared12345&feature=youtu.be"),
+        youtube.extract_video_id("https://youtu.be/shared12345?t=10"),
+        youtube.extract_video_id("https://www.youtube.com/embed/shared12345"),
+        youtube.extract_video_id("https://www.youtube.com/shorts/shared12345"),
     }
 
-    assert identities == {"shared123"}
+    assert identities == {"shared12345"}
 
 
 def test_two_learners_share_one_video_and_receive_two_associations():
@@ -541,3 +541,16 @@ def test_migration_enforces_idempotency_service_writes_and_own_row_reads():
     assert "processing_error_code" in sql
     assert "processing_retryable" in sql
     assert "add value if not exists 'processing'" in sql
+
+
+@pytest.mark.parametrize("url", [
+    "https://youtu.be/abc/../x",  # not an 11-character id
+    "https://evil.example/?q=youtube.com/watch?v=AAAAAAAAAAA",  # another host that only mentions YouTube
+    "https://www.youtube.com/watch?v=short",
+    "https://www.youtube.com/@channel",
+    "ftp://www.youtube.com/watch?v=dQw4w9WgXcQ",
+])
+def test_a_url_that_is_not_one_youtube_video_is_refused(url):
+    with pytest.raises(ValueError):
+        YouTubeService().extract_video_id(url)
+    assert YouTubeService().extract_video_id("youtube.com/watch?v=dQw4w9WgXcQ") == "dQw4w9WgXcQ"

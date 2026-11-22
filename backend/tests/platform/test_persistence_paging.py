@@ -5,7 +5,9 @@ from uuid import uuid4
 from app.modules.content.infrastructure.repositories.saved_concepts import MAX_LISTED, SavedConceptRepository
 from app.modules.practice.infrastructure.repositories import GrammarProgressRepository
 from app.modules.review.infrastructure.review_states import ReviewStateRepository
-from app.platform.persistence import PAGE_SIZE, fetch_pages, select_rows
+import pytest
+
+from app.platform.persistence import IN_CHUNK, PAGE_SIZE, SelectTooLarge, fetch_pages, select_rows
 
 SERVER_CAP = 1000
 
@@ -65,6 +67,35 @@ def test_fetch_pages_stops_at_the_callers_upper_bound():
 def test_select_rows_returns_more_than_one_page():
     client = CappedClient(rows(2300))
     assert len(select_rows(client, "t", "n", filters={"user_id": "u"})) == 2300
+
+
+def test_select_rows_reads_a_long_in_list_in_chunks_that_fit_a_url():
+    sent: list[list[str]] = []
+
+    class InQuery(CappedQuery):
+        def in_(self, _column, values):
+            sent.append(list(values))
+            return self
+
+    client = CappedClient(rows(3))
+    client.table = lambda _name: InQuery(client.rows, client.requests)
+    ids = [str(uuid4()) for _ in range(2 * IN_CHUNK + 50)]
+    select_rows(client, "t", "n", filters={}, in_filter=("id", ids))
+    assert [len(chunk) for chunk in sent] == [IN_CHUNK, IN_CHUNK, 50] and sum(sent, []) == ids
+    assert select_rows(client, "t", "n", filters={}, in_filter=("id", [])) == []
+
+
+def test_select_rows_refuses_more_rows_than_its_limit_instead_of_cutting_them():
+    with pytest.raises(SelectTooLarge):
+        select_rows(CappedClient(rows(2300)), "t", "n", filters={}, limit=2000)
+    assert len(select_rows(CappedClient(rows(2000)), "t", "n", filters={}, limit=2000)) == 2000
+
+
+def test_list_word_counts_are_not_cut_at_a_page():
+    from app.modules.learner.infrastructure.word_groups import WordGroupItemRepository
+    group = uuid4()
+    client = CappedClient(rows(1500, group_id=str(group)))
+    assert WordGroupItemRepository(client).counts([group]) == {group: 1500}
 
 
 def test_the_saved_words_list_is_not_cut_at_a_page():

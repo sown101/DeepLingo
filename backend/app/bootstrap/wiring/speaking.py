@@ -70,7 +70,7 @@ SPEAKING_LIMITS = {
 
 
 def _require_database():
-    if supabase_service is None:
+    if not supabase_service:
         raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
                             detail={"code": "speech_service_unavailable",
                                     "message": "Speech practice is temporarily unavailable."})
@@ -273,7 +273,9 @@ class _DueInLanguage:
         self.concepts = concepts
 
     def ready_count(self, user, *, language_code: str) -> int:
-        rows = self.states.list_due_for_user(user_id=user.id, due_at=datetime.now(UTC), limit=50)
+        # Filtered by language in the query: due cards of another language must not fill the limit.
+        rows = self.states.list_due_for_user(user_id=user.id, due_at=datetime.now(UTC), limit=50,
+                                             language_code=language_code)
         ids = list(dict.fromkeys(row.concept_id for row in rows))
         if not ids:
             return 0

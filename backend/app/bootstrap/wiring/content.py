@@ -80,7 +80,7 @@ def get_language_catalog_service() -> LanguageCatalogService:
 
 
 def get_learner_library_service() -> LearnerLibraryService:
-    if supabase_service is None:
+    if not supabase_service:
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
             detail="Server-side content service is not configured",
@@ -103,7 +103,7 @@ def get_learner_library_service() -> LearnerLibraryService:
 def get_transcript_grammar_service():
     from app.modules.content.application.transcript_grammar import TranscriptGrammarService
     from app.modules.content.infrastructure.repositories.transcript_grammar import TranscriptGrammarCache
-    if supabase_service is None:
+    if not supabase_service:
         raise HTTPException(503, "Grammar service is temporarily unavailable.")
     return TranscriptGrammarService(
         library=LearnerVideoRepository(supabase_service), videos=VideoRepository(supabase_service),
@@ -117,7 +117,7 @@ def get_transcript_grammar_service():
 def get_transcript_parts_service():
     from app.modules.content.application.transcript_parts import TranscriptPartsService
     from app.modules.content.infrastructure.repositories.transcript_parts import TranscriptPartsCache
-    if supabase_service is None:
+    if not supabase_service:
         raise HTTPException(503, "Video service is temporarily unavailable.")
     return TranscriptPartsService(
         library=LearnerVideoRepository(supabase_service), videos=VideoRepository(supabase_service),
@@ -129,7 +129,7 @@ def get_transcript_parts_service():
 
 def get_segment_translation_service():
     from app.modules.content.application.segment_translation import SegmentTranslationService
-    if supabase_service is None:
+    if not supabase_service:
         raise HTTPException(503, "Video service is temporarily unavailable.")
     return SegmentTranslationService(
         library=LearnerVideoRepository(supabase_service), videos=VideoRepository(supabase_service),
@@ -140,7 +140,7 @@ def get_segment_translation_service():
 
 
 def get_video_playback_service():
-    if supabase_service is None:
+    if not supabase_service:
         raise HTTPException(503, "Video service is temporarily unavailable.")
     return VideoPlaybackService(
         library=LearnerVideoRepository(supabase_service), videos=VideoRepository(supabase_service),
@@ -160,7 +160,7 @@ def get_video_workspace_service():
     from app.modules.content.infrastructure.repositories.video_region_preparations import (
         VideoRegionPreparationRepository,
     )
-    if supabase_service is None:
+    if not supabase_service:
         raise HTTPException(503, "Video service is temporarily unavailable.")
     intents = VideoWorkIntentRepository(supabase_service)
     return VideoWorkspaceService(
@@ -215,7 +215,7 @@ def get_library_lexical_profiles():
         LexicalProfileRepository,
         SegmentTextRepository,
     )
-    if supabase_service is None:
+    if not supabase_service:
         raise HTTPException(503, "Video coverage is temporarily unavailable.")
     profiles = LexicalProfileService(
         store=LexicalProfileRepository(supabase_service), segments=SegmentTextRepository(supabase_service),
@@ -226,7 +226,7 @@ def get_library_lexical_profiles():
 
 
 def get_word_lookup_service():
-    if supabase_service is None:
+    if not supabase_service:
         raise HTTPException(503, "Lookup is temporarily unavailable.")
     return WordLookupService(
         library=LearnerVideoRepository(supabase_service), videos=VideoRepository(supabase_service),
@@ -248,7 +248,7 @@ def get_word_concept_service():
     from app.modules.content.infrastructure.repositories.concept_dictionary_links import (
         ConceptDictionaryLinkRepository,
     )
-    if supabase_service is None:
+    if not supabase_service:
         raise HTTPException(503, "Words are temporarily unavailable.")
     return WordConceptService(
         lookup=get_word_lookup_service(), learning_objects=LearningObjectRepository(supabase_service),
@@ -283,7 +283,7 @@ def get_example_sentence_service():
     from app.modules.content.infrastructure.repositories.corpus_sentences import CorpusSentenceRepository
     from app.modules.content.infrastructure.repositories.example_sentences import ExampleSentenceRepository
     from app.modules.content.infrastructure.repositories.saved_concepts import SavedConceptRepository
-    if supabase_service is None:
+    if not supabase_service:
         raise HTTPException(503, "Examples are temporarily unavailable.")
     return ExampleSentenceService(
         saved=SavedConceptRepository(supabase_service), concepts=ConceptRepository(supabase_service),
@@ -295,7 +295,7 @@ def get_example_sentence_service():
 
 
 def get_concept_interaction_service():
-    if supabase_service is None:
+    if not supabase_service:
         raise HTTPException(503, "Concept service is temporarily unavailable.")
     return ConceptInteractionService(
         library=LearnerVideoRepository(supabase_service),

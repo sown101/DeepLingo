@@ -106,3 +106,16 @@ def test_requests_still_carry_project_url_and_service_key(monkeypatch):
     assert str(request.url).startswith(f"{URL}/rest/v1/languages")
     assert request.headers["apikey"] == KEY
     assert request.headers["accept-profile"] == "v3"
+
+
+def test_an_unconfigured_service_client_answers_503_instead_of_failing_later(monkeypatch):
+    import pytest
+    from fastapi import HTTPException
+    from app.bootstrap.wiring import clients
+    from app.platform.process_clients import ProcessClientProxy
+
+    unconfigured = ProcessClientProxy(type("Owner", (), {"client": None, "is_connected": lambda self: False})())
+    monkeypatch.setattr(clients, "supabase_service", unconfigured)
+    with pytest.raises(HTTPException) as error:
+        clients.service_client()
+    assert error.value.status_code == 503

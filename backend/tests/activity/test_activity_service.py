@@ -128,6 +128,21 @@ def test_a_correct_result_for_the_item_closes_the_open_request_and_a_wrong_one_d
     assert others.rows[0].status == "open"
 
 
+def test_a_correct_result_closes_only_the_requests_of_the_kind_it_answers():
+    service, _, requests, _ = make_activity()
+    word = str(uuid4())
+    service.create_study_request(ANNA, language_code="en", kind="pronunciation_retry", item_id=word, reason=None,
+                                 created_by="agent")
+    service.create_study_request(ANNA, language_code="en", kind="word_review", item_id=word, reason=None,
+                                 created_by="agent")
+    service.record(entry(event="f", kind="flashcard", outcome="correct", item_type="concept", item_id=word))
+    assert {row.kind: row.status for row in requests.rows} == {"pronunciation_retry": "open", "word_review": "done"}
+    service.record(entry(event="l", kind="lookup", outcome="correct", item_type="concept", item_id=word))
+    assert requests.rows[0].status == "open"  # a kind that answers no request closes nothing
+    service.record(entry(event="p", kind="pronunciation", outcome="correct", item_type="concept", item_id=word))
+    assert requests.rows[0].status == "done"
+
+
 def test_the_same_open_request_within_seven_days_is_not_added_again():
     service, _, requests, clock = make_activity()
     first, created = service.create_study_request(ANNA, language_code="en", kind="grammar_redo", item_id=POINT,

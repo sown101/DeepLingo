@@ -71,7 +71,8 @@ class Settings(BaseSettings):
     AI_PROVIDER_DEPLOYMENT_CLASS: ProviderDeploymentClass | None = None
     AI_API_KEY: str = ""
     GEMINI_API_KEY: str = ""
-    AI_BASE_URL: str = "https://multiappai-api.itmovnteam.com/v1"
+    # No default endpoint: the API key is sent only to the endpoint configured here (empty = no text provider).
+    AI_BASE_URL: str = ""
     AI_MODEL_NAME: str = "gemini-2.5-flash"
     AI_EXTRACTION_MODEL: str = ""
     AI_EXTRACTION_MAX_CANDIDATES_PER_SEGMENT: int = 8

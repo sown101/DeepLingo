@@ -181,3 +181,14 @@ def test_invalid_provider_timeout_fails_configuration() -> None:
             ENVIRONMENT="production",
             **{**PRODUCTION_PROVIDER, "AI_PROVIDER_TIMEOUT_SECONDS": 0},
         )
+
+
+def test_no_text_provider_endpoint_is_assumed_so_a_key_never_leaves_for_a_default_host(monkeypatch) -> None:
+    from app.platform.llm import openai_compatible
+    from app.platform.llm.port import LLMProviderError, LLMProviderFailureCategory
+    config = Settings(_env_file=None, ENVIRONMENT="development", AI_PROVIDER="gemini", GEMINI_API_KEY="test-key")
+    assert config.AI_BASE_URL == "" and config.ai_runtime_base_url == ""
+    monkeypatch.setattr(openai_compatible, "settings", config)
+    with pytest.raises(LLMProviderError) as error:
+        openai_compatible.OpenAICompatibleLLMProvider()
+    assert error.value.category == LLMProviderFailureCategory.CONFIGURATION

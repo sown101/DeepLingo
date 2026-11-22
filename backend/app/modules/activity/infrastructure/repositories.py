@@ -72,11 +72,13 @@ class StudyRequestRepository(V3Repository):
         return [StudyRequest(**row) for row in query.order("created_at", desc=True).limit(limit).execute().data or []]
 
     def close_open_for_item(self, *, user_id: UUID, language_code: str, item_type: str, item_id: str,
-                            closed_at: datetime) -> int:
-        rows = (self.table().update({"status": "done", "closed_at": closed_at.isoformat()})
-                .eq("user_id", str(user_id)).eq("language_code", language_code).eq("item_type", item_type)
-                .eq("item_id", item_id).eq("status", "open").execute().data or [])
-        return len(rows)
+                            closed_at: datetime, kind: str | None = None) -> int:
+        query = (self.table().update({"status": "done", "closed_at": closed_at.isoformat()})
+                 .eq("user_id", str(user_id)).eq("language_code", language_code).eq("item_type", item_type)
+                 .eq("item_id", item_id).eq("status", "open"))
+        if kind is not None:
+            query = query.eq("kind", kind)
+        return len(query.execute().data or [])
 
     def dismiss(self, *, user_id: UUID, request_id: UUID, closed_at: datetime) -> StudyRequest | None:
         rows = (self.table().update({"status": "dismissed", "closed_at": closed_at.isoformat()})

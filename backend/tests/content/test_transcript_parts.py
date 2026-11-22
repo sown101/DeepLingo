@@ -151,3 +151,31 @@ def test_the_route_returns_the_parts():
     finally:
         app.dependency_overrides.clear()
     assert response.status_code == 200 and response.json()["parts"][0]["title"] == "Chào hỏi"
+
+
+@pytest.mark.parametrize("method, path, service_dependency, call", [
+    ("get", "parts", get_transcript_parts_service, "parts"),
+    ("post", "translations", "translations", "ensure"),
+    ("post", "grammar-explanations", "grammar", "explain"),
+])
+def test_an_on_demand_endpoint_that_fails_answers_503_and_logs_the_failure_type(
+        method, path, service_dependency, call, caplog):
+    from app.bootstrap.wiring.content import get_segment_translation_service, get_transcript_grammar_service
+    dependency = {"translations": get_segment_translation_service,
+                  "grammar": get_transcript_grammar_service}.get(service_dependency, service_dependency)
+    service = Mock()
+    getattr(service, call).side_effect = RuntimeError("provider body with learner text")
+    limiter = Mock()
+    limiter.allow.return_value = True
+    verifier = Mock()
+    verifier.verify.return_value = CurrentUser(id=uuid4())
+    app.dependency_overrides.update({dependency: lambda: service, get_word_lookup_limiter: lambda: limiter,
+                                     get_jwt_verifier: lambda: verifier})
+    body = {"json": {"segment_id": str(uuid4()), "start_codepoint": 0, "end_codepoint": 3}} if call == "explain" else {}
+    try:
+        response = getattr(TestClient(app), method)(f"/api/v1/v3/learner/me/library/videos/{uuid4()}/{path}",
+                                                    headers={"Authorization": "Bearer parts.test.jwt"}, **body)
+    finally:
+        app.dependency_overrides.clear()
+    assert response.status_code == 503
+    assert "RuntimeError" in caplog.text and "learner text" not in caplog.text
