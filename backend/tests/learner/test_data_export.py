@@ -15,6 +15,7 @@ from app.modules.learner.application.data_export import EXPORT_FORMAT, LearnerDa
 from app.modules.learner.infrastructure.data_export import LearnerOwnDataSection
 from app.modules.learning.infrastructure.data_export import LearningDataSection
 from app.modules.review.infrastructure.data_export import ReviewDataSection
+from app.platform.persistence import SelectTooLarge
 
 USER, OTHER = str(uuid4()), str(uuid4())
 CONCEPT = str(uuid4())
@@ -136,6 +137,27 @@ def test_section_names_must_be_unique():
     db = database()
     with pytest.raises(ValueError):
         LearnerDataExportService(sections=[LibraryDataSection(db), LibraryDataSection(db)])
+
+
+def test_export_includes_word_favorites():
+    db = database()
+    db.tables["saved_concepts"] = [{"user_id": USER, "concept_id": CONCEPT, "favorite": True}]
+    assert exporter(db).export(USER)["learner"]["saved_concepts"][0]["favorite"] is True
+
+
+@pytest.mark.parametrize("table", ["learner_speech_transcripts", "learner_pronunciation_scores", "learner_agent_memory"])
+def test_export_cannot_return_a_partial_file_when_a_section_is_too_large(table, monkeypatch):
+    db = database()
+    original = db.table
+
+    def fetch(name):
+        if name == table:
+            raise SelectTooLarge(name)
+        return original(name)
+
+    monkeypatch.setattr(db, "table", fetch)
+    with pytest.raises(SelectTooLarge):
+        exporter(db).export(USER)
 
 
 def test_export_route_is_authenticated_and_downloads_a_json_file():

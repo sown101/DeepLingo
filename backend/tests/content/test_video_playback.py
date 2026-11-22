@@ -14,6 +14,7 @@ from app.main import app
 from app.modules.content.infrastructure.repositories.playback_transcripts import (
     PlaybackTranscriptRepository,
 )
+from app.modules.content.infrastructure.sources import LocalRomanizationProvider
 
 
 @pytest.fixture
@@ -38,7 +39,8 @@ def fixture():
         for i in range(3)]
     aggregate.list_aggregate.return_value = list(reversed(rows))
     service = VideoPlaybackService(library=library, videos=videos, transcripts=tracks,
-                                   aggregate=aggregate, preferences=preferences)
+                                   aggregate=aggregate, preferences=preferences,
+                                   romanization_provider=LocalRomanizationProvider(), romanization_systems=Mock())
     verifier = Mock()
     verifier.verify.side_effect = lambda token: CurrentUser(id=other if token == "other.test.jwt" else owner)
     app.dependency_overrides[get_jwt_verifier] = lambda: verifier
@@ -70,6 +72,21 @@ def test_aggregate_order_translation_romanization_and_exact_dto(fixture):
     assert [entry.system for entry in result.segments[0].romanizations] == ["romaji"]
     assert set(result.segments[0].model_dump()) == {
         "segment_id", "sequence", "text", "start_ms", "end_ms", "translation", "romanizations", "learning_objects"}
+
+
+def test_older_chinese_captions_get_pinyin_when_the_active_system_has_no_saved_reading(fixture):
+    f = fixture
+    f.video.original_language_code = "zh"
+    f.tracks.list_for_video.return_value[0].language_code = "zh"
+    f.service.romanization_systems.get_by_language_and_code.return_value = SimpleNamespace(is_active=True)
+    f.rows[0].update(text="你好", segment_romanizations=[])
+    f.rows[1].update(segment_romanizations=[
+        dict(text="curated", romanization_systems=dict(code="hanyu-pinyin", is_active=True))])
+
+    result = f.service.transcript(CurrentUser(id=f.owner), f.item)
+    assert [(entry.system, entry.text) for entry in result.segments[0].romanizations] == [("hanyu-pinyin", "nǐ hǎo")]
+    assert result.segments[1].romanizations[0].text == "curated"
+    f.service.romanization_systems.get_by_language_and_code.assert_called_once_with("zh", "hanyu-pinyin")
 
 
 def test_occurrence_annotations_are_ordered_safe_and_preserve_overlap(fixture):

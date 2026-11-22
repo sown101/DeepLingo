@@ -201,31 +201,17 @@ def test_consent_body_rejects_unknown_fields(api):
     assert response.status_code == 422
 
 
-class _ScriptedTable:
-    """A PostgREST table whose reads and writes answer from a script, recording what was sent."""
-
-    def __init__(self, answers):
-        self.answers, self.sent, self.operation = answers, [], None
-
-    def __getattr__(self, name):
-        def call(*args, **kwargs):
-            if name in ("select", "upsert", "update", "insert", "delete"):
-                self.operation = name
-                self.sent.append((name, args, kwargs))
-            return self
-        return call
-
-    def execute(self):
-        return SimpleNamespace(data=self.answers[self.operation].pop(0) if self.answers.get(self.operation) else [])
-
-
-def test_a_signal_another_request_just_stored_is_counted_on_that_row_instead_of_failing():
+@pytest.mark.parametrize("kind,code,replace", [(SignalKind.TOPIC, "food", False), (SignalKind.PACE, "slow", True)])
+def test_recording_a_signal_delegates_the_entire_write_to_one_rpc(kind, code, replace):
     from app.modules.learner.infrastructure.agent_signals import PersonalizationSignalRepository
-    row = {"id": str(uuid4()), "usage_count": 1}
-    table = _ScriptedTable({"select": [[], [row]], "upsert": [[]]})
-    repository = PersonalizationSignalRepository(object())
-    repository.table = lambda: table
-    repository.record(uuid4(), language_code="en", kind=SignalKind.TOPIC, code="food", replace_kind=False)
-    assert [name for name, _, _ in table.sent] == ["select", "upsert", "select", "update"]
-    assert table.sent[1][2] == {"on_conflict": "user_id,language_code,kind,code", "ignore_duplicates": True}
-    assert table.sent[3][1][0]["usage_count"] == 2
+    client = Mock()
+    repository = PersonalizationSignalRepository(client)
+    repository.record(USER, language_code="en", kind=kind, code=code, replace_kind=replace)
+    client.schema.assert_called_once_with("v3")
+    schema = client.schema.return_value
+    schema.table.assert_not_called()
+    schema.rpc.assert_called_once_with("record_personalization_signal", {
+        "p_user_id": str(USER), "p_language_code": "en", "p_kind": kind.value,
+        "p_code": code, "p_replace_kind": replace,
+    })
+    schema.rpc.return_value.execute.assert_called_once_with()

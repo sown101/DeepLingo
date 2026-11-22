@@ -327,8 +327,9 @@ class _DueConcepts:
     def __init__(self, states: ReviewStateRepository):
         self.states = states
 
-    def due_concept_ids(self, user_id: UUID, *, limit: int) -> list[str]:
-        rows = self.states.list_due_for_user(user_id=user_id, due_at=datetime.now(UTC), limit=limit)
+    def due_concept_ids(self, user_id: UUID, *, language_code: str, limit: int) -> list[str]:
+        rows = self.states.list_due_for_user(user_id=user_id, due_at=datetime.now(UTC), limit=limit,
+                                             language_code=language_code)
         return list(dict.fromkeys(str(row.concept_id) for row in rows))
 
 

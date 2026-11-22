@@ -3,6 +3,8 @@ from __future__ import annotations
 
 import re
 
+HANYU_PINYIN = "hanyu-pinyin"
+
 _MARKS = {
     "a": "āáǎà", "e": "ēéěè", "i": "īíǐì", "o": "ōóǒò", "u": "ūúǔù", "ü": "ǖǘǚǜ",
 }

@@ -33,19 +33,22 @@ class WindowStore(Protocol):
 
 class MemoryWindowStore:
     def __init__(self):
-        self._events: dict[str, deque[float]] = {}
+        self._events: dict[str, tuple[deque[float], float]] = {}
+        self._sweep_at = -math.inf
         self._lock = threading.Lock()
 
     def hit(self, key: str, *, limit: int, window: float, now: float) -> bool:
         with self._lock:
-            events = self._events.setdefault(key, deque())
+            if now >= self._sweep_at:
+                self._events = {name: entry for name, entry in self._events.items() if entry[1] > now}
+                self._sweep_at = now + 60
+            events, _ = self._events.get(key, (deque(), now))
             while events and now - events[0] >= window:
                 events.popleft()
             if len(events) >= limit:
                 return False
             events.append(now)
-            if len(self._events) > 10_000:
-                self._events = {name: value for name, value in self._events.items() if value}
+            self._events[key] = events, now + window
             return True
 
 

@@ -149,8 +149,7 @@ class WordTargetsService:
         return rung
 
     def refresh_rung(self, user_id: UUID, concept_id: UUID, *, strict: bool = False) -> None:
-        """Recomputes the stored rung from the Concept's events (the Quick review `recognition` event was stored
-        with the graded answer). Defaults to best effort; strict mode lets L2 retry only the projection."""
+        """Recompute the stored rung from review and speaking events. Strict mode lets speaking retry the projection."""
         try:
             self._refresh_rung(user_id, concept_id)
         except Exception:  # noqa: BLE001 - the answer and its event are already committed

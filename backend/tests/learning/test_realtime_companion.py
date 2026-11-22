@@ -297,7 +297,7 @@ def test_the_blocking_store_calls_of_a_session_run_off_the_event_loop(monkeypatc
     relay.gate.release = on("release", relay.gate.release)
     relay.learning_log = SimpleNamespace(record=on("log"))
     relay.setup.end_conversation = lambda user, prepared, history, day: []
-    budget = SimpleNamespace(allows=on("allows"), charge=on("charge"))
+    budget = SimpleNamespace(allows=on("allows"), reserve=on("reserve"), charge=on("charge"))
     monkeypatch.setattr(realtime_module, "daily_budget", lambda: budget)
     channel = FakeChannel([auth(), start()])
 
@@ -312,7 +312,7 @@ def test_the_blocking_store_calls_of_a_session_run_off_the_event_loop(monkeypatc
         await task
 
     run(scenario())
-    assert set(threads) == {"allows", "acquire", "release", "charge", "log"}
+    assert set(threads) == {"allows", "acquire", "reserve", "release", "charge", "log"}
     assert all(ident != loop_thread for ident in threads.values()), threads
 
 

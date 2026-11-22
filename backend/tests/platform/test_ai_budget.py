@@ -1,6 +1,7 @@
 """The daily cap on paid AI spend (owner 2026-11-18): prices, the counter, and every paid path refusing once
 the cap is reached. Fakes only: no provider, no Redis."""
 import asyncio
+from concurrent.futures import ThreadPoolExecutor
 from datetime import date
 from types import SimpleNamespace
 from unittest.mock import Mock
@@ -49,15 +50,37 @@ class FakeRedis:
         self.expiry[key] = seconds
 
 
-def test_processes_share_the_counter_through_redis_and_fall_back_to_their_own_when_it_fails():
+def test_processes_share_the_counter_through_redis_and_refuse_when_it_fails():
     shared = FakeRedis()
     api, worker = (DailyBudget(cap_usd=1.0, redis=shared, today=lambda: date(2026, 11, 18)) for _ in range(2))
     api.charge(0.6)
     worker.charge(0.6)
     assert not api.allows() and shared.expiry["ai:spend:2026-11-18"] == 3 * 24 * 3600
     lonely = DailyBudget(cap_usd=1.0, redis=FakeRedis(broken=True))
-    lonely.charge(2.0)
-    assert not lonely.allows()  # still guarded, by this process alone
+    assert not lonely.allows()
+    assert lonely.reserve(0.1) is None
+    assert DailyBudget(cap_usd=1.0, require_redis=True).reserve(0.1) is None
+
+
+def test_concurrent_reservations_share_the_cap_and_reconcile_to_actual_cost():
+    budget = DailyBudget(cap_usd=1.0)
+    with ThreadPoolExecutor(2) as pool:
+        results = list(pool.map(budget.reserve, [0.6, 0.6]))
+    [reserved] = [result for result in results if result is not None]
+    assert budget.spent() == pytest.approx(0.6)
+    budget.charge(0.2, reservation=reserved)
+    assert budget.spent() == pytest.approx(0.2)
+    assert budget.reserve(0.8) is not None
+    assert budget.reserve(0.01) is None
+
+
+def test_settlement_uses_the_day_of_admission():
+    day = [date(2026, 11, 18)]
+    budget = DailyBudget(cap_usd=1.0, today=lambda: day[0])
+    reservation = budget.reserve(0.5)
+    day[0] = date(2026, 11, 19)
+    budget.charge(0.8, reservation=reservation)
+    assert budget.spent() == 0
 
 
 @pytest.fixture

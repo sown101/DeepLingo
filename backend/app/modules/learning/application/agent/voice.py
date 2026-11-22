@@ -280,7 +280,8 @@ class VoiceChannel:
             await self._refuse(channel, 4403, "voice_consent_required",
                                "Allow voice processing in Profile to talk with the agent.")
             return
-        if not await asyncio.to_thread(daily_budget().allows):  # the system's estimated AI spend for today
+        spending = daily_budget()
+        if not await asyncio.to_thread(spending.allows):
             await self._refuse(channel, 4429, "realtime_limit",
                                "You have reached the realtime limit for now. Try the regular conversation.")
             return
@@ -295,7 +296,13 @@ class VoiceChannel:
                                "You have reached the realtime limit for now. Try the regular conversation.")
             return
         session = None
+        reservation = None
         try:
+            reservation = await asyncio.to_thread(spending.reserve, live_cost(budget, budget))
+            if reservation is None:
+                await self._refuse(channel, 4429, "realtime_limit",
+                                   "You have reached the realtime limit for now. Try the regular conversation.")
+                return
             try:
                 prepared = await asyncio.to_thread(self.setup.prepare, user, start.entry, start.library_item_id,
                     start.segment_id, start.topic_id,
@@ -330,8 +337,9 @@ class VoiceChannel:
         finally:
             await asyncio.to_thread(self.gate.release, user.id,
                                     time.monotonic() - session.started if session else 0.0, budget)
-            if session is not None:  # the audio sent to and received from Live, at its list price
-                await asyncio.to_thread(daily_budget().charge, live_cost(session.audio_in_s, session.audio_out_s))
+            if reservation is not None:
+                cost = live_cost(session.audio_in_s, session.audio_out_s) if session else 0.0
+                await asyncio.to_thread(spending.charge, cost, reservation=reservation)
 
     # --- Steps -------------------------------------------------------------------------------
 

@@ -10,6 +10,7 @@ from app.modules.content.application.playback_views import (
     VideoTranscriptView,
 )
 from app.modules.content.application.library import LearnerLibraryError
+from app.modules.content.domain.pinyin import HANYU_PINYIN
 from app.modules.content.domain.prepared_context import prepared_context
 
 
@@ -39,12 +40,15 @@ def original_track(transcripts, video):
 
 
 class VideoPlaybackService:
-    def __init__(self, *, library, videos, transcripts, aggregate, preferences):
+    def __init__(self, *, library, videos, transcripts, aggregate, preferences, romanization_provider,
+                 romanization_systems):
         self.library = library
         self.videos = videos
         self.transcripts = transcripts
         self.aggregate = aggregate
         self.preferences = preferences
+        self.romanization_provider = romanization_provider
+        self.romanization_systems = romanization_systems
 
     def _owned_video(self, user, item_id):
         return owned_ready_video(self.library, self.videos, user, item_id)
@@ -70,6 +74,7 @@ class VideoPlaybackService:
         try:
             rows = self.aggregate.list_aggregate(tracks[0].id)
             segments = []
+            include_pinyin = None
             for row in rows:
                 occurrences = []
                 for item in row.get("learning_objects") or []:
@@ -119,6 +124,13 @@ class VideoPlaybackService:
                     system = item.get("romanization_systems")
                     if system and system["is_active"] and item["text"].strip():
                         romanizations.append(SegmentRomanizationView(system=system["code"], text=item["text"]))
+                if tracks[0].language_code == "zh" and not any(entry.system == HANYU_PINYIN for entry in romanizations):
+                    if include_pinyin is None:
+                        include_pinyin = self.romanization_systems.get_by_language_and_code("zh", HANYU_PINYIN) is not None
+                    if include_pinyin:
+                        pinyin = self.romanization_provider.romanize(row["text"], "zh").get(HANYU_PINYIN)
+                        if pinyin:
+                            romanizations.append(SegmentRomanizationView(system=HANYU_PINYIN, text=pinyin))
                 segments.append(TranscriptSegmentView(
                     segment_id=row["id"], sequence=row["sequence_number"], text=row["text"],
                     start_ms=row["start_ms"], end_ms=row["end_ms"],

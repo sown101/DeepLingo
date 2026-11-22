@@ -212,6 +212,7 @@ Trạng thái: *Đã chốt, chưa làm* = chủ dự án đã quyết định h
 **Quy tắc.**
 - Server giới hạn vị trí trong độ dài video. Vị trí xem **không phải** bằng chứng học hay dấu hoàn thành.
 - Vùng học là khoảng câu của transcript hiện tại của video thuộc thư viện người học.
+- Người học có thể bật pinyin có dấu thanh cho phụ đề tiếng Trung. Với video cũ chưa có phiên âm, server tạo pinyin từ câu phụ đề khi đọc.
 - Giới hạn tần suất lưu: vị trí 720 lần/giờ, vùng học 120 lần/giờ cho mỗi người.
 - Home có thẻ "Continue learning" dựa trên không gian làm việc được lưu gần nhất của video đã sẵn sàng.
 
@@ -714,6 +715,8 @@ Hội thoại giọng nói kiểm tra lại quyền trước khi xử lý audio 
 
 **Thay bởi 8.10, giai đoạn 2 (2026-11-14).** Trên web, Quick review theo bộ câu lưu trên server, Làm quen chỉ đọc và hai lịch riêng cho chọn/điền được thay bằng một phiên ôn chung (`/review/:language`): server trả danh sách thẻ của lượt (đến hạn trước, rồi từ mới lưu gần nhất), client chạy lượt, mỗi câu trả lời được chấm và đổi lịch ngay (tối đa một lần mỗi thẻ mỗi lượt). Thẻ ghi nhớ trong phiên có đổi lịch. Từ đã "Bỏ khỏi Quick review" (Flutter) không vào bộ thẻ trừ khi người học chọn chính từ đó. App Flutter vẫn chạy Quick review cũ qua các endpoint cũ cho tới khi chuyển. *Sửa theo phản hồi của chủ dự án (2026-11-14), xem 8.10:* màn phiên ôn chung bị thay lại bằng giao diện Sổ tay đã duyệt; Ôn tập theo Hanzii, chỉ Ôn tập và Flashcard đổi lịch; mục "Tất cả từ" (`/words`) đã bỏ.
 
+Engine ôn hiện tại ghi `recognition` cho câu chọn đúng và `recall` cho câu điền đúng trong cùng giao dịch với kết quả bài làm. Bậc của từ lên tối thiểu R1 hoặc R2 tương ứng. Gửi lại cùng câu trả lời giữ nguyên bằng chứng và lịch ôn.
+
 **Bạn duyệt (2026-10-29):** ☑ Giữ
 
 #### FR-5.2 Lịch ôn FSRS và nguồn thẻ
@@ -1017,7 +1020,7 @@ Chủ dự án chốt năm điểm sau, thay các ràng buộc cũ của 8.3 ở
 4. **Agent được làm thay người học:** mở phiên ôn với các thẻ nó chọn, mở một vùng video, sửa việc hôm nay thì làm ngay; lưu từ và giao bài thì cần người học xác nhận hoặc hoàn tác được.
 5. **Agent chọn cách giúp khi người học ngập ngừng.** Server chỉ báo sự kiện (im lặng sau câu hỏi, chỉ ậm ừ, nói "không biết nói"); agent chọn gợi ý ở mức nào. Bậc 1→2→3 cố định của FR-3.2 không còn bắt buộc.
 
-**Vẫn do server giữ cứng:** đồng ý giọng nói và bản ghi (FR-3.4, FR-3.11), xác nhận trước khi ghi dữ liệu, trần chi phí và thời lượng, quy tắc bằng chứng (từ đã được gợi ý thì không tính là tự dùng được, FR-3.5), và agent chỉ đọc dữ liệu của chính người học.
+**Vẫn do server giữ cứng:** đồng ý giọng nói và bản ghi (FR-3.4, FR-3.11), xác nhận trước khi ghi dữ liệu, trần chi phí và thời lượng, quy tắc bằng chứng (từ đã được gợi ý thì không tính là tự dùng được, FR-3.5), và agent chỉ đọc dữ liệu của chính người học. Hồ sơ ngữ cảnh dùng số thẻ, số đến hạn, chuỗi ngày học và thời gian nói trong bảy ngày của ngôn ngữ đang học.
 
 **Hướng kỹ thuật đã duyệt:** một vòng lặp agent cho cả giọng nói và chữ (một prompt, một bộ tool, gọi hàm gốc của model), trạng thái phiên lưu ở server, bộ chấm kịch bản chạy trước mỗi lần đổi prompt cho cả hai kênh. Chi tiết sẽ ghi ở `docs/architecture/TARGET_DESIGN.md` khi làm.
 

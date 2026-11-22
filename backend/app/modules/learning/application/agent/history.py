@@ -54,7 +54,7 @@ def _transcript(turns: list[list[dict]]) -> str:
     return "\n".join(lines)
 
 
-def compact(model, messages: list[dict]) -> list[dict]:
+def compact(model, messages: list[dict], *, timeout: float | None = None) -> list[dict]:
     """The messages, the older turns replaced by a summary when the conversation is long; unchanged otherwise or
     when the summary cannot be written."""
     if size(messages) <= SUMMARY_TRIGGER_CHARS:
@@ -66,7 +66,7 @@ def compact(model, messages: list[dict]) -> list[dict]:
     try:
         reply = model.generate_with_tools(
             [{"role": "system", "content": _INSTRUCTION}, {"role": "user", "content": _transcript(older)}], [],
-            temperature=0.2, max_tokens=600)
+            temperature=0.2, max_tokens=600, timeout=timeout)
     except Exception as exc:
         logger.warning("companion history summary failed error=%s", type(exc).__name__)
         return messages

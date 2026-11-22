@@ -51,28 +51,10 @@ class PersonalizationSignalRepository(V3Repository):
     def record(self, user_id: UUID, *, language_code: str, kind: SignalKind, code: str,
                replace_kind: bool) -> None:
         """Count one more sighting of the code, or (``replace_kind``) make it the only value of its kind."""
-        now = _now().isoformat()
-        if replace_kind:
-            (self.table().delete().eq("user_id", str(user_id)).eq("language_code", language_code)
-             .eq("kind", kind.value).neq("code", code).execute())
-        rows = self._find(user_id, language_code, kind, code)
-        if not rows:
-            # Two requests may both find nothing: the unique key lets one insert, and the other counts on that row.
-            inserted = self.table().upsert({
-                "user_id": str(user_id), "language_code": language_code, "kind": kind.value, "code": code,
-            }, on_conflict="user_id,language_code,kind,code", ignore_duplicates=True).execute().data
-            if inserted:
-                return
-            rows = self._find(user_id, language_code, kind, code)
-        if rows:
-            # Read then write: two sightings at the same moment may count once (an atomic count needs a SQL function).
-            self.table().update({"usage_count": int(rows[0]["usage_count"]) + 1, "updated_at": now}) \
-                .eq("id", rows[0]["id"]).eq("user_id", str(user_id)).execute()
-
-    def _find(self, user_id: UUID, language_code: str, kind: SignalKind, code: str) -> list[dict]:
-        return (self.table().select("id,usage_count").eq("user_id", str(user_id))
-                .eq("language_code", language_code).eq("kind", kind.value).eq("code", code).limit(1)
-                .execute().data or [])
+        self.client.schema(self.schema).rpc("record_personalization_signal", {
+            "p_user_id": str(user_id), "p_language_code": language_code, "p_kind": kind.value,
+            "p_code": code, "p_replace_kind": replace_kind,
+        }).execute()
 
     def delete_one(self, user_id: UUID, signal_id: UUID) -> bool:
         result = self.table().delete().eq("user_id", str(user_id)).eq("id", str(signal_id)).execute()

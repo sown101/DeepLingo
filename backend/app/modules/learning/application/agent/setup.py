@@ -206,7 +206,7 @@ class ConversationSetup:
             return _Context("Words you chose to practise", None, self._offered(selected_items, preserve_senses=True))
         learned = self.catalog.for_learner(user.id, language_code=language, support_language_code=support)
         if entry == CompanionEntry.REVIEW:
-            due = set(self.due.due_concept_ids(user.id, limit=50)) if self.due is not None else set()
+            due = set(self.due.due_concept_ids(user.id, language_code=language, limit=50)) if self.due is not None else set()
             learned = [item for item in learned if item.concept_id in due]
             topic = "Words you are reviewing today"
         else:

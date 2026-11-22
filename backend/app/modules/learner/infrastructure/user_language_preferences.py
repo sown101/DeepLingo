@@ -1,4 +1,3 @@
-from datetime import datetime, timezone
 from uuid import UUID
 
 from app.modules.learner.domain.models import UserLanguagePreference
@@ -57,19 +56,6 @@ class UserLanguagePreferenceRepository(V3Repository):
         preferences = self.list_for_user(user_id)
         return preferences[0] if preferences else None
 
-    def upsert_for_user(self, *, user_id: UUID, language_code: str, data: dict) -> UserLanguagePreference:
-        payload = {
-            "user_id": str(user_id),
-            "language_code": language_code,
-            **data,
-        }
-        result = (
-            self.table()
-            .upsert(payload, on_conflict="user_id,language_code")
-            .execute()
-        )
-        return UserLanguagePreference(**result.data[0])
-
     def upsert_profile_for_user(
         self,
         *,
@@ -78,21 +64,8 @@ class UserLanguagePreferenceRepository(V3Repository):
         support_language: str,
         extra: dict | None = None,
     ) -> UserLanguagePreference:
-        updated_at = datetime.now(timezone.utc).isoformat()
-        (
-            self.table()
-            .update({"is_primary": False, "updated_at": updated_at})
-            .eq("user_id", str(user_id))
-            .eq("is_primary", True)
-            .execute()
-        )
-        return self.upsert_for_user(
-            user_id=user_id,
-            language_code=learning_language,
-            data={
-                "support_language_code": support_language,
-                "is_primary": True,
-                "updated_at": updated_at,
-                **(extra or {}),
-            },
-        )
+        result = self.client.schema(self.schema).rpc("upsert_language_profile", {
+            "p_user_id": str(user_id), "p_learning_language": learning_language,
+            "p_support_language": support_language, "p_extra": extra or {},
+        }).execute()
+        return UserLanguagePreference(**result.data[0])

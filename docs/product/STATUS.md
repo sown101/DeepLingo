@@ -16,7 +16,11 @@ Mốc mới nhất (2026-11-19, chủ dự án duyệt): `main` `afecfac2`. Mã 
 - Giọng nói (Live): `Cần kiểm lại`. Một đoạn ghi Live tắt và danh sách người dùng cho phép rỗng; đoạn khác ghi Live bật cho tài khoản của chủ dự án từ 2026-11-09 và API chạy với `AGENT_CHANNELS=text,voice`. Chưa thử bằng giọng người thật.
 - Flutter (`deeplingo_app`): đã bỏ khỏi kho (xem "Đợt thu gọn" bên dưới).
 
-Migration đã áp lên Supabase `learning-app` (`sqlcckgdfxyrepqawahn`) theo tệp này (ledger khác số trong tên tệp, tin ledger): `agent_consent_signals`, `speaking_activity`, `transcript_grammar_cache`, `quick_review_cloze`, `drop_companion_memory`, `grammar_review_results`, `apply_notebook_topic_proposal` (2026-10-30); `agent_word_evidence_review` (`20261107142301`); `speech_transcripts` (`20261108051456`, 2026-11-08, RLS bật, không grant cho anon/authenticated); `pronunciation_scores` (`20261108163302`); `notebook_personal_review` (`20261109120000`); `pronunciation_completeness_prosody` (`20261110075951`); `activity_log_study_requests` (`20261114100000`); `review_engine` (`20261114092129`); `review_match_order` (`20261114150000`); `enrich_claimed_occurrence_entry_lookup` (`20261115090000`, ledger `20261115030029`); 2026-11-16 đến 18: `drop_known_concepts`, `progress_totals` (`20261116155406`), `agent_memory_add` (`20261118040419`), `backend_only_writes_and_fk_indexes` (`20261118040455`), `one_learning_log` (`20261118223111`). Migration `drop_companion_memory` đã xóa bảng `learner_companion_memory` và `learner_companion_settings`.
+**Supabase development, 2026-11-23 (chủ dự án duyệt).** Ledger khớp 123 phiên bản trong nhánh
+`codex/backend-audit-followup` và hai ràng buộc FSRS đã được xác thực (**verified in a real environment**).
+Bốn migration `record_personalization_signal`, `review_usage_evidence`, `atomic_primary_language_profile`
+và `learner_profile_metrics` còn chờ áp. Các mã ledger trong
+mốc lịch sử bên dưới là mã dùng tại thời điểm áp migration.
 
 ## Đợt thu gọn 2026-11-15 (đã gộp vào `main`; deploy development 2026-11-16)
 
@@ -79,7 +83,7 @@ Khung bao quanh agent theo kế hoạch 8 giai đoạn (PRD 8.12), thêm tóm t�
 
 **Code written**, **tested locally** (backend `pytest` và `lint-imports` đạt, web typecheck, lint, test, build đạt; số đếm ở mô tả PR). Sửa các lỗi rà soát: câu trả lời đúng chỉ đóng yêu cầu `word_review`; kênh giọng không còn gọi store đồng bộ trên event loop và trả đúng chỗ của phiên khi hai phiên đóng lệch thứ tự; bộ kiểm kiến trúc quét đệ quy và hợp đồng DAG đủ; đọc lớn đi qua trang 1000 dòng của PostgREST; số thẻ đến hạn của kế hoạch chỉ tính đúng ngôn ngữ; xóa trí nhớ agent làm mới ngữ cảnh đã nhớ đệm; một `httpx.Client` dùng chung; web: liên kết hội thoại về route `/agent`, thanh Tata không che màn ôn, thanh chọn không đè nút Tata, `?tab=grammar` theo đổi query, `lang` của trang, tiếng Việt cho bản tóm tắt phiên, màu biểu đồ thành token, `useContainer` đúng quy tắc hook; bỏ 4 route, `example_practice.py`, một biến cấu hình và vài CSS không ai dùng.
 - **Development (2026-11-19, chủ dự án duyệt):** áp `20261119100000_review_closes_word_review_only` (ledger `20261119021131`) và `20261119110000_indexes` (ledger `20261119021142`); deploy backend từ nhánh `b6328807` (image `067f9d758b78`, `rollout.py build`, `deploy`, `verify` đạt, health 200, không có ERROR trong log); rồi áp `20261119120000_drop_looked_up_concepts` (ledger `20261119021812`, mất 5 dòng thử của 1 người dùng). **Verified in a real environment** ở mức catalog: hàm chỉ đổi điều kiện `kind = 'word_review'` (so md5 với bản trước), quyền chỉ cho `service_role`, 3 index mới có, 7 index trùng đã bỏ, bảng và hàm ghi đã bỏ, hàm purge còn. Chưa chạy luồng người học đầu-cuối; web chưa deploy lại. Development đang chạy code chưa gộp vào `main`.
-- `migrations_archive/` giữ file migration gốc đã hỏng `20261001041627`, không bao giờ chạy lại; hai file `030_*` trùng tiền tố chưa đổi tên.
+- `migrations_archive/` giữ file migration gốc đã hỏng `20261001041627` để tra cứu.
 
 ## Agent v2 (PRD 8.12; 2026-11-15 đến 2026-11-16)
 

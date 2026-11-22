@@ -1,18 +1,14 @@
+from pypinyin import Style as PinyinStyle
+from pypinyin import lazy_pinyin
+
 from app.modules.content.domain.ingestion import (
     SourceTranscriptSegment,
     SourceTranscriptTrack,
     SourceVideoMetadata,
 )
+from app.modules.content.domain.pinyin import HANYU_PINYIN
 from app.modules.content.infrastructure.youtube import YouTubeService
 from app.platform.process_clients import ProcessClientCache
-
-try:
-    from pypinyin import Style as PinyinStyle
-    from pypinyin import lazy_pinyin
-
-    _PYPINYIN_AVAILABLE = True
-except ImportError:
-    _PYPINYIN_AVAILABLE = False
 
 try:
     import cutlet as _cutlet_module
@@ -126,9 +122,9 @@ class YouTubeContentProvider:
 
 class LocalRomanizationProvider:
     def romanize(self, text: str, language_code: str) -> dict[str, str]:
-        if language_code == "zh" and _PYPINYIN_AVAILABLE:
+        if language_code == "zh":
             tokens = lazy_pinyin(text, style=PinyinStyle.TONE)
-            return {"pinyin": " ".join(token for token in tokens if token.strip())}
+            return {HANYU_PINYIN: " ".join(token for token in tokens if token.strip())}
         if language_code == "ja" and _CUTLET is not None:
             try:
                 engine = _CUTLET.get()

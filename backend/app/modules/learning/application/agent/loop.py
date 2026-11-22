@@ -71,15 +71,17 @@ class AgentLoop:
         self.temperature, self.max_tokens = temperature, max_tokens
 
     async def run(self, session: AgentSession, system_prompt: str, messages: Sequence[dict],
-                  specs: Sequence[ToolSpec], *, validate: Validate | None = None) -> LoopResult:
+                  specs: Sequence[ToolSpec], *, validate: Validate | None = None,
+                  deadline: float | None = None) -> LoopResult:
         conversation = [{"role": "system", "content": system_prompt}, *messages]
         definitions = tool_definitions(specs)
         core = AgentCore(self.registry, specs)  # the tools offered and their limits, as on the voice channel
         core.begin_turn(session)
         result = LoopResult(text="")
-        started = self.clock()
+        if deadline is None:
+            deadline = self.clock() + self.max_seconds
         for step in range(1, self.max_steps + 1):
-            remaining = self.max_seconds - (self.clock() - started)
+            remaining = deadline - self.clock()
             if remaining <= 0:
                 raise AgentLoopError("timeout", step - 1)
             offered = definitions if step < self.max_steps else []  # the last step must be an answer

@@ -1,14 +1,9 @@
-"""Readers that feed the learner profile snapshot from existing services.
-
-Only sources that can be read per language today are wired: the declared level, the vocabulary estimate, the
-usage ladder, grammar practice and the allowed personalization signals. The review schedule and the activity
-calendar are not stored per language, so they are left out and the snapshot lists them as unavailable rather
-than mixing languages.
-"""
+"""Readers that feed the learner profile snapshot, scoped to one learning language."""
 from app.bootstrap.wiring.clients import service_client
 from app.modules.learner.application.profile_snapshot import LearnerProfileSnapshotService
 from app.modules.learner.domain.agent_signals import SignalKind
 from app.modules.learner.domain.profile_snapshot import GrammarSection, SignalsSection, VocabularySection
+from app.modules.learner.infrastructure.profile_metrics import LearnerProfileMetricsRepository
 
 MAX_CODES_PER_KIND = 5
 
@@ -96,10 +91,13 @@ def get_learner_profile_snapshot_service() -> LearnerProfileSnapshotService:
     from app.modules.content.infrastructure.repositories.saved_concepts import SavedConceptRepository
     from app.modules.learner.infrastructure.user_language_preferences import UserLanguagePreferenceRepository
     client = service_client()
+    metrics = LearnerProfileMetricsRepository(client)
     return LearnerProfileSnapshotService(
         declared_level=DeclaredLevel(UserLanguagePreferenceRepository(client)),
         vocabulary=Vocabulary(get_video_coverage_service()),
         usage=Usage(SavedConceptRepository(client)),
         grammar=Grammar(get_grammar_service()),
         signals=Signals(get_agent_signals_service()),
+        review=metrics,
+        activity=metrics,
     )
