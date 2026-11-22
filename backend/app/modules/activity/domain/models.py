@@ -35,6 +35,13 @@ STUDY_REQUEST_ITEMS: dict[str, str] = {
     "grammar_redo": "grammar_point", "word_review": "concept", "pronunciation_retry": "concept",
     "region_practice": "region",
 }
+# A correct result closes only the open study requests of the kind it answers: a flashcard never closes a
+# pronunciation retry. Kinds not listed close nothing.
+REQUEST_CLOSED_BY: dict[str, str] = {
+    "grammar_exercise": "grammar_redo", "pronunciation": "pronunciation_retry",
+    **dict.fromkeys(("flashcard", "choice", "listening", "cloze", "writing", "match", "order"), "word_review"),
+    **dict.fromkeys(("dictation", "shadowing", "region_question"), "region_practice"),
+}
 MAX_KEY_CHARS = 200
 MAX_DETAIL_BYTES = 1500  # the database allows 2048 bytes of jsonb; the JSON text stays well under it
 MAX_REASON_CHARS = 300

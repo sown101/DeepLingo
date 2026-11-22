@@ -199,3 +199,33 @@ def test_consent_and_signals_through_the_api(api):
 def test_consent_body_rejects_unknown_fields(api):
     response = api.client.put(f"{URL}/consent", json={"granted": True, "user_id": str(OTHER)}, headers=api.headers)
     assert response.status_code == 422
+
+
+class _ScriptedTable:
+    """A PostgREST table whose reads and writes answer from a script, recording what was sent."""
+
+    def __init__(self, answers):
+        self.answers, self.sent, self.operation = answers, [], None
+
+    def __getattr__(self, name):
+        def call(*args, **kwargs):
+            if name in ("select", "upsert", "update", "insert", "delete"):
+                self.operation = name
+                self.sent.append((name, args, kwargs))
+            return self
+        return call
+
+    def execute(self):
+        return SimpleNamespace(data=self.answers[self.operation].pop(0) if self.answers.get(self.operation) else [])
+
+
+def test_a_signal_another_request_just_stored_is_counted_on_that_row_instead_of_failing():
+    from app.modules.learner.infrastructure.agent_signals import PersonalizationSignalRepository
+    row = {"id": str(uuid4()), "usage_count": 1}
+    table = _ScriptedTable({"select": [[], [row]], "upsert": [[]]})
+    repository = PersonalizationSignalRepository(object())
+    repository.table = lambda: table
+    repository.record(uuid4(), language_code="en", kind=SignalKind.TOPIC, code="food", replace_kind=False)
+    assert [name for name, _, _ in table.sent] == ["select", "upsert", "select", "update"]
+    assert table.sent[1][2] == {"on_conflict": "user_id,language_code,kind,code", "ignore_duplicates": True}
+    assert table.sent[3][1][0]["usage_count"] == 2

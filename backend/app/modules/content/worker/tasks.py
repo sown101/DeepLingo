@@ -74,7 +74,7 @@ def _failure(intents, claim, *, failure):
 @celery_app.task(bind=True, name="deeplingo.process_prepared_video_v3", max_retries=0,
                  soft_time_limit=1500, time_limit=1800)
 def process_prepared_video_v3(self, work_intent_id: str):
-    if supabase_service is None:
+    if not supabase_service:
         raise RuntimeError("Supabase service client is not configured")
     intents = build_work_intents(supabase_service)
     persistent_id = UUID(work_intent_id)
@@ -105,7 +105,7 @@ def process_prepared_video_v3(self, work_intent_id: str):
 @celery_app.task(bind=True, name="deeplingo.prepare_video_learning_content", max_retries=0,
                  soft_time_limit=1500, time_limit=1800)
 def prepare_video_learning_content(self, work_intent_id: str):
-    if supabase_service is None:
+    if not supabase_service:
         raise RuntimeError("Supabase service client is not configured")
     intents = build_work_intents(supabase_service)
     persistent_id = UUID(work_intent_id)
@@ -139,7 +139,7 @@ def prepare_video_learning_content(self, work_intent_id: str):
                  soft_time_limit=1500, time_limit=1800)
 def prepare_video_region(self, work_intent_id: str):
     """M1 S2: prepare one study region; the region row, never the Video, records the outcome."""
-    if supabase_service is None:
+    if not supabase_service:
         raise RuntimeError("Supabase service client is not configured")
     intents = build_work_intents(supabase_service)
     persistent_id = UUID(work_intent_id)
@@ -170,7 +170,7 @@ def prepare_video_region(self, work_intent_id: str):
 
 @celery_app.task(name="deeplingo.reconcile_content_work_intents")
 def reconcile_content_work_intents():
-    if supabase_service is None:
+    if not supabase_service:
         raise RuntimeError("Supabase service client is not configured")
     intents = build_work_intents(supabase_service)
     recovered = intents.recover_expired(limit=50)

@@ -71,9 +71,20 @@ def test_the_purge_runs_in_bounded_batches_until_nothing_is_left(monkeypatch):
     results = [{"speech_transcripts": learning_tasks.PURGE_BATCH}] * 2 + [{"speech_transcripts": 7}]
     client.schema.return_value.rpc.return_value.execute.side_effect = [SimpleNamespace(data=row) for row in results]
     monkeypatch.setattr(learning_tasks, "supabase_service", client)
-    assert learning_tasks.purge_expired_learner_data() == {"speech_transcripts": 2 * learning_tasks.PURGE_BATCH + 7}
+    assert learning_tasks.purge_expired_learner_data() == {"speech_transcripts": 2 * learning_tasks.PURGE_BATCH + 7,
+                                                           "pronunciation_scores": 0}
     assert client.schema.return_value.rpc.call_args.args == (
         "purge_expired_learner_data", {"p_limit": learning_tasks.PURGE_BATCH})
+
+
+def test_the_purge_keeps_going_while_pronunciation_scores_fill_a_batch(monkeypatch):
+    client = Mock()
+    batch = learning_tasks.PURGE_BATCH
+    results = [{"speech_transcripts": 3, "pronunciation_scores": batch}, {"speech_transcripts": 0,
+                                                                         "pronunciation_scores": 4}]
+    client.schema.return_value.rpc.return_value.execute.side_effect = [SimpleNamespace(data=row) for row in results]
+    monkeypatch.setattr(learning_tasks, "supabase_service", client)
+    assert learning_tasks.purge_expired_learner_data() == {"speech_transcripts": 3, "pronunciation_scores": batch + 4}
 
 
 def test_the_purge_is_scheduled_hourly():

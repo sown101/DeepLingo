@@ -64,11 +64,11 @@ class MemoryRequests:
                 and (status is None or row.status == status)]
         return sorted(rows, key=lambda row: row.created_at, reverse=True)[:limit]
 
-    def close_open_for_item(self, *, user_id, language_code, item_type, item_id, closed_at):
+    def close_open_for_item(self, *, user_id, language_code, item_type, item_id, closed_at, kind=None):
         closed = 0
         for index, row in enumerate(self.rows):
             if (row.user_id, row.language_code, row.item_type, row.item_id, row.status) == (
-                    user_id, language_code, item_type, item_id, "open"):
+                    user_id, language_code, item_type, item_id, "open") and kind in (None, row.kind):
                 self.rows[index] = row.model_copy(update={"status": "done", "closed_at": closed_at})
                 closed += 1
         return closed

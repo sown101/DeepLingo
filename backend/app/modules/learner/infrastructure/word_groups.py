@@ -6,7 +6,8 @@ from __future__ import annotations
 
 from uuid import UUID
 
-from app.platform.persistence import V3Repository
+from app.modules.learner.domain.word_lists import MAX_GROUPS_PER_LEARNER, MAX_LIST_ROWS
+from app.platform.persistence import IN_CHUNK, V3Repository, fetch_pages
 
 MAX_LISTED = 2000
 GROUP_COLUMNS = "id,language_code,name,description,color,created_at,updated_at"
@@ -105,8 +106,12 @@ class ImportRowRepository(V3Repository):
 def _counts(repository: V3Repository, group_ids: list[UUID]) -> dict[UUID, int]:
     if not group_ids:
         return {}
-    rows = (repository.table().select("group_id").in_("group_id", [str(item) for item in group_ids])
-            .limit(MAX_LISTED * 5).execute().data or [])
+    # Read in pages: PostgREST returns at most 1000 rows per request, and a learner's lists hold more.
+    rows: list[dict] = []
+    for start in range(0, len(group_ids), IN_CHUNK):
+        chunk = [str(item) for item in group_ids[start:start + IN_CHUNK]]
+        rows += fetch_pages(repository.table().select("group_id").in_("group_id", chunk).order("group_id"),
+                            MAX_GROUPS_PER_LEARNER * MAX_LIST_ROWS)
     counts: dict[UUID, int] = {item: 0 for item in group_ids}
     for row in rows:
         key = UUID(str(row["group_id"]))

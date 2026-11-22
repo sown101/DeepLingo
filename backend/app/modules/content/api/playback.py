@@ -98,7 +98,8 @@ def explain_transcript_grammar(
         return service.explain(user, library_item_id, request)
     except LearnerLibraryError as exc:
         raise HTTPException(exc.status_code, {"code": exc.code, "message": str(exc)}) from exc
-    except Exception:
+    except Exception as exc:
+        logger.warning("grammar_explanation_unavailable error=%s", type(exc).__name__)
         raise HTTPException(503, {"code": "grammar_explanation_unavailable",
                                   "message": "Grammar explanation is temporarily unavailable."}) from None
 
@@ -117,7 +118,8 @@ def translate_transcript(
         return service.ensure(user, library_item_id)
     except LearnerLibraryError as exc:
         raise HTTPException(exc.status_code, {"code": exc.code, "message": str(exc)}) from exc
-    except Exception:
+    except Exception as exc:
+        logger.warning("translation_unavailable error=%s", type(exc).__name__)
         raise HTTPException(503, {"code": "translation_unavailable",
                                   "message": "Translations are temporarily unavailable."}) from None
 
@@ -136,7 +138,8 @@ def get_transcript_parts(
         return service.parts(user, library_item_id)
     except LearnerLibraryError as exc:
         raise HTTPException(exc.status_code, {"code": exc.code, "message": str(exc)}) from exc
-    except Exception:
+    except Exception as exc:
+        logger.warning("parts_unavailable error=%s", type(exc).__name__)
         raise HTTPException(503, {"code": "parts_unavailable",
                                   "message": "Study parts are temporarily unavailable."}) from None
 

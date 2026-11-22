@@ -28,6 +28,7 @@ from app.modules.practice.domain.exercises import (
     grade_pronunciation,
 )
 from app.modules.review.contracts import (
+    SELF_RATINGS,
     ReviewEvent,
     ReviewState,
     grade_for_result,
@@ -135,6 +136,9 @@ class ReviewService:
     def answer(self, request: ReviewAnswer) -> dict[str, Any]:
         if request.exercise_type not in EXERCISE_TYPES or request.exercise_type == "pronunciation":
             raise PracticeError("Unknown exercise type.", status_code=422, code="exercise_type_invalid")
+        if request.exercise_type == "flashcard" and request.answer.get("rating") not in SELF_RATINGS:
+            raise PracticeError("Choose how well you remembered the word.", status_code=422,
+                                code="flashcard_rating_required")
         card = self._card(request)
         try:
             graded = grade(request.exercise_type, card, request.answer)

@@ -1,6 +1,7 @@
 import re
 import logging
 import time
+from urllib.parse import parse_qs, urlparse
 from youtube_transcript_api import YouTubeTranscriptApi
 from youtube_transcript_api._errors import TranscriptsDisabled, NoTranscriptFound, VideoUnavailable
 import requests
@@ -8,6 +9,11 @@ import requests
 from app.modules.content.application.ports import SourceProviderError
 
 logger = logging.getLogger(__name__)
+
+_YOUTUBE_HOSTS = frozenset({"youtube.com", "www.youtube.com", "m.youtube.com", "music.youtube.com", "youtu.be",
+                            "www.youtu.be"})
+_VIDEO_ID = re.compile(r"[A-Za-z0-9_-]{11}")
+
 
 class YouTubeService:
     """
@@ -22,20 +28,25 @@ class YouTubeService:
     """
     
     def extract_video_id(self, url: str) -> str:
-        """Extract video ID from YouTube URL"""
-        patterns = [
-            r'(?:youtube\.com\/watch\?v=|youtu\.be\/)([^&\n?#]+)',
-            r'youtube\.com\/embed\/([^&\n?#]+)',
-            r'youtube\.com\/v\/([^&\n?#]+)',
-            r'youtube\.com\/shorts\/([^&\n?#]+)',
-        ]
-        
-        for pattern in patterns:
-            match = re.search(pattern, url)
-            if match:
-                return match.group(1)
-        
-        raise ValueError("Invalid YouTube URL")
+        """The 11-character video id of a YouTube watch, short, embed or youtu.be URL; ValueError for anything else
+        (another host, or an id that is not a YouTube id)."""
+        text = (url or "").strip()
+        parsed = urlparse(text if "://" in text else f"https://{text}")
+        host = (parsed.hostname or "").lower()
+        if parsed.scheme not in ("http", "https") or host not in _YOUTUBE_HOSTS:
+            raise ValueError("Invalid YouTube URL")
+        parts = [part for part in parsed.path.split("/") if part]
+        if host.endswith("youtu.be"):
+            candidate = parts[0] if len(parts) == 1 else ""
+        elif parts == ["watch"]:
+            candidate = parse_qs(parsed.query).get("v", [""])[0]
+        elif len(parts) == 2 and parts[0] in ("embed", "v", "shorts", "live"):
+            candidate = parts[1]
+        else:
+            candidate = ""
+        if not _VIDEO_ID.fullmatch(candidate):
+            raise ValueError("Invalid YouTube URL")
+        return candidate
     
     def get_video_metadata(self, url: str) -> dict:
         """

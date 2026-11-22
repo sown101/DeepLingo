@@ -301,18 +301,18 @@ def test_empty_catalog_is_a_configuration_error():
 ])
 def test_metadata_rejects_unsupported_videos(video):
     with pytest.raises(UnsupportedSourceContent):
-        provider(video).get_video_metadata("https://www.youtube.com/watch?v=vid")
+        provider(video).get_video_metadata("https://www.youtube.com/watch?v=vid00000000")
 
 
 def test_metadata_uses_data_api_without_youtube_pages():
     metadata = provider(info(default_audio_language="en-GB", duration_seconds=900)).get_video_metadata(
-        "https://youtu.be/vid")
-    assert (metadata.external_video_id, metadata.duration_ms, metadata.original_language_code) == ("vid", 900_000, "en")
+        "https://youtu.be/vid00000000")
+    assert (metadata.external_video_id, metadata.duration_ms, metadata.original_language_code) == ("vid00000000", 900_000, "en")
     assert metadata.metadata["provider"] == "youtube_data_api"
 
 
 def test_undeclared_language_is_provisional_with_one_enabled_language():
-    assert provider(info()).get_video_metadata("https://youtu.be/vid").original_language_code == "en"
+    assert provider(info()).get_video_metadata("https://youtu.be/vid00000000").original_language_code == "en"
 
 
 class DetectingTranscriber(FakeTranscriber):
@@ -333,13 +333,13 @@ def detecting_provider(detected, video=None):
 
 def test_undeclared_language_is_detected_when_several_languages_are_enabled():
     source, transcriber_ = detecting_provider("zh")
-    assert source.get_video_metadata("https://youtu.be/vid").original_language_code == "zh"
+    assert source.get_video_metadata("https://youtu.be/vid00000000").original_language_code == "zh"
     assert transcriber_.detect_calls == [("vid", 130)]
 
 
 def test_declared_language_skips_detection():
     source, transcriber_ = detecting_provider("en", info(default_audio_language="zh-Hans"))
-    assert source.get_video_metadata("https://youtu.be/vid").original_language_code == "zh"
+    assert source.get_video_metadata("https://youtu.be/vid00000000").original_language_code == "zh"
     assert transcriber_.detect_calls == []
 
 
@@ -347,7 +347,7 @@ def test_declared_language_skips_detection():
 def test_undetected_or_disabled_spoken_language_is_unsupported(detected):
     source, _ = detecting_provider(detected)
     with pytest.raises(UnsupportedSourceContent):
-        source.get_video_metadata("https://youtu.be/vid")
+        source.get_video_metadata("https://youtu.be/vid00000000")
 
 
 def test_language_detection_uses_the_first_clip_with_speech_and_stops():
@@ -414,7 +414,7 @@ def ingestion(source_provider):
 
 def test_ai_transcript_is_persisted_as_source_ai():
     service = ingestion(provider(result=transcription()))
-    result = service.ingest_video("https://youtu.be/vid", target_language="zh")
+    result = service.ingest_video("https://youtu.be/vid00000000", target_language="zh")
     assert result.transcript.source == "ai" and [s.text for s in result.segments] == ["Hello there."]
     assert result.translation_count == 0 and result.video.processing_status == "transcript_ready"
 
@@ -422,7 +422,7 @@ def test_ai_transcript_is_persisted_as_source_ai():
 def test_unsupported_video_is_rejected_before_any_transcription():
     service = ingestion(provider(info(duration_seconds=4000)))
     with pytest.raises(ContentIngestionError) as raised:
-        service.prepare_video("https://youtu.be/vid")
+        service.prepare_video("https://youtu.be/vid00000000")
     assert (raised.value.code, raised.value.retryable, raised.value.status_code) == (
         ContentProcessingFailureCode.UNSUPPORTED_CONTENT, False, 422)
 
@@ -430,7 +430,7 @@ def test_unsupported_video_is_rejected_before_any_transcription():
 def test_provider_failure_is_retryable_not_content_unavailable():
     service = ingestion(provider(result=ContentProviderFailure("provider_rate_limit", transient=True)))
     with pytest.raises(ContentIngestionError) as raised:
-        service.ingest_video("https://youtu.be/vid")
+        service.ingest_video("https://youtu.be/vid00000000")
     assert raised.value.code == ContentProcessingFailureCode.PROCESSING_FAILED and raised.value.retryable
     failure = classify_content_failure(raised.value)
     assert (failure.category, failure.code) == (C.TRANSIENT, "provider_rate_limit")
@@ -439,7 +439,7 @@ def test_provider_failure_is_retryable_not_content_unavailable():
 def test_language_mismatch_is_permanent_unsupported():
     service = ingestion(provider(result=transcription(language="ja")))
     with pytest.raises(ContentIngestionError) as raised:
-        service.ingest_video("https://youtu.be/vid")
+        service.ingest_video("https://youtu.be/vid00000000")
     assert raised.value.code == ContentProcessingFailureCode.UNSUPPORTED_CONTENT and not raised.value.retryable
     assert classify_content_failure(raised.value).category == C.PERMANENT
 

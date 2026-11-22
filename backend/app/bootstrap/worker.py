@@ -12,7 +12,7 @@ celery_app.conf.update(
             "task": "deeplingo.reconcile_content_work_intents",
             "schedule": 60.0,
         },
-        # M1 S7b: 90-day retention of the practice log and companion memory, for every learner.
+        # 12-month retention of kept speech transcripts and pronunciation scores, for every learner.
         "purge-expired-learner-data": {
             "task": "deeplingo.purge_expired_learner_data",
             "schedule": 3600.0,

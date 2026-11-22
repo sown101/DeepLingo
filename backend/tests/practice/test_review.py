@@ -133,6 +133,16 @@ def test_a_correct_answer_closes_the_agents_word_review_request():
     assert env.requests.rows[0].status == "done"
 
 
+@pytest.mark.parametrize("answer_input", [{}, {"rating": None}, {"rating": "perfect"}])
+def test_a_flashcard_answer_without_a_known_rating_is_refused_and_logs_nothing(answer_input):
+    env = make_review([EN])
+    with pytest.raises(PracticeError) as error:
+        env.service.answer(ReviewAnswer(user_id=USER, concept_id=EN.concept_id, language_code="en",
+                                        exercise_type="flashcard", client_event_id="evt-r", answer=answer_input))
+    assert (error.value.status_code, error.value.code) == (422, "flashcard_rating_required")
+    assert env.log.of("flashcard") == [] and env.store.events == []
+
+
 def test_the_flutter_memory_rating_runs_as_a_flashcard_answer():
     env = make_review([ZH])
     due = env.service.rate_memory(USER, ZH.concept_id, "not_yet", "evt-9")
