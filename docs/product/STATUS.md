@@ -54,7 +54,7 @@ Ba nhánh từ `a18ce176`: `refactor/slim-backend`, `refactor/slim-web`, `chore/
 
 ## Nhánh `feat/agent-harness` (2026-11-22, chưa gộp, chưa deploy)
 
-Khung bao quanh agent theo kế hoạch 8 giai đoạn (PRD 8.12). Một commit cho mỗi giai đoạn. **Code written, tested locally**: backend `pytest` 2279 đạt, 1 bỏ qua (gồm `tests/architecture`); web `typecheck`, `lint`, `npm test` 620 đạt. **Chưa verified in a real environment**: chưa chạy `latency_probe.py` hay `eval_dialogues.py` (cần duyệt chi phí AI), chưa thử session resumption với Vertex, chưa áp migration `20261122100000_agent_memory_evidence.sql` (nháp; khi chưa áp, trí nhớ chạy như trước nhưng không có bằng chứng).
+Khung bao quanh agent theo kế hoạch 8 giai đoạn (PRD 8.12), thêm tóm tắt lịch sử dài và bậc dùng từ trong thẻ ôn. **Code written, tested locally**: backend `pytest` 2283 đạt, 1 bỏ qua (gồm `tests/architecture`); web `typecheck`, `lint`, `npm test` 620 đạt. **Chạy với model thật ở máy (2026-11-22, chưa deploy):** `eval_live.py` 12/15 (trượt: `cannot_say_it` hiện ý tưởng thay vì gợi ý; `yesterday`, `uses_memory` không nhắc từ mong đợi), khoảng 0,06 USD; `eval_dialogues.py` 5/6 (trượt `hesitant_en`: lượt đầu chỉ ậm ừ nhưng agent không hiện gợi ý; giám khảo cho 4–5/5; ở `a1_beginner_en` agent hỏi lặp một câu, nay có luật bắt), khoảng 0,10 USD. **Chưa verified in a real environment**: chưa chạy `latency_probe.py` (cần bản deploy), chưa thử session resumption với Vertex, chưa áp migration `20261122100000_agent_memory_evidence.sql` (nháp; khi chưa áp, trí nhớ chạy như trước nhưng không có bằng chứng).
 
 ## Nhánh `fix/occurrence-word-boundary` (2026-11-20, chưa gộp)
 

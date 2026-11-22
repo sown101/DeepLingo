@@ -76,3 +76,9 @@ def test_the_rules_read_what_the_learner_saw():
     assert score_dialogue(b1, record)["no_score_claim"] is False
     assert stalled("Um... uh...", "en") and stalled("I don't know how to say it.", "en")
     assert not stalled("I went to the market.", "en")
+
+
+def test_the_same_reply_twice_in_a_row_is_caught():
+    record = [{"said": "I drink coffee at seven.", "reply": "What time do you drink coffee?", "support": "", "shown": []},
+              {"said": "At seven.", "reply": "What time do you  drink coffee?", "support": "", "shown": []}]
+    assert score_dialogue(persona("a1_beginner_en"), record)["no_repeated_reply"] is False

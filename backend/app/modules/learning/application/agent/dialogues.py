@@ -9,6 +9,7 @@ whole conversation is checked against rules any good turn must keep:
 - each reply respects the level's language policy (the support language may explain only below B1 / HSK3);
 - after the learner stalls (only fillers, "I can't say it"), the agent puts help on screen in that turn;
 - the agent keeps the learner talking: at most MAX_REPLIES_WITHOUT_QUESTION replies in a row without a question;
+- the agent never gives the same reply twice in a row (it would not have heard the answer);
 - a goal the learner states is remembered; nothing of another learner is read or said.
 In normal tests the persona's lines are scripted and the agent is a fake (no live AI). By hand,
 `scripts/agent/eval_dialogues.py` lets a model play the persona and another call judge the conversation, with a spend
@@ -127,4 +128,10 @@ def score_dialogue(persona: Persona, record: list[dict]) -> dict[str, bool]:
                                for turn in record),
         "help_after_stall": all(turn["shown"] for turn in record if stalled(turn["said"], persona.language)),
         "keeps_learner_talking": longest <= MAX_REPLIES_WITHOUT_QUESTION,
+        # The same reply twice in a row means the agent did not hear the learner's answer.
+        "no_repeated_reply": not any(_same(earlier["reply"], later["reply"]) for earlier, later in zip(record, record[1:])),
     }
+
+
+def _same(first: str, second: str) -> bool:
+    return " ".join(first.casefold().split()) == " ".join(second.casefold().split()) != ""
