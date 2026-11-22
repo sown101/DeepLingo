@@ -191,6 +191,7 @@ class ToolResult:
     response: dict
     events: list[dict] = field(default_factory=list)
     correction: dict | None = None  # a shown correction, for the learner's kept transcript (FR-3.11)
+    refused: bool = False  # the call did not run (AgentCore: not offered, over a limit, arguments missing)
 
 
 def _text(value) -> str | None:

@@ -491,6 +491,8 @@ class VoiceChannel:
                 elif isinstance(event, TranscriptPiece):
                     await self._transcript(channel, connection, session, event, language)
                 elif isinstance(event, ToolCall):
+                    # In order: Live waits for the function's response before it goes on, and a display or action
+                    # call belongs to the learner turn being spoken.
                     await self._tool_call(channel, connection, session, event)
                 elif isinstance(event, Interrupted):
                     if session.tracks:

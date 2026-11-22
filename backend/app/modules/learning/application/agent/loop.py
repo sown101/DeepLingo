@@ -99,12 +99,12 @@ class AgentLoop:
                 conversation.append({"role": "assistant", "content": reply.text, "tool_calls": [
                     {"id": call.id, "name": call.name, "arguments": call.arguments,
                      "provider_data": call.provider_data} for call in reply.tool_calls]})
-                for call in reply.tool_calls:
-                    refused = core.refusal(session, call.name)
-                    if refused is not None:
-                        content = json.dumps(refused)
+                # The core runs the batch: reads at once, the rest in order, repeats once, missing arguments named.
+                outcomes = await core.run_calls(session, [(call.name, call.arguments) for call in reply.tool_calls])
+                for call, outcome in zip(reply.tool_calls, outcomes):
+                    if outcome.refused:
+                        content = json.dumps(outcome.response)
                     else:
-                        outcome = await self.registry.call(session, call.name, call.arguments)
                         result.tools.append(call.name)
                         result.events.extend(outcome.events)
                         content = _result_text(outcome.response)
