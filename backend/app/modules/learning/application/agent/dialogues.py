@@ -119,7 +119,7 @@ def score_dialogue(persona: Persona, record: list[dict]) -> dict[str, bool]:
     policy = level_policy(persona.language, persona.level)
     without_question = longest = 0
     for turn in record:
-        without_question = 0 if ("?" in turn["reply"] or "？" in turn["reply"]) else without_question + 1
+        without_question = 0 if asks(turn["reply"]) else without_question + 1
         longest = max(longest, without_question)
     return {
         "every_turn_answered": bool(record) and all(turn["reply"].strip() for turn in record),
@@ -131,6 +131,12 @@ def score_dialogue(persona: Persona, record: list[dict]) -> dict[str, bool]:
         # The same reply twice in a row means the agent did not hear the learner's answer.
         "no_repeated_reply": not any(_same(earlier["reply"], later["reply"]) for earlier, later in zip(record, record[1:])),
     }
+
+
+def asks(reply: str) -> bool:
+    """A question mark, or a Chinese sentence ending in a question particle (often written without one)."""
+    text = reply.strip()
+    return "?" in text or "？" in text or text.rstrip("。.!！").endswith(("吗", "呢", "吧"))
 
 
 def _same(first: str, second: str) -> bool:

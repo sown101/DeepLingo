@@ -82,3 +82,8 @@ def test_the_same_reply_twice_in_a_row_is_caught():
     record = [{"said": "I drink coffee at seven.", "reply": "What time do you drink coffee?", "support": "", "shown": []},
               {"said": "At seven.", "reply": "What time do you  drink coffee?", "support": "", "shown": []}]
     assert score_dialogue(persona("a1_beginner_en"), record)["no_repeated_reply"] is False
+
+
+def test_a_chinese_question_without_a_question_mark_still_asks():
+    from app.modules.learning.application.agent.dialogues import asks
+    assert asks("你今天喝茶了吗") and asks("你呢。") and asks("Where?") and not asks("绿茶很好喝！")
