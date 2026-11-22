@@ -26,25 +26,6 @@ class SpeakingSessionRepository(V3Repository):
         rows = query.limit(1).execute().data or []
         return rows[0] if rows else None
 
-    def owns_video(self, user_id: UUID, library_item_id: UUID) -> bool:
-        rows = self.client.schema(self.schema).table("learner_videos").select("id") \
-            .eq("user_id", str(user_id)).eq("id", str(library_item_id)).limit(1).execute().data
-        return bool(rows)
-
-    def history(self, user_id: UUID, *, language_code, library_item_id, before, limit) -> list[dict]:
-        query = self.table().select("id,language_code,library_item_id,occurred_at,status,expires_at,targets,events") \
-            .eq("user_id", str(user_id))
-        if language_code is not None:
-            query = query.eq("language_code", language_code)
-        if library_item_id is not None:
-            query = query.eq("library_item_id", str(library_item_id))
-        if before is not None:
-            # Only canonical datetime/UUID values reach the raw PostgREST filter grammar.
-            when, sid = before
-            stamp = when.isoformat()
-            query = query.or_(f"occurred_at.lt.{stamp},and(occurred_at.eq.{stamp},id.lt.{sid})")
-        return list(query.order("occurred_at", desc=True).order("id", desc=True).limit(limit).execute().data or [])
-
     def claim(self, session_id: UUID) -> bool:
         return bool(self.table().update({"status": "processing"}).eq("id", str(session_id))
                     .eq("status", "queued").execute().data)

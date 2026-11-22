@@ -6,7 +6,6 @@ import pytest
 from app.modules.learner.domain.levels import (
     declarable_levels,
     is_above_level,
-    is_valid_declared_level,
     level_rank,
     normalize_level,
     scale_for_language,
@@ -29,8 +28,8 @@ def test_each_language_has_its_own_scale_and_never_the_other():
 
 
 def test_declared_levels_are_the_languages_declarable_labels_only():
-    assert is_valid_declared_level("en", "A2+") and not is_valid_declared_level("en", "C2")
-    assert is_valid_declared_level("zh", "hsk3") and not is_valid_declared_level("zh", "HSK7")
+    assert "A2+" in declarable_levels("en") and "C2" not in declarable_levels("en")
+    assert "HSK3" in declarable_levels("zh") and "HSK7" not in declarable_levels("zh")
     assert declarable_levels("fr") == ()
 
 

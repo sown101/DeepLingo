@@ -11,7 +11,6 @@ from app.modules.review.domain.models import (
     ReviewMode,
     ReviewRating,
     ReviewState,
-    fsrs_library_info,
     initial_review_state,
     serialize_review_event_for_insert,
 )
@@ -156,15 +155,6 @@ def test_review_event_is_append_only_and_rejects_answer_prompt_leakage():
             resulting_scheduling_state={"fsrs_state": "review"},
             reviewed_at=datetime.now(UTC),
         )
-
-
-def test_fsrs_dependency_is_versioned_and_execution_is_scheduler_owned():
-    info = fsrs_library_info()
-
-    assert info.package_name == "fsrs"
-    assert info.selected_version == "6.3.1"
-    assert info.installed_version == "6.3.1"
-    assert info.execution_enabled is True
 
 
 class Result:
