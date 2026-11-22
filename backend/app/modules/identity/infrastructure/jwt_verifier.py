@@ -36,7 +36,7 @@ class SupabaseJWTVerifier:
 
     def verify(self, token: str) -> CurrentUser:
         mode = self.config.SUPABASE_JWT_VERIFICATION_MODE.lower()
-        logger.info("Verifying Supabase JWT with mode=%s", mode)
+        logger.debug("Verifying Supabase JWT with mode=%s", mode)
         if mode == "jwks":
             claims = self._verify_with_jwks(token)
         elif mode == "auth-server":
