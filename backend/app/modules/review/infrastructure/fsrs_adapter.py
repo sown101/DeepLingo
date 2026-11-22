@@ -36,14 +36,6 @@ class FSRSAdapter:
         )
 
 
-
-def _utc_or_none(value) -> datetime | None:
-    if value is None:
-        return None
-    parsed = value if isinstance(value, datetime) else datetime.fromisoformat(str(value))
-    return _ensure_utc(parsed)
-
-
 def _card_from_review_state(state: ReviewState) -> Card:
     return Card(
         state=_fsrs_state(state.state),
