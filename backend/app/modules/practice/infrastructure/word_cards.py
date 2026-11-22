@@ -61,6 +61,7 @@ class WordCards:
         ids = [concept.id for concept in concepts]
         translated = self._translations(concepts, support)
         occurrences = self._occurrences(user_id, ids, support)
+        examples = self._examples([concept_id for concept_id in ids if concept_id not in occurrences])
         readings = self._readings(language_code, [concept.canonical_text for concept in concepts])
         cards: dict[UUID, WordCard] = {}
         for concept in concepts:
@@ -75,7 +76,7 @@ class WordCards:
                     meaning = meaning or occurrence.meaning
                 pos = pos or occurrence.part_of_speech
             else:
-                sentence = self._example(concept)
+                sentence = self._example(concept, examples.get(concept.id, ()))
             reading, traditional = readings.get(concept.canonical_text, (None, None))
             cards[concept.id] = WordCard(
                 concept_id=concept.id, language_code=concept.language_code, text=concept.canonical_text,
@@ -134,12 +135,17 @@ class WordCards:
             logger.warning("readings unavailable error=%s", type(exc).__name__)
             return {}
 
-    def _example(self, concept) -> SentenceSource | None:
+    def _examples(self, concept_ids: list[UUID]) -> dict:
+        if not concept_ids:
+            return {}
         try:
-            examples = self.examples.list_for_concept(concept.id)
-        except Exception as exc:
+            return self.examples.list_for_concepts(concept_ids)
+        except Exception as exc:  # the cards are still usable without a sentence
             logger.warning("examples unavailable error=%s", type(exc).__name__)
-            return None
+            return {}
+
+    @staticmethod
+    def _example(concept, examples) -> SentenceSource | None:
         usable = sorted((item for item in examples
                          if item.source_kind in _SOURCE_ORDER and item.language_code == concept.language_code
                          and (item.source_kind != ExampleSourceKind.DICTIONARY or plain_dictionary_example(item.text))),

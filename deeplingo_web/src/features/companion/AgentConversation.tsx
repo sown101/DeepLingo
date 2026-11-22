@@ -15,7 +15,7 @@ export function AgentConversation({ entry, item, watching, onPractice, onLeave, 
   onPhaseChange?: (phase: CompanionPhase) => void; onMicError?: (blocked: boolean) => void; readyActions?: ReactNode;
   topicId?: string; onTopicChange?: (topicId: string) => void;
 }) {
-  const [fallback, setFallback] = useState(false);
+  const [fallback, setFallback] = useState<"turns" | "text" | null>(null);
   const t = useT();
   const [phase, setPhase] = useState<AgentVoicePhase>("idle");
   const notify = useCallback((next: AgentVoicePhase) => {
@@ -25,17 +25,17 @@ export function AgentConversation({ entry, item, watching, onPractice, onLeave, 
   }, [onPhaseChange]);
   if (fallback) return <Suspense fallback={<p role="status"><T>Loading your conversation…</T></p>}>
     <CompanionConversation embedded entry={entry} item={item} onPractice={onPractice}
-      onLeave={onLeave} onPhaseChange={onPhaseChange} watching={watching} topicId={topicId} />
+      preferText={fallback === "text"} onLeave={onLeave} onPhaseChange={onPhaseChange} watching={watching} topicId={topicId} />
   </Suspense>;
   return <>
     {phase === "idle" ? readyActions : null}
     {phase === "idle" ? <details className="video-agent-tools">
       <summary className="dl-icon-btn" aria-label={t("More conversation tools")} title={t("More conversation tools")}>⋯</summary>
-      <button type="button" className="dl-btn dl-btn--plain dl-btn--sm" onClick={() => setFallback(true)}><T>Use recorded turns</T></button>
+      <button type="button" className="dl-btn dl-btn--plain dl-btn--sm" onClick={() => setFallback("turns")}><T>Use recorded turns</T></button>
     </details> : null}
     <Suspense fallback={<p role="status"><T>Loading your conversation…</T></p>}>
       <RealtimeScreen compact context={{ entry, item, topicId }} watching={watching} onPhaseChange={notify} onMicError={onMicError} onTopicChange={onTopicChange}
-        onFallback={() => setFallback(true)} />
+        onFallback={() => setFallback("turns")} onTextChat={() => setFallback("text")} />
     </Suspense>
   </>;
 }

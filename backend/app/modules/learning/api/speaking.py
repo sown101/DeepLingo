@@ -51,6 +51,7 @@ class CompanionStartRequest(BaseModel):
     topic_id: UUID | None = None
     scenario_id: str | None = Field(default=None, min_length=1, max_length=40)
     swap_roles: bool = False
+    text_only: bool = False
 
 
 def _read_audio(upload: UploadFile, *, max_duration_ms: int, min_duration_ms: int = 300) -> SpeechAudio:
@@ -135,9 +136,11 @@ def start_companion_session(
     limiter: SlidingWindowLimiter = Depends(get_speaking_rate_limiter),
 ):
     _limit(limiter, user, "companion_start")
+    options = {"scenario_id": request.scenario_id, "swap_roles": request.swap_roles} if request.scenario_id else {}
+    if request.text_only:
+        options["text_only"] = True
     return _call(lambda: service.start(user, request.entry, request.library_item_id,
-        request.segment_id, request.topic_id,
-        **({"scenario_id": request.scenario_id, "swap_roles": request.swap_roles} if request.scenario_id else {})))
+                                       request.segment_id, request.topic_id, **options))
 
 
 @router.get("/learner/me/companion/scenarios", response_model=list[CompanionScenarioView])

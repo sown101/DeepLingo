@@ -29,14 +29,17 @@ def owned_ready_video(library, videos, user, item_id):
 
 def original_track(transcripts, video):
     """The transcript version the learner sees: the original-language track, captions first."""
-    tracks = sorted(
-        (track for track in transcripts.list_for_video(video.id)
-         if track.is_original and track.language_code == video.original_language_code),
-        key=lambda track: (track.source != "caption_track", str(track.id)),
-    )
-    if not tracks:
+    track = select_original_track(transcripts.list_for_video(video.id), video.original_language_code)
+    if track is None:
         raise LearnerLibraryError("Transcript is temporarily unavailable.", status_code=409, code="transcript_unavailable")
-    return tracks[0]
+    return track
+
+
+def select_original_track(tracks, language_code):
+    return min(
+        (track for track in tracks if track.is_original and track.language_code == language_code),
+        key=lambda track: (track.source != "caption_track", str(track.id)), default=None,
+    )
 
 
 class VideoPlaybackService:

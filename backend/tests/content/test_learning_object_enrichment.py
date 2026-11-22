@@ -187,6 +187,9 @@ class FakeDictionaryEntries:
     def get_by_id(self, dictionary_entry_id):
         return self.row if self.row and dictionary_entry_id == self.row.id else None
 
+    def get_many_by_ids(self, entry_ids):
+        return {key: self.row for key in entry_ids if self.row and key == self.row.id}
+
 
 def make_service(
     *,
@@ -416,9 +419,9 @@ def test_inflection_entry_offers_its_lemma_senses():
                        headword="go", normalized="go")
 
     class Entries(FakeDictionaryEntries):
-        def get_by_normalized(self, *, language_code, normalized_headword, part_of_speech=""):
-            assert (language_code, part_of_speech) == ("en", "")
-            return lemma if normalized_headword == "go" else None
+        def list_by_headwords(self, *, language_code, normalized_headwords):
+            assert (language_code, normalized_headwords) == ("en", ["go"])
+            return [lemma]
 
     provider = FakeProvider(valid_ai(sense_id=SENSE_DELAY))
     service, objects, _ = make_service(dictionary_entry=went, provider=provider)

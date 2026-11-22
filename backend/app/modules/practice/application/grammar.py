@@ -48,6 +48,15 @@ class GrammarService:
                 raise PracticeError("bank_language_mismatch", status_code=503, code="grammar_unavailable")
         return banks
 
+    def practice_counts(self, user_id: UUID, language: str) -> tuple[int, dict[str, int]]:
+        banks = self._banks(language, self._support(user_id))
+        if not banks:
+            return 0, {}
+        progress = self.progress.for_language(user_id, language)
+        practised = {bank.level: sum(int((progress.get(point.key) or {}).get("attempts") or 0) > 0
+                                   for point in bank.points) for bank in banks}
+        return sum(len(bank.points) for bank in banks), practised
+
     # --- The notebook's Grammar tab -----------------------------------------------------------------------------
 
     def overview(self, user_id: UUID, language: str, *, level: str | None = None) -> dict[str, Any]:

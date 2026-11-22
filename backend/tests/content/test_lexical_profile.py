@@ -59,6 +59,9 @@ class FakeSegments:
     def spans_and_texts(self, transcript_id):
         return self.rows if transcript_id == TRANSCRIPT else []
 
+    def spans_and_texts_for_many(self, transcript_ids):
+        return {key: self.spans_and_texts(key) for key in transcript_ids}
+
 
 class FakeStore:
     def __init__(self):
@@ -69,6 +72,12 @@ class FakeStore:
 
     def lexemes(self, transcript_id):
         return list(self.items)
+
+    def get_many(self, transcript_ids):
+        return {key: self.profile for key in transcript_ids if self.profile and self.profile.transcript_id == key}
+
+    def lexemes_for_many(self, transcript_ids):
+        return {key: self.lexemes(key) for key in transcript_ids}
 
     def replace(self, profile, lexemes):
         self.profile, self.items, self.writes = profile, list(lexemes), self.writes + 1
@@ -190,13 +199,18 @@ def test_unsupported_language_and_empty_transcripts_have_no_profile():
 def library(profiles, *, transcripts=None, status="transcript_ready"):
     video = SimpleNamespace(id=VIDEO, processing_status=status, original_language_code="en")
     track = SimpleNamespace(id=TRANSCRIPT, language_code="en", is_original=True, source="caption_track")
+    tracks = [track] if transcripts is None else transcripts
+    for row in tracks:
+        row.video_id = VIDEO
+    videos = SimpleNamespace(get_by_id=lambda video_id: video if video_id == VIDEO else None)
+    videos.get_many_by_ids = lambda ids: {key: videos.get_by_id(key) for key in ids if key == VIDEO}
     return LibraryLexicalProfiles(
         library=SimpleNamespace(
             get_for_user=lambda library_item_id, user_id: SimpleNamespace(id=ITEM, video_id=VIDEO)
             if (library_item_id, user_id) == (ITEM, OWNER) else None,
             list_for_user=lambda user_id, limit=50: [SimpleNamespace(id=ITEM, video_id=VIDEO)] if user_id == OWNER else []),
-        videos=SimpleNamespace(get_by_id=lambda video_id: video if video_id == VIDEO else None),
-        transcripts=SimpleNamespace(list_for_video=lambda video_id: transcripts if transcripts is not None else [track]),
+        videos=videos,
+        transcripts=SimpleNamespace(list_for_video=lambda video_id: tracks, list_for_videos=lambda ids: tracks if VIDEO in ids else []),
         profiles=profiles,
     )
 
@@ -242,3 +256,25 @@ def test_the_service_marks_an_inferred_level_and_leaves_a_named_one_alone():
     assert items["每天"] == Lexeme("每天", "HSK1", True, 2, True)
     assert items["一起"] == Lexeme("一起", "HSK2", True, 1, False)
     assert items["聊天"] == Lexeme("聊天", "HSK6", True, 1, True)  # the highest of 聊 (HSK6) and 天 (HSK1)
+
+
+def test_library_uses_batch_reads_and_preserves_its_order():
+    from unittest.mock import Mock
+
+    path = library(Mock())
+    second_item, second_video, second_track = uuid4(), uuid4(), uuid4()
+    path.library.list_for_user = Mock(return_value=[SimpleNamespace(id=second_item, video_id=second_video),
+                                                   SimpleNamespace(id=ITEM, video_id=VIDEO)])
+    path.videos.get_many_by_ids = Mock(return_value={key: SimpleNamespace(id=key, processing_status="transcript_ready",
+        original_language_code="en") for key in (VIDEO, second_video)})
+    path.transcripts.list_for_videos = Mock(return_value=[
+        SimpleNamespace(id=key, video_id=video, source="caption_track", language_code="en", is_original=True)
+        for key, video in [(TRANSCRIPT, VIDEO), (second_track, second_video)]
+    ])
+    path.profiles.cached_many.return_value = {}
+
+    assert path.for_library(SimpleNamespace(id=OWNER), build_budget=0) == [(second_item, None), (ITEM, None)]
+    path.videos.get_many_by_ids.assert_called_once_with([second_video, VIDEO])
+    path.transcripts.list_for_videos.assert_called_once_with([VIDEO, second_video])
+    path.profiles.cached_many.assert_called_once_with([TRANSCRIPT, second_track])
+    path.profiles.get_or_build.assert_not_called()

@@ -15,7 +15,7 @@ export function AgentScreen() {
   const t = useT();
   const navigate = useNavigate();
   const [params] = useSearchParams();
-  const [fallback, setFallback] = useState<string | null>(null);
+  const [fallback, setFallback] = useState<{ params: string; textOnly: boolean } | null>(null);
   const topicPicker = ["topic", "roleplay"].includes(params.get("practice") ?? "");
   const item = params.get("entry") === "video" ? params.get("item") : null;
   const selected = entryFrom(params);
@@ -31,15 +31,17 @@ export function AgentScreen() {
       </div>
     </header>
     <Suspense fallback={<RouteContentLoading />}>
-      {fallback === params.toString() && selected ? <div className="page companion-screen">
+      {fallback?.params === params.toString() && selected ? <div className="page companion-screen">
         <CompanionConversation entry={selected.entry} item={selected.item}
           topicId={params.get("topic") ?? undefined}
           segmentId={selected.entry === "video" ? params.get("segment") ?? undefined : undefined}
           scenarioId={params.get("scenario") ?? (topicPicker ? "hotel" : undefined)}
           swapRoles={params.get("swap") === "1"}
+          preferText={fallback.textOnly}
           onLeave={() => navigate(back)} />
       </div> : <RealtimeScreen key={params.toString()} fullPage topicPicker={topicPicker}
-        onFallback={() => setFallback(params.toString())} />}
+        onFallback={() => setFallback({ params: params.toString(), textOnly: false })}
+        onTextChat={() => setFallback({ params: params.toString(), textOnly: true })} />}
     </Suspense>
   </section>;
 }

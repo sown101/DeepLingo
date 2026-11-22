@@ -68,7 +68,7 @@ export class CompanionApi {
 
   async scenarios() { return parseRoleplayScenarios(await this.client.get<unknown>("/learner/me/companion/scenarios")); }
 
-  async start(entry: CompanionEntry, libraryItemId: string | null, context?: { segment_id?: string; topic_id?: string; scenario_id?: string; swap_roles?: boolean }): Promise<CompanionTurn> {
+  async start(entry: CompanionEntry, libraryItemId: string | null, context?: { segment_id?: string; topic_id?: string; scenario_id?: string; swap_roles?: boolean; text_only?: boolean }): Promise<CompanionTurn> {
     const body = entry === "video" && libraryItemId ? { entry, library_item_id: libraryItemId } : { entry };
     return parseCompanionTurn(
       await this.client.post<unknown>("/learner/me/companion/sessions", { ...body, ...context }, { timeoutMs: TURN_TIMEOUT_MS }),
@@ -84,7 +84,7 @@ export class CompanionApi {
     return this.send(form, onAudio);
   }
 
-  /** A typed turn, when the microphone is unavailable: the same conversation, without audio. */
+  /** Send a typed turn in either conversation mode. */
   async turnText(sessionTicket: string, text: string, onAudio?: OnReplyAudio): Promise<CompanionTurn> {
     const form = new FormData();
     form.append("session_ticket", sessionTicket);

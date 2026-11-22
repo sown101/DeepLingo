@@ -84,3 +84,46 @@ def test_only_saved_words_are_submitted_and_later_support_does_not_change_earlie
     data = service.session_events.submit.call_args.args[0]
     assert data.turns[0].assisted_ids == []
     assert len(data.targets) == 1 and str(data.targets[0].concept_id) == FLY.concept_id
+
+
+@pytest.mark.parametrize("has_voice_consent", [False, True])
+def test_text_only_never_uses_speech_or_memory_and_always_refuses_audio(has_voice_consent):
+    from app.modules.learning.application.agent.context import ContextBuilder
+
+    service = make_service(outputs=[turn_output(), turn_output()])
+    service.consent = Mock()
+    service.consent.has_consent.return_value = has_voice_consent
+    service.transcriber = None
+    service.memory = Mock()
+    service.context_builder = ContextBuilder(None, memory=service.memory)
+    service.learning_log = Mock()
+    service.session_events = Mock()
+
+    opened = service.start(USER, CompanionEntry.VIDEO, ITEM_ID, text_only=True)
+    assert opened.audio is None and opened.audio_status == "unavailable"
+    assert service.load(USER, opened.session_ticket).text_only
+    with pytest.raises(SpeakingPracticeError) as error:
+        service.turn(USER, opened.session_ticket, speech())
+    assert error.value.code == "companion_text_only"
+
+    answered = service.turn(USER, opened.session_ticket, text="I enjoy flying", speak=False)
+    assert answered.learner_transcript == "I enjoy flying"
+    assert list(service.speak_parts(answered)) == []
+    closed = service.finish(USER, answered.session_ticket)
+    assert closed.analysis is None and closed.weak_words == []
+    assert not service.synthesizer.calls
+    assert not service.consent.mock_calls
+    assert not service.memory.mock_calls
+    assert not service.learning_log.mock_calls
+    service.session_events.submit.assert_not_called()
+
+
+def test_a_typed_reply_in_a_microphone_session_is_never_speaking_evidence():
+    service = make_service(outputs=[turn_output(), turn_output()])
+    service.session_events = Mock()
+    service.target_catalog = SimpleNamespace(saved_items=lambda *args, **kwargs: [FLY])
+    opened = service.start(USER, CompanionEntry.VIDEO, ITEM_ID)
+    answered = service.turn(USER, opened.session_ticket, text="I enjoy flying every summer")
+
+    assert service.finish(USER, answered.session_ticket).analysis is None
+    service.session_events.submit.assert_not_called()
