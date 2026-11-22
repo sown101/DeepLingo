@@ -53,6 +53,7 @@ from app.modules.learning.application.agent.voice_limits import (  # noqa: F401 
     SessionGrant,
 )
 from app.modules.learning.application.agent.client_resume import ReattachableChannel
+from app.modules.learning.application.agent.memory_consolidation import KeptTurnText
 from app.modules.learning.application.agent.realtime_resume import ResumableConnection
 from app.modules.learning.application.agent.prompts import (
     CHOICE_CUES,
@@ -219,7 +220,7 @@ class VoiceChannel:
     def __init__(self, *, setup: ConversationSetup, voice: RealtimeVoice | None, gate: RealtimeGate,
                  verifier: TokenVerifier, policy: VoicePolicy,
                  session_events: SessionEventsService | None = None, pronunciation=None, signals=None,
-                 consent=None, transcripts=None, tasks=None, scores=None,
+                 consent=None, transcripts=None, tasks=None, scores=None, consolidator=None,
                  learning_log=None, facts=None, memory=None, plan=None, video_regions=None,
                  monotonic: Callable[[], float] = time.monotonic):
         self.setup = setup
@@ -232,6 +233,7 @@ class VoiceChannel:
         self.signals = signals
         self.consent = consent
         self.transcripts = transcripts
+        self.consolidator = consolidator  # MemoryConsolidator: the agent's notes from the kept turns, after the session
         self.tasks = tasks  # (user, day) -> today's plan items as JSON-ready dicts; None when not wired
         self.scores = scores
         self.learning_log = learning_log  # the learning log (activity module); None = not recording
@@ -254,7 +256,7 @@ class VoiceChannel:
     def tools(self) -> ToolRegistry:
         return ToolRegistry(facts=self.facts, word_lookup=self.setup.word_lookup,
                             tasks=self.tasks, learning_log=self.learning_log, memory=self.memory,
-                            plan=self.plan, video_regions=self.video_regions)
+                            plan=self.plan, video_regions=self.video_regions, transcripts=self.transcripts)
 
     async def run(self, channel: ClientChannel) -> None:
         user = await self._authenticate(channel)
@@ -769,11 +771,17 @@ class VoiceChannel:
             return
         ticket = session.ticket
         try:
-            await asyncio.to_thread(
+            kept = await asyncio.to_thread(
                 self.transcripts.keep, session.user.id, session_id=session.id, language_code=ticket.language_code,
                 library_item_id=ticket.library_item_id, topic=ticket.topic, turns=turns)
         except Exception as exc:
             logger.warning("transcripts could not be kept error=%s", type(exc).__name__)
+            return
+        if kept and self.consolidator is not None:
+            # Phase 5: the agent's notes are brought up to date from the turns just kept (their evidence), later.
+            self.consolidator.later(session.user.id, language_code=ticket.language_code,
+                                    support_language_code=ticket.support_language_code, session_id=session.id,
+                                    turns=[KeptTurnText(turn.turn_index, turn.learner_text) for turn in turns])
 
     async def _finish_scoring(self, session: VoiceSession) -> None:
         if session.pron_tasks:

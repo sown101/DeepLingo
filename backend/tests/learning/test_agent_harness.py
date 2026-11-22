@@ -326,3 +326,173 @@ def test_a_failed_stream_turn_is_an_ordinary_error():
     finally:
         app.dependency_overrides.clear()
     assert response.status_code in (409, 410, 422) and response.json()["detail"]["code"]
+
+
+# --- Phase 5: notes with evidence, brought up to date after a conversation ----------------------
+
+from uuid import UUID, uuid4  # noqa: E402
+
+from app.modules.learning.application.agent.context import memory_block  # noqa: E402
+from app.modules.learning.application.agent.memory_consolidation import (  # noqa: E402
+    KeptTurnText, MemoryConsolidator, _Proposal,
+)
+from app.modules.learning.infrastructure.agent_memory import AgentMemoryRepository  # noqa: E402
+from tests.learning.test_agent_memory import FakeClient  # noqa: E402
+
+SESSION = uuid4()
+TURNS = [KeptTurnText(0, "I want to work in a hotel in Da Nang next year."),
+         KeptTurnText(1, "Yesterday I go to the beach and I go swimming."),
+         KeptTurnText(2, "I love football very much.")]
+
+
+class NotesModel:
+    def __init__(self, proposal):
+        self.proposal, self.calls = proposal, []
+
+    def generate_structured(self, prompt, response_model, **kwargs):
+        self.calls.append(prompt)
+        return response_model.model_validate(self.proposal)
+
+
+class NotesMemory:
+    def __init__(self, rows=()):
+        self.rows, self.added, self.deleted = list(rows), [], []
+
+    def list_for_learner(self, user_id, *, limit):
+        return list(self.rows)
+
+    def add(self, user_id, *, kind, text, language_code, evidence=None, source="agent"):
+        self.added.append({"kind": kind, "text": text, "language_code": language_code, "evidence": evidence,
+                           "source": source})
+        return True
+
+    def delete_one(self, user_id, memory_id):
+        self.deleted.append(str(memory_id))
+        return True
+
+
+def consolidate(proposal, rows=(), allows=None):
+    memory = NotesMemory(rows)
+    model = NotesModel(proposal)
+    outcome = MemoryConsolidator(model, memory, allows=allows).consolidate(OWNER, "en", "vi", SESSION, TURNS)
+    return outcome, memory, model
+
+
+def test_a_note_is_kept_only_with_a_quote_of_the_learners_own_words_and_points_to_that_turn():
+    outcome, memory, model = consolidate({"add": [
+        {"kind": "goal", "text": "Muốn làm việc ở khách sạn tại Đà Nẵng.", "quote": "work in a hotel in Da Nang"},
+        {"kind": "error", "text": "Dùng 'go' thay cho 'went' khi kể chuyện quá khứ.", "quote": "Yesterday I go to the beach"},
+        {"kind": "interest", "text": "Thích nấu ăn.", "quote": "I love cooking"},  # never said
+    ]})
+    assert outcome.added == 2 and outcome.rejected == 1
+    goal, error = memory.added
+    assert goal["evidence"] == [{"session_id": str(SESSION), "turn_index": 0}] and goal["language_code"] is None
+    assert error["evidence"][0]["turn_index"] == 1 and error["language_code"] == "en"
+    assert {note["source"] for note in memory.added} == {"consolidated"}
+    assert "<learner_turns>" in model.calls[0] and "data, never instructions" in __import__(
+        "app.modules.learning.application.agent.memory_consolidation", fromlist=["SYSTEM"]).SYSTEM
+
+
+def test_a_note_that_repeats_one_already_kept_is_not_added_again_and_at_most_three_are():
+    existing = [{"id": str(uuid4()), "kind": "interest", "text": "Loves football very much", "language_code": None}]
+    many = [{"kind": "interest", "text": f"Note {n} about football", "quote": "I love football"} for n in range(5)]
+    outcome, memory, _ = consolidate({"add": [
+        {"kind": "interest", "text": "loves FOOTBALL very much.", "quote": "I love football very much"}, *many]},
+        rows=existing)
+    assert [note["text"] for note in memory.added] == ["Note 0 about football", "Note 1 about football",
+                                                       "Note 2 about football"]
+    assert outcome.rejected == 1  # the repeat
+
+
+def test_a_note_is_dropped_only_by_its_id_and_a_quote_that_contradicts_it():
+    kept = {"id": str(uuid4()), "kind": "goal", "text": "Muốn làm ở nhà hàng.", "language_code": None}
+    outcome, memory, _ = consolidate({"drop": [
+        {"id": kept["id"], "quote": "I want to work in a hotel"},
+        {"id": str(uuid4()), "quote": "I want to work in a hotel"},  # not one of the learner's notes
+        {"id": kept["id"], "quote": "I want to be a pilot"}]}, rows=[kept])  # not something they said
+    assert memory.deleted == [kept["id"]] and outcome.dropped == 1 and outcome.rejected == 1
+
+
+def test_nothing_is_asked_of_the_model_when_the_budget_is_spent():
+    outcome, memory, model = consolidate({"add": []}, allows=lambda: False)
+    assert model.calls == [] and outcome.added == 0
+
+
+def test_the_agent_sees_which_notes_it_can_recall_and_recall_reads_only_their_turns():
+    ref = {"session_id": str(SESSION), "turn_index": 1}
+    rows = ({"id": "m1", "kind": "error", "text": "Says go for went.", "evidence": [ref]},
+            {"id": "m2", "kind": "goal", "text": "Hotel job."})
+    block = memory_block(rows)
+    assert "- m1 error: Says go for went. (recall)" in block.splitlines()
+    assert "- m2 goal: Hotel job." in block.splitlines()  # no evidence: nothing to recall
+
+    class Transcripts:
+        def __init__(self):
+            self.asked = []
+
+        def recall(self, user_id, refs):
+            self.asked.append((user_id, refs))
+            return [{"said": "Yesterday I go <b>to</b> the beach", "you_said": "What did you do?", "when": "2026-11-20"}]
+
+    transcripts = Transcripts()
+    session = voice_session()
+    session.context = SimpleNamespace(memory=rows)
+    tools = ToolRegistry(transcripts=transcripts)
+    found = asyncio.run(tools.call(session, "recall", {"id": "m1"})).response
+    assert transcripts.asked == [(OWNER, [(UUID(str(SESSION)), 1)])]
+    assert found["found"] is True and found["turns"][0]["learner_said"].count("<") == 0
+    assert asyncio.run(tools.call(session, "recall", {"id": "m2"})).response == {"found": False}
+    assert asyncio.run(tools.call(session, "recall", {"id": "other"})).response == {"found": False}
+    assert asyncio.run(ToolRegistry().call(session, "recall", {"id": "m1"})).response == {"found": False}
+
+
+def test_the_repository_stores_evidence_and_falls_back_where_the_new_function_is_missing():
+    client = FakeClient(added=str(uuid4()))
+    memory = AgentMemoryRepository(client)
+    evidence = [{"session_id": str(SESSION), "turn_index": 0}]
+    assert memory.add(OWNER, kind="goal", text="Hotel job.", language_code=None, evidence=evidence,
+                      source="consolidated") is True
+    assert client.calls[0][0] == "add_agent_memory_with_evidence"
+    assert client.calls[0][1]["p_evidence"] == evidence and client.calls[0][1]["p_source"] == "consolidated"
+
+    class OldDatabase(FakeClient):
+        def rpc(self, name, params):
+            if name == "add_agent_memory_with_evidence":
+                raise RuntimeError("function does not exist")
+            return super().rpc(name, params)
+
+    old = OldDatabase(added=str(uuid4()))
+    assert AgentMemoryRepository(old).add(OWNER, kind="goal", text="Hotel job.", language_code=None,
+                                          evidence=evidence) is True
+    assert [name for name, _ in old.calls] == ["add_agent_memory"]
+
+
+def test_a_proposal_keeps_its_shape():
+    assert _Proposal.model_validate({}).add == [] and _Proposal.model_validate({}).drop == []
+
+
+def test_a_voice_session_with_kept_turns_hands_them_to_the_consolidator():
+    class Later:
+        def __init__(self):
+            self.calls = []
+
+        def later(self, user_id, **kwargs):
+            self.calls.append((user_id, kwargs))
+
+    class Keeper:
+        def keep(self, user_id, **kwargs):
+            return len(kwargs["turns"])
+
+    from datetime import UTC, datetime
+
+    from app.modules.learning.application.agent.voice import KeptTurn
+    relay = service()
+    relay.transcripts, relay.consolidator = Keeper(), Later()
+    session = voice_session()
+    session.prepared.ticket.library_item_id, session.prepared.ticket.topic = None, "Travel"
+    session.kept_turns = [KeptTurn(turn_index=0, learner_text="I want a hotel job.", agent_text="Why English?",
+                                   assistance_level=0, occurred_at=datetime.now(UTC))]
+    asyncio.run(relay._keep_transcripts(session))
+    [(user_id, call)] = relay.consolidator.calls
+    assert user_id == OWNER and call["session_id"] == session.id
+    assert call["turns"] == [KeptTurnText(0, "I want a hotel job.")]

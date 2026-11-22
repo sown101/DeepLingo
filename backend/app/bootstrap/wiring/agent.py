@@ -120,6 +120,11 @@ class SpeechTranscripts:
                                 if row.grammar_errors else None)}
                 for row in self.transcripts.recent_for_agent(user_id, language_code=language_code)]
 
+    def recall(self, user_id, refs) -> list[dict]:
+        """The kept turns an agent note came from: what the learner said and what the agent had said before it."""
+        return [{"said": row.learner_text, "you_said": row.agent_text, "when": row.occurred_at.date().isoformat()}
+                for row in self.transcripts.turns_for_agent(user_id, refs)]
+
     def keep(self, user_id, *, session_id, language_code, library_item_id, topic, turns) -> int:
         from app.modules.learner.domain.speech_transcripts import MAX_WORD_SCORES, TranscriptTurn
         rows = []
@@ -322,6 +327,19 @@ def get_learner_facts() -> LearnerFacts:
 
 
 @lru_cache(maxsize=1)
+@lru_cache
+def get_memory_consolidator():
+    """Phase 5: the agent's notes from a conversation's kept turns, one background thread per process; None when no
+    language model is configured. Each run checks the day's AI budget first."""
+    from app.bootstrap.wiring.speaking import _language_model
+    from app.modules.learning.application.agent.memory_consolidation import MemoryConsolidator
+    from app.platform.ai_budget import daily_budget
+    model = _language_model(settings.COMPANION_MODEL or settings.SPEAKING_COACH_MODEL)
+    if model is None:
+        return None
+    return MemoryConsolidator(model, get_agent_memory(), allows=lambda: daily_budget().allows())
+
+
 def get_agent_memory():
     """What the agent remembers across conversations: one repository (service role, learner named on every query)."""
     from app.bootstrap.wiring.clients import service_client
@@ -428,6 +446,6 @@ def get_voice_agent_service() -> VoiceChannel:
         verifier=get_jwt_verifier(), policy=voice_policy(),
         tasks=_today_tasks(), scores=PronunciationScoreRepository(service_client()),
         learning_log=build_activity_service(service_client()), facts=get_learner_facts(),
-        memory=get_agent_memory(),
+        memory=get_agent_memory(), consolidator=get_memory_consolidator(),
         plan=lazy_plan_editor(), video_regions=lazy_video_regions(),
     )

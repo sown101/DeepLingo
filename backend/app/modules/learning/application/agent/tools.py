@@ -24,7 +24,7 @@ from app.modules.learner.contracts import ERROR_TYPE_CODES, SIGNAL_CODES
 from app.modules.learning.application.study_plan import StudyPlanError
 from app.modules.learning.application.agent.context import progress_summary
 from app.modules.learning.application.agent.session import AgentSession
-from app.modules.learning.domain.companion import lookup_word_allowed
+from app.modules.learning.domain.companion import data_text, lookup_word_allowed
 from app.modules.learning.domain.realtime import (
     hint_items,
     valid_correction,
@@ -50,6 +50,7 @@ PLAN_EDIT_KINDS = ("review", "my_words", "conversation", "video_practice")
 MAX_DUE_CARDS = 10
 MAX_REGION_ROWS = 200
 MAX_REGION_CHARS = 2000
+MAX_RECALL_TURNS = 3
 
 Kind = str  # "read" | "display" | "action"
 
@@ -95,6 +96,9 @@ TOOL_SPECS: tuple[ToolSpec, ...] = (
         "grammar_point": _string("A key from the reference grammar points.")}, ["grammar_point"])),
     ToolSpec("lookup_word", "read", "Look up the dictionary meaning of a word the learner asked about.", _object({
         "word": _string("The word exactly as the learner said it.")}, ["word"])),
+    ToolSpec("recall", "read", "Read again what the learner said in an earlier conversation that one thing you remember "
+             "came from, when its details matter now. Only for a remembered item marked (recall).", _object({
+                 "id": _string("The id of the remembered item.")}, ["id"])),
     # --- display ---
     ToolSpec("show_hint", "display", "Show the learner a hint for answering your last question.", _object({
         "question": _string("A guiding question in the support language."),
@@ -204,7 +208,8 @@ def _int(value, *, low: int, high: int, default: int) -> int:
 
 class ToolRegistry:
     def __init__(self, *, facts=None, word_lookup=None, tasks=None, learning_log=None, memory=None,
-                 plan=None, video_regions=None, clock: Callable[[], datetime] = lambda: datetime.now(UTC)):
+                 plan=None, video_regions=None, transcripts=None,
+                 clock: Callable[[], datetime] = lambda: datetime.now(UTC)):
         self.facts = facts  # AgentFacts: the learner's own data; None = nothing to read
         self.word_lookup = word_lookup
         self.tasks = tasks  # (user, day) -> today's open plan items
@@ -212,6 +217,7 @@ class ToolRegistry:
         self.memory = memory  # AgentMemory: what the agent remembers across conversations; None = nothing kept
         self.plan = plan  # TodayPlanEditor: add or remove one of today's tasks; None = not wired
         self.video_regions = video_regions  # VideoRegionChecker; None = a video region cannot be opened
+        self.transcripts = transcripts  # the learner's kept turns (FR-3.11) that memory rows point to; None = no recall
         self.clock = clock
         self._handlers = {spec.name: getattr(self, "_" + spec.name) for spec in (*TOOL_SPECS, *TEXT_TOOL_SPECS)}
 
@@ -332,6 +338,27 @@ class ToolRegistry:
         return ToolResult({"found": True, "entries": [{"headword": entry.headword[:60],
                                                        "senses": [sense.text[:120] for sense in entry.senses[:3]]}
                                                       for entry in entries]}, [event])
+
+    async def _recall(self, session: AgentSession, args: dict) -> ToolResult:
+        """The learner's own kept turns one remembered row came from (its evidence); only rows the agent was shown,
+        only this learner's turns, nothing once the turns were deleted or the consents withdrawn."""
+        wanted = _text(args.get("id"))
+        row = next((row for row in (session.context.memory if session.context else ())
+                    if wanted and str(row.get("id")) == wanted), None)
+        refs = []
+        for item in (row or {}).get("evidence") or []:
+            try:
+                refs.append((UUID(str(item["session_id"])), int(item["turn_index"])))
+            except (KeyError, TypeError, ValueError):
+                continue
+        if self.transcripts is None or not refs:
+            return ToolResult({"found": False})
+        turns = await self._read("recall", lambda: self.transcripts.recall(session.user.id, refs[:MAX_RECALL_TURNS]))
+        if not turns:
+            return ToolResult({"found": False})
+        return ToolResult({"found": True, "turns": [{
+            "when": turn.get("when"), "learner_said": data_text(str(turn.get("said") or ""))[:300],
+            "you_said": data_text(str(turn.get("you_said") or ""))[:300]} for turn in turns[:MAX_RECALL_TURNS]]})
 
     def record_lookup(self, session: AgentSession, word: str) -> None:
         """A lookup is a learning fact: one log row."""
