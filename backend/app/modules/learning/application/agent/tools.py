@@ -90,7 +90,8 @@ TOOL_SPECS: tuple[ToolSpec, ...] = (
     ToolSpec("get_region", "read", "The video part the learner is studying and their results in it, with the ids "
              "open_video_region takes."),
     ToolSpec("get_due_cards", "read", "A few words due for review in this language, each with the id open_review "
-             "takes."),
+             "takes and, when known, how far the learner has got with it (use): bring a word back in a way one step "
+             "beyond that."),
     ToolSpec("get_study_requests", "read", "The practice already given to the learner and still open."),
     ToolSpec("get_grammar_lesson", "read", "One approved grammar lesson.", _object({
         "grammar_point": _string("A key from the reference grammar points.")}, ["grammar_point"])),

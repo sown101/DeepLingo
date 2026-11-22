@@ -45,6 +45,7 @@ from app.modules.learning.application.agent.ports import (
     SpeechSynthesisUnavailable,
     SpeechSynthesizer,
 )
+from app.modules.learning.application.agent.history import compact as compact_history
 from app.modules.learning.application.agent.loop import AgentLoop, AgentLoopError, LoopResult
 from app.modules.learning.application.agent.pace import observe as observe_pace
 from app.modules.learning.application.agent.pace import pace_note
@@ -488,6 +489,7 @@ class TextChannel(ConversationSetup):
             said = f"<learner_said>{data_text(learner_said)}</learner_said>" if learner_said else ""
             current = {"role": "user", "content": "\n".join(part for part in (said, event) if part)}
             specs = self._specs()
+        session.messages = compact_history(self.model, session.messages)  # a long conversation keeps its start
         messages = [*session.messages, current]
         loop = AgentLoop(self.model, self.tools)
         trace.model_attempts += 1

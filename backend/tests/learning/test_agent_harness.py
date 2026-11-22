@@ -568,3 +568,51 @@ def test_a_clear_recording_can_be_scored_and_a_poor_one_cannot():
     assert "clipped" in audio_quality_issues(tone(32767))
     assert "too_short" in audio_quality_issues(tone(8000, seconds=0.3))
     assert audio_quality_issues(SpeechAudio(b"")) == ["too_short"]
+
+
+
+# --- A long text conversation keeps its beginning as a summary --------------------------------
+
+from app.modules.learning.application.agent import history  # noqa: E402
+from app.platform.llm.port import ChatReply  # noqa: E402
+
+
+def long_conversation(turns=12, words=400):
+    messages = []
+    for n in range(turns):
+        messages += [{"role": "user", "content": f"<learner_said>turn {n} " + "word " * words + "</learner_said>"},
+                     {"role": "assistant", "content": None, "tool_calls": [{"id": f"t{n}", "name": "get_region"}]},
+                     {"role": "tool", "tool_call_id": f"t{n}", "content": "{}"},
+                     {"role": "assistant", "content": f"reply {n}?"}]
+    return messages
+
+
+class Summariser:
+    def __init__(self, reply="Learner: A1, likes coffee. Open: past tense.", fail=False):
+        self.reply, self.fail, self.asked = reply, fail, []
+
+    def generate_with_tools(self, messages, tools, **kwargs):
+        self.asked.append(messages)
+        if self.fail:
+            raise RuntimeError("down")
+        return ChatReply(self.reply, ())
+
+
+def test_a_long_conversation_keeps_its_latest_turns_whole_and_the_rest_as_a_summary():
+    model = Summariser()
+    compacted = history.compact(model, long_conversation())
+    assert compacted[0]["content"].startswith(history.SUMMARY_MARK) and "likes coffee" in compacted[0]["content"]
+    kept = history.turns_of(compacted)[1:]
+    assert len(kept) == history.KEEP_RECENT_TURNS
+    assert kept[-1][0]["content"].startswith("<learner_said>turn 11")
+    assert all(any(m["role"] == "tool" for m in turn) for turn in kept)  # every kept call keeps its result
+    assert "turn 0" in model.asked[0][1]["content"] and "turn 11" not in model.asked[0][1]["content"]
+    assert model.asked[0][1]["content"].count("<") == 0  # the transcript is data
+
+
+def test_a_short_conversation_or_a_failed_summary_changes_nothing():
+    short = long_conversation(turns=3, words=5)
+    assert history.compact(Summariser(), short) is short
+    messages = long_conversation()
+    assert history.compact(Summariser(fail=True), messages) is messages
+    assert history.compact(Summariser(reply=""), messages) is messages

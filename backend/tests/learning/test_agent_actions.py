@@ -574,3 +574,20 @@ def test_the_text_channel_offers_each_new_tool_only_when_it_can_work():
     wired = text_service([Turn("Hello!")], plan=Plan(), facts=Facts())
     wired.video_regions = Regions()
     assert {"open_review", "edit_today", "open_video_region"} <= {spec.name for spec in wired._specs()}
+
+
+def test_a_due_word_tells_the_agent_how_far_the_learner_has_got_with_it():
+    decks = Mock()
+    decks.deck_cards.return_value = [{"concept_id": MINE[0], "is_new": False}, {"concept_id": MINE[1], "is_new": False}]
+    concepts = Mock()
+    concepts.list_by_ids.return_value = [SimpleNamespace(id=MINE[0], canonical_text="airport"),
+                                         SimpleNamespace(id=MINE[1], canonical_text="ticket")]
+    saved = Mock()
+    saved.list_for_user.return_value = [{"concept_id": str(MINE[0]), "rung": 3}]
+    facts = LearnerFacts(activity=Mock(), decks=decks, concepts=concepts, brief=lambda *a: "", grammar_points=None,
+                         grammar_menu=None, saved=saved)
+    assert facts.due_cards(OWNER, "en", limit=10) == [{"id": str(MINE[0]), "text": "airport", "use": "used with help"},
+                                                      {"id": str(MINE[1]), "text": "ticket"}]
+    assert saved.list_for_user.call_args.kwargs == {"language_code": "en"}
+    saved.list_for_user.side_effect = RuntimeError("database")
+    assert facts.due_cards(OWNER, "en", limit=10)[0] == {"id": str(MINE[0]), "text": "airport"}

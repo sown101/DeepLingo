@@ -149,6 +149,11 @@ _BRIEF_SECONDS = 300
 _BRIEF_MAX_ENTRIES = 1000
 
 
+# The usage ladder (learner/domain/ladder.py) as the agent reads it with a due word: how to bring it back.
+RUNG_LABELS = {0: "seen", 1: "recognised", 2: "recalled", 3: "used with help", 4: "used alone",
+               5: "used alone on different days and in different contexts"}
+
+
 class LearnerFacts:
     """Reads for one learner and one language at a time, over the activity, review, content and learner data.
 
@@ -157,7 +162,7 @@ class LearnerFacts:
     """
 
     def __init__(self, *, activity, decks, concepts, brief, grammar_points, grammar_menu, declared_level=None,
-                 grammar_titles=None):
+                 grammar_titles=None, saved=None):
         self.activity = activity  # ActivityService
         self.decks = decks  # ReviewDeckRepository
         self.concepts = concepts  # ConceptRepository
@@ -166,6 +171,7 @@ class LearnerFacts:
         self._grammar_menu = grammar_menu  # (user_id, language, support) -> LessonMenu | None
         self._declared_level = declared_level  # (user_id, language) -> str | None
         self._grammar_titles = grammar_titles  # (language, support) -> {point key: title}
+        self.saved = saved  # SavedConceptRepository: the usage rung (R0-R5) of each saved word; None = not shown
 
     def profile_brief(self, user_id, language_code: str) -> str:
         return self._brief(user_id, language_code)
@@ -190,8 +196,22 @@ class LearnerFacts:
         rows = [row for row in self.decks.deck_cards(user_id, language_code, limit=limit, concept_ids=None)
                 if not row["is_new"]]
         texts = self._texts([str(row["concept_id"]) for row in rows])
-        return [{"id": str(row["concept_id"]), "text": texts[str(row["concept_id"])]} for row in rows
-                if str(row["concept_id"]) in texts]
+        rungs = self._rungs(user_id, language_code)
+        return [{"id": str(row["concept_id"]), "text": texts[str(row["concept_id"])],
+                 **({"use": RUNG_LABELS[rungs[str(row["concept_id"])]]} if str(row["concept_id"]) in rungs else {})}
+                for row in rows if str(row["concept_id"]) in texts]
+
+    def _rungs(self, user_id, language_code: str) -> dict[str, int]:
+        """How far the learner has got with each saved word (the usage ladder: days and contexts of their own use)."""
+        if self.saved is None:
+            return {}
+        try:
+            rows = self.saved.list_for_user(user_id, language_code=language_code)
+        except Exception as exc:
+            logger.warning("word rungs unavailable error=%s", type(exc).__name__)
+            return {}
+        return {str(row["concept_id"]): min(5, max(0, int(row.get("rung") or 0))) for row in rows
+                if row.get("concept_id")}
 
     def owned_saved_ids(self, user_id, language_code: str, concept_ids: list[UUID]) -> list[str]:
         """The ids that are this learner's saved words in this language (the deck query is scoped to both)."""
@@ -293,6 +313,7 @@ def _profile_brief():
 def build_learner_facts(client) -> LearnerFacts:
     from app.modules.content.infrastructure.grammar_banks import GrammarBanks
     from app.modules.content.infrastructure.repositories.concepts import ConceptRepository
+    from app.modules.content.infrastructure.repositories.saved_concepts import SavedConceptRepository
     from app.modules.learner.infrastructure.user_language_preferences import UserLanguagePreferenceRepository
     from app.modules.learning.domain.lesson_menu import build_lesson_menu
     from app.modules.practice.infrastructure.repositories import ReviewDeckRepository
@@ -317,7 +338,7 @@ def build_learner_facts(client) -> LearnerFacts:
     return LearnerFacts(activity=build_activity_service(client), decks=ReviewDeckRepository(client),
                         concepts=ConceptRepository(client), brief=_profile_brief(),
                         grammar_points=grammar_points, grammar_menu=grammar_menu, declared_level=declared_level,
-                        grammar_titles=grammar_titles)
+                        grammar_titles=grammar_titles, saved=SavedConceptRepository(client))
 
 
 @lru_cache(maxsize=1)
@@ -326,7 +347,6 @@ def get_learner_facts() -> LearnerFacts:
     return build_learner_facts(service_client())
 
 
-@lru_cache(maxsize=1)
 @lru_cache
 def get_memory_consolidator():
     """Phase 5: the agent's notes from a conversation's kept turns, one background thread per process; None when no
@@ -340,6 +360,7 @@ def get_memory_consolidator():
     return MemoryConsolidator(model, get_agent_memory(), allows=lambda: daily_budget().allows())
 
 
+@lru_cache(maxsize=1)
 def get_agent_memory():
     """What the agent remembers across conversations: one repository (service role, learner named on every query)."""
     from app.bootstrap.wiring.clients import service_client
