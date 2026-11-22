@@ -31,7 +31,7 @@ export function AgentConversation({ entry, item, watching, onPractice, onLeave, 
     {phase === "idle" ? readyActions : null}
     {phase === "idle" ? <details className="video-agent-tools">
       <summary className="dl-icon-btn" aria-label={t("More conversation tools")} title={t("More conversation tools")}>⋯</summary>
-      <button type="button" className="dl-btn dl-btn--plain dl-btn--sm" onClick={() => setFallback(true)}><T>Use recorded turns</T></button>
+      <button type="button" className="dl-btn dl-btn--secondary dl-btn--sm" onClick={() => setFallback(true)}><T>Use recorded turns</T></button>
     </details> : null}
     <Suspense fallback={<p role="status"><T>Loading your conversation…</T></p>}>
       <RealtimeScreen compact context={{ entry, item, topicId }} watching={watching} onPhaseChange={notify} onMicError={onMicError} onTopicChange={onTopicChange}

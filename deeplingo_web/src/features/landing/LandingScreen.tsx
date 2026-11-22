@@ -20,7 +20,7 @@ function Landing() {
           <span className="landing-eyebrow"><T>Real videos. Real conversations.</T></span>
           <h1><T>Learn from real videos, then talk with Tata.</T></h1>
           <p><T>Watch what you love. Save the words that matter. Use them in a conversation with your learning companion.</T></p>
-          <div className="landing-actions"><Link className="dl-btn dl-btn--primary" to="/signin?mode=signup"><T>Create your account</T></Link><Link className="dl-btn dl-btn--plain" to="/signin"><T>I already have an account</T></Link></div>
+          <div className="landing-actions"><Link className="dl-btn dl-btn--primary" to="/signin?mode=signup"><T>Create your account</T></Link><Link className="dl-btn dl-btn--secondary" to="/signin"><T>I already have an account</T></Link></div>
           <div className="landing-languages"><span>English</span><span>中文</span><span><T>Vietnamese explanations</T></span></div>
         </div>
         <div className="landing-hero-art">

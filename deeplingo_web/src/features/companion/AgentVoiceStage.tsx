@@ -38,13 +38,13 @@ export function AgentVoiceStage({ phase, paused, remaining, words, wordsLoading,
       {error ? <section className="dl-card dl-state agent-stage-error" role="alert">
         <div className="dl-state__icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path fillRule="evenodd" d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm-1 5h2v7h-2zm0 9h2v2h-2z" /></svg></div>
         <h2 className="dl-state__title"><T>Voice could not start</T></h2>
-        <p className="dl-state__body">{error}</p>
+        <p className="dl-state__body">{t(error)}</p>
         {canStart ? <button type="button" className="dl-btn dl-btn--secondary" onClick={onStart}><T>Retry</T></button> : null}
         {errorActions}
       </section> : null}
       {!connecting && !error && phase !== "ended" ? <div className="agent-words">
         {wordsLoading ? <div className="agent-chips" aria-label={t("Loading words…")}><span className="dl-skel" /><span className="dl-skel" /><span className="dl-skel" /></div>
-          : wordsFailed ? <div className="agent-words-failure"><span><T>Your words could not be loaded.</T></span><button className="dl-btn dl-btn--plain dl-btn--sm" onClick={onRetryWords}><T>Retry</T></button></div>
+          : wordsFailed ? <div className="agent-words-failure"><span><T>Your words could not be loaded.</T></span><button className="dl-btn dl-btn--secondary dl-btn--sm" onClick={onRetryWords}><T>Retry</T></button></div>
           : words.length ? <div className="agent-chips">{words.map(word => <span key={word.conceptId} lang={word.languageCode}
             className={`dl-chip dl-chip--${live && helping && word.text === hintWord ? "hint" : live && word.rung >= 4 ? "independent" : live && word.rung === 3 ? "assisted" : "todo"}`}>{word.text}</span>)}</div>
           : <p className="agent-empty-words"><T>Your notebook has no saved words yet. You can still talk freely.</T></p>}
@@ -65,7 +65,7 @@ export function AgentVoiceStage({ phase, paused, remaining, words, wordsLoading,
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 14a3 3 0 0 0 3-3V5a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.9V21h2v-3.1A7 7 0 0 0 19 11z" /></svg>
       </button>
       <button type="button" className="dl-icon-btn" aria-label={t("End")} title={t("End")} onClick={onEnd}>
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" /></svg>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" /></svg>
       </button>
     </div> : null}
   </div>;

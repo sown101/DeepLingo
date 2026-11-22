@@ -22,7 +22,7 @@ export function HomeEvidence({ progress, failed, retry }: { progress?: Progress;
 
   return <section className="dl-card home-activity-card">
     <div className="home-activity" aria-label={t("Activity")} role="group">
-      {failed ? <div className="home-secondary-state"><p><T>Your activity could not be loaded.</T></p><button type="button" className="dl-btn dl-btn--plain dl-btn--sm" onClick={retry}><T>Retry</T></button></div>
+      {failed ? <div className="home-secondary-state"><p><T>Your activity could not be loaded.</T></p><button type="button" className="dl-btn dl-btn--secondary dl-btn--sm" onClick={retry}><T>Retry</T></button></div>
         : !calendar || !facts ? <div className="home-skeleton home-skeleton-chart" aria-label={t("Loading activity…")} />
         : <>
           <Link to="/progress" className="home-activity__map" aria-label={t("Open Progress")}><YearHeatmap calendar={calendar} /></Link>

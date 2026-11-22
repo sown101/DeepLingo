@@ -34,7 +34,7 @@ export function RegionPracticePanel({ tab, libraryItemId, regionId, region, tran
           <span className="muted small">
             <T v1={formatClock(region.start_ms)} v2={formatClock(region.end_ms)}>{"Practising {v1}–{v2}"}</T>
           </span>
-          <button type="button" className="dl-btn dl-btn--plain dl-btn--sm" onClick={onShowResult}><T>Part result</T></button>
+          <button type="button" className="dl-btn dl-btn--secondary dl-btn--sm" onClick={onShowResult}><T>Part result</T></button>
         </div>
       ) : null}
       {!transcript ? <p role="status"><T>Loading transcript…</T></p>

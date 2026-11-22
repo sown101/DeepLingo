@@ -36,7 +36,7 @@ export function AgentStudyRequests() {
           {item.kind === "grammar_redo" ? <Link to="/words/lists?tab=grammar">{t("Practise")}</Link> : null}
           <button type="button" className="dl-icon-btn" disabled={dismiss.isPending}
             aria-label={t("Set aside: {name}", { name })} title={t("Set aside: {name}", { name })} onClick={() => dismiss.mutate(item.id)}>
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6.4 5 5 6.4l5.6 5.6L5 17.6 6.4 19l5.6-5.6 5.6 5.6 1.4-1.4-5.6-5.6L19 6.4 17.6 5 12 10.6z" /></svg>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18" /></svg>
           </button>
         </li>;
       })}

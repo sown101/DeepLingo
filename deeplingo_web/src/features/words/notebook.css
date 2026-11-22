@@ -86,7 +86,7 @@
 .nbp-float button:disabled { opacity:.45; }
 .nbp-toast { position:fixed; z-index:50; left:50%; top:12px; transform:translateX(-50%); max-width:92%; padding:8px 16px; border-radius:99px; background:var(--label); color:var(--card); font-size:14px; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; animation:nb-rise .2s; }
 
-/* Out of Quick review */
+@media (max-width:699px) { .nbp-float { bottom:calc(var(--space-4) + var(--tabbar-h) + var(--space-1)); } }
 
 /* Dialog contents */
 .nbp-form { display:flex; flex-direction:column; gap:12px; }
@@ -150,7 +150,7 @@
 .nbp-example__text { font:500 15px/1.4 var(--font-hanzi); }
 .nbp-example mark { padding:0 2px; border-radius:4px; background:var(--blue-tint); color:var(--blue-text); }
 
-@media (max-width:760px) {
+@media (max-width:699px) {
   .nbp-page { padding-bottom:150px; }
   .nbp-head { align-items:flex-start; min-height:0; padding-top:52px; }
   .nbp-head h1 { max-width:100%; font-size:22px; text-align:left; }
@@ -177,4 +177,4 @@
   .nbp-study > *:active { transform:none; }
 }
 
-@media (max-width:760px) { .nbp-study > * { padding:8px; font-size:12px; overflow-wrap:anywhere; } .nbp-study svg { right:6px; bottom:6px; font-size:20px; } }
+@media (max-width:699px) { .nbp-study > * { padding:8px; font-size:12px; overflow-wrap:anywhere; } .nbp-study svg { right:6px; bottom:6px; font-size:20px; } }

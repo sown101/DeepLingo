@@ -14,7 +14,7 @@ export function StudyRequestCard({ request }: { request: { kind: "grammar_redo" 
       <strong><T>Tata will remind you to practise this</T></strong>
       <p className="small">{request.title ?? request.item}</p>
       {request.kind === "grammar_redo"
-        ? <Link className="dl-btn dl-btn--plain dl-btn--sm" to="/words/lists?tab=grammar"><T>Do the grammar exercise</T></Link> : null}
+        ? <Link className="dl-btn dl-btn--secondary dl-btn--sm" to="/words/lists?tab=grammar"><T>Do the grammar exercise</T></Link> : null}
     </div>
   );
 }

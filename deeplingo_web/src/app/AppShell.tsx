@@ -145,7 +145,7 @@ export function AppShell() {
         </NavLink>
         <button ref={launcherRef} type="button" className="dl-icon-btn dl-icon-btn--primary" aria-label={t("Open agent")}
           aria-expanded={agentOpen} aria-controls="agent-panel" aria-keyshortcuts="Control+L Meta+L" onClick={() => setAgentOpen(true)}>
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6.4 15.4 12 9.8l5.6 5.6 1.4-1.4-7-7-7 7z" /></svg>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m6 15 6-6 6 6" /></svg>
         </button>
       </div> : null}
     </div>

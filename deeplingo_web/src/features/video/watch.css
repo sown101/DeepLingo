@@ -23,6 +23,9 @@
 .player-frame {
   position: relative;
   padding-top: 56.25%;
+  background: var(--card);
+  border-radius: var(--radius-lg);
+  overflow: hidden;
 }
 
 .player-frame iframe {
@@ -31,6 +34,7 @@
   width: 100%;
   height: 100%;
   border: 0;
+  background: #0b0d10;
 }
 
 .transcript-scroll {
@@ -121,7 +125,8 @@
 }
 
 .transcript-row.in-region {
-  box-shadow: inset 4px 0 0 var(--blue);
+  background: color-mix(in srgb, var(--blue-tint) 55%, transparent);
+  border: 1px solid color-mix(in srgb, var(--blue) 35%, transparent);
 }
 
 .choice-row {

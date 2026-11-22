@@ -24,7 +24,7 @@ export function GrammarSheet({ libraryItemId, segmentId, span, initialScope, sup
       aria-labelledby="grammar-sheet-title" tabIndex={-1}>
       <div className="row between">
         <h2 id="grammar-sheet-title">{t("Grammar explanation")}</h2>
-        <button type="button" className="dl-btn dl-btn--plain" onClick={onClose} aria-label={t("Close grammar explanation")}>{t("Close")}</button>
+        <button type="button" className="dl-btn dl-btn--secondary dl-btn--sm" onClick={onClose} aria-label={t("Close grammar explanation")}>{t("Close")}</button>
       </div>
       {query.isLoading ? <p role="status">{t("Analysing the selected part…")}</p> : null}
       {query.isError ? <div>

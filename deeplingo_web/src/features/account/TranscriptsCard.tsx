@@ -88,7 +88,7 @@ function TranscriptItem({ turn, when, busy, onDelete }: { turn: KeptTranscript; 
     <li className="transcript-item stack tight">
       <div className="row between">
         <span className="small muted">{when}{turn.topic ? ` · ${turn.topic}` : ""}</span>
-        <button type="button" className="dl-btn dl-btn--plain dl-btn--sm" disabled={busy} aria-label={t("Delete transcript from {when}", { when })} onClick={onDelete}><T>Delete</T></button>
+        <button type="button" className="dl-btn dl-btn--secondary dl-btn--sm" disabled={busy} aria-label={t("Delete transcript from {when}", { when })} onClick={onDelete}><T>Delete</T></button>
       </div>
       {turn.agent_text ? <p className="small muted">{turn.agent_text}</p> : null}
       <p lang={turn.language_code}>{turn.learner_text}</p>
