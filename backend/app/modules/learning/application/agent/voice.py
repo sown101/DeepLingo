@@ -90,7 +90,7 @@ from app.modules.learning.domain.realtime import (
     valid_audio_frame,
 )
 from app.modules.learning.domain.roleplay import roleplay_instruction
-from app.modules.learning.domain.speech_audio import SpeechAudio, trim_to_speech, voice_activity
+from app.modules.learning.domain.speech_audio import SpeechAudio, audio_quality_issues, trim_to_speech, voice_activity
 from app.platform.ai_budget import daily_budget, live_cost
 
 logger = logging.getLogger(__name__)
@@ -729,6 +729,8 @@ class VoiceChannel:
             return
         session.speech_ms += clip.duration_ms
         session.speech_units += units
+        if audio_quality_issues(clip):
+            return  # too quiet, clipped or too short: its score would describe the microphone, not the learner
         if session.score_speech and len(session.pron_tasks) < MAX_SCORED_TURNS and len(said) <= MAX_TURN_TEXT_CHARS:
             session.pron_tasks.append(asyncio.get_running_loop().create_task(
                 self._assess(session, clip, said, language, kept, channel, session.learner_turns + 1)))

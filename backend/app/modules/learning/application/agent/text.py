@@ -103,7 +103,7 @@ from app.modules.learning.domain.companion import (
 from app.modules.learning.domain.realtime import clean_transcript
 from app.modules.learning.domain.roleplay import roleplay_instruction
 from app.modules.learning.domain.speaking import HintMatcher, spoken_unit_count, used_hint_ids
-from app.modules.learning.domain.speech_audio import SpeechAudio, voice_activity
+from app.modules.learning.domain.speech_audio import SpeechAudio, audio_quality_issues, voice_activity
 from app.platform.llm.port import ToolCallingModel
 from app.platform.llm.usage import usage_scope
 
@@ -410,7 +410,8 @@ class TextChannel(ConversationSetup):
     def _score_turn(self, session: TextSession, audio: SpeechAudio, text: str) -> list[str]:
         assessor, language = self.pronunciation, session.ticket.language_code
         if assessor is None or not assessor.supports(language) or session.turn >= MAX_SCORED_TURNS \
-                or audio.duration_ms > MAX_TURN_AUDIO_MS or len(text) > MAX_TURN_TEXT_CHARS:
+                or audio.duration_ms > MAX_TURN_AUDIO_MS or len(text) > MAX_TURN_TEXT_CHARS \
+                or audio_quality_issues(audio):  # a quiet, clipped or very short recording is not scored
             return session.weak_words
         try:
             result = assessor.assess(audio, reference_text=text, language_code=language)

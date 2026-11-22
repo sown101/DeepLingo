@@ -546,3 +546,25 @@ def test_voice_sends_the_note_as_context_that_does_not_start_a_reply():
     plain = FakeConnection()
     asyncio.run(ResumableConnection(None, plain, open_args={}).send_context("(Delivery ...)"))
     assert plain.texts == []  # no way to add a note without a reply: none is sent
+
+
+
+# --- Phase 7: a score is shown only for a recording that can carry one ----------------------------
+
+import math as _math  # noqa: E402
+import struct as _struct  # noqa: E402
+
+from app.modules.learning.domain.speech_audio import SpeechAudio, audio_quality_issues  # noqa: E402
+
+
+def tone(amplitude, seconds=1.5, rate=16_000):
+    samples = [int(amplitude * _math.sin(2 * _math.pi * 220 * n / rate)) for n in range(int(seconds * rate))]
+    return SpeechAudio(_struct.pack(f"<{len(samples)}h", *samples))
+
+
+def test_a_clear_recording_can_be_scored_and_a_poor_one_cannot():
+    assert audio_quality_issues(tone(8000)) == []
+    assert "too_quiet" in audio_quality_issues(tone(150))
+    assert "clipped" in audio_quality_issues(tone(32767))
+    assert "too_short" in audio_quality_issues(tone(8000, seconds=0.3))
+    assert audio_quality_issues(SpeechAudio(b"")) == ["too_short"]

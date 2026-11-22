@@ -141,3 +141,29 @@ def voice_activity(audio: SpeechAudio, *, long_pause_ms: int = 2000) -> VoiceAct
         long_pause_count=pauses,
         span_ms=(last - first + 1) * _FRAME_MS,
     )
+
+
+# A recording that is too quiet, clipped or too short gets a pronunciation score that says more about the
+# microphone than the learner (OpenPronounce's `reliable` flag): it is not shown. Thresholds on 16-bit PCM.
+QUIET_LEVEL = 300.0  # loud frames below about -40 dBFS
+CLIPPED_SAMPLE = 32_000
+MAX_CLIPPED_SHARE = 0.005
+MIN_SCORED_SPEECH_MS = 600
+
+
+def audio_quality_issues(audio: SpeechAudio) -> list[str]:
+    """"too_quiet", "clipped", "too_short" for a recording whose score should not be shown; [] when it is fine."""
+    samples = struct.unpack(f"<{len(audio.pcm) // 2}h", audio.pcm[:len(audio.pcm) // 2 * 2]) if audio.pcm else ()
+    if not samples:
+        return ["too_short"]
+    issues = []
+    frame = audio.sample_rate * _FRAME_MS // 1000
+    levels = sorted(math.sqrt(sum(value * value for value in samples[start:start + frame]) / frame)
+                    for start in range(0, len(samples) - frame + 1, frame))
+    if not levels or levels[max(0, int(len(levels) * 0.95) - 1)] < QUIET_LEVEL:
+        issues.append("too_quiet")
+    if sum(1 for value in samples if abs(value) >= CLIPPED_SAMPLE) > MAX_CLIPPED_SHARE * len(samples):
+        issues.append("clipped")
+    if voice_activity(audio).speech_ms < MIN_SCORED_SPEECH_MS:
+        issues.append("too_short")
+    return issues
