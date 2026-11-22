@@ -72,6 +72,14 @@ class AgentSession:
     corrections: int = 0
     suggestions: int = 0
     rejected_calls: int = 0
+    tool_calls: int = 0  # every tool call of the conversation (AgentCore limits it)
+    turn_tool_calls: int = 0  # the current agent turn's calls
+    language_slips: int = 0  # agent turns in a row outside the language policy (voice)
+    # Delivery during the conversation (pace.py): the last one the agent was told, and the learner's turns in a row
+    # said on their own (long ones counted apart).
+    pace: str | None = None
+    pace_successes: int = 0
+    pace_long: int = 0
     error_codes: list[str] = field(default_factory=list)
     interests: list[str] = field(default_factory=list)
     goals: list[str] = field(default_factory=list)

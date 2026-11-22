@@ -75,7 +75,7 @@ def memory_block(rows: tuple[dict, ...]) -> str:
         text = data_text(" ".join(str(row.get("text") or "").split())[:MAX_MEMORY_ROW_CHARS])
         if not text or not row.get("id") or not row.get("kind"):
             continue
-        line = f"- {row['id']} {row['kind']}: {text}"
+        line = f"- {row['id']} {row['kind']}: {text}" + (" (recall)" if row.get("evidence") else "")
         size += len(line) + 1
         if size > MAX_MEMORY_CHARS:
             break
@@ -83,7 +83,8 @@ def memory_block(rows: tuple[dict, ...]) -> str:
     if not lines:
         return ""
     return ("What you remember about this learner from earlier conversations (id kind: text; the ids are only for "
-            "forget, never say them aloud):\n" + "\n".join(lines))
+            "forget and recall, never say them aloud; (recall) means you can read the learner's words it came "
+            "from):\n" + "\n".join(lines))
 
 
 def activity_line(row: dict) -> str:

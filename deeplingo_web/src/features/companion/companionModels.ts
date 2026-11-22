@@ -229,6 +229,17 @@ function studyRequest(raw: unknown): CompanionTurn["study_request"] {
            item: text(r.item, "study request item"), title: nullableText(r.title, "study request title") };
 }
 
+/** One part of a reply's speech, as streamed; null for anything malformed. */
+export function parseCompanionAudio(raw: unknown): { mime_type: string; base64: string } | null {
+  try {
+    const a = obj(raw, "audio");
+    const audio = { mime_type: oneOf(a.mime_type, AUDIO_TYPES, "audio type"), base64: text(a.base64, "audio") };
+    return BASE64_RE.test(audio.base64) ? audio : null;
+  } catch {
+    return null;
+  }
+}
+
 export function parseCompanionTurn(raw: unknown): CompanionTurn {
   const r = obj(raw, "companion turn");
   const finished = r.finished;
@@ -246,7 +257,8 @@ export function parseCompanionTurn(raw: unknown): CompanionTurn {
   const frame = h.frame == null ? null : obj(h.frame, "frame");
   const c = r.correction == null ? null : obj(r.correction, "correction");
   const a = r.audio == null ? null : obj(r.audio, "audio");
-  const audioStatus = oneOf(r.audio_status, ["ready", "unavailable"] as const, "audio status");
+  // "streaming": the speech follows sentence by sentence on /turns/stream (parseCompanionAudio).
+  const audioStatus = oneOf(r.audio_status, ["ready", "unavailable", "streaming"] as const, "audio status");
   if ((audioStatus === "ready") !== (a !== null)) fail("Invalid audio");
   const audio = a
     ? { mime_type: oneOf(a.mime_type, AUDIO_TYPES, "audio type"), base64: text(a.base64, "audio") }

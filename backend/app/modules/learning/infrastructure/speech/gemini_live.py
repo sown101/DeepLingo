@@ -17,11 +17,13 @@ from websockets.exceptions import WebSocketException
 
 from app.modules.learning.application.agent.prompts import JOINED_CUE
 from app.modules.learning.application.agent.tools import TOOL_SPECS
-from app.modules.learning.application.agent.voice import (
+from app.modules.learning.application.agent.realtime_port import (
     AudioOut,
+    GoAway,
     Interrupted,
     RealtimeEvent,
     RealtimeUnavailable,
+    ResumptionUpdate,
     ToolCall,
     TranscriptPiece,
     TurnComplete,
@@ -31,6 +33,7 @@ from app.modules.learning.domain.realtime import INPUT_SAMPLE_RATE
 SETUP_TIMEOUT_S = 15
 DEFAULT_OUTPUT_RATE = 24_000
 _RATE = re.compile(r"rate=(\d+)")
+_SECONDS = re.compile(r"^(\d+(?:\.\d+)?)s$")
 
 
 def adc_token(project: str) -> str:
@@ -84,6 +87,15 @@ def parse_server_message(message: dict) -> list[RealtimeEvent]:
         events.append(Interrupted())
     if content.get("turnComplete"):
         events.append(TurnComplete())
+    update = message.get("sessionResumptionUpdate")
+    if isinstance(update, dict):
+        handle = update.get("newHandle")
+        events.append(ResumptionUpdate(handle=handle if isinstance(handle, str) and handle else None,
+                                       resumable=update.get("resumable") is True))
+    away = message.get("goAway")
+    if isinstance(away, dict):
+        left = _SECONDS.match(str(away.get("timeLeft") or ""))
+        events.append(GoAway(time_left_ms=int(float(left.group(1)) * 1000) if left else None))
     return events
 
 
@@ -110,6 +122,11 @@ class GeminiLiveConnection:
     async def send_text(self, text: str) -> None:
         await self._send({"clientContent": {"turns": [{"role": "user", "parts": [{"text": text}]}],
                                             "turnComplete": True}})
+
+    async def send_context(self, text: str) -> None:
+        # turnComplete false: the text joins the context and the model answers only the learner's next turn.
+        await self._send({"clientContent": {"turns": [{"role": "user", "parts": [{"text": text}]}],
+                                            "turnComplete": False}})
 
     async def _send(self, message: dict) -> None:
         try:
@@ -144,7 +161,8 @@ class GeminiLiveVoice:
         host = "aiplatform.googleapis.com" if self.region == "global" else f"{self.region}-aiplatform.googleapis.com"
         return f"wss://{host}/ws/google.cloud.aiplatform.v1.LlmBidiService/BidiGenerateContent"
 
-    async def open(self, *, language_code: str, instruction: str, silence_ms: int) -> GeminiLiveConnection:
+    async def open(self, *, language_code: str, instruction: str, silence_ms: int,
+                   resume_handle: str | None = None) -> GeminiLiveConnection:
         try:
             token = await asyncio.to_thread(self.token_provider, self.project)
             ws = await connect(self._url(), additional_headers={"Authorization": f"Bearer {token}"},
@@ -158,6 +176,8 @@ class GeminiLiveVoice:
                 "contextWindowCompression": {"triggerTokens": CONTEXT_TRIGGER_TOKENS,
                                              "slidingWindow": {"targetTokens": CONTEXT_TARGET_TOKENS}},
                 "tools": TOOLS,
+                # The provider sends handles that continue this session on a new connection (goAway, a fault).
+                "sessionResumption": {"handle": resume_handle} if resume_handle else {},
             }}))
             reply = json.loads(await asyncio.wait_for(ws.recv(), SETUP_TIMEOUT_S))
         except (OSError, WebSocketException, asyncio.TimeoutError, ValueError) as exc:
@@ -166,6 +186,8 @@ class GeminiLiveVoice:
             await ws.close()
             raise RealtimeUnavailable("provider setup refused")
         connection = GeminiLiveConnection(ws)
+        if resume_handle:
+            return connection  # the session goes on where it was: no new greeting
         # The companion speaks first, as in the turn-based mode.
         await ws.send(json.dumps({"clientContent": {"turns": [{"role": "user", "parts": [{"text": JOINED_CUE}]}],
                                                     "turnComplete": True}}))

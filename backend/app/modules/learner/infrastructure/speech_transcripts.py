@@ -31,6 +31,15 @@ class SpeechTranscriptRepository(V3Repository):
                   .gt("occurred_at", since.isoformat()).order("occurred_at", desc=True).limit(limit).execute())
         return [StoredTranscript(**row) for row in (result.data or [])]
 
+    def list_turns(self, user_id: UUID, *, session_id: UUID, turn_indexes: list[int],
+                   since: datetime) -> list[StoredTranscript]:
+        """This learner's kept turns of one conversation, by turn index (the evidence of an agent note)."""
+        if not turn_indexes:
+            return []
+        result = (self.table().select("*").eq("user_id", str(user_id)).eq("session_id", str(session_id))
+                  .in_("turn_index", sorted(set(turn_indexes))).gt("occurred_at", since.isoformat()).execute())
+        return [StoredTranscript(**row) for row in (result.data or [])]
+
     def delete_one(self, user_id: UUID, transcript_id: UUID) -> bool:
         result = self.table().delete().eq("user_id", str(user_id)).eq("id", str(transcript_id)).execute()
         return bool(result.data)

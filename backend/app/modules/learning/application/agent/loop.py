@@ -17,6 +17,7 @@ import time
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 
+from app.modules.learning.application.agent.core import MAX_TOOL_CALLS, AgentCore  # noqa: F401 (re-exported)
 from app.modules.learning.application.agent.session import AgentSession
 from app.modules.learning.application.agent.tools import ToolRegistry, ToolSpec
 from app.platform.llm.port import ToolCallingModel, ToolDefinition
@@ -25,7 +26,6 @@ logger = logging.getLogger(__name__)
 
 MAX_STEPS = 6  # model calls per turn, the last one without tools
 MAX_SECONDS = 12.0  # wall clock for the whole turn
-MAX_TOOL_CALLS = 8  # calls the registry runs per turn; further ones are refused
 MAX_RESULT_CHARS = 2500  # what a tool result may add to the conversation
 
 
@@ -74,9 +74,10 @@ class AgentLoop:
                   specs: Sequence[ToolSpec], *, validate: Validate | None = None) -> LoopResult:
         conversation = [{"role": "system", "content": system_prompt}, *messages]
         definitions = tool_definitions(specs)
-        allowed = {spec.name for spec in specs}
+        core = AgentCore(self.registry, specs)  # the tools offered and their limits, as on the voice channel
+        core.begin_turn(session)
         result = LoopResult(text="")
-        started, calls = self.clock(), 0
+        started = self.clock()
         for step in range(1, self.max_steps + 1):
             remaining = self.max_seconds - (self.clock() - started)
             if remaining <= 0:
@@ -98,13 +99,12 @@ class AgentLoop:
                 conversation.append({"role": "assistant", "content": reply.text, "tool_calls": [
                     {"id": call.id, "name": call.name, "arguments": call.arguments,
                      "provider_data": call.provider_data} for call in reply.tool_calls]})
-                for call in reply.tool_calls:
-                    calls += 1
-                    if call.name not in allowed or calls > MAX_TOOL_CALLS:
-                        content = json.dumps({"error": "unknown function" if call.name not in allowed
-                                              else "too many calls"})
+                # The core runs the batch: reads at once, the rest in order, repeats once, missing arguments named.
+                outcomes = await core.run_calls(session, [(call.name, call.arguments) for call in reply.tool_calls])
+                for call, outcome in zip(reply.tool_calls, outcomes):
+                    if outcome.refused:
+                        content = json.dumps(outcome.response)
                     else:
-                        outcome = await self.registry.call(session, call.name, call.arguments)
                         result.tools.append(call.name)
                         result.events.extend(outcome.events)
                         content = _result_text(outcome.response)

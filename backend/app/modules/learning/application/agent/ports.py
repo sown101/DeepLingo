@@ -216,10 +216,12 @@ class AgentMemory(Protocol):
     """
 
     def list_for_learner(self, user_id: UUID, *, limit: int) -> list[dict]:
-        """Newest first: {id, kind, text, language_code, created_at}."""
+        """Newest first: {id, kind, text, language_code, created_at} and, where stored, evidence (the kept turns a row
+        came from: [{session_id, turn_index}]) and source ("agent" or "consolidated")."""
         ...
 
-    def add(self, user_id: UUID, *, kind: str, text: str, language_code: str | None) -> bool: ...
+    def add(self, user_id: UUID, *, kind: str, text: str, language_code: str | None,
+            evidence: list[dict] | None = None, source: str = "agent") -> bool: ...
 
     def delete_one(self, user_id: UUID, memory_id: UUID) -> bool:
         """True only when this learner's own row was removed."""

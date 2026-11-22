@@ -4,7 +4,9 @@ Protocol: the client's first text message is {"type": "auth", "token": "<access 
 cannot set headers on a WebSocket, and a token in the URL would reach logs), then {"type": "start",
 "entry": ..., "library_item_id": ..., "day": ...}; after {"type": "ready"} it streams binary 16 kHz
 16-bit mono PCM and may send {"type": "end"}. The server sends binary PCM for the companion's speech
-and JSON events: transcript, turn_complete, interrupted, ended, error.
+and JSON events: transcript, turn_complete, interrupted, resumed, ended, error. "ready" carries the
+session_id: when the socket drops, a new one sends auth, then {"type": "resume", "session_id": ...,
+"last_seq": <JSON events received>} within a few seconds and gets the missed events (else 4404).
 """
 import json
 from uuid import UUID

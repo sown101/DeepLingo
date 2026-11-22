@@ -108,6 +108,18 @@ class SpeechTranscriptService:
                                       limit=limit)
         return sorted(rows, key=lambda row: (row.occurred_at, row.turn_index))
 
+    def turns_for_agent(self, user_id: UUID, refs: list[tuple[UUID, int]]) -> list[StoredTranscript]:
+        """The learner's own kept turns an agent note points to (agent harness plan, phase 5); nothing unless both
+        consents stand; a deleted or expired turn is simply not found."""
+        if not refs or not self.may_keep(user_id):
+            return []
+        found: list[StoredTranscript] = []
+        for session_id in dict.fromkeys(session for session, _ in refs):
+            indexes = [index for session, index in refs if session == session_id]
+            found += self.store.list_turns(user_id, session_id=session_id, turn_indexes=indexes,
+                                           since=retention_cutoff(self.clock()))
+        return sorted(found, key=lambda row: (row.occurred_at, row.turn_index))
+
     def page(self, user_id: UUID, *, before: datetime | None = None, limit: int = DEFAULT_PAGE) -> TranscriptPageView:
         # Shown whatever the consents say, so a learner who revoked can still look and delete.
         limit = max(1, min(limit, MAX_PAGE))

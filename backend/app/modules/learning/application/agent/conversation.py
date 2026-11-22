@@ -99,7 +99,9 @@ def dump_state(session: TextSession) -> dict:
         "help": {"requests": session.help_requests, "stalls": session.scaffolding.level,
                  "hint_step": session.scaffolding.hint_step, "taps": session.scaffolding.taps},
         "counts": {"memories": session.memories, "today_edits": session.today_edits,
-                   "study_requests": session.study_requests, "redo": sorted(session.redo_points)},
+                   "study_requests": session.study_requests, "redo": sorted(session.redo_points),
+                   "tools": session.tool_calls,
+                   "pace": [session.pace, session.pace_successes, session.pace_long]},
         "evidence": {"turns": [turn.model_dump(mode="json") for turn in session.analysis_turns],
                      "examples": list(session.examples), "truncated": session.support_truncated,
                      "used": list(session.used_item_ids), "weak": list(session.weak_words),
@@ -137,6 +139,9 @@ def load_state(data: dict, user, conversation_id: UUID) -> TextSession:
     session.scaffolding.taps = help_["taps"]
     session.memories, session.today_edits = counts["memories"], counts["today_edits"]
     session.study_requests, session.redo_points = counts["study_requests"], set(counts["redo"])
+    session.tool_calls = int(counts.get("tools", 0))  # absent in a state saved before the limit existed
+    pace = counts.get("pace") or [None, 0, 0]
+    session.pace, session.pace_successes, session.pace_long = pace[0], int(pace[1]), int(pace[2])
     session.analysis_turns = [LearnerTurn.model_validate(turn) for turn in evidence["turns"]]
     session.examples, session.support_truncated = list(evidence["examples"]), evidence["truncated"]
     session.used_item_ids, session.weak_words = list(evidence["used"]), list(evidence["weak"])

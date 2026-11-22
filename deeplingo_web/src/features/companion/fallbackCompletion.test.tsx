@@ -40,7 +40,7 @@ describe("ending recorded voice", () => {
     await screen.findByRole("button", { name: /^Tap to send/ });
     await userEvent.click(screen.getByRole("button", { name: "End conversation" }));
     expect(await screen.findByText("Words to practise saying: travel")).toBeVisible();
-    expect(companion.turn).toHaveBeenCalledWith("opening", expect.any(Int16Array));
+    expect(companion.turn).toHaveBeenCalledWith("opening", expect.any(Int16Array), expect.any(Function));
     expect(companion.finish).toHaveBeenCalledTimes(1);
     expect(companion.finish).toHaveBeenCalledWith("after-turn");
     expect(recorder.dispose).toHaveBeenCalled();

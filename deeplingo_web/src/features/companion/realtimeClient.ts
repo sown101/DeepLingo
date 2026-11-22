@@ -110,7 +110,7 @@ export const OFFER_PATHS = {
 export type OfferKind = keyof typeof OFFER_PATHS;
 
 export type RealtimeEvent =
-  | { type: "ready"; max_seconds: number; topic: string; language_code: string }
+  | { type: "ready"; max_seconds: number; topic: string; language_code: string; session_id?: string }
   | { type: "audio_format"; sample_rate: number }
   | { type: "transcript"; role: "learner" | "companion"; text: string }
   | { type: "turn_complete" }
@@ -152,7 +152,8 @@ export function parseRealtimeEvent(raw: string): RealtimeEvent | null {
     case "ready":
       return typeof message.max_seconds === "number" && str(message.topic) && str(message.language_code)
         ? { type: "ready", max_seconds: message.max_seconds, topic: message.topic as string,
-            language_code: message.language_code as string }
+            language_code: message.language_code as string,
+            ...(str(message.session_id) ? { session_id: message.session_id as string } : {}) }
         : null;
     case "audio_format":
       return typeof message.sample_rate === "number" && message.sample_rate >= 8000 && message.sample_rate <= 48000
@@ -326,25 +327,38 @@ export interface RealtimeHandlers {
 }
 
 const MAX_FRAME_SAMPLES = 16_000; // the server accepts at most one second per frame
+// A dropped socket is replaced within the server's grace period (8 s): these waits, then the conversation ends.
+const REATTACH_DELAYS_MS = [300, 1000, 2000];
 
 export class RealtimeSession {
   private socket: WebSocket | null = null;
+  private token = "";
+  private sessionId: string | null = null;
+  /** JSON events received; the server numbers what it sends the same way, so a new socket asks for the rest. */
+  private received = 0;
+  private finished = false;
+  private reattaches = 0;
 
   constructor(private readonly url: string, private readonly handlers: RealtimeHandlers) {}
 
   open(token: string, start: { entry: CompanionEntry; library_item_id: string | null; day: string; topic_id?: string; segment_id?: string; scenario_id?: string; swap_roles?: boolean }): void {
+    this.token = token;
+    this.connect(() => ({ type: "start", entry: start.entry, day: start.day,
+      ...(start.entry === "video" && start.library_item_id ? { library_item_id: start.library_item_id } : {}),
+      ...(start.topic_id ? { topic_id: start.topic_id } : {}),
+      ...(start.segment_id ? { segment_id: start.segment_id } : {}),
+      ...(start.scenario_id ? { scenario_id: start.scenario_id, swap_roles: start.swap_roles ?? false } : {}),
+    }));
+  }
+
+  private connect(first: () => Record<string, unknown>): void {
     const socket = new WebSocket(this.url);
     socket.binaryType = "arraybuffer";
     this.socket = socket;
     socket.onopen = () => {
       // The token goes in the first message, never in the URL (URLs reach logs).
-      socket.send(JSON.stringify({ type: "auth", token }));
-      socket.send(JSON.stringify({ type: "start", entry: start.entry, day: start.day,
-        ...(start.entry === "video" && start.library_item_id ? { library_item_id: start.library_item_id } : {}),
-        ...(start.topic_id ? { topic_id: start.topic_id } : {}),
-        ...(start.segment_id ? { segment_id: start.segment_id } : {}),
-        ...(start.scenario_id ? { scenario_id: start.scenario_id, swap_roles: start.swap_roles ?? false } : {}),
-      }));
+      socket.send(JSON.stringify({ type: "auth", token: this.token }));
+      socket.send(JSON.stringify(first()));
     };
     socket.onmessage = (message: MessageEvent) => {
       if (message.data instanceof ArrayBuffer) {
@@ -352,14 +366,32 @@ export class RealtimeSession {
         return;
       }
       if (typeof message.data === "string") {
+        this.received += 1;
+        this.reattaches = 0; // the new socket works
         const event = parseRealtimeEvent(message.data);
+        if (event?.type === "ready" && event.session_id) this.sessionId = event.session_id;
+        if (event?.type === "ended" || event?.type === "error") this.finished = true;
         if (event) this.handlers.onEvent(event);
       }
     };
     socket.onclose = (event: CloseEvent) => {
+      if (this.socket !== socket) return; // an old socket closing after its replacement opened
       this.socket = null;
+      if (this.shouldReattach(event.code)) {
+        const delay = REATTACH_DELAYS_MS[this.reattaches++];
+        setTimeout(() => {
+          if (!this.finished) this.connect(() => ({ type: "resume", session_id: this.sessionId, last_seq: this.received }));
+        }, delay);
+        return;
+      }
       this.handlers.onClosed(event.code);
     };
+  }
+
+  /** A socket that dropped by itself (not ended, refused or closed by the learner) is replaced while it can be. */
+  private shouldReattach(code: number): boolean {
+    return !this.finished && this.sessionId !== null && code !== 1000 && code < 4000
+      && this.reattaches < REATTACH_DELAYS_MS.length;
   }
 
   sendAudio(samples: Int16Array): void {
@@ -400,6 +432,7 @@ export class RealtimeSession {
   }
 
   close(): void {
+    this.finished = true;
     this.socket?.close(1000);
     this.socket = null;
   }

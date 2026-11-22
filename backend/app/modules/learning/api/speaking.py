@@ -3,11 +3,13 @@
 Learners submit only selectors and raw audio. The backend chooses references,
 calls speech providers and returns non-evidential practice feedback.
 """
+import json
 import logging
 from datetime import date
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, Response, UploadFile
+from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, ConfigDict, Field
 
 from app.modules.identity.api.dependencies import require_authenticated_user
@@ -32,6 +34,7 @@ from app.modules.learning.domain.speech_audio import SpeechAudio, SpeechAudioErr
 
 router = APIRouter()
 logger = logging.getLogger(__name__)
+NEWLINE = "\n"  # ends each line of an NDJSON stream
 
 MAX_UPLOAD_BYTES = 2_600_000
 SHADOWING_MAX_MS = 60_000
@@ -166,6 +169,46 @@ def take_companion_turn(
         return _call(lambda: service.turn(user, session_ticket, text=text, day=day, request=request))
     parsed = _read_audio(audio, max_duration_ms=COMPANION_TURN_MAX_MS, min_duration_ms=300)
     return _call(lambda: service.turn(user, session_ticket, parsed, day=day, request=request))
+
+
+@router.post("/learner/me/companion/turns/stream", response_class=StreamingResponse,
+             responses={200: {"content": {"application/x-ndjson": {}},
+                              "description": "One JSON object per line: {type: turn, turn: <CompanionTurnView>}, then "
+                                             "{type: audio, index, audio: {mime_type, base64}} per sentence, then "
+                                             "{type: done}."}})
+def stream_companion_turn(
+    session_ticket: str = Form(..., min_length=1, max_length=MAX_COMPANION_TICKET_CHARS),
+    audio: UploadFile | None = File(None, description="The spoken turn (WAV); or send `text` instead"),
+    text: str | None = Form(None, max_length=300),
+    day: date | None = Form(None),
+    request: str | None = Form(None, max_length=16),
+    user: CurrentUser = Depends(require_authenticated_user),
+    service: TextChannel = Depends(get_companion_service),
+    limiter: SlidingWindowLimiter = Depends(get_speaking_rate_limiter),
+):
+    """The same turn as /turns, sent as soon as the agent has answered; its speech follows sentence by sentence
+    (agent harness plan, phase 4). Errors before the reply are ordinary JSON errors, as on /turns."""
+    _limit(limiter, user, "companion_turn")
+    if request is not None and request not in HELP_REQUESTS:
+        raise HTTPException(422, {"code": "companion_request_invalid", "message": "Choose one of the help buttons."})
+    if (audio is None) == (text is None) and not (request is not None and audio is None and text is None):
+        raise HTTPException(422, {"code": "companion_turn_input_invalid", "message": "Send either audio or text."})
+    if audio is None:
+        view = _call(lambda: service.turn(user, session_ticket, text=text, day=day, request=request, speak=False))
+    else:
+        parsed = _read_audio(audio, max_duration_ms=COMPANION_TURN_MAX_MS, min_duration_ms=300)
+        view = _call(lambda: service.turn(user, session_ticket, parsed, day=day, request=request, speak=False))
+
+    def lines():
+        yield json.dumps({"type": "turn", "turn": view.model_dump(mode="json")}, ensure_ascii=False) + NEWLINE
+        try:
+            for index, part in enumerate(service.speak_parts(view)):
+                yield json.dumps({"type": "audio", "index": index, "audio": part.model_dump(mode="json")}) + NEWLINE
+        except Exception:
+            logger.warning("companion speech stream stopped")  # the reply text is already with the learner
+        yield json.dumps({"type": "done"}) + NEWLINE
+
+    return StreamingResponse(lines(), media_type="application/x-ndjson")
 
 
 @router.post("/learner/me/companion/finish", response_model=CompanionFinishView)

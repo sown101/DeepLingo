@@ -16,6 +16,8 @@ from __future__ import annotations
 import asyncio
 import base64
 import logging
+import re
+from collections.abc import Iterator
 from datetime import UTC, date, datetime
 from functools import wraps
 from uuid import UUID
@@ -23,6 +25,7 @@ from uuid import UUID
 from app.modules.activity.contracts import log_activity
 from app.modules.learning.application.agent.choices import opening_choices, starts_open
 from app.modules.learning.application.agent.context import ContextBuilder, practice_lines
+from app.modules.learning.application.agent.core import AgentCore, split_reply
 from app.modules.learning.application.agent.conversation import (
     MAX_KEPT_LEARNER_TURNS,
     MAX_WEAK_WORDS,
@@ -42,16 +45,16 @@ from app.modules.learning.application.agent.ports import (
     SpeechSynthesisUnavailable,
     SpeechSynthesizer,
 )
+from app.modules.learning.application.agent.history import compact as compact_history
 from app.modules.learning.application.agent.loop import AgentLoop, AgentLoopError, LoopResult
+from app.modules.learning.application.agent.pace import observe as observe_pace
+from app.modules.learning.application.agent.pace import pace_note
 from app.modules.learning.application.agent.prompts import (
     OPEN_START_CUE,
-    REPLY_END,
-    REPLY_SEPARATOR,
     START_CUE,
     build_agent_system_prompt,
     grammar_points_block,
     hesitation_event,
-    language_slip_note,
     learner_request,
 )
 from app.modules.learning.application.agent.scaffolding import stall_kind
@@ -85,7 +88,6 @@ from app.modules.learning.application.speaking_ports import (
     SpeakingPracticeError,
     SpeechProviderFailure,
 )
-from app.modules.learning.application.speaking_prompts import language_name
 from app.modules.learning.application.speech_transcription import SpeechTranscriber
 from app.modules.learning.application.spoken_words import saved_word_targets, turns_with_server_support
 from app.modules.learning.domain.companion import (
@@ -98,12 +100,11 @@ from app.modules.learning.domain.companion import (
     data_text,
     level_policy,
     reply_in_learning_script,
-    reply_within_policy,
 )
-from app.modules.learning.domain.realtime import clean_transcript, makes_grading_claim
+from app.modules.learning.domain.realtime import clean_transcript
 from app.modules.learning.domain.roleplay import roleplay_instruction
 from app.modules.learning.domain.speaking import HintMatcher, spoken_unit_count, used_hint_ids
-from app.modules.learning.domain.speech_audio import SpeechAudio, voice_activity
+from app.modules.learning.domain.speech_audio import SpeechAudio, audio_quality_issues, voice_activity
 from app.platform.llm.port import ToolCallingModel
 from app.platform.llm.usage import usage_scope
 
@@ -111,7 +112,6 @@ logger = logging.getLogger(__name__)
 
 MAX_TYPED_CHARS = 300
 HELP_REQUESTS = ("hint", "explain", "natural", "suggest")  # the help buttons, as on the voice screen
-EXPLANATION_UNITS_MAX = 60  # a reply in the support language (A1-A2 explanations) is longer than a spoken one
 # What the agent may call on this channel. The rest of the registry needs the voice channel or a screen element
 # the web does not have (offers, saving a word, roleplay switch, quiet notes) or is decided later (PRD 8.12 point 4).
 TEXT_TOOLS = ("get_recent_activity", "get_progress_summary", "get_region", "get_due_cards", "get_study_requests",
@@ -229,7 +229,7 @@ class TextChannel(ConversationSetup):
     # --- Turn ------------------------------------------------------------------------------
 
     def turn(self, user, token: str, audio: SpeechAudio | None = None, *, text: str | None = None,
-             day: date | None = None, request: str | None = None) -> CompanionTurnView:
+             day: date | None = None, request: str | None = None, speak: bool = True) -> CompanionTurnView:
         """One learner turn, spoken (WAV) or typed (when the microphone is unavailable). `request` is a help button
         (hint, explain, natural, suggest): the learner asked for it explicitly, with or without words."""
         with traced("turn") as trace:
@@ -260,9 +260,11 @@ class TextChannel(ConversationSetup):
             # Hesitation is an event for the agent, which chooses the help (PRD 8.12 point 5); Scaffolding counts the
             # stalls in a row for the current question, as on the voice channel.
             event = None
+            stalled = False
             if said:
                 streak = session.scaffolding.learner_said(said, ticket.language_code)
                 if streak is not None:
+                    stalled = True
                     event = hesitation_event(stall_kind(said, ticket.language_code) or "stuck", streak)
             if request is not None:
                 # An explicit press, like the voice channel's: the agent is told what the learner asked for, and for a
@@ -271,6 +273,10 @@ class TextChannel(ConversationSetup):
                 if request == "hint":
                     session.scaffolding.tapped()
                 event = learner_request(request, hint_seen=session.scaffolding.hint_step if request == "hint" else 0)
+            if said:  # phase 6: how the learner is doing, told to the agent when it changed
+                change = observe_pace(session, said, ticket.language_code, stalled=stalled, helped=request is not None)
+                if change is not None:
+                    event = "\n".join(part for part in (event, pace_note(change)) if part)
             examples_seen = len(session.examples)
             output = self._model_turn(session, learner_said=said, trace=trace, event=event)
             # Spend the ticket only once the turn succeeded, so a provider failure lets the
@@ -288,7 +294,7 @@ class TextChannel(ConversationSetup):
                 session.weak_words = self._score_turn(session, audio, said)
                 session.speech_ms = min(600_000, session.speech_ms + voice_activity(audio).speech_ms)
             self._require_consent(user.id)
-            view = self._respond(session, output, learner_said=said or None, trace=trace, took_turn=True)
+            view = self._respond(session, output, learner_said=said or None, trace=trace, took_turn=True, speak=speak)
             if view.finished:
                 view.follow_ups = self.follow_ups_after(user, ticket, session.history, day)
             _record(trace, view, ticket.language_code)
@@ -405,7 +411,8 @@ class TextChannel(ConversationSetup):
     def _score_turn(self, session: TextSession, audio: SpeechAudio, text: str) -> list[str]:
         assessor, language = self.pronunciation, session.ticket.language_code
         if assessor is None or not assessor.supports(language) or session.turn >= MAX_SCORED_TURNS \
-                or audio.duration_ms > MAX_TURN_AUDIO_MS or len(text) > MAX_TURN_TEXT_CHARS:
+                or audio.duration_ms > MAX_TURN_AUDIO_MS or len(text) > MAX_TURN_TEXT_CHARS \
+                or audio_quality_issues(audio):  # a quiet, clipped or very short recording is not scored
             return session.weak_words
         try:
             result = assessor.assess(audio, reference_text=text, language_code=language)
@@ -482,6 +489,7 @@ class TextChannel(ConversationSetup):
             said = f"<learner_said>{data_text(learner_said)}</learner_said>" if learner_said else ""
             current = {"role": "user", "content": "\n".join(part for part in (said, event) if part)}
             specs = self._specs()
+        session.messages = compact_history(self.model, session.messages)  # a long conversation keeps its start
         messages = [*session.messages, current]
         loop = AgentLoop(self.model, self.tools)
         trace.model_attempts += 1
@@ -520,23 +528,8 @@ class TextChannel(ConversationSetup):
 
     @staticmethod
     def _language_note(session: TextSession, text: str) -> str | None:
-        """The language policy (PRD 8.12 point 2): a slip is sent back to the agent, never a reason to end the session."""
-        ticket = session.ticket
-        policy = level_policy(ticket.language_code, _declared_level(session))
-        reply, support, _ = split_reply(text)
-        if not reply:
-            return "(Your reply was empty. Answer the learner.)"
-        if makes_grading_claim(reply) or makes_grading_claim(support):
-            return "(Never give the learner a score, points, a grade or a level. Say it again without one.)"
-        in_script = reply_in_learning_script(reply)
-        if not in_script and not policy.explains_in_support:
-            return language_slip_note(policy, learning=language_name(ticket.language_code),
-                                      support=language_name(ticket.support_language_code))
-        within = (reply_within_policy(reply, ticket.language_code, _declared_level(session)) if in_script
-                  else spoken_unit_count(reply, ticket.language_code) <= EXPLANATION_UNITS_MAX)
-        if not within:
-            return "(Your reply was too long. Say it again, shorter.)"
-        return None
+        """The language policy (PRD 8.12 point 2), the core's: a slip is sent back to the agent."""
+        return AgentCore.text_reply_note(session, text)
 
     def _practice_lines(self, session: TextSession) -> list[str]:
         """What the learner just practised in the study region, read from the learning log on every turn so practice
@@ -554,7 +547,7 @@ class TextChannel(ConversationSetup):
     # --- Respond -------------------------------------------------------------------------------
 
     def _respond(self, session: TextSession, output: LoopResult, *, learner_said: str | None,
-                 trace: CompanionTrace, took_turn: bool = False) -> CompanionTurnView:
+                 trace: CompanionTrace, took_turn: bool = False, speak: bool = True) -> CompanionTurnView:
         ticket = session.ticket
         items = {item.item_id: item for item in ticket.items}
         reply, reply_support, ended = split_reply(output.text)
@@ -584,8 +577,11 @@ class TextChannel(ConversationSetup):
             self._forget(session)
         else:
             token, expires_at = self.save(session)
-        with trace.timed("synth"):
-            audio, audio_status = self._speak(reply, ticket.language_code)
+        if speak:
+            with trace.timed("synth"):
+                audio, audio_status = self._speak(reply, ticket.language_code)
+        else:  # the caller streams the reply's speech sentence by sentence (speak_parts)
+            audio, audio_status = None, "streaming" if self._speakable(reply, ticket.language_code) else "unavailable"
         suggestion = _practice_suggestion(shown.get("practice_suggestion"))
         trace.region = bool(ticket.region_lines)
         if "suggest_practice" in output.tools:
@@ -626,9 +622,24 @@ class TextChannel(ConversationSetup):
             **(self._finish_feedback(session) if finished else {}),
         )
 
-    def _speak(self, text: str, language: str) -> tuple[CompanionAudioView | None, str]:
+    def _speakable(self, text: str, language: str) -> bool:
         # A reply in the support language (an A1-A2 explanation) is shown, not spoken by the learning-language voice.
-        if self.synthesizer is None or not self.synthesizer.supports(language) or not reply_in_learning_script(text):
+        return (self.synthesizer is not None and self.synthesizer.supports(language)
+                and bool(text.strip()) and reply_in_learning_script(text))
+
+    def speak_parts(self, view: CompanionTurnView) -> Iterator[CompanionAudioView]:
+        """The reply's speech one sentence at a time (harness plan, phase 4): the first is ready long before the whole
+        reply would be. A part that cannot be synthesised ends the stream; the reply text is already shown."""
+        if view.audio_status != "streaming":
+            return
+        for part in speech_parts(view.reply, view.language_code):
+            audio, status = self._speak(part, view.language_code)
+            if audio is None:
+                return
+            yield audio
+
+    def _speak(self, text: str, language: str) -> tuple[CompanionAudioView | None, str]:
+        if not self._speakable(text, language):
             return None, "unavailable"
         try:
             speech = self.synthesizer.synthesize(text, language_code=language)
@@ -641,18 +652,6 @@ class TextChannel(ConversationSetup):
 
 def _declared_level(session: TextSession) -> str | None:
     return session.context.declared_level if session.context else None
-
-
-def split_reply(text: str) -> tuple[str, str, bool]:
-    """The spoken reply, its support-language version (the same text when the agent gave only one) and whether the
-    agent ended the conversation (a last line with only `[end]`)."""
-    lines = text.strip().splitlines()
-    ended = bool(lines) and lines[-1].strip() == REPLY_END
-    lines = lines[:-1] if ended else lines
-    cut = next((index for index, line in enumerate(lines) if line.strip() == REPLY_SEPARATOR), None)
-    reply = " ".join(" ".join(lines[:cut]).split())
-    support = " ".join(" ".join(lines[cut + 1:]).split()) if cut is not None else ""
-    return reply, support or reply, ended
 
 
 def _shown(events: list[dict]) -> dict:
@@ -721,3 +720,28 @@ def _item_view(item: CompanionItem) -> CompanionItemView:
 
 def _text(value: str | None) -> str | None:
     return " ".join(value.split()) if value and value.strip() else None
+
+
+_SENTENCE_END = re.compile(r"(?<=[.!?。！？…])\s*")
+MIN_PART_CHARS = 12  # a shorter sentence ("Yes!") is spoken together with the next one
+MIN_PART_CHARS_ZH = 5  # Chinese packs a word into one or two characters
+
+
+def speech_parts(text: str, language: str) -> list[str]:
+    """The reply cut at sentence ends, short pieces joined to the next, so each part sounds natural on its own."""
+    pieces = [piece.strip() for piece in _SENTENCE_END.split(" ".join(text.split())) if piece.strip()]
+    parts: list[str] = []
+    carry = ""
+    chinese = language.startswith("zh")
+    joiner, minimum = ("", MIN_PART_CHARS_ZH) if chinese else (" ", MIN_PART_CHARS)
+    for piece in pieces:
+        carry = f"{carry}{joiner}{piece}" if carry else piece
+        if len(carry) >= minimum:
+            parts.append(carry)
+            carry = ""
+    if carry:
+        if parts:
+            parts[-1] = f"{parts[-1]}{joiner}{carry}"
+        else:
+            parts.append(carry)
+    return parts

@@ -1028,6 +1028,15 @@ Chủ dự án chốt năm điểm sau, thay các ràng buộc cũ của 8.3 ở
 - Trạng thái phiên ở server: kênh chữ giữ cuộc nói ở server (vé chỉ còn là tham chiếu ký, dùng một lần); hạn mức giọng nói và giới hạn tần suất đếm chung qua Redis khi có `REDIS_URL`, không có thì đếm trong tiến trình. Cổng giọng nói từ chối phiên mới khi Redis đã cấu hình mà không nối được.
 - Sửa lỗi: bộ đếm im lặng 5 giây tính từ lúc ước tính loa người học phát xong.
 
+**Khung bao quanh agent (chủ dự án chốt 2026-11-22: agent vẫn tự chọn cách dạy; học từ DeepTutor, Mural, FreeLingo, Companion Space, OpenPronounce).** Nhánh `feat/agent-harness`: code written, tested locally; chưa chạy với model, giọng nói hay database thật.
+- Một lõi chung cho kênh chữ và kênh giọng nói (`agent/core.py`): cùng danh sách tool, tối đa 8 lần gọi mỗi lượt và 80 lần mỗi cuộc, cùng luật kiểm câu trả lời. Đọc dữ liệu chạy song song; lần gọi trùng trong một lượt chỉ chạy một lần; mỗi tool có hạn 8 giây; thiếu đối số thì agent được báo rõ trường nào.
+- Phiên giọng nói nối tiếp khi Google đóng kết nối (`goAway`) hoặc mạng rớt (session resumption); socket của người học rớt thì có 8 giây để mở lại và nhận các sự kiện đã lỡ.
+- Kênh chữ trả câu trả lời ngay khi agent trả lời xong, giọng nói gửi theo từng câu (`POST /learner/me/companion/turns/stream`).
+- Trí nhớ có bằng chứng: sau phiên giọng nói có giữ bản ghi (FR-3.11), một lần gọi model đề xuất ghi chú mới hoặc bỏ ghi chú; server chỉ giữ khi trích dẫn đúng lời người học, và lưu lượt đó làm bằng chứng. Tool `recall` đọc lại lượt đó. Migration `20261122100000` là bản nháp, chưa áp.
+- Trong phiên, server báo agent khi nhịp của người học đổi (cần nói chậm lại, bình thường, hay mời nói dài hơn); agent tự quyết.
+- Bản ghi quá nhỏ, bị rè hoặc dưới 600 ms tiếng nói thì không gửi đi chấm phát âm.
+- Đo: `scripts/agent/latency_probe.py` (độ trễ thật) và học viên giả lập nhiều lượt (`agent/dialogues.py`, `scripts/agent/eval_dialogues.py`).
+
 ## 9. Mô hình đánh giá tiến bộ
 
 Không gộp các khái niệm sau thành một điểm:

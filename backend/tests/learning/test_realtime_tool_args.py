@@ -43,4 +43,4 @@ def test_an_argument_error_inside_any_tool_is_answered_with_an_error(monkeypatch
     monkeypatch.setattr(realtime, "valid_suggestions", broken)
     voice, _, _ = run_session(["suggest", ToolCall("bad", "show_suggestions", {"suggestions": []})])
     responses = {call_id: response for call_id, _, response in voice.connection.tool_responses}
-    assert responses["bad"] == {"error": "invalid arguments"}
+    assert responses["bad"]["error"] == "invalid arguments"  # plus the core's guidance for the blank argument
