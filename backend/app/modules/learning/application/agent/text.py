@@ -46,6 +46,8 @@ from app.modules.learning.application.agent.ports import (
     SpeechSynthesizer,
 )
 from app.modules.learning.application.agent.loop import AgentLoop, AgentLoopError, LoopResult
+from app.modules.learning.application.agent.pace import observe as observe_pace
+from app.modules.learning.application.agent.pace import pace_note
 from app.modules.learning.application.agent.prompts import (
     OPEN_START_CUE,
     START_CUE,
@@ -257,9 +259,11 @@ class TextChannel(ConversationSetup):
             # Hesitation is an event for the agent, which chooses the help (PRD 8.12 point 5); Scaffolding counts the
             # stalls in a row for the current question, as on the voice channel.
             event = None
+            stalled = False
             if said:
                 streak = session.scaffolding.learner_said(said, ticket.language_code)
                 if streak is not None:
+                    stalled = True
                     event = hesitation_event(stall_kind(said, ticket.language_code) or "stuck", streak)
             if request is not None:
                 # An explicit press, like the voice channel's: the agent is told what the learner asked for, and for a
@@ -268,6 +272,10 @@ class TextChannel(ConversationSetup):
                 if request == "hint":
                     session.scaffolding.tapped()
                 event = learner_request(request, hint_seen=session.scaffolding.hint_step if request == "hint" else 0)
+            if said:  # phase 6: how the learner is doing, told to the agent when it changed
+                change = observe_pace(session, said, ticket.language_code, stalled=stalled, helped=request is not None)
+                if change is not None:
+                    event = "\n".join(part for part in (event, pace_note(change)) if part)
             examples_seen = len(session.examples)
             output = self._model_turn(session, learner_said=said, trace=trace, event=event)
             # Spend the ticket only once the turn succeeded, so a provider failure lets the

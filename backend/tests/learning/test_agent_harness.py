@@ -496,3 +496,53 @@ def test_a_voice_session_with_kept_turns_hands_them_to_the_consolidator():
     [(user_id, call)] = relay.consolidator.calls
     assert user_id == OWNER and call["session_id"] == session.id
     assert call["turns"] == [KeptTurnText(0, "I want a hotel job.")]
+
+
+
+# --- Phase 6: the agent hears how the learner is doing ------------------------------------------
+
+from app.modules.learning.application.agent import pace  # noqa: E402
+from app.modules.learning.application.agent.realtime_resume import ResumableConnection  # noqa: E402
+
+
+def test_delivery_rises_after_turns_said_alone_and_drops_at_once_when_the_learner_struggles():
+    session = voice_session()
+    long_turn = "Last summer I travelled to Japan with my family and we ate so much sushi."
+    assert pace.observe(session, "I went to the market yesterday.", "en", stalled=False, helped=False) is None
+    assert pace.observe(session, "I bought apples and some bread.", "en", stalled=False, helped=False) is None
+    assert session.pace == "natural"  # the start was natural: nothing to say
+    assert pace.observe(session, long_turn, "en", stalled=False, helped=False) is None
+    assert pace.observe(session, long_turn, "en", stalled=False, helped=False) == "extended"
+    assert pace.observe(session, "um", "en", stalled=True, helped=False) == "gentle"
+    assert pace.observe(session, "Yes.", "en", stalled=False, helped=False) is None  # too short to count
+    assert pace.observe(session, "I like it a lot", "en", stalled=False, helped=False) is None
+    assert pace.observe(session, "My sister likes it too", "en", stalled=False, helped=False) == "natural"
+    assert "Never read this note aloud" in pace.pace_note("gentle")
+
+
+def test_the_text_channel_tells_the_agent_when_the_delivery_changes():
+    service = make_service(outputs=(turn_output(), turn_output(), turn_output()))
+    ticket = service.start(USER, CompanionEntry.VIDEO, ITEM_ID).session_ticket
+    helped = service.turn(USER, ticket, text="I like fly", request="hint")
+    assert "Delivery for your next replies" in service.model.calls[-1][0][-1]["content"]
+    after = service.turn(USER, helped.session_ticket, text="Yes")
+    assert "Delivery" not in service.model.calls[-1][0][-1]["content"]  # unchanged: said once
+    assert service.load(USER, after.session_ticket).pace == "gentle"  # kept between requests
+
+
+def test_voice_sends_the_note_as_context_that_does_not_start_a_reply():
+    class Inner(FakeConnection):
+        def __init__(self):
+            super().__init__()
+            self.notes = []
+
+        async def send_context(self, text):
+            self.notes.append(text)
+
+    inner = Inner()
+    connection = ResumableConnection(None, inner, open_args={})
+    asyncio.run(connection.send_context("(Delivery ...)"))
+    assert inner.notes == ["(Delivery ...)"] and inner.texts == []
+    plain = FakeConnection()
+    asyncio.run(ResumableConnection(None, plain, open_args={}).send_context("(Delivery ...)"))
+    assert plain.texts == []  # no way to add a note without a reply: none is sent

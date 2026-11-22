@@ -123,6 +123,11 @@ class GeminiLiveConnection:
         await self._send({"clientContent": {"turns": [{"role": "user", "parts": [{"text": text}]}],
                                             "turnComplete": True}})
 
+    async def send_context(self, text: str) -> None:
+        # turnComplete false: the text joins the context and the model answers only the learner's next turn.
+        await self._send({"clientContent": {"turns": [{"role": "user", "parts": [{"text": text}]}],
+                                            "turnComplete": False}})
+
     async def _send(self, message: dict) -> None:
         try:
             await self.ws.send(json.dumps(message))

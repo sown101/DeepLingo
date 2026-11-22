@@ -54,6 +54,8 @@ from app.modules.learning.application.agent.voice_limits import (  # noqa: F401 
 )
 from app.modules.learning.application.agent.client_resume import ReattachableChannel
 from app.modules.learning.application.agent.memory_consolidation import KeptTurnText
+from app.modules.learning.application.agent.pace import observe as observe_pace
+from app.modules.learning.application.agent.pace import pace_note
 from app.modules.learning.application.agent.realtime_resume import ResumableConnection
 from app.modules.learning.application.agent.prompts import (
     CHOICE_CUES,
@@ -188,6 +190,8 @@ class VoiceSession(AgentSession):
     turn_audio_s: float = 0.0
     core: AgentCore | None = None  # the tools and reply rules of this conversation, as on the text channel
     resumes: int = 0  # new provider connections this conversation went on with
+    help_seen: int = 0  # help requests already counted for the pace (one learner turn at a time)
+    pace_pending: str | None = None  # a delivery note for the agent, sent once its turn is complete
     reattaches: int = 0  # new learner sockets this conversation went on with
 
 
@@ -554,6 +558,10 @@ class VoiceChannel:
                         return
                     if verdict.note:
                         await connection.send_text(verdict.note)
+                    if session.pace_pending:
+                        # Context for the next replies, not a cue: the model does not answer it by itself.
+                        note, session.pace_pending = session.pace_pending, None
+                        await connection.send_context(note)
                     session.scaffolding.agent_turn(reply, self._playback_ends(session))
                     if stalled is not None:
                         await self._report_stall(connection, session, *stalled)
@@ -654,6 +662,11 @@ class VoiceChannel:
                 stalled = (stall_kind(said, session.ticket.language_code) or "stuck", streak)
             kept = self._keep_turn(session, said)
             self._observe_turn(session, audio, said, kept, channel)
+            change = observe_pace(session, said, session.ticket.language_code, stalled=streak is not None,
+                                  helped=session.help_requests > session.help_seen)
+            session.help_seen = session.help_requests
+            if change is not None:
+                session.pace_pending = pace_note(change)
             session.learner_turns += 1
             if session.tracks and len(session.analysis_turns) < 40:
                 session.analysis_turns.append(LearnerTurn(

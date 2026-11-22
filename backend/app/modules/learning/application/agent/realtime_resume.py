@@ -60,6 +60,13 @@ class ResumableConnection:
     async def send_text(self, text: str) -> None:
         await self._send(lambda connection: connection.send_text(text))
 
+    async def send_context(self, text: str) -> None:
+        async def note(connection) -> None:
+            send = getattr(connection, "send_context", None)
+            if send is not None:  # a connection that cannot take a note without a reply goes without it
+                await send(text)
+        await self._send(note)
+
     async def _send(self, action) -> None:
         """A message the model needs: sent on the current connection, or on the next one when this one is going."""
         for _ in range(2):
