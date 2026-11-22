@@ -72,6 +72,9 @@ class AgentSession:
     corrections: int = 0
     suggestions: int = 0
     rejected_calls: int = 0
+    tool_calls: int = 0  # every tool call of the conversation (AgentCore limits it)
+    turn_tool_calls: int = 0  # the current agent turn's calls
+    language_slips: int = 0  # agent turns in a row outside the language policy (voice)
     error_codes: list[str] = field(default_factory=list)
     interests: list[str] = field(default_factory=list)
     goals: list[str] = field(default_factory=list)

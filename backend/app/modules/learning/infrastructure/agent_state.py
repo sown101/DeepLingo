@@ -20,7 +20,7 @@ from uuid import UUID
 from redis.exceptions import RedisError
 
 from app.modules.learning.application.agent.ports import SessionStoreUnavailable
-from app.modules.learning.application.agent.voice import GateStoreUnavailable
+from app.modules.learning.application.agent.voice_limits import GateStoreUnavailable
 from app.modules.learning.infrastructure.session_events import require_transient_redis
 
 logger = logging.getLogger(__name__)

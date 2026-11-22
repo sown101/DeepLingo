@@ -23,6 +23,7 @@ from uuid import UUID
 from app.modules.activity.contracts import log_activity
 from app.modules.learning.application.agent.choices import opening_choices, starts_open
 from app.modules.learning.application.agent.context import ContextBuilder, practice_lines
+from app.modules.learning.application.agent.core import AgentCore, split_reply
 from app.modules.learning.application.agent.conversation import (
     MAX_KEPT_LEARNER_TURNS,
     MAX_WEAK_WORDS,
@@ -45,13 +46,10 @@ from app.modules.learning.application.agent.ports import (
 from app.modules.learning.application.agent.loop import AgentLoop, AgentLoopError, LoopResult
 from app.modules.learning.application.agent.prompts import (
     OPEN_START_CUE,
-    REPLY_END,
-    REPLY_SEPARATOR,
     START_CUE,
     build_agent_system_prompt,
     grammar_points_block,
     hesitation_event,
-    language_slip_note,
     learner_request,
 )
 from app.modules.learning.application.agent.scaffolding import stall_kind
@@ -85,7 +83,6 @@ from app.modules.learning.application.speaking_ports import (
     SpeakingPracticeError,
     SpeechProviderFailure,
 )
-from app.modules.learning.application.speaking_prompts import language_name
 from app.modules.learning.application.speech_transcription import SpeechTranscriber
 from app.modules.learning.application.spoken_words import saved_word_targets, turns_with_server_support
 from app.modules.learning.domain.companion import (
@@ -98,9 +95,8 @@ from app.modules.learning.domain.companion import (
     data_text,
     level_policy,
     reply_in_learning_script,
-    reply_within_policy,
 )
-from app.modules.learning.domain.realtime import clean_transcript, makes_grading_claim
+from app.modules.learning.domain.realtime import clean_transcript
 from app.modules.learning.domain.roleplay import roleplay_instruction
 from app.modules.learning.domain.speaking import HintMatcher, spoken_unit_count, used_hint_ids
 from app.modules.learning.domain.speech_audio import SpeechAudio, voice_activity
@@ -111,7 +107,6 @@ logger = logging.getLogger(__name__)
 
 MAX_TYPED_CHARS = 300
 HELP_REQUESTS = ("hint", "explain", "natural", "suggest")  # the help buttons, as on the voice screen
-EXPLANATION_UNITS_MAX = 60  # a reply in the support language (A1-A2 explanations) is longer than a spoken one
 # What the agent may call on this channel. The rest of the registry needs the voice channel or a screen element
 # the web does not have (offers, saving a word, roleplay switch, quiet notes) or is decided later (PRD 8.12 point 4).
 TEXT_TOOLS = ("get_recent_activity", "get_progress_summary", "get_region", "get_due_cards", "get_study_requests",
@@ -520,23 +515,8 @@ class TextChannel(ConversationSetup):
 
     @staticmethod
     def _language_note(session: TextSession, text: str) -> str | None:
-        """The language policy (PRD 8.12 point 2): a slip is sent back to the agent, never a reason to end the session."""
-        ticket = session.ticket
-        policy = level_policy(ticket.language_code, _declared_level(session))
-        reply, support, _ = split_reply(text)
-        if not reply:
-            return "(Your reply was empty. Answer the learner.)"
-        if makes_grading_claim(reply) or makes_grading_claim(support):
-            return "(Never give the learner a score, points, a grade or a level. Say it again without one.)"
-        in_script = reply_in_learning_script(reply)
-        if not in_script and not policy.explains_in_support:
-            return language_slip_note(policy, learning=language_name(ticket.language_code),
-                                      support=language_name(ticket.support_language_code))
-        within = (reply_within_policy(reply, ticket.language_code, _declared_level(session)) if in_script
-                  else spoken_unit_count(reply, ticket.language_code) <= EXPLANATION_UNITS_MAX)
-        if not within:
-            return "(Your reply was too long. Say it again, shorter.)"
-        return None
+        """The language policy (PRD 8.12 point 2), the core's: a slip is sent back to the agent."""
+        return AgentCore.text_reply_note(session, text)
 
     def _practice_lines(self, session: TextSession) -> list[str]:
         """What the learner just practised in the study region, read from the learning log on every turn so practice
@@ -641,18 +621,6 @@ class TextChannel(ConversationSetup):
 
 def _declared_level(session: TextSession) -> str | None:
     return session.context.declared_level if session.context else None
-
-
-def split_reply(text: str) -> tuple[str, str, bool]:
-    """The spoken reply, its support-language version (the same text when the agent gave only one) and whether the
-    agent ended the conversation (a last line with only `[end]`)."""
-    lines = text.strip().splitlines()
-    ended = bool(lines) and lines[-1].strip() == REPLY_END
-    lines = lines[:-1] if ended else lines
-    cut = next((index for index, line in enumerate(lines) if line.strip() == REPLY_SEPARATOR), None)
-    reply = " ".join(" ".join(lines[:cut]).split())
-    support = " ".join(" ".join(lines[cut + 1:]).split()) if cut is not None else ""
-    return reply, support or reply, ended
 
 
 def _shown(events: list[dict]) -> dict:

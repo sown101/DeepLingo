@@ -16,34 +16,54 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
-import math
-import threading
 import time
-from collections.abc import AsyncIterator, Callable
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime
-from typing import Literal, Protocol
-from uuid import UUID, uuid4
+from typing import Literal
+from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from app.modules.activity.contracts import log_activity
 from app.modules.learning.application.agent.choices import opening_choices, starts_open
 from app.modules.learning.application.agent.context import ContextBuilder
+from app.modules.learning.application.agent.core import MAX_LANGUAGE_SLIPS, AgentCore  # noqa: F401 (re-exported)
+from app.modules.learning.application.agent.realtime_port import (  # noqa: F401 (re-exported for the adapters)
+    AudioOut,
+    ClientChannel,
+    Interrupted,
+    RealtimeConnection,
+    RealtimeEvent,
+    RealtimeUnavailable,
+    RealtimeVoice,
+    TokenVerifier,
+    ToolCall,
+    TranscriptPiece,
+    TurnComplete,
+)
+from app.modules.learning.application.agent.voice_limits import (  # noqa: F401 (re-exported for the wiring)
+    SESSION_SLOT_SLACK_S,
+    GateStore,
+    GateStoreUnavailable,
+    MemoryGateStore,
+    RealtimeGate,
+    RealtimeGateUnavailable,
+    SessionGrant,
+)
 from app.modules.learning.application.agent.prompts import (
     CHOICE_CUES,
     VOICE_PROMPT_VERSION,
     build_voice_instruction,
     grammar_points_block,
     hesitation_event,
-    language_slip_note,
     learner_request,
     selected_word_hint,
 )
 from app.modules.learning.application.agent.scaffolding import stall_kind
 from app.modules.learning.application.agent.session import AgentSession, Phase
 from app.modules.learning.application.agent.setup import ConversationSetup
-from app.modules.learning.application.agent.tools import ToolRegistry
+from app.modules.learning.application.agent.tools import TOOL_SPECS, ToolRegistry
 from app.modules.learning.application.conversation_pronunciation import (
     MAX_SCORED_TURNS, MAX_TURN_AUDIO_MS, MAX_TURN_TEXT_CHARS, TurnAudioBuffer, weak_words,
 )
@@ -51,10 +71,9 @@ from app.modules.learning.application.learned_items import LearnedItem
 from app.modules.learning.application.session_events import LearnerTurn, SelectedWord, SessionEventsService, SessionText
 from app.modules.learning.application.speaking_activity import record_pronunciation
 from app.modules.learning.application.speaking_ports import NoSpeechDetected, SpeakingPracticeError, SpeechProviderFailure
-from app.modules.learning.application.speaking_prompts import language_name
 from app.modules.learning.application.speaking_signals import pace_code, turn_length_code, turn_units
 from app.modules.learning.application.spoken_words import saved_word_targets, turns_with_server_support
-from app.modules.learning.domain.companion import CompanionEntry, CompanionMessage, clip_message, level_policy
+from app.modules.learning.domain.companion import CompanionEntry, CompanionMessage, clip_message
 from app.modules.learning.domain.grammar_notes import grammar_notes
 from app.modules.learning.domain.realtime import (
     INPUT_SAMPLE_RATE,
@@ -62,8 +81,6 @@ from app.modules.learning.domain.realtime import (
     asks_to_explain,
     clean_transcript,
     hold_open_marker,
-    language_slip,
-    transcript_breach,
     valid_audio_frame,
 )
 from app.modules.learning.domain.roleplay import roleplay_instruction
@@ -79,219 +96,9 @@ CONSENT_RECHECK_S = 5.0  # a revoked voice consent stops a running conversation 
 SCAFFOLD_TICK_S = 0.25  # how often the silence after a question is checked
 CONTEXT_TIMEOUT_S = 4.0
 MIN_FRAME_SPEECH_MS = 60  # a frame with this much voiced audio means the learner is talking
-# Agent turns in a row outside the language policy before the session ends ("policy"): the agent is asked to say
-# it again twice; a third slip in a row means the model is not following its rules, so the session must not loop.
-MAX_LANGUAGE_SLIPS = 3
 MAX_HELP_REQUESTS = 20  # help buttons and "why?" questions per session
 MAX_SPOKEN_MS = 3_600_000  # an hour of the learner's own speech is more than any session allows
 _REQUEST_ACTIONS = {"help": "hint", "explain": "explain", "natural": "natural", "suggest": "suggest"}
-
-
-# --- Provider port -------------------------------------------------------------------------
-
-@dataclass(frozen=True)
-class AudioOut:
-    pcm: bytes
-    sample_rate: int
-
-
-@dataclass(frozen=True)
-class TranscriptPiece:
-    role: Literal["learner", "companion"]
-    text: str
-
-
-@dataclass(frozen=True)
-class TurnComplete:
-    pass
-
-
-@dataclass(frozen=True)
-class Interrupted:
-    pass
-
-
-@dataclass(frozen=True)
-class ToolCall:
-    id: str
-    name: str
-    args: dict
-
-
-RealtimeEvent = AudioOut | TranscriptPiece | TurnComplete | Interrupted | ToolCall
-
-
-class RealtimeUnavailable(Exception):
-    """The provider session could not be opened or broke; never learner failure."""
-
-
-class RealtimeConnection(Protocol):
-    async def send_audio(self, pcm: bytes) -> None: ...
-
-    async def send_tool_response(self, call_id: str, name: str, response: dict) -> None: ...
-
-    async def send_text(self, text: str) -> None:
-        """A server-written cue for the model (never learner text)."""
-        ...
-
-    def events(self) -> AsyncIterator[RealtimeEvent]: ...
-
-    async def close(self) -> None: ...
-
-
-class RealtimeVoice(Protocol):
-    model_name: str
-
-    async def open(self, *, language_code: str, instruction: str, silence_ms: int) -> RealtimeConnection: ...
-
-
-class ClientChannel(Protocol):
-    """The learner's WebSocket, as seen by the relay."""
-
-    async def receive(self) -> tuple[str, bytes | str | None]:
-        """("bytes", data) | ("text", data) | ("closed", None)."""
-        ...
-
-    async def send_json(self, message: dict) -> None: ...
-
-    async def send_bytes(self, data: bytes) -> None: ...
-
-    async def close(self, code: int) -> None: ...
-
-
-class TokenVerifier(Protocol):
-    def verify(self, token: str): ...
-
-
-# --- Limits ----------------------------------------------------------------------------------
-
-SESSION_SLOT_SLACK_S = 120  # a running session's slot outlives its grant by this much, then frees itself
-
-
-class GateStoreUnavailable(Exception):
-    """The store of the voice limits could not be reached."""
-
-
-class RealtimeGateUnavailable(Exception):
-    """The voice limits cannot be checked: no session is granted (fail closed)."""
-
-
-class GateStore(Protocol):
-    """Shared counts of the voice limits. Each call is atomic; failures raise GateStoreUnavailable."""
-
-    def open_session(self, handle: str, *, max_concurrent: int, until: float, now: float) -> bool:
-        """Hold one of `max_concurrent` session slots until `until` (or close); False when all are held."""
-        ...
-
-    def close_session(self, handle: str) -> None: ...
-
-    def add_seconds(self, user_id: UUID, day: date, amount: int) -> int:
-        """Add (or, negative, give back) seconds to the learner's count for the UTC day; returns the new count."""
-        ...
-
-
-class MemoryGateStore:
-    """The counts of one API process: a restart forgets them and a second process counts separately."""
-
-    def __init__(self):
-        self._slots: dict[str, float] = {}
-        self._seconds: dict[tuple[UUID, date], int] = {}
-        self._lock = threading.Lock()
-
-    def open_session(self, handle: str, *, max_concurrent: int, until: float, now: float) -> bool:
-        with self._lock:
-            self._slots = {key: end for key, end in self._slots.items() if end > now}
-            if len(self._slots) >= max_concurrent:
-                return False
-            self._slots[handle] = until
-            return True
-
-    def close_session(self, handle: str) -> None:
-        with self._lock:
-            self._slots.pop(handle, None)
-
-    def add_seconds(self, user_id: UUID, day: date, amount: int) -> int:
-        with self._lock:
-            key = (user_id, day)
-            self._seconds[key] = self._seconds.get(key, 0) + amount
-            return self._seconds[key]
-
-
-class SessionGrant(int):
-    """The seconds a session may last; it also remembers which slot it holds, so releasing frees that slot."""
-
-    handle: str | None = None
-
-
-class RealtimeGate:
-    """Concurrent sessions and seconds per learner per UTC day, counted in a `GateStore` (one process's memory by
-    default; Redis when configured, so a restart keeps the day's seconds and every API process shares them).
-
-    A new session reserves the longest grant first and gives back what it may not use, so sessions opened together
-    can never spend more than the day's allowance; when the session ends, the seconds it really used replace its
-    grant (rounded up to whole seconds). The store failing means no session (fail closed: RealtimeGateUnavailable).
-    """
-
-    def __init__(self, limits: RealtimeLimits, clock: Callable[[], datetime] = lambda: datetime.now(UTC),
-                 store: GateStore | None = None):
-        self.limits = limits
-        self.clock = clock
-        self.store = store if store is not None else MemoryGateStore()
-        self._held: dict[UUID, list[tuple[str, date, int]]] = {}  # this process's running sessions: slot, day, grant
-        self._lock = threading.Lock()
-
-    def acquire(self, user_id: UUID) -> SessionGrant | None:
-        """Seconds this session may last (pass the result to `release`), or None when a limit is reached."""
-        limits, now = self.limits, self.clock()
-        day, handle, longest = now.date(), f"{user_id}:{uuid4().hex}", limits.max_session_seconds
-        try:
-            if not self.store.open_session(handle, max_concurrent=limits.max_concurrent_sessions,
-                                           until=now.timestamp() + longest + SESSION_SLOT_SLACK_S,
-                                           now=now.timestamp()):
-                return None
-            try:
-                left = limits.daily_seconds_per_learner - (self.store.add_seconds(user_id, day, longest) - longest)
-                granted = int(min(longest, left))
-                if left < 30:
-                    self.store.add_seconds(user_id, day, -longest)
-                    self.store.close_session(handle)
-                    return None
-                if granted < longest:
-                    self.store.add_seconds(user_id, day, granted - longest)
-            except GateStoreUnavailable:
-                self._close_quietly(handle)
-                raise
-        except GateStoreUnavailable as exc:
-            logger.warning("realtime limits unavailable; session refused")
-            raise RealtimeGateUnavailable() from exc
-        with self._lock:
-            self._held.setdefault(user_id, []).append((handle, day, granted))
-        grant = SessionGrant(granted)
-        grant.handle = handle
-        return grant
-
-    def release(self, user_id: UUID, seconds: float, grant: int | None = None) -> None:
-        """Free this session's slot. Without the grant (or with one this process does not hold) the oldest slot of
-        the learner is freed."""
-        used = math.ceil(max(0.0, seconds))
-        wanted = getattr(grant, "handle", None)
-        with self._lock:
-            held = self._held.get(user_id)
-            index = next((i for i, entry in enumerate(held or []) if wanted and entry[0] == wanted), 0)
-            handle, day, granted = held.pop(index) if held else (None, self.clock().date(), 0)
-        try:
-            self.store.add_seconds(user_id, day, used - granted)
-            if handle is not None:
-                self.store.close_session(handle)
-        except GateStoreUnavailable:
-            # The grant stays counted for the day and the slot frees itself when it expires (fail closed).
-            logger.warning("realtime limits not updated at the end of a session")
-
-    def _close_quietly(self, handle: str) -> None:
-        try:
-            self.store.close_session(handle)
-        except GateStoreUnavailable:
-            pass
 
 
 # --- Messages from the learner's client ------------------------------------------------------
@@ -367,7 +174,7 @@ class VoiceSession(AgentSession):
     # and the seconds of audio sent in the turn so far (the provider can generate faster than real time).
     turn_audio_started: float | None = None
     turn_audio_s: float = 0.0
-    language_slips: int = 0  # agent turns in a row outside the language policy
+    core: AgentCore | None = None  # the tools and reply rules of this conversation, as on the text channel
 
 
 @dataclass(frozen=True)
@@ -694,11 +501,14 @@ class VoiceChannel:
                     reply = "".join(session.companion_turn)
                     stalled = await self._flush_turn(session, channel)
                     await channel.send_json({"type": "turn_complete"})
-                    if transcript_breach(reply, language) == "grading_claim":
-                        session.breach, session.end_reason = "grading_claim", "policy"
+                    core = self._core(session)
+                    core.begin_turn(session)
+                    verdict = core.voice_reply(session, reply)
+                    if verdict.end:
+                        session.breach, session.end_reason = verdict.breach, "policy"
                         return
-                    if not await self._check_language(connection, session, reply):
-                        return
+                    if verdict.note:
+                        await connection.send_text(verdict.note)
                     session.scaffolding.agent_turn(reply, self._playback_ends(session))
                     if stalled is not None:
                         await self._report_stall(connection, session, *stalled)
@@ -712,25 +522,11 @@ class VoiceChannel:
         session.turn_audio_started, session.turn_audio_s = None, 0.0
         return started + seconds if started is not None else None
 
-    async def _check_language(self, connection: RealtimeConnection, session: VoiceSession, reply: str) -> bool:
-        """PRD 8.12 point 2: a turn outside the language policy is sent back to the agent to say again; the session
-        ends ("policy") only after MAX_LANGUAGE_SLIPS such turns in a row. False when the session must end."""
-        ticket = session.ticket
-        declared = session.context.declared_level if session.context else None
-        policy = level_policy(ticket.language_code, declared)
-        slip = language_slip(reply, ticket.language_code, support_language_code=ticket.support_language_code,
-                             explains_in_support=policy.explains_in_support)
-        if slip is None:
-            if reply.strip():
-                session.language_slips = 0
-            return True
-        session.language_slips += 1
-        if session.language_slips >= MAX_LANGUAGE_SLIPS:
-            session.breach, session.end_reason = slip, "policy"
-            return False
-        await connection.send_text(language_slip_note(policy, learning=language_name(ticket.language_code),
-                                                      support=language_name(ticket.support_language_code)))
-        return True
+    def _core(self, session: VoiceSession) -> AgentCore:
+        """The conversation's core: what Gemini Live was declared (TOOL_SPECS), with the text channel's limits."""
+        if session.core is None:
+            session.core = AgentCore(self.tools, TOOL_SPECS)
+        return session.core
 
     async def _transcript(self, channel: ClientChannel, connection: RealtimeConnection, session: VoiceSession,
                           event: TranscriptPiece, language: str) -> None:
@@ -779,7 +575,7 @@ class VoiceChannel:
     async def _tool_call(self, channel: ClientChannel, connection: RealtimeConnection, session: VoiceSession,
                          call: ToolCall) -> None:
         """Every call gets a response; only validated content reaches the learner."""
-        result = await self.tools.call(session, call.name, call.args)
+        result = await self._core(session).call(session, call.name, call.args)
         for event in result.events:
             await channel.send_json(event)
         if result.correction is not None and session.keep_transcripts:

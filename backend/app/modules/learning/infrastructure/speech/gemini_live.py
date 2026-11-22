@@ -17,7 +17,7 @@ from websockets.exceptions import WebSocketException
 
 from app.modules.learning.application.agent.prompts import JOINED_CUE
 from app.modules.learning.application.agent.tools import TOOL_SPECS
-from app.modules.learning.application.agent.voice import (
+from app.modules.learning.application.agent.realtime_port import (
     AudioOut,
     Interrupted,
     RealtimeEvent,
