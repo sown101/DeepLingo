@@ -237,7 +237,8 @@ def test_a_dropped_socket_is_taken_over_by_a_new_one_with_the_missed_events():
         await voice.connection.events_queue.put(TranscriptPiece("companion", "Are you still there?"))
         await asyncio.sleep(0.05)
         second = FakeChannel([auth(), resume_message(session_id, seen)])
-        reattached = asyncio.create_task(relay.run(second))
+        # The API builds a new channel object for every WebSocket (no cached dependency): it must still find it.
+        reattached = asyncio.create_task(service(voice=voice).run(second))
         await asyncio.sleep(0.05)
         await voice.connection.events_queue.put(TurnComplete())
         await asyncio.sleep(0.05)

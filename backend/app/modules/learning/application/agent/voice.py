@@ -52,7 +52,7 @@ from app.modules.learning.application.agent.voice_limits import (  # noqa: F401 
     RealtimeGateUnavailable,
     SessionGrant,
 )
-from app.modules.learning.application.agent.client_resume import ReattachableChannel
+from app.modules.learning.application.agent.client_resume import RUNNING, ReattachableChannel
 from app.modules.learning.application.agent.memory_consolidation import KeptTurnText
 from app.modules.learning.application.agent.pace import observe as observe_pace
 from app.modules.learning.application.agent.pace import pace_note
@@ -244,7 +244,7 @@ class VoiceChannel:
         self.memory = memory  # AgentMemory: what the agent remembers across conversations
         self.plan, self.video_regions = plan, video_regions  # edit today's tasks; check a video region to open
         self.monotonic = monotonic
-        self.live: dict[UUID, ReattachableChannel] = {}  # this process's running sessions, by id (reattach)
+        self.live = RUNNING  # this process's running sessions, by id (reattach), shared by every channel object
         self.facts = facts
 
     @property

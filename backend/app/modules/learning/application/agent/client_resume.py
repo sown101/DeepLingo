@@ -18,6 +18,9 @@ from app.modules.learning.application.agent.realtime_port import ClientChannel
 
 REATTACH_GRACE_S = 8.0
 MAX_KEPT_EVENTS = 300
+# This process's running voice sessions, by id. Module-wide: the API builds a VoiceChannel per WebSocket, so a
+# registry on the channel object would never be seen by the learner's new socket.
+RUNNING: dict[UUID, "ReattachableChannel"] = {}
 
 
 class ReattachableChannel:
