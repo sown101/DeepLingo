@@ -88,5 +88,7 @@ class ToolCallingModel(Protocol):
     """
 
     def generate_with_tools(self, messages: Sequence[dict], tools: Sequence[ToolDefinition], *,
-                            temperature: float = 0.5, max_tokens: int = 1500) -> ChatReply:
+                            temperature: float = 0.5, max_tokens: int = 1500,
+                            timeout: float | None = None) -> ChatReply:
+        """`timeout` (seconds): the deadline of this one request; the provider request is cut when it passes."""
         ...
