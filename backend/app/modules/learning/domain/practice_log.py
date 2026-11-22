@@ -9,11 +9,8 @@ from __future__ import annotations
 
 import re
 import unicodedata
-from dataclasses import dataclass, field
-from datetime import datetime
 from enum import Enum
 from typing import Any
-from uuid import UUID
 
 from app.modules.learning.domain.speaking import primary_language
 
@@ -39,19 +36,6 @@ class PracticeKind(str, Enum):
 class PracticeOrigin(str, Enum):
     OBSERVED = "observed"  # the server saw or recomputed it
     INFERRED = "inferred"  # a model's summary: a hypothesis, never a fact
-
-
-@dataclass(frozen=True)
-class PracticeEvent:
-    id: UUID
-    user_id: UUID
-    library_item_id: UUID
-    kind: PracticeKind
-    origin: PracticeOrigin
-    transcript_id: UUID | None
-    segment_id: UUID | None
-    payload: dict[str, Any] = field(default_factory=dict)
-    created_at: datetime | None = None
 
 
 def is_unspaced(language_code: str) -> bool:

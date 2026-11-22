@@ -152,15 +152,6 @@ class ExampleSentenceService:
         self._write(user, concept)
         return self._view(concept_id, self.examples.list_for_concept(concept_id))
 
-    def ensure_fill_in_sentence(self, user, concept_id: UUID) -> None:
-        """Adds a sentence holding the word's exact form when no written sentence has it. Fails closed."""
-        concept = self._saved_concept(user, concept_id)
-        if any(item.source_kind != ExampleSourceKind.DICTIONARY
-               and find_form_span(item.text, concept.canonical_text, concept.language_code)
-               for item in self.examples.list_for_concept(concept_id)):
-            return
-        self._write(user, concept)
-
     # -- internals ---------------------------------------------------------------------------
 
     def _write(self, user, concept: Concept) -> None:

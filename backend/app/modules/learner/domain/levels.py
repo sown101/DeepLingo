@@ -52,10 +52,6 @@ def level_rank(language_code: str, label: str | None) -> int | None:
     return _CEFR_RANK.get(normalized) or _HSK_RANK.get(normalized)
 
 
-def is_valid_declared_level(language_code: str, label: str | None) -> bool:
-    return normalize_level(language_code, label) in declarable_levels(language_code)
-
-
 def is_above_level(language_code: str, word_label: str | None, declared_label: str | None) -> bool:
     """True only when both levels are known and the word is more than one band above the learner.
 

@@ -5,7 +5,7 @@ from app.modules.review.domain.models import (
     ReviewMode,
     ReviewState,
 )
-from app.platform.persistence import V3Repository, fetch_pages
+from app.platform.persistence import V3Repository
 
 
 class ReviewStateRepository(V3Repository):
@@ -51,18 +51,6 @@ class ReviewStateRepository(V3Repository):
             if concept_id not in due or value < due[concept_id]:
                 due[concept_id] = value
         return due
-
-    def list_due_schedule_for_user(self, *, user_id: UUID, until: datetime) -> list[tuple[datetime, ReviewMode]]:
-        """Owner-scoped due dates and modes only (no FSRS parameters)."""
-        rows = fetch_pages(
-            self.table()
-            .select("due_at,review_mode")
-            .eq("user_id", str(user_id))
-            .lte("due_at", until.isoformat())
-            .order("id"),
-            20000,
-        )
-        return [(datetime.fromisoformat(row["due_at"]), ReviewMode(row["review_mode"])) for row in rows]
 
     def list_due_for_user(
         self,

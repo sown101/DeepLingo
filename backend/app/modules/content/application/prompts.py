@@ -302,10 +302,6 @@ Target source segment:
 """
 
 
-def _format_lines(values: list[str]) -> str:
-    return "\n".join(f"- {value}" for value in values if value.strip())
-
-
 def build_example_sentence_prompt(
     *,
     source_language: str,

@@ -98,11 +98,3 @@ def select_rows(client: Any, table: str, columns: str, *, filters: dict[str, str
             return []
         query = query.in_(column, values)
     return fetch_pages(query, limit)
-
-
-def unexpired(rows: list[dict]) -> list[dict]:
-    """M1 S7b: rows whose `expires_at` has not passed (retained data is exported only while kept)."""
-    from datetime import UTC, datetime
-    now = datetime.now(UTC)
-    return [row for row in rows if not row.get("expires_at")
-            or datetime.fromisoformat(str(row["expires_at"]).replace("Z", "+00:00")) > now]
