@@ -35,7 +35,25 @@ class ToolCall:
     args: dict
 
 
-RealtimeEvent = AudioOut | TranscriptPiece | TurnComplete | Interrupted | ToolCall
+@dataclass(frozen=True)
+class ResumptionUpdate:
+    """The provider's latest handle for resuming this session on a new connection (None: not resumable now)."""
+    handle: str | None
+    resumable: bool
+
+
+@dataclass(frozen=True)
+class GoAway:
+    """The provider will close this connection soon (its connection lifetime); resume on a new one."""
+    time_left_ms: int | None = None
+
+
+@dataclass(frozen=True)
+class Resumed:
+    """The session continues on a new provider connection (made by ResumableConnection)."""
+
+
+RealtimeEvent = AudioOut | TranscriptPiece | TurnComplete | Interrupted | ToolCall | ResumptionUpdate | GoAway | Resumed
 
 
 class RealtimeUnavailable(Exception):
@@ -59,7 +77,10 @@ class RealtimeConnection(Protocol):
 class RealtimeVoice(Protocol):
     model_name: str
 
-    async def open(self, *, language_code: str, instruction: str, silence_ms: int) -> RealtimeConnection: ...
+    async def open(self, *, language_code: str, instruction: str, silence_ms: int,
+                   resume_handle: str | None = None) -> RealtimeConnection:
+        """A new provider session, or with `resume_handle` the same session continued on a new connection."""
+        ...
 
 
 class ClientChannel(Protocol):

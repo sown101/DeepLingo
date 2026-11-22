@@ -126,3 +126,145 @@ def test_a_tool_that_gives_its_own_reason_is_left_as_it_is():
     core = AgentCore(ToolRegistry(), specs("show_hint"))
     result = asyncio.run(core.call(voice_session(), "show_hint", {"words": []}))
     assert result.response == {"shown": False, "reason": "question is required"}
+
+
+# --- Phase 3: a Live session outlives one provider connection --------------------------------
+
+from app.modules.learning.application.agent.realtime_port import (  # noqa: E402
+    GoAway, RealtimeUnavailable, ResumptionUpdate, TranscriptPiece, TurnComplete,
+)
+from app.modules.learning.infrastructure.speech.gemini_live import parse_server_message  # noqa: E402
+from tests.learning.test_realtime_companion import auth, start  # noqa: E402
+
+
+class ResumingVoice:
+    """Opens a new fake connection each time; remembers the handle each was opened with."""
+    model_name = "fake-live"
+
+    def __init__(self, fail_resume=False):
+        self.connections, self.handles, self.fail_resume = [], [], fail_resume
+
+    async def open(self, *, language_code, instruction, silence_ms, resume_handle=None):
+        if resume_handle and self.fail_resume:
+            raise RealtimeUnavailable("down")
+        connection = FakeConnection()
+        self.connections.append(connection)
+        self.handles.append(resume_handle)
+        return connection
+
+
+def resuming_session(steps, voice=None):
+    """A conversation whose provider sends `steps`: events, or ("next", event) for the newest connection."""
+    voice = voice or ResumingVoice()
+    relay = service(voice=voice)
+    channel = FakeChannel([auth(), start()])
+
+    async def scenario():
+        task = asyncio.create_task(relay.run(channel))
+        await asyncio.sleep(0.05)
+        for step in steps:
+            target = voice.connections[-1]
+            await target.events_queue.put(step)
+            await asyncio.sleep(0.05)
+        if not task.done():
+            await channel.inbound.put(("text", '{"type": "end"}'))
+        await asyncio.wait_for(task, 3)
+
+    asyncio.run(scenario())
+    return voice, channel
+
+
+def test_the_provider_messages_for_resuming_are_read():
+    events = parse_server_message({"sessionResumptionUpdate": {"newHandle": "h-1", "resumable": True},
+                                   "goAway": {"timeLeft": "9.5s"}})
+    assert events == [ResumptionUpdate(handle="h-1", resumable=True), GoAway(time_left_ms=9500)]
+
+
+def test_go_away_continues_the_same_session_on_a_new_connection():
+    voice, channel = resuming_session([
+        ResumptionUpdate(handle="h-1", resumable=True),
+        GoAway(time_left_ms=5000),
+        TranscriptPiece("companion", "Where were we? You like flying."), TurnComplete(),
+    ])
+    assert voice.handles == [None, "h-1"] and voice.connections[0].closed
+    assert "resumed" in channel.types()
+    lines = [message["text"] for message in channel.json if message["type"] == "transcript"]
+    assert lines == ["Where were we? You like flying."]
+    assert channel.json[-1]["type"] == "ended" and channel.json[-1]["reason"] == "learner_ended"
+
+
+def test_a_dropped_connection_is_resumed_with_the_latest_handle():
+    voice, channel = resuming_session([
+        ResumptionUpdate(handle="h-1", resumable=True), ResumptionUpdate(handle="h-2", resumable=True),
+        ResumptionUpdate(handle=None, resumable=False),  # mid-turn: the last good handle is kept
+        RealtimeUnavailable("network"),
+    ])
+    assert voice.handles == [None, "h-2"] and channel.json[-1]["reason"] == "learner_ended"
+
+
+def test_without_a_handle_or_when_resuming_fails_the_session_ends_as_before():
+    _, channel = resuming_session([RealtimeUnavailable("network")])
+    assert channel.json[-1]["reason"] == "provider_closed"
+    _, channel = resuming_session([ResumptionUpdate(handle="h-1", resumable=True), GoAway()],
+                                  voice=ResumingVoice(fail_resume=True))
+    assert channel.json[-1]["reason"] == "provider_closed"
+
+
+# --- Phase 3: the learner's socket can drop and come back --------------------------------------
+
+import json  # noqa: E402
+
+from app.modules.learning.application.agent import client_resume  # noqa: E402
+from tests.learning.test_realtime_companion import FakeVoice  # noqa: E402
+
+
+def resume_message(session_id, last_seq):
+    return ("text", json.dumps({"type": "resume", "session_id": session_id, "last_seq": last_seq}))
+
+
+def test_a_dropped_socket_is_taken_over_by_a_new_one_with_the_missed_events():
+    voice = FakeVoice()
+    relay = service(voice=voice)
+    first = FakeChannel([auth(), start()])
+
+    async def scenario():
+        task = asyncio.create_task(relay.run(first))
+        await asyncio.sleep(0.05)
+        session_id = first.json[0]["session_id"]
+        seen = len(first.json)
+        await first.inbound.put(("closed", None))  # the network drops the learner's socket
+        await asyncio.sleep(0.02)
+        await voice.connection.events_queue.put(TranscriptPiece("companion", "Are you still there?"))
+        await asyncio.sleep(0.05)
+        second = FakeChannel([auth(), resume_message(session_id, seen)])
+        reattached = asyncio.create_task(relay.run(second))
+        await asyncio.sleep(0.05)
+        await voice.connection.events_queue.put(TurnComplete())
+        await asyncio.sleep(0.05)
+        await second.inbound.put(("text", '{"type": "end"}'))
+        await asyncio.wait_for(task, 3)
+        await asyncio.wait_for(reattached, 3)
+        return second
+
+    second = asyncio.run(scenario())
+    assert second.json[0] == {"type": "transcript", "role": "companion", "text": "Are you still there?"}
+    assert second.types()[-1] == "ended" and second.json[-1]["reason"] == "learner_ended"
+
+
+def test_only_the_same_learner_can_take_over_a_running_session():
+    relay = service()
+    channel = FakeChannel([auth(), resume_message(str(OWNER), 0)])
+    asyncio.run(relay.run(channel))
+    assert channel.closed == 4404 and channel.json[-1]["code"] == "realtime_session_gone"
+
+
+def test_without_a_new_socket_the_session_ends_after_the_grace_period(monkeypatch):
+    monkeypatch.setattr(client_resume, "REATTACH_GRACE_S", 0.1)
+    relay = service()
+    channel = FakeChannel([auth(), start(), ("closed", None)])
+
+    async def scenario():
+        await asyncio.wait_for(relay.run(channel), 3)
+
+    asyncio.run(scenario())
+    assert relay.live == {}

@@ -139,6 +139,45 @@ describe("realtime session", () => {
   });
 });
 
+describe("realtime session reattach", () => {
+  it("replaces a socket that dropped by itself and asks for the events it missed", () => {
+    vi.useFakeTimers();
+    const onClosed = vi.fn();
+    const onEvent = vi.fn();
+    const session = new RealtimeSession("wss://api.example.com/learner/me/companion/realtime",
+      { onEvent, onAudio: vi.fn(), onClosed });
+    session.open("a.b.c", { entry: "home", library_item_id: null, day: "2026-10-17" });
+    const first = FakeSocket.last!;
+    first.open();
+    first.receive({ type: "ready", session_id: "s-1", max_seconds: 600, topic: "Travel", language_code: "en" });
+    first.receive({ type: "transcript", role: "companion", text: "Hi!" });
+    first.close(1006); // the network dropped it
+    expect(onClosed).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(300);
+    const second = FakeSocket.last!;
+    expect(second).not.toBe(first);
+    second.open();
+    expect(second.json()).toEqual([{ type: "auth", token: "a.b.c" }, { type: "resume", session_id: "s-1", last_seq: 2 }]);
+    second.receive({ type: "transcript", role: "companion", text: "Still there?" });
+    expect(onEvent).toHaveBeenLastCalledWith({ type: "transcript", role: "companion", text: "Still there?" });
+  });
+
+  it("does not reattach after the conversation ended, after a refusal, or without a session id", () => {
+    vi.useFakeTimers();
+    const onClosed = vi.fn();
+    const session = new RealtimeSession("wss://x/learner/me/companion/realtime",
+      { onEvent: vi.fn(), onAudio: vi.fn(), onClosed });
+    session.open("a.b.c", { entry: "home", library_item_id: null, day: "2026-10-17" });
+    const socket = FakeSocket.last!;
+    socket.open();
+    socket.receive({ type: "ready", max_seconds: 600, topic: "Travel", language_code: "en" });
+    socket.close(1006);
+    vi.advanceTimersByTime(5000);
+    expect(FakeSocket.last).toBe(socket);
+    expect(onClosed).toHaveBeenCalledWith(1006);
+  });
+});
+
 const GRANTED = { status: "granted", decided_at: "2026-10-29T10:00:00Z" };
 
 const saveWord = vi.fn().mockResolvedValue({});

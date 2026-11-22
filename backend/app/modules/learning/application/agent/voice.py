@@ -37,6 +37,7 @@ from app.modules.learning.application.agent.realtime_port import (  # noqa: F401
     RealtimeEvent,
     RealtimeUnavailable,
     RealtimeVoice,
+    Resumed,
     TokenVerifier,
     ToolCall,
     TranscriptPiece,
@@ -51,6 +52,8 @@ from app.modules.learning.application.agent.voice_limits import (  # noqa: F401 
     RealtimeGateUnavailable,
     SessionGrant,
 )
+from app.modules.learning.application.agent.client_resume import ReattachableChannel
+from app.modules.learning.application.agent.realtime_resume import ResumableConnection
 from app.modules.learning.application.agent.prompts import (
     CHOICE_CUES,
     VOICE_PROMPT_VERSION,
@@ -123,6 +126,14 @@ class _Start(BaseModel):
     swap_roles: bool = False
 
 
+class _Resume(BaseModel):
+    """A new socket for a session whose socket dropped: the events after `last_seq` (counted by the client)."""
+    model_config = ConfigDict(extra="forbid")
+    type: Literal["resume"]
+    session_id: UUID
+    last_seq: int = Field(ge=0)
+
+
 @dataclass
 class KeptTurn:
     """One learner turn as kept with the transcript consent (FR-3.11): text and scores, never audio."""
@@ -175,6 +186,8 @@ class VoiceSession(AgentSession):
     turn_audio_started: float | None = None
     turn_audio_s: float = 0.0
     core: AgentCore | None = None  # the tools and reply rules of this conversation, as on the text channel
+    resumes: int = 0  # new provider connections this conversation went on with
+    reattaches: int = 0  # new learner sockets this conversation went on with
 
 
 @dataclass(frozen=True)
@@ -225,6 +238,7 @@ class VoiceChannel:
         self.memory = memory  # AgentMemory: what the agent remembers across conversations
         self.plan, self.video_regions = plan, video_regions  # edit today's tasks; check a video region to open
         self.monotonic = monotonic
+        self.live: dict[UUID, ReattachableChannel] = {}  # this process's running sessions, by id (reattach)
         self.facts = facts
 
     @property
@@ -252,6 +266,9 @@ class VoiceChannel:
             return
         start = await self._start_message(channel)
         if start is None:
+            return
+        if isinstance(start, _Resume):
+            await self._reattach(channel, user, start)
             return
         if not await self._has_consent(user):
             await self._refuse(channel, 4403, "voice_consent_required",
@@ -296,7 +313,14 @@ class VoiceChannel:
             if session.keep_transcripts:
                 session.past_turns = await self._past_turns(user, prepared.ticket.language_code)
             await self._load_context(session)
-            await self._converse(channel, session, budget)
+            # The learner's socket may drop and come back within a few seconds (ReattachableChannel).
+            client = ReattachableChannel(channel, user_id=user.id)
+            self.live[session.id] = client
+            try:
+                await self._converse(client, session, budget)
+            finally:
+                self.live.pop(session.id, None)
+                client.finished.set()
         finally:
             await asyncio.to_thread(self.gate.release, user.id,
                                     time.monotonic() - session.started if session else 0.0, budget)
@@ -320,13 +344,23 @@ class VoiceChannel:
             await self._refuse(channel, 4401, "authentication_required", "Sign in again.")
             return None
 
-    async def _start_message(self, channel: ClientChannel) -> _Start | None:
+    async def _start_message(self, channel: ClientChannel) -> _Start | _Resume | None:
         try:
             kind, data = await asyncio.wait_for(channel.receive(), AUTH_TIMEOUT_S)
+            if kind == "text" and _client_action(data) == "resume":
+                return _Resume.model_validate_json(data)
             return _Start.model_validate_json(data) if kind == "text" else None
         except (asyncio.TimeoutError, ValidationError, ValueError):
             await self._refuse(channel, 4400, "realtime_start_invalid", "Choose where to start the conversation.")
             return None
+
+    async def _reattach(self, channel: ClientChannel, user, resume: _Resume) -> None:
+        """The same learner's new socket takes over their running session; it stays open until the session ends."""
+        client = self.live.get(resume.session_id)
+        if client is None or client.user_id != user.id or not await client.attach(channel, resume.last_seq):
+            await self._refuse(channel, 4404, "realtime_session_gone", "This conversation has ended.")
+            return
+        await client.finished.wait()
 
     async def _load_context(self, session: VoiceSession) -> None:
         """What the agent knows about the learner (ContextBuilder) and the approved grammar points it may name."""
@@ -362,9 +396,11 @@ class VoiceChannel:
             grammar_points=grammar_points_block(session.lesson_menu or None),
             declared_level=session.context.declared_level if session.context else None)
         instruction += roleplay_instruction(ticket.scenario_id, ticket.swap_roles)
+        open_args = dict(language_code=ticket.language_code, instruction=instruction,
+                         silence_ms=self.policy.limits.end_of_turn_silence_ms)
         try:
-            connection = await self.voice.open(language_code=ticket.language_code, instruction=instruction,
-                                               silence_ms=self.policy.limits.end_of_turn_silence_ms)
+            # One conversation across provider connections: resumed on goAway or a dropped connection.
+            connection = ResumableConnection(self.voice, await self.voice.open(**open_args), open_args=open_args)
         except Exception as exc:
             logger.warning("realtime provider unavailable error=%s", type(exc).__name__)
             await self._refuse(channel, 1011, "realtime_unavailable",
@@ -372,7 +408,8 @@ class VoiceChannel:
             session.end_reason = "provider_unavailable"
             self._trace(session)
             return
-        await channel.send_json({"type": "ready", "max_seconds": budget, "input_sample_rate": INPUT_SAMPLE_RATE,
+        await channel.send_json({"type": "ready", "session_id": str(session.id), "max_seconds": budget,
+                                 "input_sample_rate": INPUT_SAMPLE_RATE,
                                  "language_code": ticket.language_code, "topic": ticket.topic, "mode": session.mode})
         if session.choices:
             await channel.send_json({"type": "choices", "items": list(session.choices)})
@@ -398,6 +435,7 @@ class VoiceChannel:
                                             **({"analysis": session.analysis} if session.analysis else {})}))
         await self._safe(channel.close(1000))
         session.end()
+        session.reattaches = getattr(channel, "reattaches", 0)
         self._trace(session)
 
     async def _watch_consent(self, session: VoiceSession) -> None:
@@ -494,6 +532,9 @@ class VoiceChannel:
                     # In order: Live waits for the function's response before it goes on, and a display or action
                     # call belongs to the learner turn being spoken.
                     await self._tool_call(channel, connection, session, event)
+                elif isinstance(event, Resumed):
+                    session.resumes += 1
+                    await channel.send_json({"type": "resumed"})
                 elif isinstance(event, Interrupted):
                     if session.tracks:
                         await self._flush_turn(session, channel)
@@ -861,11 +902,12 @@ class VoiceChannel:
         logger.info(
             "agent_voice_trace entry=%s mode=%s language=%s end=%s breach=%s slips=%s turns=%s hints=%s auto_hints=%s "
             "corrections=%s study_requests=%s rejected_calls=%s help=%s audio_in_s=%.1f audio_out_s=%.1f "
-            "session_s=%.1f model=%s prompt=%s",
+            "session_s=%.1f resumes=%s reattaches=%s model=%s prompt=%s",
             session.ticket.entry.value, session.mode, session.ticket.language_code, session.end_reason,
             session.breach, session.language_slips, session.turns, session.hints, session.scaffolding.auto_hints, session.corrections,
             session.study_requests, session.rejected_calls, session.help_requests, session.audio_in_s,
-            session.audio_out_s, time.monotonic() - session.started, getattr(self.voice, "model_name", None),
+            session.audio_out_s, time.monotonic() - session.started, session.resumes, session.reattaches,
+            getattr(self.voice, "model_name", None),
             VOICE_PROMPT_VERSION,
         )
 
