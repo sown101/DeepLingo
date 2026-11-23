@@ -21,6 +21,7 @@ from app.modules.learning.application.agent.core import MAX_TOOL_CALLS, AgentCor
 from app.modules.learning.application.agent.session import AgentSession
 from app.modules.learning.application.agent.tools import ToolRegistry, ToolSpec
 from app.platform.llm.port import ToolCallingModel, ToolDefinition
+from app.platform.observability.port import current_turn
 
 logger = logging.getLogger(__name__)
 
@@ -78,6 +79,7 @@ class AgentLoop:
         core = AgentCore(self.registry, specs)  # the tools offered and their limits, as on the voice channel
         core.begin_turn(session)
         result = LoopResult(text="")
+        turn_trace = current_turn()
         if deadline is None:
             deadline = self.clock() + self.max_seconds
         for step in range(1, self.max_steps + 1):
@@ -99,6 +101,8 @@ class AgentLoop:
                 logger.warning("agent model call failed error=%s", type(exc).__name__)
                 raise AgentLoopError("model", step) from exc
             if reply.tool_calls and offered:
+                if turn_trace is not None:
+                    turn_trace.tool_rounds += 1
                 start = len(conversation)
                 conversation.append({"role": "assistant", "content": reply.text, "tool_calls": [
                     {"id": call.id, "name": call.name, "arguments": call.arguments,

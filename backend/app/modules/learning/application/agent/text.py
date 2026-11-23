@@ -107,6 +107,7 @@ from app.modules.learning.domain.speaking import HintMatcher, spoken_unit_count,
 from app.modules.learning.domain.speech_audio import SpeechAudio, audio_quality_issues, voice_activity
 from app.platform.llm.port import ToolCallingModel
 from app.platform.llm.usage import usage_scope
+from app.platform.observability.port import NoopTracing, TurnTracing, trace_turn
 
 logger = logging.getLogger(__name__)
 
@@ -160,9 +161,11 @@ class TextChannel(ConversationSetup):
                  synthesizer: SpeechSynthesizer | None, tickets: CompanionTicketCodec | None,
                  sessions: SessionStore | None = None, consent=None, session_events=None,
                  pronunciation=None, learning_log=None, facts=None, memory=None, plan=None, video_regions=None,
-                 context_builder: ContextBuilder | None = None, enabled: bool = True, **setup):
+                 context_builder: ContextBuilder | None = None, enabled: bool = True,
+                 tracing: TurnTracing | None = None, **setup):
         super().__init__(**setup)
         self.model = model
+        self.tracing = tracing if tracing is not None else NoopTracing()
         self.transcriber = transcriber
         self.synthesizer = synthesizer
         self.tickets = tickets  # signs the client's reference to a conversation
@@ -200,7 +203,7 @@ class TextChannel(ConversationSetup):
               swap_roles: bool = False, *, text_only: bool = False) -> CompanionTurnView:
         if not text_only:
             self._require_consent(user.id)
-        with traced("start", entry=entry.value) as trace:
+        with traced("start", entry=entry.value) as trace, trace_turn(self.tracing, "start"):
             if (not self.enabled or self.model is None or self.tickets is None
                     or (not text_only and self.transcriber is None)):
                 raise SpeakingPracticeError(*UNAVAILABLE)
@@ -249,7 +252,7 @@ class TextChannel(ConversationSetup):
              day: date | None = None, request: str | None = None, speak: bool = True) -> CompanionTurnView:
         """One learner turn, spoken (WAV) or typed (when the microphone is unavailable). `request` is a help button
         (hint, explain, natural, suggest): the learner asked for it explicitly, with or without words."""
-        with traced("turn") as trace:
+        with traced("turn") as trace, trace_turn(self.tracing, "turn"):
             reference = self._reference(user, token)
             session = self._load(user, reference)
             self._require_session_consent(session)

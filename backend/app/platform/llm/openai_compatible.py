@@ -15,6 +15,7 @@ from pydantic import BaseModel, ValidationError
 from app.platform.config import settings
 from app.platform.ai_budget import SpendReservation, daily_budget, text_cost
 from app.platform.llm.ledger import record_usage
+from app.platform.llm.tracing import observe_generation, trace_usage
 from app.platform.llm.usage import current_usage_scope
 from app.platform.llm.port import (
     ChatReply,
@@ -176,6 +177,7 @@ class OpenAICompatibleLLMProvider:
             timeout_seconds=resolved_timeout,
         )
 
+    @observe_generation
     def generate_structured(
         self,
         prompt: str,
@@ -199,6 +201,7 @@ class OpenAICompatibleLLMProvider:
             max_tokens=max_tokens,
         )
 
+    @observe_generation
     def generate_with_tools(
         self,
         messages: Sequence[dict],
@@ -458,8 +461,9 @@ def _log_usage(response, *, provider, response_model: type[BaseModel],
     prompt = getattr(usage, "prompt_tokens", None)
     completion = getattr(usage, "completion_tokens", None)
     if isinstance(prompt, int) and isinstance(completion, int):
-        daily_budget().charge(text_cost(provider.model_name, tokens(prompt), tokens(completion) + tokens(reasoning)),
-                              reservation=reservation)
+        cost = text_cost(provider.model_name, tokens(prompt), tokens(completion) + tokens(reasoning))
+        daily_budget().charge(cost, reservation=reservation)
+        trace_usage(tokens(prompt), tokens(completion), tokens(reasoning), cost)
 
 
 def _log_provider_failure(
