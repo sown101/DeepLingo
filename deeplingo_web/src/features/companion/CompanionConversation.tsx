@@ -478,12 +478,12 @@ export function CompanionConversation({ entry, item, embedded = false, onPractic
                   {showSupport[index] ? <span className="support small" lang={turn.support_language_code}>{turn.reply_support}</span> : null}
                   <span className="row bubble-actions">
                     {turn.audio || clipsRef.current.get(turn)?.length ? (
-                      <button type="button" className="dl-btn dl-btn--plain dl-btn--sm" onClick={() => (turn.audio
+                      <button type="button" className="dl-btn dl-btn--secondary dl-btn--sm" onClick={() => (turn.audio
                         ? playAudio(turn, playerRef.current) : playClips(clipsRef.current.get(turn) ?? [], playerRef.current))}>
                         <T>Play again</T>
                       </button>
                     ) : null}
-                    <button type="button" className="dl-btn dl-btn--plain dl-btn--sm"
+                    <button type="button" className="dl-btn dl-btn--secondary dl-btn--sm"
                       aria-pressed={!!showSupport[index]}
                       onClick={() => setShowSupport((previous) => ({ ...previous, [index]: !previous[index] }))}>
                       <T>Vietnamese</T>
@@ -571,7 +571,7 @@ export function CompanionConversation({ entry, item, embedded = false, onPractic
                 </button>
               ) : null}
               {!embedded && latest?.session_ticket && phase === "idle" ? <button type="button" className="dl-btn dl-btn--secondary" onClick={() => void endConversation()}><T>End conversation</T></button> : null}
-              <button type="button" disabled={embedded && (phase === "thinking" || phase === "finished")} className="dl-btn dl-btn--plain" onClick={embedded ? () => void endConversation() : leave}>
+              <button type="button" disabled={embedded && (phase === "thinking" || phase === "finished")} className="dl-btn dl-btn--secondary" onClick={embedded ? () => void endConversation() : leave}>
                 {embedded ? <T>End conversation</T> : <T>Leave</T>}
               </button>
             </div>

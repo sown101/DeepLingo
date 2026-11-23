@@ -20,11 +20,14 @@
 .agent-focus .companion-conversation:not(.embedded) { display:flex; flex:1; flex-direction:column; min-height:0; min-width:0; width:100%; gap:var(--space-1); }
 .agent-focus .companion-conversation > p { flex:none; margin:0; }
 .agent-focus .companion-layout { display:grid; grid-template-columns:minmax(0,1fr); grid-template-rows:minmax(120px,1fr) auto; flex:1; min-height:0; width:100%; margin:0; align-items:stretch; }
-.agent-focus .companion-thread { order:0; width:100%; min-width:0; overflow:auto; overscroll-behavior:contain; padding:var(--space-2); overflow-wrap:anywhere; }
-.agent-focus .companion-stage { order:1; display:grid; grid-template-columns:var(--mascot-card) minmax(0,1fr); min-height:0; gap:var(--space-1) var(--space-2); padding:var(--space-1) 0; }
-.agent-focus .conversation-mascot { grid-column:1; grid-row:1 / span 2; width:var(--mascot-card); height:var(--mascot-card); object-fit:contain; }
-.agent-focus .companion-hints { grid-column:2; padding:var(--space-1); }
-.agent-focus .companion-controls { grid-column:2; margin:0; justify-content:flex-start; }
+.agent-focus .companion-thread { order:0; width:100%; min-width:0; overflow:auto; overscroll-behavior:contain; padding:var(--space-2); overflow-wrap:anywhere; border-radius:var(--radius-xl); background:var(--card); box-shadow:var(--shadow-card); }
+.agent-focus .companion-stage { order:1; display:flex; flex-direction:column; align-items:stretch; min-height:0; gap:var(--space-1); margin-top:var(--space-2); padding:var(--space-2); border-radius:var(--radius-xl); background:var(--card); box-shadow:var(--shadow-card); }
+.agent-focus .conversation-mascot { display:none; }
+.agent-focus .companion-hints { padding:var(--space-1); border-radius:var(--radius-md); background:var(--fill); }
+.agent-focus .companion-type { display:flex; align-items:center; gap:var(--space-1); width:100%; }
+.agent-focus .companion-type input { flex:1; min-width:0; }
+.agent-focus .companion-stage .agent-live-tools { justify-content:flex-start; }
+.agent-focus .companion-controls { margin:0; padding-top:var(--space-half); justify-content:space-between; flex-wrap:wrap; gap:var(--space-1); }
 .agent-focus .agent-voice { display:flex; flex-direction:column; flex:1; width:100%; max-width:none; min-height:0; gap:var(--space-2); margin:0; }
 /* The stage scrolls when its content is taller than the room left; it never paints over the buttons below it. */
 .agent-voice .agent-stage { display:flex; flex-direction:column; align-items:center; justify-content:safe center; flex:1; min-height:0; gap:var(--space-3); overflow-y:auto; overscroll-behavior:contain; text-align:center; }
@@ -88,9 +91,9 @@
 .agent-live-tools { display:flex; flex:none; flex-wrap:wrap; align-items:center; justify-content:center; gap:var(--space-1); }
 .agent-live-tools > details { flex-basis:100%; text-align:left; }
 /* An opened list scrolls in a single container: it never spawns stacked scrollbars or pushes controls off screen. */
-.agent-live-tools > details > .agent-details-body { max-height:min(32dvh, 260px); overflow-y:auto; overscroll-behavior:contain; padding:var(--space-2); margin-top:var(--space-1); border-radius:var(--radius-lg); background:var(--card); display:flex; flex-direction:column; gap:var(--space-2); }
+.agent-live-tools > details > .agent-details-body { max-height:min(25dvh, 210px); overflow-y:auto; overscroll-behavior:contain; padding:var(--space-2); margin-top:var(--space-1); border-radius:var(--radius-lg); background:var(--card); display:flex; flex-direction:column; gap:var(--space-2); }
 .agent-live-tools > details > summary { text-align:center; color:var(--label-2); cursor:pointer; }
-.agent-live-help { width:100%; max-width:var(--content-max); text-align:left; }
+.agent-live-help, .agent-actions { width:100%; max-width:var(--content-max); margin-inline:auto; text-align:left; }
 /* After the conversation: a small mascot, then the summary and next steps. */
 .agent-voice[data-phase="ended"] .agent-stage-mascot { width:calc(var(--space-8) * 2); height:calc(var(--space-8) * 2); }
 .agent-feedback { width:100%; max-width:var(--content-max); text-align:left; }
