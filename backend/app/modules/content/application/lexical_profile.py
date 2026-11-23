@@ -16,7 +16,7 @@ from uuid import UUID
 
 from app.modules.content.application.knowledge_resolution import normalize_reference_text
 from app.modules.content.application.library import LearnerLibraryError
-from app.modules.content.application.playback import original_track, owned_ready_video
+from app.modules.content.application.playback import original_track, owned_ready_video, select_original_track
 from app.modules.content.application.word_lookup import real_senses
 from app.modules.content.domain.knowledge import DictionaryEntry
 from app.modules.content.domain.lexical_profile import (
@@ -66,13 +66,19 @@ class LexicalProfile:
 class ProfileStore(Protocol):
     def get(self, transcript_id: UUID) -> StoredProfile | None: ...
 
+    def get_many(self, transcript_ids: list[UUID]) -> dict[UUID, StoredProfile]: ...
+
     def lexemes(self, transcript_id: UUID) -> list[Lexeme]: ...
+
+    def lexemes_for_many(self, transcript_ids: list[UUID]) -> dict[UUID, list[Lexeme]]: ...
 
     def replace(self, profile: StoredProfile, lexemes: list[Lexeme]) -> None: ...
 
 
 class SegmentTexts(Protocol):
     def spans_and_texts(self, transcript_id: UUID) -> list[tuple[int, int, str]]: ...
+
+    def spans_and_texts_for_many(self, transcript_ids: list[UUID]) -> dict[UUID, list[tuple[int, int, str]]]: ...
 
 
 class ProfileDictionary(Protocol):
@@ -93,6 +99,21 @@ class LexicalProfileService:
         if stored.source_hash != _source_hash(rows):
             return None
         return LexicalProfile(stored, self.store.lexemes(transcript_id))
+
+    def cached_many(self, transcript_ids: list[UUID]) -> dict[UUID, LexicalProfile]:
+        # Keep a bounded set of transcripts in each segment and lexeme read.
+        ids = list(dict.fromkeys(transcript_ids))
+        profiles: dict[UUID, LexicalProfile] = {}
+        batch_size = 10
+        for start in range(0, len(ids), batch_size):
+            stored = {key: value for key, value in self.store.get_many(ids[start:start + batch_size]).items()
+                      if value.version == PROFILE_VERSION and value.source_hash is not None}
+            segments = self.segments.spans_and_texts_for_many(list(stored))
+            fresh = {key: value for key, value in stored.items()
+                     if value.source_hash == _source_hash(segments.get(key, []))}
+            lexemes = self.store.lexemes_for_many(list(fresh))
+            profiles.update({key: LexicalProfile(value, lexemes.get(key, [])) for key, value in fresh.items()})
+        return profiles
 
     def get_or_build(self, transcript_id: UUID, language_code: str) -> LexicalProfile | None:
         """None when the language is not supported or the transcript has no words."""
@@ -245,19 +266,27 @@ class LibraryLexicalProfiles:
 
     def for_library(self, user, *, build_budget: int, limit: int = 50) -> list[tuple[UUID, LexicalProfile | None]]:
         """Profiles of the learner's ready videos. Missing ones are built, at most `build_budget` per call."""
+        items = self.library.list_for_user(user.id, limit=limit)
+        videos = self.videos.get_many_by_ids(list(dict.fromkeys(item.video_id for item in items)))
+        ready = {key: video for key, video in videos.items()
+                 if video.processing_status in {"transcript_ready", "learning_objects_ready"}}
+        by_video = defaultdict(list)
+        for track in self.transcripts.list_for_videos(list(ready)):
+            by_video[track.video_id].append(track)
+        originals = {}
+        for video in ready.values():
+            track = select_original_track(by_video[video.id], video.original_language_code)
+            if track is not None and track.language_code.casefold().split("-")[0] in SUPPORTED_LANGUAGES:
+                originals[video.id] = track
+        cached = self.profiles.cached_many([track.id for track in originals.values()])
+
         result: list[tuple[UUID, LexicalProfile | None]] = []
         budget = build_budget
-        for item in self.library.list_for_user(user.id, limit=limit):
-            video = self.videos.get_by_id(item.video_id)
-            if video is None or video.processing_status not in {"transcript_ready", "learning_objects_ready"}:
+        for item in items:
+            track = originals.get(item.video_id)
+            if track is None:
                 continue
-            try:
-                track = original_track(self.transcripts, video)
-            except LearnerLibraryError:
-                continue
-            if track.language_code.casefold().split("-")[0] not in SUPPORTED_LANGUAGES:
-                continue
-            profile = self.profiles.cached(track.id)
+            profile = cached.get(track.id)
             if profile is not None and profile.profile.language_code != track.language_code.casefold().split("-")[0]:
                 profile = None
             if profile is None and budget > 0:

@@ -197,23 +197,25 @@ class TextChannel(ConversationSetup):
 
     def start(self, user, entry, library_item_id: UUID | None, segment_id: UUID | None = None,
               topic_id: UUID | None = None, scenario_id: str | None = None,
-              swap_roles: bool = False) -> CompanionTurnView:
-        self._require_consent(user.id)
+              swap_roles: bool = False, *, text_only: bool = False) -> CompanionTurnView:
+        if not text_only:
+            self._require_consent(user.id)
         with traced("start", entry=entry.value) as trace:
-            if not self.enabled or self.model is None or self.tickets is None or self.transcriber is None:
+            if (not self.enabled or self.model is None or self.tickets is None
+                    or (not text_only and self.transcriber is None)):
                 raise SpeakingPracticeError(*UNAVAILABLE)
             with trace.timed("context"):
                 prepared = self.prepare(user, entry, library_item_id, segment_id, topic_id,
                                         scenario_id=scenario_id, swap_roles=swap_roles)
             session = self._with_context(TextSession(user=user, prepared=PreparedConversation(ticket=prepared.ticket),
-                                                     id=prepared.ticket.session_id))
+                                                     id=prepared.ticket.session_id, text_only=text_only))
             trace.language = session.ticket.language_code
             opens = starts_open(entry, library_item_id=library_item_id, segment_id=segment_id, topic_id=topic_id,
                                 scenario_id=scenario_id)
             if opens:
                 session.mode = "open"
             output = self._model_turn(session, learner_said=None, event=None, trace=trace)
-            self._require_consent(user.id)
+            self._require_session_consent(session)
             if session.ticket.scenario_id:
                 self.tools.log_roleplay(session, session.ticket.scenario_id, session.ticket.swap_roles)
             view = self._respond(session, output, learner_said=None, trace=trace)
@@ -234,7 +236,7 @@ class TextChannel(ConversationSetup):
             trace.entry, trace.language, trace.turn = ticket.entry.value, ticket.language_code, session.turn
             self._claim(reference)
             self._forget(session)
-            if not self._has_consent(user.id):
+            if not session.text_only and not self._has_consent(user.id):
                 return CompanionFinishView()
             if ticket.library_item_id is not None:
                 self.recheck_owner(user, ticket.library_item_id)
@@ -249,10 +251,11 @@ class TextChannel(ConversationSetup):
         (hint, explain, natural, suggest): the learner asked for it explicitly, with or without words."""
         with traced("turn") as trace:
             reference = self._reference(user, token)
-            if not self._has_consent(user.id):
-                self._forget(reference)  # consent withdrawn: nothing of the conversation is kept
-                self._require_consent(user.id)
             session = self._load(user, reference)
+            self._require_session_consent(session)
+            if session.text_only and audio is not None:
+                raise SpeakingPracticeError("invalid_input", "companion_text_only",
+                                            "This conversation accepts typed messages only.")
             ticket = session.ticket
             trace.entry, trace.language, trace.turn = ticket.entry.value, ticket.language_code, session.turn
             if not self.enabled or self.model is None or (audio is not None and self.transcriber is None):
@@ -302,23 +305,23 @@ class TextChannel(ConversationSetup):
             except BaseException:
                 self._release(reference)
                 raise
-            # A revocation while transcription/model work was in flight suppresses the result too.
-            self._require_consent(user.id)
-            # What the agent remembered or forgot is written only now: a turn that failed above is tried again with
-            # the same ticket and must not have changed the learner's memory.
-            _run(self.tools.commit_memory(session))
-            if said and len(session.analysis_turns) < MAX_KEPT_LEARNER_TURNS:
+            self._require_session_consent(session)
+            if not session.text_only:
+                # Commit after a successful model turn so a retry cannot repeat a memory write.
+                _run(self.tools.commit_memory(session))
+            if audio is not None and said and len(session.analysis_turns) < MAX_KEPT_LEARNER_TURNS:
                 session.analysis_turns.append(LearnerTurn(text=clip_message(said), occurred_at=datetime.now(UTC),
                                                           examples_seen=examples_seen, truncated=len(said) > 300))
             if audio is not None:
                 session.weak_words = self._score_turn(session, audio, said)
                 session.speech_ms = min(600_000, session.speech_ms + voice_activity(audio).speech_ms)
-            self._require_consent(user.id)
+            self._require_session_consent(session)
             view = self._respond(session, output, learner_said=said or None, trace=trace, took_turn=True, speak=speak)
             if view.finished:
                 view.follow_ups = self.follow_ups_after(user, ticket, session.history, day)
             _record(trace, view, ticket.language_code)
-            self._record_turn(session, view, typed=audio is None)
+            if not session.text_only:
+                self._record_turn(session, view, typed=audio is None)
             return view
 
     def _typed(self, text: str | None, *, allow_empty: bool = False) -> str:
@@ -415,7 +418,8 @@ class TextChannel(ConversationSetup):
         """What the agent knows about the learner, read per request (ContextBuilder caches it briefly)."""
         ticket = session.ticket
         session.context = self.context_builder.build(session.user.id, ticket.language_code,
-                                                     ticket.support_language_code, region_id=ticket.region_id)
+                                                     ticket.support_language_code, region_id=ticket.region_id,
+                                                     include_memory=not session.text_only)
         if self.facts is not None:
             try:
                 session.lesson_menu = self.facts.grammar_menu(session.user.id, ticket.language_code,
@@ -435,6 +439,15 @@ class TextChannel(ConversationSetup):
             raise SpeakingPracticeError("conflict", "voice_consent_required",
                                         "Allow voice processing in Profile to talk with the agent.")
 
+    def _require_session_consent(self, session: TextSession) -> None:
+        if session.text_only:
+            return
+        try:
+            self._require_consent(session.user.id)
+        except SpeakingPracticeError:
+            self._forget(session)
+            raise
+
     def _score_turn(self, session: TextSession, audio: SpeechAudio, text: str) -> list[str]:
         assessor, language = self.pronunciation, session.ticket.language_code
         if assessor is None or not assessor.supports(language) or session.turn >= MAX_SCORED_TURNS \
@@ -450,7 +463,7 @@ class TextChannel(ConversationSetup):
 
     def _finish_feedback(self, session: TextSession) -> dict:
         ticket, user_id = session.ticket, session.user.id
-        if not self._has_consent(user_id):
+        if session.text_only or not self._has_consent(user_id):
             return {}
         feedback = {"weak_words": list(session.weak_words)}
         observations = session.analysis_turns
@@ -515,7 +528,7 @@ class TextChannel(ConversationSetup):
         else:
             said = f"<learner_said>{data_text(learner_said)}</learner_said>" if learner_said else ""
             current = {"role": "user", "content": "\n".join(part for part in (said, event) if part)}
-            specs = self._specs()
+            specs = self._specs(text_only=session.text_only)
         loop = AgentLoop(self.model, self.tools)
 
         async def run_turn() -> LoopResult:
@@ -547,7 +560,7 @@ class TextChannel(ConversationSetup):
             trace.last_rejection = "LanguagePolicy"
         return result
 
-    def _specs(self) -> list[ToolSpec]:
+    def _specs(self, *, text_only: bool = False) -> list[ToolSpec]:
         """The tools this conversation can use; a read needs its data source."""
         unavailable = set()
         if self.word_lookup is None:
@@ -559,7 +572,7 @@ class TextChannel(ConversationSetup):
             unavailable.add("edit_today")
         if self.video_regions is None:
             unavailable.add("open_video_region")
-        if self.memory is None:
+        if text_only or self.memory is None:
             unavailable |= {"remember", "forget"}
         return [spec for spec in ToolRegistry.specs(text=True) if spec.name in TEXT_TOOLS
                 and spec.name not in unavailable]
@@ -615,7 +628,9 @@ class TextChannel(ConversationSetup):
             self._forget(session)
         else:
             token, expires_at = self.save(session)
-        if speak:
+        if session.text_only:
+            audio, audio_status = None, "unavailable"
+        elif speak:
             with trace.timed("synth"):
                 audio, audio_status = self._speak(reply, ticket.language_code)
         else:  # the caller streams the reply's speech sentence by sentence (speak_parts)

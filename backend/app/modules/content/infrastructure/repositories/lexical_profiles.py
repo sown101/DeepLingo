@@ -4,14 +4,45 @@ Service-role only: the rows are derived server data. The profile row is written 
 means its lexemes are complete; a rebuild replaces the lexemes first and then the profile row."""
 from __future__ import annotations
 
+from collections import defaultdict
 from uuid import UUID
 
 from app.modules.content.application.lexical_profile import Lexeme, StoredProfile
-from app.platform.persistence import V3Repository
+from app.platform.persistence import V3Repository, fetch_pages
 
 PAGE = 1000  # PostgREST returns at most this many rows per read
 INSERT_CHUNK = 500
 MAX_PAGES = 200
+
+
+def _transcript_rows(table, transcript_ids: list[UUID], columns: str, order: str) -> dict[UUID, list[dict]]:
+    if not transcript_ids:
+        return {}
+    query = (table().select(f"transcript_id,{columns}").in_("transcript_id", [str(key) for key in transcript_ids])
+             .order("transcript_id").order(order))
+    limit = MAX_PAGES * PAGE * len(transcript_ids)
+    rows = fetch_pages(query, limit + 1)
+    if len(rows) > limit:
+        raise ValueError("Too many transcript rows to read in one batch")
+    grouped = defaultdict(list)
+    for row in rows:
+        grouped[UUID(row["transcript_id"])].append(row)
+    return grouped
+
+
+def _lexemes(rows: list[dict]) -> list[Lexeme]:
+    return [Lexeme(row["lexeme"], row.get("level_label"), bool(row["matched"]), int(row["occurrences"]),
+                   bool(row.get("level_derived"))) for row in rows]
+
+
+def _stored_profile(row: dict) -> StoredProfile:
+    return StoredProfile(UUID(str(row["transcript_id"])), row["language_code"], int(row["profile_version"]),
+                         int(row["token_count"]), int(row["proper_noun_count"]), int(row["speech_ms"]),
+                         row.get("source_hash"))
+
+
+def _spans(rows: list[dict]) -> list[tuple[int, int, str]]:
+    return [(int(row["start_ms"]), int(row["end_ms"]), str(row["text"])) for row in rows]
 
 
 class LexemeRepository(V3Repository):
@@ -26,9 +57,11 @@ class LexemeRepository(V3Repository):
             rows.extend(chunk)
             if len(chunk) < PAGE:
                 break
-        return [Lexeme(row["lexeme"], row.get("level_label"), bool(row["matched"]), int(row["occurrences"]),
-                       bool(row.get("level_derived")))
-                for row in rows]
+        return _lexemes(rows)
+
+    def list_for_transcripts(self, transcript_ids: list[UUID]) -> dict[UUID, list[Lexeme]]:
+        grouped = _transcript_rows(self.table, transcript_ids, "lexeme,level_label,matched,occurrences,level_derived", "lexeme")
+        return {key: _lexemes(rows) for key, rows in grouped.items()}
 
     def replace(self, transcript_id: UUID, lexemes: list[Lexeme]) -> None:
         self.table().delete().eq("transcript_id", str(transcript_id)).execute()
@@ -52,13 +85,19 @@ class LexicalProfileRepository(V3Repository):
         rows = (self.table().select("*").eq("transcript_id", str(transcript_id)).limit(1).execute().data or [])
         if not rows:
             return None
-        row = rows[0]
-        return StoredProfile(UUID(str(row["transcript_id"])), row["language_code"], int(row["profile_version"]),
-                             int(row["token_count"]), int(row["proper_noun_count"]), int(row["speech_ms"]),
-                             row.get("source_hash"))
+        return _stored_profile(rows[0])
+
+    def get_many(self, transcript_ids: list[UUID]) -> dict[UUID, StoredProfile]:
+        if not transcript_ids:
+            return {}
+        rows = self.table().select("*").in_("transcript_id", [str(key) for key in transcript_ids]).execute().data or []
+        return {profile.transcript_id: profile for profile in map(_stored_profile, rows)}
 
     def lexemes(self, transcript_id: UUID) -> list[Lexeme]:
         return self._lexemes.list_for_transcript(transcript_id)
+
+    def lexemes_for_many(self, transcript_ids: list[UUID]) -> dict[UUID, list[Lexeme]]:
+        return self._lexemes.list_for_transcripts(transcript_ids)
 
     def replace(self, profile: StoredProfile, lexemes: list[Lexeme]) -> None:
         self._lexemes.replace(profile.transcript_id, lexemes)
@@ -84,4 +123,8 @@ class SegmentTextRepository(V3Repository):
             rows.extend(chunk)
             if len(chunk) < PAGE:
                 break
-        return [(int(row["start_ms"]), int(row["end_ms"]), str(row["text"])) for row in rows]
+        return _spans(rows)
+
+    def spans_and_texts_for_many(self, transcript_ids: list[UUID]) -> dict[UUID, list[tuple[int, int, str]]]:
+        grouped = _transcript_rows(self.table, transcript_ids, "start_ms,end_ms,text", "sequence_number")
+        return {key: _spans(rows) for key, rows in grouped.items()}

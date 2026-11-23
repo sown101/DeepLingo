@@ -71,18 +71,10 @@ class Grammar:
         self.service = service
 
     def grammar_summary(self, user, language_code):
-        overview = self.service.overview(user.id, language_code)
-        if not overview["levels"]:
+        total, by_level = self.service.practice_counts(user.id, language_code)
+        if not by_level:
             return None
-        total = practised = 0
-        by_level: dict[str, int] = {}
-        for level in overview["levels"]:
-            points = self.service.overview(user.id, language_code, level=level)["points"]
-            done = sum(1 for point in points if point["attempts"] > 0)
-            by_level[level] = done
-            practised += done
-            total += len(points)
-        return GrammarSection(practised_points=practised, total_points=total, practised_by_level=by_level)
+        return GrammarSection(practised_points=sum(by_level.values()), total_points=total, practised_by_level=by_level)
 
 
 def get_learner_profile_snapshot_service() -> LearnerProfileSnapshotService:

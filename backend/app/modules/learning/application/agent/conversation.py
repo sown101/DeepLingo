@@ -50,6 +50,7 @@ class TextSession(AgentSession):
     used_item_ids: list[str] = field(default_factory=list)
     weak_words: list[str] = field(default_factory=list)
     speech_ms: int = 0
+    text_only: bool = False
     token_id: str = ""  # the one token that may continue this conversation
     defer_memory: bool = True  # a turn that fails is retried with the same ticket: memory is written once it is spent
 
@@ -93,6 +94,7 @@ def dump_state(session: TextSession) -> dict:
         },
         "token": session.token_id,
         "mode": session.mode,
+        "text_only": session.text_only,
         "turn": session.turn,
         "messages": bounded(session.messages),
         "history": [{"r": message.role, "x": message.text} for message in session.history[-MAX_HISTORY_MESSAGES:]],
@@ -126,6 +128,7 @@ def load_state(data: dict, user, conversation_id: UUID) -> TextSession:
         session_id=conversation_id, started_at=datetime.fromisoformat(context["began"]),
         scenario_id=context["scenario"], swap_roles=context["swapped"], region_id=context["rid"])
     session = TextSession(user=user, prepared=PreparedConversation(ticket=ticket), id=conversation_id,
+                          text_only=data.get("text_only") is True,
                           token_id=data["token"], turn=data["turn"], messages=list(data["messages"]),
                           history=[CompanionMessage(role=message["r"], text=message["x"])
                                    for message in data["history"]])

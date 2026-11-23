@@ -201,6 +201,32 @@ describe("the text conversation", () => {
     expect(screen.getByRole("button", { name: "Start a new conversation" })).toBeInTheDocument();
   });
 
+  it("offers text chat without voice consent and sends only typed replies", async () => {
+    const user = userEvent.setup();
+    const start = vi.fn().mockResolvedValue(parseCompanionTurn(companionTurn));
+    const setAgentConsent = vi.fn();
+    const turnText = vi.fn().mockResolvedValue(parseCompanionTurn({
+      ...companionTurn, turn: 1, reply: "Nice to meet you.", session_ticket: "next.ticket.value",
+    }));
+    renderAt("/companion?entry=home", {
+      getAgentConsent: vi.fn().mockResolvedValue({ status: "revoked" }), setAgentConsent, start, turnText,
+      finish: vi.fn().mockResolvedValue(undefined),
+    });
+
+    const button = await screen.findByRole("button", { name: "Start text chat" });
+    expect(screen.getByText(/AI processes what you type/)).toBeInTheDocument();
+    expect(start).not.toHaveBeenCalled();
+    await user.click(button);
+    expect(start).toHaveBeenCalledWith("home", null, { text_only: true });
+    const input = await screen.findByRole("textbox", { name: "Type your answer" });
+    await user.type(input, "Hello Tata");
+    await user.click(screen.getByRole("button", { name: "Send" }));
+    expect(await screen.findByText("Nice to meet you.")).toBeInTheDocument();
+    expect(turnText).toHaveBeenCalledWith("signed.ticket.value", "Hello Tata", undefined);
+    expect(screen.queryByRole("button", { name: "Tap to speak" })).not.toBeInTheDocument();
+    expect(setAgentConsent).not.toHaveBeenCalled();
+  });
+
   it("takes a typed answer when the microphone is unavailable", async () => {
     const user = userEvent.setup();
     const reply = parseCompanionTurn({ ...companionTurn, turn: 1, learner_transcript: "I had a job at a farm",

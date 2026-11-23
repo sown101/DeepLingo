@@ -134,22 +134,23 @@ class ContextBuilder:
         ContextBuilder._instances.add(self)
 
     def build(self, user_id: UUID, language_code: str, support_language_code: str, *,
-              region_id: str | None = None) -> LearnerContext:
-        """Cached for a minute per learner, language and region: a text conversation rebuilds it every turn."""
-        key, now = (user_id, language_code, support_language_code, region_id), self.monotonic()
+              region_id: str | None = None, include_memory: bool = True) -> LearnerContext:
+        """Cache each learner, language, region and memory policy separately."""
+        key, now = (user_id, language_code, support_language_code, region_id, include_memory), self.monotonic()
         with self._lock:
             cached = self._cache.get(key)
             if cached is not None and now - cached[0] < CACHE_SECONDS:
                 return cached[1]
-        built = self._build(user_id, language_code, support_language_code, region_id)
+        built = self._build(user_id, language_code, support_language_code, region_id, include_memory)
         with self._lock:
             if len(self._cache) >= CACHE_ENTRIES:
                 self._cache.clear()
             self._cache[key] = (now, built)
         return built
 
-    def _build(self, user_id: UUID, language_code: str, support: str, region_id: str | None) -> LearnerContext:
-        memory = self._memory(user_id, language_code)
+    def _build(self, user_id: UUID, language_code: str, support: str, region_id: str | None,
+               include_memory: bool) -> LearnerContext:
+        memory = self._memory(user_id, language_code) if include_memory else ()
         if self.facts is None:
             return LearnerContext(language_code=language_code, support_language_code=support, region_id=region_id,
                                   memory=memory)

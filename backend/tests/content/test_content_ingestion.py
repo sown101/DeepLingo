@@ -375,3 +375,13 @@ def test_unexpected_processing_failure_is_safe_and_retryable():
     assert video["processing_error"] is None
     assert video["processing_error_code"] == "processing_failed"
     assert "provider secret" not in str(video)
+
+
+def test_ingestion_reads_each_romanization_system_once_for_all_segments():
+    from unittest.mock import Mock
+
+    service, _ = make_service()
+    lookup = service.romanization_systems.get_by_language_and_code
+    service.romanization_systems.get_by_language_and_code = Mock(wraps=lookup)
+    service.ingest_video("https://youtube.com/watch?v=yt-123")
+    service.romanization_systems.get_by_language_and_code.assert_called_once_with("zh", "pinyin")

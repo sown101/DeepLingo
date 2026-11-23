@@ -417,6 +417,8 @@ Hướng đã chốt ngày 2026-10-29: từ người học lưu nằm trong **s�
 
 **Đã chốt (2026-11-01, sau rà soát Agent).** Live là cách hội thoại giọng nói mặc định của Tata, cả trong màn Agent riêng và khi mở từ hoạt động học. Giữ thu âm từng lượt làm phương án dự phòng khi Live không dùng được; đây là cùng một Tata, không phải một chế độ trợ lý riêng. Hai cách truyền âm thanh phải dùng chung quyền giọng nói, ngữ cảnh và quy tắc ghi nhận học tập/phát âm; không coi phương án dự phòng đã hoàn thành khi còn thiếu các cơ chế này. Hội thoại nhập chữ là một luồng cần triển khai thêm, hiện chưa có trên web; tạm hoãn khỏi phạm vi triển khai trước mắt theo chủ dự án. **Cập nhật 2026-11-14 (giai đoạn 4):** kênh theo lượt nhận thêm câu gõ (`text` thay cho tệp âm thanh) để làm dự phòng khi không có micro; đây vẫn là cùng một Tata và cùng lõi agent (code written, tested locally). Quyết định này thay các mô tả cũ cho rằng hội thoại chữ đã có sẵn, nhưng không tự bật Live cho tài khoản hay môi trường thật.
 
+**Đã chốt (2026-11-23).** Người học có thể chọn chat bằng chữ từ màn Agent và khi học. Trước khi bắt đầu, giao diện báo nội dung gõ được AI xử lý để trả lời và DeepLingo giữ tạm trong phiên. Phiên chỉ dùng chữ không yêu cầu đồng ý giọng nói và chỉ nhận văn bản.
+
 Giao diện ghi âm từng lượt dùng toàn bộ chiều rộng vùng hội thoại; lịch sử cuộn trong vùng riêng phía trên linh vật và nút thao tác, tự cuộn tới lượt mới. Người học vẫn bấm được nút nói/gửi/kết thúc khi lịch sử dài, cả trên điện thoại và desktop.
 
 **Đã chốt (2026-11-08).** Live là luồng giọng nói chính (đã đo so với luồng từng lượt). Để giảm chi phí, phiên Live chỉ giữ khoảng hai phút hội thoại gần nhất trong ngữ cảnh (nén khi tới 6.000 token, còn 3.000); chỉ dẫn hệ thống luôn được giữ. Để đáp nhanh hơn, thời gian chờ im lặng cuối lượt mặc định là 1 giây, chỉnh bằng `COMPANION_REALTIME_SILENCE_MS`; cần thử với giọng thật xem có cắt lời khi người học ngập ngừng không.
@@ -478,6 +480,8 @@ Nói với agent khi đang xem **tính vào bậc từ** như mọi cuộc nói 
 Hội thoại giọng nói kiểm tra lại quyền trước khi xử lý audio và trước khi trả kết quả hoặc ghi hoạt động. Nếu quyền đã bị thu hồi hoặc không đọc được, không tiếp tục bước xử lý kế tiếp và không trả kết quả vừa xử lý; quyền trên ticket cũ không thay thế quyền hiện tại.
 
 **Hiện có (code written, tested locally).** Một bản ghi đồng ý của người học (`ask`, `granted`, `revoked`). **Server kiểm tra bản ghi này trước mỗi phiên giọng nói** và từ chối (`voice_consent_required`) khi chưa cho; cờ đồng ý do client gửi đã bỏ. Màn hội thoại hỏi một lần ngay trên màn (nút "Allow voice processing"), Profile có công tắc bật/tắt. Thu hồi giữa phiên thì khi kết thúc phiên không phân tích từ, không chấm phát âm, không ghi tín hiệu, không ghi chuỗi ngày. Thu hồi không xóa tín hiệu đã lưu; người học xóa ở Profile.
+
+Phiên chỉ dùng chữ giữ ngữ cảnh tạm bằng ticket, xóa trạng thái khi kết thúc hoặc hết hạn và không đọc hay ghi ghi chú bộ nhớ. Phiên này không gửi dữ liệu tới dịch vụ giọng nói, không tạo bản ghi lời nói hay bằng chứng phát âm hoặc sử dụng từ khi nói. Trong phiên có micro, chỉ những lượt thu âm mới được dùng làm bằng chứng nói. Đồng ý lưu bản ghi chữ của lời nói vẫn là quyền riêng theo FR-3.11.
 
 **Hiện có (2026-11-08, code written, tested locally).** Trong khi đang nói, server đọc lại đồng ý mỗi 5 giây; đã thu hồi hoặc không đọc được thì dừng cuộc nói, ngừng gửi âm thanh và ngừng chấm phát âm. Worker phân tích cũng đọc lại đồng ý trước và sau khi gọi mô hình, đã thu hồi thì không ghi bằng chứng.
 

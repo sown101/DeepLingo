@@ -67,6 +67,8 @@ class ConceptStore(Protocol):
 class DictionaryEntryStore(Protocol):
     def get_by_id(self, dictionary_entry_id) -> DictionaryEntry | None: ...
 
+    def get_many_by_ids(self, entry_ids: list[UUID]) -> dict[UUID, DictionaryEntry]: ...
+
     def get_by_normalized(
         self,
         *,
@@ -74,6 +76,8 @@ class DictionaryEntryStore(Protocol):
         normalized_headword: str,
         part_of_speech: str = "",
     ) -> DictionaryEntry | None: ...
+
+    def list_by_headwords(self, *, language_code: str, normalized_headwords: list[str]) -> list[DictionaryEntry]: ...
 
     def upsert_by_lookup(self, data: dict) -> DictionaryEntry: ...
 

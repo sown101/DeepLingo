@@ -116,7 +116,7 @@ export interface WatchingVideo {
   onTalk: () => void;
 }
 
-export function RealtimeScreen({ watching, fullPage = false, topicPicker = false, compact = false, onPhaseChange, onMicError, context, onFallback, onTopicChange }: { watching?: WatchingVideo; fullPage?: boolean; topicPicker?: boolean; compact?: boolean; onPhaseChange?: (phase: AgentVoicePhase) => void; onMicError?: (blocked: boolean) => void; context?: { entry: "video" | "home" | "review"; item: string | null; topicId?: string }; onFallback?: () => void; onTopicChange?: (topicId: string) => void }) {
+export function RealtimeScreen({ watching, fullPage = false, topicPicker = false, compact = false, onPhaseChange, onMicError, context, onFallback, onTextChat, onTopicChange }: { watching?: WatchingVideo; fullPage?: boolean; topicPicker?: boolean; compact?: boolean; onPhaseChange?: (phase: AgentVoicePhase) => void; onMicError?: (blocked: boolean) => void; context?: { entry: "video" | "home" | "review"; item: string | null; topicId?: string }; onFallback?: () => void; onTextChat?: () => void; onTopicChange?: (topicId: string) => void }) {
   const t = useT();
   const [params] = useSearchParams();
   const selected = watching ? { entry: "video" as const, item: watching.item } : context ?? entryFrom(params);
@@ -398,6 +398,8 @@ export function RealtimeScreen({ watching, fullPage = false, topicPicker = false
           {allow.isError ? <p className="error small" role="alert"><T>That could not be saved. Please try again.</T></p> : null}
         </div>
       ) : null}
+      {!live && onTextChat ? <button type="button" className="dl-btn dl-btn--secondary"
+        onClick={() => { stopMedia(); session.current?.close(); onTextChat(); }}><T>Text chat</T></button> : null}
       {phase === "idle" && granted ? <TranscriptConsentPrompt /> : null}
       {wantsTopic && (!fullPage || topicPicker) && !live && granted && notebooks.data && notebooks.data.length > 0 ? (
         <label className="stack tight"><T>Topic</T>

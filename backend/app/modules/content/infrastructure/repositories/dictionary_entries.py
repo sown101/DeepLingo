@@ -1,9 +1,11 @@
+from uuid import UUID
+
 from postgrest.types import ReturnMethod
 
 from app.modules.content.application.knowledge_resolution import normalize_reference_text
 from app.modules.content.domain.knowledge import DictionaryEntry
 from app.modules.content.domain.pinyin import readable_pinyin
-from app.platform.persistence import V3Repository
+from app.platform.persistence import IN_CHUNK, V3Repository
 
 
 class DictionaryEntryRepository(V3Repository):
@@ -69,6 +71,14 @@ class DictionaryEntryRepository(V3Repository):
         result = self.table().select("*").eq("id", str(dictionary_entry_id)).limit(1).execute()
         rows = result.data or []
         return DictionaryEntry(**rows[0]) if rows else None
+
+    def get_many_by_ids(self, entry_ids: list[UUID]) -> dict[UUID, DictionaryEntry]:
+        ids = list(dict.fromkeys(str(key) for key in entry_ids))
+        entries = {}
+        for start in range(0, len(ids), IN_CHUNK):
+            rows = self.table().select("*").in_("id", ids[start:start + IN_CHUNK]).execute().data or []
+            entries.update({entry.id: entry for entry in map(DictionaryEntry.model_validate, rows)})
+        return entries
 
     def get_by_normalized(
         self,

@@ -218,12 +218,9 @@ class LearningObjectEnrichmentService:
     def _dictionary_entries_for_concept(self, concept_id: UUID | None) -> list[DictionaryEntry]:
         if concept_id is None:
             return []
-        entries: list[DictionaryEntry] = []
-        for link in self.concept_dictionary_links.list_for_concept(concept_id):
-            entry = self.dictionary_entries.get_by_id(link.dictionary_entry_id)
-            if entry:
-                entries.append(entry)
-        return entries[:3]
+        ids = [link.dictionary_entry_id for link in self.concept_dictionary_links.list_for_concept(concept_id)]
+        entries = self.dictionary_entries.get_many_by_ids(ids)
+        return [entries[key] for key in ids if key in entries][:3]
 
     def _offered_senses(
         self, entries: list[DictionaryEntry], language_code: str,
@@ -240,16 +237,21 @@ class LearningObjectEnrichmentService:
                     continue
                 offered.setdefault(sense["sense_id"], (sense, entry))
         seen = {entry.normalized_headword for entry in entries}
-        for word in dict.fromkeys(lemmas):
+        headwords = []
+        for word in lemmas:
             normalized = " ".join(word.split())
             if language_code.casefold() in _CASEFOLD_LANGUAGES:
                 normalized = normalized.casefold()
-            if not normalized or normalized in seen:
-                continue
-            seen.add(normalized)
-            lemma = self.dictionary_entries.get_by_normalized(
-                language_code=language_code, normalized_headword=normalized, part_of_speech="",
-            )
+            if normalized and normalized not in seen:
+                seen.add(normalized)
+                headwords.append(normalized)
+        entries_by_headword = {}
+        for start in range(0, len(headwords), 100):
+            entries_by_headword.update((entry.normalized_headword, entry) for entry in
+                self.dictionary_entries.list_by_headwords(language_code=language_code,
+                                                          normalized_headwords=headwords[start:start + 100]))
+        for headword in headwords:
+            lemma = entries_by_headword.get(headword)
             for sense in (lemma.definitions if lemma else []):
                 if (isinstance(sense, dict) and sense.get("sense_id") and sense.get("text")
                         and not sense.get("form_of")):

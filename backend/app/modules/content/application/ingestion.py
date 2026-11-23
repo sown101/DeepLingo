@@ -332,9 +332,12 @@ class ContentIngestionService:
         language_code: str,
     ) -> int:
         rows = []
+        systems = {}
         for segment in persisted_segments:
             for system_code, text in self.romanization_provider.romanize(segment.text, language_code).items():
-                system = self.romanization_systems.get_by_language_and_code(language_code, system_code)
+                if system_code not in systems:
+                    systems[system_code] = self.romanization_systems.get_by_language_and_code(language_code, system_code)
+                system = systems[system_code]
                 if system and text.strip():
                     rows.append(
                         {
