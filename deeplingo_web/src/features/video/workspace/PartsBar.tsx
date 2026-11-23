@@ -62,7 +62,7 @@ export function PreparationNote({ preparation, busy, onRetry }: {
 }) {
   if (!preparation) return null;
   const retry = (
-    <button type="button" className="dl-btn dl-btn--plain dl-btn--sm" onClick={onRetry} disabled={busy}>
+    <button type="button" className="dl-btn dl-btn--secondary dl-btn--sm" onClick={onRetry} disabled={busy}>
       <T>Try again</T>
     </button>
   );

@@ -54,7 +54,16 @@ export function WordSetScreen() {
 
   const back = <Link className="shelf-back" to="/words/lists"><Icon name="back" /><T>Back</T></Link>;
 
-  if (setQuery.isLoading) return <section className="shelf-page"><div className="shelf-set-head">{back}</div><p role="status"><T>Loading this set…</T></p></section>;
+  if (setQuery.isLoading) return <section className="shelf-page">
+    <div className="shelf-set-head">{back}<div className="dl-skel shelf-skel-title" aria-hidden="true" /></div>
+    <div className="shelf-words" role="status">
+      <span className="sr-only"><T>Loading this set…</T></span>
+      <div className="dl-skel shelf-skel-card" aria-hidden="true" />
+      <div className="dl-skel shelf-skel-card" aria-hidden="true" />
+      <div className="dl-skel shelf-skel-card" aria-hidden="true" />
+      <div className="dl-skel shelf-skel-card" aria-hidden="true" />
+    </div>
+  </section>;
   if (setQuery.isError || !setQuery.data) {
     const missing = setQuery.error instanceof ApiError && setQuery.error.status === 404;
     return <section className="shelf-page">

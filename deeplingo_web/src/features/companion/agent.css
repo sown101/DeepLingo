@@ -1,6 +1,6 @@
 /* Agent.dc.html: a focused page, without the app's navigation or floating dock. */
 .dl-app.agent-page > .topbar { display:none; }
-.dl-app.agent-page .content { width:calc(var(--content-max) + var(--space-4)); max-width:100%; height:100dvh; margin:0 auto; padding:108px var(--space-2) var(--space-4); overflow-y:auto; }
+.dl-app.agent-page .content { width:min(960px, 100%); max-width:100%; height:100dvh; margin:0 auto; padding:var(--space-3) var(--space-3) var(--space-4); overflow-y:auto; }
 .agent-page .agent-focus { position:relative; display:flex; flex-direction:column; width:100%; max-width:none; height:100%; min-height:0; gap:var(--space-2); margin:0; }
 .agent-focus .agent-focus-top { display:flex; flex-direction:column; flex:none; gap:var(--space-2); }
 .agent-focus .agent-focus-toolbar { display:flex; align-items:center; justify-content:space-between; min-height:var(--touch-min); }
@@ -75,11 +75,11 @@
 .agent-voice[data-phase="ended"] { min-height:min-content; }
 .agent-voice[data-phase="ended"] .agent-stage { flex:none; }
 @media (max-width:1199px) {
-  .dl-app.agent-page .content { padding-top:100px; }
+  .dl-app.agent-page .content { padding-top:var(--space-2); }
   .agent-voice .agent-stage-mascot.session { width:var(--mascot-stage); height:var(--mascot-stage); }
 }
 @media (max-width:699px) {
-  .dl-app.agent-page .content { width:100%; padding:var(--space-6) var(--space-2) var(--space-4); }
+  .dl-app.agent-page .content { width:100%; padding:var(--space-2) var(--space-2) var(--space-4); }
   .agent-voice .agent-stage-mascot { width:var(--mascot-empty); height:var(--mascot-empty); }
   .agent-voice .agent-stage-mascot.session { width:var(--mascot-stage); height:var(--mascot-stage); }
 }
@@ -87,8 +87,8 @@
 /* Help stays on screen during the conversation. */
 .agent-live-tools { display:flex; flex:none; flex-wrap:wrap; align-items:center; justify-content:center; gap:var(--space-1); }
 .agent-live-tools > details { flex-basis:100%; text-align:left; }
-/* An opened list scrolls in place: it never pushes the session controls off the screen. */
-.agent-live-tools > details > :not(summary) { max-height:min(30dvh, 240px); overflow-y:auto; overscroll-behavior:contain; }
+/* An opened list scrolls in a single container: it never spawns stacked scrollbars or pushes controls off screen. */
+.agent-live-tools > details > .agent-details-body { max-height:min(32dvh, 260px); overflow-y:auto; overscroll-behavior:contain; padding:var(--space-2); margin-top:var(--space-1); border-radius:var(--radius-lg); background:var(--card); display:flex; flex-direction:column; gap:var(--space-2); }
 .agent-live-tools > details > summary { text-align:center; color:var(--label-2); cursor:pointer; }
 .agent-live-help { width:100%; max-width:var(--content-max); text-align:left; }
 /* After the conversation: a small mascot, then the summary and next steps. */

@@ -95,7 +95,7 @@ export function TranscriptPanel({ transcript, loading, failed, onRetry, activeSe
               ) : null}
             </span>
             {!following ? (
-              <button type="button" className="dl-btn dl-btn--plain dl-btn--sm" onClick={() => { setManualScroll(false); setFollowing(true); }}>
+              <button type="button" className="dl-btn dl-btn--secondary dl-btn--sm" onClick={() => { setManualScroll(false); setFollowing(true); }}>
                 <T>Follow playback</T>
               </button>
             ) : null}

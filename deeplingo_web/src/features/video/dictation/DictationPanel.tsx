@@ -203,8 +203,8 @@ export function DictationPanel({
       <div className="row between">
         <span className="muted small"><T>Sentence</T> {index + 1} <T>of</T> {segments.length}</span>
         <div className="row">
-          <button type="button" className="dl-btn dl-btn--plain dl-btn--sm" onClick={() => goTo(index - 1, true)} disabled={index === 0}><T>Previous</T></button>
-          <button type="button" className="dl-btn dl-btn--plain dl-btn--sm" onClick={() => goTo(index + 1, true)} disabled={index >= segments.length - 1}><T>Skip</T></button>
+          <button type="button" className="dl-btn dl-btn--secondary dl-btn--sm" onClick={() => goTo(index - 1, true)} disabled={index === 0}><T>Previous</T></button>
+          <button type="button" className="dl-btn dl-btn--secondary dl-btn--sm" onClick={() => goTo(index + 1, true)} disabled={index >= segments.length - 1}><T>Skip</T></button>
         </div>
       </div>
 
@@ -213,7 +213,7 @@ export function DictationPanel({
           {phase === "listening" ? <T>Listening…</T> : <T>Listen again</T>}
         </button>
         {level === "hard" && phase !== "checked" ? (
-          <button type="button" className="dl-btn dl-btn--plain" onClick={() => setHint((value) => !value)} aria-pressed={hint}>
+          <button type="button" className="dl-btn dl-btn--secondary dl-btn--sm" onClick={() => setHint((value) => !value)} aria-pressed={hint}>
             {hint ? <T>Hide hint</T> : <T>Show hint</T>}
           </button>
         ) : null}

@@ -11,6 +11,7 @@
 .pf-grid { display:grid; grid-template-columns:minmax(280px,360px) minmax(0,1fr); gap:var(--space-2); align-items:start; }
 .pf-col { display:flex; flex-direction:column; gap:var(--space-2); min-width:0; }
 .pf-card { display:flex; flex-direction:column; gap:10px; padding:var(--space-3); border-radius:var(--radius-lg); background:var(--card); box-shadow:var(--shadow-card); min-width:0; }
+.pf-card--alert { align-items:flex-start; }
 .pf-card > h2 { margin-bottom:2px; }
 
 .pf-identity { align-items:center; gap:6px; padding:28px var(--space-3); text-align:center; }
@@ -51,9 +52,9 @@
 .pf-pill:disabled { cursor:default; opacity:.6; }
 .pf-actions { display:flex; align-items:center; justify-content:flex-end; flex-wrap:wrap; gap:8px 12px; }
 .pf-actions .pf-error, .pf-actions .pf-saved { margin-right:auto; }
-.pf-link-btn { padding:0; border:0; background:none; color:var(--blue-text); font:600 14px/20px var(--font-sans); cursor:pointer; }
-.pf-link-btn:disabled { color:var(--label-3); cursor:default; }
-.pf-link-btn.danger { color:var(--danger-text); }
+.pf-link-btn { display:inline-flex; align-items:center; justify-content:center; min-height:36px; padding:6px 14px; border:1px solid var(--separator); border-radius:var(--radius-pill); background:var(--fill); color:var(--blue-text); font:600 14px/20px var(--font-sans); cursor:pointer; }
+.pf-link-btn:disabled { opacity:.55; color:var(--label-3); cursor:default; }
+.pf-link-btn.danger { background:var(--danger-tint); border-color:transparent; color:var(--danger-text); }
 
 .pf-switch { position:relative; flex:none; width:46px; height:28px; padding:0; border:0; border-radius:14px; background:color-mix(in srgb, var(--label-3) 45%, var(--fill)); cursor:pointer; transition:background-color var(--dur-nav) var(--ease-out); }
 .pf-switch::after { content:""; position:absolute; top:3px; left:3px; width:22px; height:22px; border-radius:50%; background:#fff; box-shadow:0 1px 3px rgba(0,0,0,.2); transition:transform var(--dur-nav) var(--spring-nav); }
@@ -79,10 +80,14 @@
 .pf-confirm { display:flex; flex-direction:column; gap:6px; font:500 14px/18px var(--font-sans); color:var(--label-2); }
 .pf-confirm input { max-width:240px; }
 
-@media (max-width:899px) {
+.pf-skel-group { gap:12px; }
+.pf-skel-line { width:160px; height:22px; }
+.pf-skel-box { width:100%; height:88px; border-radius:16px; }
+
+@media (max-width:900px) {
   .pf-grid { grid-template-columns:minmax(0,1fr); }
 }
-@media (max-width:599px) {
+@media (max-width:699px) {
   .pf-two { grid-template-columns:minmax(0,1fr); }
   .pf-box__row--wrap { flex-direction:column; align-items:flex-start; }
   .pf-row__panel { padding-left:16px; }

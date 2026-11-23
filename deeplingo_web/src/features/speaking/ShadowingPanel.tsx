@@ -166,8 +166,8 @@ export function ShadowingPanel({
       <div className="row between">
         <span className="muted small"><T>Sentence</T> {index + 1} <T>of</T> {segments.length}</span>
         <div className="row">
-          <button type="button" className="dl-btn dl-btn--plain dl-btn--sm" onClick={() => go(index - 1)} disabled={index === 0 || phase !== "idle"}><T>Previous</T></button>
-          <button type="button" className="dl-btn dl-btn--plain dl-btn--sm" onClick={() => go(index + 1)} disabled={index >= segments.length - 1 || phase !== "idle"}><T>Next</T></button>
+          <button type="button" className="dl-btn dl-btn--secondary dl-btn--sm" onClick={() => go(index - 1)} disabled={index === 0 || phase !== "idle"}><T>Previous</T></button>
+          <button type="button" className="dl-btn dl-btn--secondary dl-btn--sm" onClick={() => go(index + 1)} disabled={index >= segments.length - 1 || phase !== "idle"}><T>Next</T></button>
         </div>
       </div>
 

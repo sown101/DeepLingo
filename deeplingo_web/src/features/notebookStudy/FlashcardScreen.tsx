@@ -279,6 +279,7 @@ function FlashcardDeck({ scope, cards, patch, onRestart }: {
             <button key={item.value} type="button" className={item.tone} aria-label={t(item.title)} title={t(item.title)}
               aria-pressed={rated === item.value} disabled={busy} onClick={() => void rateMemory(item.value)}>
               <Icon name={item.icon} />
+              <span className="st-fc-mem-lbl"><T>{item.title}</T></span>
             </button>
           ))}
         </div>

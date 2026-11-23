@@ -348,8 +348,8 @@ export function RealtimeScreen({ watching, fullPage = false, topicPicker = false
       if (cause instanceof MicrophoneError) onMicError?.(true);
       setError(cause instanceof MicrophoneError
         ? cause.kind === "denied"
-          ? tr("Allow microphone access to practise speaking.")
-          : tr("No microphone is available in this browser.")
+          ? "Allow microphone access to practise speaking."
+          : "No microphone is available in this browser."
         : realtimeErrorMessage("realtime_unavailable"));
       setPhase("failed");
     }
@@ -380,7 +380,7 @@ export function RealtimeScreen({ watching, fullPage = false, topicPicker = false
   const permissions = <>
       {topicPicker && !live ? <>
         {scenarios.isPending ? <p role="status"><T>Loading situations…</T></p> : null}
-        {scenarios.isError ? <div role="alert"><T>Situations could not be loaded.</T><button className="dl-btn dl-btn--plain" onClick={() => void scenarios.refetch()}><T>Retry</T></button></div> : null}
+        {scenarios.isError ? <div role="alert"><T>Situations could not be loaded.</T><button className="dl-btn dl-btn--secondary dl-btn--sm" onClick={() => void scenarios.refetch()}><T>Retry</T></button></div> : null}
         {scenarios.data ? <RoleplaySetup scenarios={scenarios.data} value={scenarioId} swapped={swapRoles} onScenario={setScenarioId} onSwap={setSwapRoles} /> : null}
       </> : null}
       {consentQuery.isError ? (
@@ -411,12 +411,17 @@ export function RealtimeScreen({ watching, fullPage = false, topicPicker = false
       ) : null}
 
   </>;
-  // The hint card is shown once: on the stage in the full page, so its details list leaves it out.
-  const feedback = (withHint: boolean) => <>
-      {(withHint && hint) || cards.length > 0 ? (
+  // The hint card and latest help card are shown once on the stage in the full page, so its details list leaves them out.
+  const feedback = (withHint: boolean, omitStageCards = false) => {
+    const stageCardCount = omitStageCards && cards.length > 0
+      ? (cards.at(-1)?.kind === "study_request" && cards.length > 1 ? 2 : 1)
+      : 0;
+    const detailCards = stageCardCount > 0 ? cards.slice(0, -stageCardCount) : cards;
+    return <>
+      {(withHint && hint) || detailCards.length > 0 ? (
         <section className="stack" aria-label={t("Help from the companion")}>
           {withHint && hint ? <HintCard hint={hint} /> : null}
-          {cards.map((card, index) => <HelpCard key={index} card={card} />)}
+          {detailCards.map((card, index) => <HelpCard key={index} card={card} />)}
         </section>
       ) : null}
 
@@ -445,6 +450,7 @@ export function RealtimeScreen({ watching, fullPage = false, topicPicker = false
                   ><T>Watch this video</T></Link> : null}
         </section>
       ) : null}  </>;
+  };
   if (fullPage) {
     const saved = previewWords.data?.words.filter(word => word.saved && word.status === "active").slice(0, 5) ?? [];
     // The latest help card; a notebook notice keeps the correction it came from in view.
@@ -467,7 +473,7 @@ export function RealtimeScreen({ watching, fullPage = false, topicPicker = false
         {latestCard?.kind === "study_request" && previousCard ? <HelpCard card={previousCard} /> : null}
         {latestCard ? <HelpCard card={latestCard} /> : null}
       </> : null}
-      errorActions={onFallback ? <button type="button" className="dl-btn dl-btn--plain" onClick={() => { stopMedia(); session.current?.close(); onFallback(); }}><T>Type or record instead</T></button> : null}
+      errorActions={onFallback ? <button type="button" className="dl-btn dl-btn--secondary dl-btn--sm" onClick={() => { stopMedia(); session.current?.close(); onFallback(); }}><T>Type or record instead</T></button> : null}
       feedback={ended ? <div className="agent-feedback">{feedback(false)}</div> : null}
       helpLabel={t(helpStep === 0 ? "Hint" : helpStep === 1 ? "More help" : "Show a full example")}
       onStart={() => void start()} onPause={() => { muted.current = !muted.current; setPaused(muted.current); }}
@@ -477,7 +483,9 @@ export function RealtimeScreen({ watching, fullPage = false, topicPicker = false
         <button type="button" className="dl-btn dl-btn--secondary dl-btn--sm" onClick={() => session.current?.suggest()}><T>Ideas</T></button>
         <button type="button" className="dl-btn dl-btn--secondary dl-btn--sm" onClick={() => session.current?.explain()}><T>Explain</T></button>
         <button type="button" className="dl-btn dl-btn--secondary dl-btn--sm" onClick={() => session.current?.natural()}><T>Sound natural</T></button>
-        {cards.length || shownLines.length ? <details><summary><T>Conversation details</T></summary>{feedback(false)}</details> : null}
+        {(cards.length > (cards.at(-1)?.kind === "study_request" && cards.length > 1 ? 2 : 1)) || shownLines.length ? (
+          <details><summary><T>Conversation details</T></summary><div className="agent-details-body">{feedback(false, true)}</div></details>
+        ) : null}
       </>} />;
   }
   return (
@@ -497,7 +505,7 @@ export function RealtimeScreen({ watching, fullPage = false, topicPicker = false
         <T>Speak freely and the agent answers right away. Saved words you use correctly can update your word progress; nothing else here changes your scores. Use headphones so the agent does not hear itself.</T>
       </p> : null}
 
-      {error ? <p className="error" role="alert">{error}</p> : null}
+      {error ? <p className="error" role="alert">{t(error)}</p> : null}
       {error && onFallback ? <button type="button" className="dl-btn dl-btn--secondary" onClick={onFallback}><T>Use recorded turns</T></button> : null}
 
       {permissions}

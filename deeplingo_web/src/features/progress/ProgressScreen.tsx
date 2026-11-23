@@ -1,5 +1,5 @@
-import { useState } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useEffect, useState } from "react";
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
 import { useContainer } from "../../app/container";
 import { T, useT } from "../../i18n/i18n";
@@ -33,9 +33,25 @@ export function ProgressScreen() {
   const [period, setPeriod] = useState(PERIODS[2]);
   const [language, setLanguage] = useState<string | null>(null);
   const [bars, setBars] = useState<"days" | "weeks">("days");
-  const query = useQuery({ queryKey: ["progress", language ?? "all"], queryFn: () => progress.loadProgress(language ?? undefined), retry: false });
+  const query = useQuery({
+    queryKey: ["progress", language ?? "all"],
+    queryFn: () => progress.loadProgress(language ?? undefined),
+    placeholderData: keepPreviousData,
+    retry: false,
+  });
   const data = query.data;
-  const languages = data?.languages ?? [];
+  const [knownLanguages, setKnownLanguages] = useState<string[]>([]);
+  useEffect(() => {
+    if (!data?.languages.length) return;
+    setKnownLanguages((prev) => {
+      const merged = [...prev];
+      for (const code of data.languages) {
+        if (!merged.includes(code)) merged.push(code);
+      }
+      return merged.length === prev.length ? prev : merged;
+    });
+  }, [data?.languages]);
+  const languages = knownLanguages.length ? knownLanguages : (data?.languages ?? []);
   const facts = data ? activityFacts(data.calendar, period.days) : null;
   const locale = t("en-US");
 

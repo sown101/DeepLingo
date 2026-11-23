@@ -38,9 +38,13 @@ export function AccountScreen() {
   return (
     <section className="account-screen">
       <h1><T>Profile</T></h1>
-      {profileQuery.isPending || languagesQuery.isPending ? <p role="status"><T>Loading profile settings…</T></p> : null}
-      {profileQuery.isError || languagesQuery.isError ? <div role="alert" className="pf-card"><p><T>Your profile settings could not be loaded.</T></p>
-        <button type="button" className="dl-btn dl-btn--secondary" onClick={() => { void profileQuery.refetch(); void languagesQuery.refetch(); }}><T>Retry profile settings</T></button>
+      {profileQuery.isPending || languagesQuery.isPending ? <div className="pf-card pf-skel-group" role="status">
+        <span className="sr-only"><T>Loading profile settings…</T></span>
+        <div className="dl-skel pf-skel-line" aria-hidden="true" />
+        <div className="dl-skel pf-skel-box" aria-hidden="true" />
+      </div> : null}
+      {profileQuery.isError || languagesQuery.isError ? <div role="alert" className="pf-card pf-card--alert"><p><T>Your profile settings could not be loaded.</T></p>
+        <button type="button" className="dl-btn dl-btn--secondary dl-btn--sm" onClick={() => { void profileQuery.refetch(); void languagesQuery.refetch(); }}><T>Retry profile settings</T></button>
       </div> : null}
       <div className="pf-grid">
         <div className="pf-col">

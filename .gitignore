@@ -12,3 +12,11 @@ venv/
 # --- IDEs ---
 .vscode/
 .idea/
+
+# --- Impeccable / local agent skills ---
+.claude/agents/
+.claude/settings.local.json
+.claude/skills/
+.github/agents/
+.github/hooks/
+.github/skills/

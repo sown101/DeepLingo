@@ -21,7 +21,7 @@ const BASE: Progress = {
   weak_words: ["water", "three"],
   grammar: { learned: 2, done_correctly: 1 }, regions_completed: 3, speaking: { sessions: 2, minutes: 4.5, weeks: [{ week_start: "2026-11-09", minutes: 4.5 }] },
 };
-const CHINESE: Progress = { ...BASE, language: "zh", cards: [BASE.cards[1]], accuracy: [{ kind: "cloze", attempts: 2, correct: 0, accuracy: 0 }],
+const CHINESE: Progress = { ...BASE, language: "zh", languages: ["zh"], cards: [BASE.cards[1]], accuracy: [{ kind: "cloze", attempts: 2, correct: 0, accuracy: 0 }],
   streak: { current: 1, longest: 1, active_days: 1 }, calendar: { days: [], active_days: 1, current_streak_days: 1 } };
 
 function mount(loadProgress = vi.fn(async (language?: string) => language === "zh" ? CHINESE : BASE)) {
