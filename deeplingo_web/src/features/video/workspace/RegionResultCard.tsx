@@ -35,7 +35,7 @@ export function RegionResultCard({ libraryItemId, regionId, region, nextPart, bu
           <T v1={formatClock(region.start_ms)} v2={formatClock(region.end_ms)}>{"Result for {v1}–{v2}"}</T>
         </h2>
         <button type="button" className="dl-icon-btn region-result__close" aria-label={t("Close")} title={t("Close")} onClick={onClose}>
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6.4 5 12 10.6 17.6 5 19 6.4 13.4 12l5.6 5.6-1.4 1.4-5.6-5.6L6.4 19 5 17.6l5.6-5.6L5 6.4z" /></svg>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18" /></svg>
         </button>
       </header>
       {query.isPending ? <p role="status" className="muted"><T>Adding up your practice…</T></p> : null}

@@ -284,7 +284,7 @@ function VideoWorkspace({ libraryItemId }: { libraryItemId: string }) {
                 <button type="button" className="dl-btn dl-btn--secondary dl-btn--sm" onClick={resume.acceptOffer}>
                   <T v1={formatClock(resume.offeredAt)}>{"Continue {v1}"}</T>
                 </button>
-                <button type="button" className="dl-btn dl-btn--plain dl-btn--sm" onClick={resume.declineOffer}>
+                <button type="button" className="dl-btn dl-btn--secondary dl-btn--sm" onClick={resume.declineOffer}>
                   <T>Stay here</T>
                 </button>
               </span>
@@ -294,7 +294,7 @@ function VideoWorkspace({ libraryItemId }: { libraryItemId: string }) {
           {resumedAt !== null ? (
             <div className="resume-note row between" role="status">
               <span><T v1={formatClock(resumedAt)}>{"Continuing from {v1}"}</T></span>
-              <button type="button" className="dl-btn dl-btn--plain dl-btn--sm" onClick={() => { clearResumed(); seek(0); }}>
+              <button type="button" className="dl-btn dl-btn--secondary dl-btn--sm" onClick={() => { clearResumed(); seek(0); }}>
                 <T>Start over</T>
               </button>
             </div>
@@ -317,7 +317,7 @@ function VideoWorkspace({ libraryItemId }: { libraryItemId: string }) {
               ) : partsQuery.isError ? (
                 <>
                   <span role="status"><T>We could not split this video into parts.</T></span>
-                  <button type="button" className="dl-btn dl-btn--plain dl-btn--sm" onClick={() => void partsQuery.refetch()}>
+                  <button type="button" className="dl-btn dl-btn--secondary dl-btn--sm" onClick={() => void partsQuery.refetch()}>
                     <T>Try again</T>
                   </button>
                 </>

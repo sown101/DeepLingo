@@ -103,7 +103,7 @@ function Today({ items, progress, progressFailed, retryProgress }: { items: Plan
       <button type="button" className="dl-btn dl-btn--primary dl-btn--lg home-resume" disabled={busy}
         onClick={() => void resume(video)}><T>Resume this video</T></button>
       <button type="button" className="home-dismiss" disabled={busy} aria-label={t("Not today")} title={t("Not today")} onClick={() => void later(video)}>
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true"><path d="m8 8 8 8m0-8-8 8" /></svg>
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true"><path d="m8 8 8 8m0-8-8 8" /></svg>
       </button>
     </section> : null}
     <div className="home-context"><HomeEvidence progress={progress} failed={progressFailed} retry={retryProgress} /></div>

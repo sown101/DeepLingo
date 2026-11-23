@@ -35,16 +35,21 @@ function storedLanguage(): string | null {
   }
 }
 
+let cachedVi: Record<string, string> | null = null;
+
 export function I18nProvider({ language, children }: { language: string | null | undefined; children: ReactNode }) {
   const effective = storedLanguage() ?? language;
   const wantsVietnamese = Boolean(effective?.toLowerCase().startsWith("vi"));
-  const [catalog, setCatalog] = useState<Record<string, string> | null>(null);
+  const [catalog, setCatalog] = useState<Record<string, string> | null>(() => (wantsVietnamese ? cachedVi : null));
 
   // The Vietnamese catalog is a separate chunk: learners who study with English support never download it.
   useEffect(() => {
-    if (!wantsVietnamese) return;
+    if (!wantsVietnamese || cachedVi) return;
     let live = true;
-    void import("./vi").then((module) => { if (live) setCatalog(module.VI); }).catch(() => undefined);
+    void import("./vi").then((module) => {
+      cachedVi = module.VI;
+      if (live) setCatalog(module.VI);
+    }).catch(() => undefined);
     return () => { live = false; };
   }, [wantsVietnamese]);
 

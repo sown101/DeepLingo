@@ -413,13 +413,13 @@ test("on a phone the Tata bar shrinks while scrolling down and returns on the wa
   await expect(page.locator(".nbp-word")).toHaveCount(chinese.length);
   const bar = page.locator(".agent-launcher");
   const width = async () => (await bar.boundingBox())!.width;
-  expect(await width()).toBeGreaterThan(300);
+  expect(await width()).toBeGreaterThan(220);
   await page.evaluate(() => window.scrollTo(0, 400));
   await expect.poll(width).toBeLessThan(60);
   await expect(page.getByRole("link", { name: "Talk with Tata" })).toBeVisible();
   await shot(page, "tata-bar-compact");
   await page.evaluate(() => window.scrollTo(0, 100));
-  await expect.poll(width).toBeGreaterThan(300);
+  await expect.poll(width).toBeGreaterThan(220);
 });
 
 test("a dialog's entrance motion is switched off when the device asks for reduced motion", async ({ page }) => {

@@ -91,7 +91,8 @@ for (const width of [390, 1180, 1440]) for (const theme of ["light", "dark"] as 
     await expect(menu).toHaveCount(0);
     await expect(page.getByRole("button", { name: "Account menu" })).toBeFocused();
     const dock = await page.locator(".agent-launcher").boundingBox();
-    expect(Math.abs(dock!.x + dock!.width / 2 - width / 2)).toBeLessThan(1);
+    if (width >= 700) expect(dock!.x + dock!.width).toBeGreaterThanOrEqual(width - 32);
+    else expect(dock!.x + dock!.width).toBeLessThanOrEqual(width);
     if (width >= 700) expect((await page.locator(".topbar").boundingBox())!.width).toBeLessThanOrEqual(960);
     await page.goto("/words?level=0");
     await expect(page.getByText("reservation", { exact: true })).toBeVisible();

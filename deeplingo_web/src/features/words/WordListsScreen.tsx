@@ -32,11 +32,19 @@ export function WordListsScreen() {
   const t = useT();
   const { lists, onboarding, words } = useContainer();
   // `?tab=grammar` opens the Grammar tab, for links from Tata and from the old grammar page.
-  const [params] = useSearchParams();
+  const [params, setParams] = useSearchParams();
   const tabParam = params.get("tab");
   const [tab, setTab] = useState<"notebooks" | "grammar">(tabParam === "grammar" ? "grammar" : "notebooks");
   // A link that changes only the query (Tata's cards) reaches this screen without remounting it.
   useEffect(() => { setTab(tabParam === "grammar" ? "grammar" : "notebooks"); }, [tabParam]);
+  function selectTab(next: "notebooks" | "grammar") {
+    setTab(next);
+    if (next === "notebooks" && tabParam) {
+      const updated = new URLSearchParams(params);
+      updated.delete("tab");
+      setParams(updated, { replace: true });
+    }
+  }
   const profileQuery = useQuery({ queryKey: ["language-profile"], queryFn: () => onboarding.loadProfile() });
   const language = profileQuery.data?.learning_language ?? null;
   const listsQuery = useQuery({
@@ -54,8 +62,8 @@ export function WordListsScreen() {
   });
 
   const toggle = <div className="nb-toggle" role="group" aria-label={t("Notebook area")}>
-    <button type="button" className={tab === "notebooks" ? "on" : ""} aria-pressed={tab === "notebooks"} onClick={() => setTab("notebooks")}><T>Notebooks</T></button>
-    <button type="button" className={tab === "grammar" ? "on" : ""} aria-pressed={tab === "grammar"} onClick={() => setTab("grammar")}><T>Grammar</T></button>
+    <button type="button" className={tab === "notebooks" ? "on" : ""} aria-pressed={tab === "notebooks"} onClick={() => selectTab("notebooks")}><T>Notebooks</T></button>
+    <button type="button" className={tab === "grammar" ? "on" : ""} aria-pressed={tab === "grammar"} onClick={() => selectTab("grammar")}><T>Grammar</T></button>
   </div>;
 
   return (

@@ -40,7 +40,7 @@ export function AgentMemoryRow() {
         {notes.map((note: AgentMemoryItem) => <li key={note.id} className="transcript-item stack tight">
           <div className="row between">
             <span className="small muted">{t(KIND_LABEL[note.kind])}</span>
-            <button type="button" className="dl-btn dl-btn--plain dl-btn--sm" disabled={busy}
+            <button type="button" className="dl-btn dl-btn--secondary dl-btn--sm" disabled={busy}
               aria-label={t("Delete note: {text}", { text: note.text })} onClick={() => removeOne.mutate(note.id)}><T>Delete</T></button>
           </div>
           <p lang={note.language_code ?? undefined}>{note.text}</p>

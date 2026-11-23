@@ -86,7 +86,7 @@ export function WordActions({
                     onClick={() => mutation.mutate(true)}>
               <T>Add anyway</T>
             </button>
-            <button type="button" className="dl-btn dl-btn--plain dl-btn--sm" onClick={() => setNotice(null)}><T>Cancel</T></button>
+            <button type="button" className="dl-btn dl-btn--secondary dl-btn--sm" onClick={() => setNotice(null)}><T>Cancel</T></button>
           </p>
         </div>
       ) : null}
@@ -119,7 +119,7 @@ function NewNotebook({ language, disabled, onCreated }: { language: string; disa
   return <form className="save-place-form" onSubmit={submit}>
     <input autoFocus value={name} maxLength={60} aria-label={t("Notebook name")} placeholder={t("Notebook name")} onChange={event => setName(event.target.value)} />
     <button type="submit" className="dl-btn dl-btn--secondary dl-btn--sm" disabled={!name.trim() || create.isPending}><T>Add</T></button>
-    <button type="button" className="dl-btn dl-btn--plain dl-btn--sm" onClick={() => setOpen(false)}><T>Cancel</T></button>
+    <button type="button" className="dl-btn dl-btn--secondary dl-btn--sm" onClick={() => setOpen(false)}><T>Cancel</T></button>
     {create.isError ? <p className="error small" role="alert"><T>The notebook could not be created. Please try again.</T></p> : null}
   </form>;
 }
