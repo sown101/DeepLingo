@@ -179,6 +179,7 @@ describe("the text conversation", () => {
     const turnRequest = vi.fn().mockResolvedValue(answer);
     renderConversation({ start: vi.fn().mockResolvedValue(parseCompanionTurn(turnFixture())), turnRequest });
     await screen.findByText("Hello! What shall we do?");
+    await user.click(screen.getByRole("button", { name: "Help" }));
     for (const name of ["Hint", "Ideas", "Explain", "Sound natural"]) {
       expect(screen.getByRole("button", { name })).toBeInTheDocument();
     }
@@ -199,6 +200,7 @@ describe("the text conversation", () => {
     const turnRequest = vi.fn().mockRejectedValue(new ApiError("conflict", 409, { code: "companion_help_limit" }));
     renderConversation({ start: vi.fn().mockResolvedValue(parseCompanionTurn(turnFixture())), turnRequest });
     await screen.findByText("Hello! What shall we do?");
+    await userEvent.click(screen.getByRole("button", { name: "Help" }));
     await userEvent.click(screen.getByRole("button", { name: "Hint" }));
     expect(await screen.findByRole("alert")).toHaveTextContent("That is enough help for this conversation.");
     expect(screen.getByRole("button", { name: "Hint" })).toBeInTheDocument();
