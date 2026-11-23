@@ -1,5 +1,15 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { Link } from "react-router-dom";
+import { ChatMessage, ChatMessageBubble } from "@astryxdesign/core/Chat";
+import "@astryxdesign/core/astryx.css";
+import CheckCircle2 from "lucide-react/icons/check-circle-2";
+import ChevronDown from "lucide-react/icons/chevron-down";
+import Languages from "lucide-react/icons/languages";
+import LogOut from "lucide-react/icons/log-out";
+import Mic from "lucide-react/icons/mic";
+import Send from "lucide-react/icons/send";
+import Sparkles from "lucide-react/icons/sparkles";
+import Volume2 from "lucide-react/icons/volume-2";
 import { useContainer } from "../../app/container";
 import { ApiError } from "../../lib/api/errors";
 import { MicrophoneError, startPcmRecorder, type PcmRecorder } from "../../lib/audio/pcmRecorder";
@@ -13,6 +23,7 @@ import type { WatchingVideo } from "./RealtimeScreen";
 import { StudyRequestCard } from "./StudyRequestCard";
 import { SessionAnalysis } from "./SessionAnalysis";
 import { ActionCard, GrammarCard, HelpRequestButtons, openingChoiceLabel, OpeningChoices, OptionsCard } from "./AgentLiveParts";
+import { useHelpTrayAnimation, useSmoothChatScroll } from "./useChatMotion";
 
 export type CompanionPhase = "ready" | "starting" | "idle" | "recording" | "thinking" | "finished" | "failed";
 
@@ -151,10 +162,14 @@ export function CompanionConversation({ entry, item, embedded = false, onPractic
   const [turns, setTurns] = useState<CompanionTurn[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [hintLevel, setHintLevel] = useState(0);
+  const [toolsOpen, setToolsOpen] = useState(false);
   const [showSupport, setShowSupport] = useState<Record<number, boolean>>({});
   const [elapsedMs, setElapsedMs] = useState(0);
   const [typed, setTyped] = useState("");
   const threadRef = useRef<HTMLDivElement | null>(null);
+  const trayRef = useRef<HTMLDivElement | null>(null);
+  useSmoothChatScroll(threadRef);
+  useHelpTrayAnimation(trayRef, toolsOpen && phase === "idle");
   useEffect(() => {
     const thread = threadRef.current;
     if (thread) thread.scrollTop = thread.scrollHeight;
@@ -396,24 +411,18 @@ export function CompanionConversation({ entry, item, embedded = false, onPractic
         <button className="dl-btn dl-btn--primary" disabled={allow.isPending} onClick={() => allow.mutate()}><T>Allow voice processing</T></button>
         {allow.isError ? <p role="alert"><T>That change could not be saved. Please try again.</T></p> : null}
       </div> : null}
-      {!embedded ? <>
-      <div className="row between">
-        {/* The agent screen's mode switch already names this screen; the heading stays for screen readers. */}
-        <Heading className="sr-only">{embedded ? <T>Companion</T> : <T>Talk with your companion</T>}</Heading>
-        {latest ? <span className="muted small"><T turn={latest.turn} max_turns={latest.max_turns}>{"Turn {turn} of {max_turns}"}</T></span> : null}
-      </div>
-      {latest ? <p className="muted"><T topic={latest.topic}>{"Topic: {topic}"}</T></p> : null}
-      <p className="muted small">
-        <T>Saved words you use correctly can update your word progress.</T>
-        {embedded ? null : (
-          <>
-            {" · "}
-            <Link to={`/agent?mode=voice&entry=${entry}${item ? `&item=${item}` : ""}`}><T>Reflex practice (trial)</T></Link>
-          </>
-        )}
-      </p>
-
-      </> : null}
+      {!embedded ? (
+        <div className="companion-meta-bar">
+          {/* The agent screen's mode switch already names this screen; the heading stays for screen readers. */}
+          <Heading className="sr-only">{embedded ? <T>Companion</T> : <T>Talk with your companion</T>}</Heading>
+          <div className="companion-meta-pills">
+            {latest ? <span className="companion-meta-pill"><T topic={latest.topic}>{"Topic: {topic}"}</T></span> : null}
+            {latest ? <span className="companion-meta-pill companion-meta-pill--muted"><T turn={latest.turn} max_turns={latest.max_turns}>{"Turn {turn} of {max_turns}"}</T></span> : null}
+            <span className="sr-only"><T>Saved words you use correctly can update your word progress.</T></span>
+          </div>
+          <Link className="companion-meta-link" to={`/agent?mode=voice&entry=${entry}${item ? `&item=${item}` : ""}`}><T>Reflex practice (trial)</T></Link>
+        </div>
+      ) : null}
       {phase === "ready" ? (
         <div className={embedded ? "ag-choices" : "workspace-card"}>
           {!embedded ? <p className="muted"><T>Talk about your study part: what happens in it and your own experience.</T></p> : null}
@@ -431,9 +440,11 @@ export function CompanionConversation({ entry, item, embedded = false, onPractic
             {turns.map((turn, index) => (
               <li key={index} className="companion-turn">
                 {turn.learner_transcript ? (
-                  <div className="bubble learner">
-                    <span className="sr-only"><T>You said:</T> </span>{turn.learner_transcript}
-                  </div>
+                  <ChatMessage sender="user">
+                    <ChatMessageBubble className="bubble learner">
+                      <span className="sr-only"><T>You said:</T> </span>{turn.learner_transcript}
+                    </ChatMessageBubble>
+                  </ChatMessage>
                 ) : null}
                 {turn.correction ? (
                   <div className="bubble correction">
@@ -465,29 +476,42 @@ export function CompanionConversation({ entry, item, embedded = false, onPractic
                 {turn.used_items.length > 0 ? (
                   <p className="small used-items"><T v1={turn.used_items.map((used) => used.text).join(", ")}>{"Nice! You used: {v1}"}</T></p>
                 ) : null}
-                <div className="bubble companion">
-                  <span lang={turn.language_code}>{turn.reply}</span>
-                  {showSupport[index] ? <span className="support small" lang={turn.support_language_code}>{turn.reply_support}</span> : null}
-                  <span className="row bubble-actions">
-                    {turn.audio || clipsRef.current.get(turn)?.length ? (
-                      <button type="button" className="dl-btn dl-btn--secondary dl-btn--sm" onClick={() => (turn.audio
-                        ? playAudio(turn, playerRef.current) : playClips(clipsRef.current.get(turn) ?? [], playerRef.current))}>
-                        <T>Play again</T>
+                <ChatMessage sender="assistant">
+                  <ChatMessageBubble className="bubble companion">
+                    <span lang={turn.language_code}>{turn.reply}</span>
+                    {showSupport[index] ? <span className="support small" lang={turn.support_language_code}>{turn.reply_support}</span> : null}
+                    <span className="row bubble-actions">
+                      {turn.audio || clipsRef.current.get(turn)?.length ? (
+                        <button
+                          type="button"
+                          aria-label={t("Play again")}
+                          title={t("Play again")}
+                          className="dl-btn dl-btn--ghost dl-btn--sm bubble-action-btn"
+                          onClick={() => (turn.audio
+                            ? playAudio(turn, playerRef.current) : playClips(clipsRef.current.get(turn) ?? [], playerRef.current))}
+                        >
+                          <Volume2 size={14} aria-hidden="true" />
+                        </button>
+                      ) : null}
+                      <button
+                        type="button"
+                        aria-label={t("Vietnamese")}
+                        title={t("Vietnamese")}
+                        className="dl-btn dl-btn--ghost dl-btn--sm bubble-action-btn"
+                        aria-pressed={!!showSupport[index]}
+                        onClick={() => setShowSupport((previous) => ({ ...previous, [index]: !previous[index] }))}
+                      >
+                        <Languages size={14} aria-hidden="true" />
                       </button>
-                    ) : null}
-                    <button type="button" className="dl-btn dl-btn--secondary dl-btn--sm"
-                      aria-pressed={!!showSupport[index]}
-                      onClick={() => setShowSupport((previous) => ({ ...previous, [index]: !previous[index] }))}>
-                      <T>Vietnamese</T>
-                    </button>
-                  </span>
-                </div>
+                    </span>
+                  </ChatMessageBubble>
+                </ChatMessage>
                 {turn.grammar ? <GrammarCard grammar={turn.grammar} /> : null}
                 {turn.natural.length > 0 ? <OptionsCard kind="natural" items={turn.natural} /> : null}
                 {turn.suggestions.length > 0 ? <OptionsCard kind="suggestions" items={turn.suggestions} /> : null}
                 {turn.study_request ? <StudyRequestCard request={turn.study_request} /> : null}
                 {turn.actions.map((card, position) => <ActionCard key={position} card={card} />)}
-                {index === turns.length - 1 && turn.choices.length > 0 && turn.session_ticket && phase === "idle"
+                {index === turns.length - 1 && turns.length === 1 && !turns.some(item => item.learner_transcript) && turn.choices.length > 0 && turn.session_ticket && phase === "idle"
                   ? <OpeningChoices choices={turn.choices} onChoose={choice => void sendText(openingChoiceLabel(t, choice))} /> : null}
                 {turn.practice_suggestion && onPractice ? (
                   <div className="bubble suggestion" aria-label={t("Practice suggestion")}>
@@ -536,19 +560,58 @@ export function CompanionConversation({ entry, item, embedded = false, onPractic
               </section>
             ) : null}
 
-            {phase === "idle" && latest?.session_ticket ? (
-              <form className="row companion-type" onSubmit={sendTyped}>
-                <input type="text" value={typed} maxLength={MAX_TYPED_CHARS} lang={latest.language_code}
-                  aria-label={t("Type your answer")} placeholder={t("Type your answer")}
-                  onChange={(event) => setTyped(event.target.value)} />
-                <button type="submit" className="dl-btn dl-btn--secondary" disabled={!typed.trim()}><T>Send</T></button>
-              </form>
+            {phase === "idle" && latest?.session_ticket && toolsOpen ? (
+              <div className="agent-live-tools--tray" ref={trayRef}>
+                <HelpRequestButtons onRequest={(request) => void sendRequest(request)} />
+              </div>
             ) : null}
-            {phase === "idle" && latest?.session_ticket ? <HelpRequestButtons onRequest={(request) => void sendRequest(request)} /> : null}
-            <div className="row companion-controls">
-              {phase === "idle" ? (
-                <button type="button" className="dl-btn dl-btn--primary" onClick={() => void startRecording()}>
-                  <T>Tap to speak</T>
+            {phase === "idle" && latest?.session_ticket ? (
+              <div className="companion-composer-row">
+                <button
+                  type="button"
+                  aria-label={toolsOpen ? t("Hide help") : t("Help")}
+                  title={toolsOpen ? t("Hide help") : t("Help")}
+                  className="dl-btn dl-btn--secondary companion-icon-btn"
+                  aria-expanded={toolsOpen}
+                  onClick={() => setToolsOpen(open => !open)}
+                >
+                  {toolsOpen ? <ChevronDown size={16} aria-hidden="true" /> : <Sparkles size={16} aria-hidden="true" />}
+                </button>
+                <form className="row companion-type" onSubmit={sendTyped}>
+                  <input type="text" value={typed} maxLength={MAX_TYPED_CHARS} lang={latest.language_code}
+                    aria-label={t("Type your answer")} placeholder={t("Type your answer")}
+                    onChange={(event) => setTyped(event.target.value)} />
+                  <button
+                    type="submit"
+                    aria-label={t("Send")}
+                    title={t("Send")}
+                    className="dl-btn dl-btn--primary companion-send-btn"
+                    disabled={!typed.trim()}
+                  >
+                    <Send size={16} aria-hidden="true" />
+                  </button>
+                </form>
+                <button
+                  type="button"
+                  aria-label={t("Tap to speak")}
+                  title={t("Tap to speak")}
+                  className="dl-btn dl-btn--primary companion-icon-btn"
+                  onClick={() => void startRecording()}
+                >
+                  <Mic size={16} aria-hidden="true" />
+                </button>
+              </div>
+            ) : null}
+            <div className="row companion-controls companion-footer-actions">
+              {phase === "idle" && !latest?.session_ticket ? (
+                <button
+                  type="button"
+                  aria-label={t("Tap to speak")}
+                  title={t("Tap to speak")}
+                  className="dl-btn dl-btn--primary companion-icon-btn"
+                  onClick={() => void startRecording()}
+                >
+                  <Mic size={16} aria-hidden="true" />
                 </button>
               ) : null}
               {phase === "recording" ? (
@@ -562,9 +625,13 @@ export function CompanionConversation({ entry, item, embedded = false, onPractic
                   <T>Start a new conversation</T>
                 </button>
               ) : null}
-              {!embedded && latest?.session_ticket && phase === "idle" ? <button type="button" className="dl-btn dl-btn--secondary" onClick={() => void endConversation()}><T>End conversation</T></button> : null}
-              <button type="button" disabled={embedded && (phase === "thinking" || phase === "finished")} className="dl-btn dl-btn--secondary" onClick={embedded ? () => void endConversation() : leave}>
-                {embedded ? <T>End conversation</T> : <T>Leave</T>}
+              {!embedded && latest?.session_ticket && phase === "idle" ? (
+                <button type="button" className="dl-btn dl-btn--ghost dl-btn--sm companion-quiet-btn" onClick={() => void endConversation()}>
+                  <CheckCircle2 size={14} aria-hidden="true" /><span><T>End conversation</T></span>
+                </button>
+              ) : null}
+              <button type="button" disabled={embedded && (phase === "thinking" || phase === "finished")} className="dl-btn dl-btn--ghost dl-btn--sm companion-quiet-btn" onClick={embedded ? () => void endConversation() : leave}>
+                <LogOut size={14} aria-hidden="true" /><span>{embedded ? <T>End conversation</T> : <T>Leave</T>}</span>
               </button>
             </div>
           </aside>

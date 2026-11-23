@@ -1,5 +1,7 @@
+import { useRef } from "react";
 import { Link } from "react-router-dom";
 import { Mascot } from "../../design/Mascot";
+import { useSmoothScroll, useStaggerEntrance } from "../../design/motion";
 import { I18nProvider, T } from "../../i18n/i18n";
 import "./landing.css";
 
@@ -8,7 +10,10 @@ export function LandingScreen() {
 }
 
 function Landing() {
-  return <div className="landing-page">
+  const pageRef = useRef<HTMLDivElement>(null);
+  useSmoothScroll(pageRef);
+  useStaggerEntrance(pageRef, ".landing-hero, .landing-step, .landing-card", []);
+  return <div className="landing-page" ref={pageRef}>
     <header className="landing-nav">
       <Link to="/" className="landing-brand"><Mascot className="dl-brand-mascot" />DeepLingo</Link>
       <nav aria-label="DeepLingo"><a href="#how"><T>How it works</T></a><a href="#tata">Tata</a></nav>

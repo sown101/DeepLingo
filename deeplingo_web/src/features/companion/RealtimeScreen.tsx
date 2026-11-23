@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useSearchParams } from "react-router-dom";
+import { ChatMessage, ChatMessageBubble } from "@astryxdesign/core/Chat";
+import "@astryxdesign/core/astryx.css";
 import { useContainer } from "../../app/container";
 import { MicrophoneError, startPcmRecorder, type PcmRecorder } from "../../lib/audio/pcmRecorder";
 import { createPcmPlayer, type PcmPlayer } from "../../lib/audio/pcmPlayer";
@@ -451,11 +453,36 @@ export function RealtimeScreen({ watching, fullPage = false, topicPicker = false
   };
   if (fullPage) {
     const saved = previewWords.data?.words.filter(word => word.saved && word.status === "active").slice(0, 5) ?? [];
+    const hasLearnerTurn = shownLines.some(line => line.role === "learner");
     // The latest help card; a notebook notice keeps the correction it came from in view.
     const [previousCard, latestCard] = [cards.at(-2), cards.at(-1)];
     const activeHint = helpStep > 0 ? hint : null;
     const hintWord = activeHint?.items[0]?.text ?? null;
     const latestScore = pronunciation.at(-1);
+    const liveTranscript = shownLines.length > 0 ? (
+      <section className="stack agent-transcript" aria-label={t("Transcript")} aria-live="polite">
+        {shownLines.map((line, index) => {
+          const turn = line.role === "learner" ? shownLines.slice(0, index + 1).filter(item => item.role === "learner").length : 0;
+          const score = pronunciation.find(item => item.turn === turn);
+          const isLearner = line.role === "learner";
+          return (
+            <ChatMessage
+              key={index}
+              sender={isLearner ? "user" : "assistant"}
+              className={`agent-line agent-line--${isLearner ? "me" : "tata"}`}
+            >
+              <ChatMessageBubble
+                className="agent-bubble"
+                name={<span className="agent-line__who">{isLearner ? <T>You</T> : "Tata"}</span>}
+                metadata={score ? <PronunciationNote score={score} /> : undefined}
+              >
+                {line.text.trim()}
+              </ChatMessageBubble>
+            </ChatMessage>
+          );
+        })}
+      </section>
+    ) : null;
     return <AgentVoiceStage phase={phase} paused={paused} remaining={remaining} words={saved}
       wordsLoading={previewWords.isPending} wordsFailed={previewWords.isError}
       permissions={permissions} actions={!ended && (tasks.length || offer) ? <div className="agent-actions">
@@ -463,8 +490,9 @@ export function RealtimeScreen({ watching, fullPage = false, topicPicker = false
         {offer ? <Link className="dl-btn dl-btn--primary" to={OFFER_PATHS[offer]}><T>{OFFER_LABEL[offer]}</T></Link> : null}
       </div> : null} error={error} canStart={granted && !consentQuery.isError && scenarioReady}
       utterance={shownLines.at(-1)?.text.trim() ?? null}
-      choices={choices.length > 0 ? <OpeningChoices choices={choices} onChoose={choice => { setChoices([]); session.current?.choose(choice.id); }} /> : null}
-      pronunciation={latestScore ? <PronunciationNote score={latestScore} /> : null}
+      transcript={liveTranscript}
+      choices={choices.length > 0 && !hasLearnerTurn ? <OpeningChoices choices={choices} onChoose={choice => { setChoices([]); session.current?.choose(choice.id); }} /> : null}
+      pronunciation={latestScore && !hasLearnerTurn ? <PronunciationNote score={latestScore} /> : null}
       hintWord={hintWord} helping={activeHint !== null}
       helpCard={activeHint || latestCard ? <>
         {activeHint ? <HintCard hint={activeHint} /> : null}
@@ -481,9 +509,6 @@ export function RealtimeScreen({ watching, fullPage = false, topicPicker = false
         <button type="button" className="dl-btn dl-btn--secondary dl-btn--sm" onClick={() => session.current?.suggest()}><T>Ideas</T></button>
         <button type="button" className="dl-btn dl-btn--secondary dl-btn--sm" onClick={() => session.current?.explain()}><T>Explain</T></button>
         <button type="button" className="dl-btn dl-btn--secondary dl-btn--sm" onClick={() => session.current?.natural()}><T>Sound natural</T></button>
-        {(cards.length > (cards.at(-1)?.kind === "study_request" && cards.length > 1 ? 2 : 1)) || shownLines.length ? (
-          <details><summary><T>Conversation details</T></summary><div className="agent-details-body">{feedback(false, true)}</div></details>
-        ) : null}
       </>} />;
   }
   return (

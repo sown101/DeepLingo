@@ -1,7 +1,8 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useNavigate } from "react-router-dom";
 import { useContainer } from "../../app/container";
+import { useStaggerEntrance } from "../../design/motion";
 import { localDay, planItemPath, type PlanItem } from "../plan/planModels";
 import { T, useT } from "../../i18n/i18n";
 import { HomeEvidence } from "./HomeEvidence";
@@ -19,9 +20,11 @@ export function HomeScreen() {
   // Secondary: its failure never blocks the suggestions.
   const progressQuery = useQuery({ queryKey: ["progress", "all"], queryFn: () => progress.loadProgress(), retry: false });
   const hour = new Date().getHours();
+  const screenRef = useRef<HTMLElement>(null);
+  useStaggerEntrance(screenRef, ".dl-card, .lib-card", [!!planQuery.data]);
 
   return (
-    <section className="home-screen" aria-busy={planQuery.isPending}>
+    <section className="home-screen" ref={screenRef} aria-busy={planQuery.isPending}>
       <header className="home-head">
         <div className="home-head-text">
           <span className="home-date">{new Intl.DateTimeFormat(t("en-US"), { weekday: "long", day: "numeric", month: "long" }).format(new Date())}</span>

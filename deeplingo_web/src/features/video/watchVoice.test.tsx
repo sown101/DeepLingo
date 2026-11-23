@@ -2,12 +2,14 @@ import { act, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { ContainerProvider, type AppContainer } from "../../app/container";
 import { YOUTUBE_EMBED_ORIGIN } from "../../lib/media";
 import type { TranscriptSegmentView } from "../../lib/api/dto";
 import { WatchScreen } from "./WatchScreen";
 import { AppShell } from "../../app/AppShell";
+
+beforeAll(async () => { await import("../companion/RealtimeScreen"); });
 vi.mock("../../app/AuthProvider", () => ({ useAuth: () => ({ signOut: vi.fn() }) }));
 
 const LIB = "aaaaaaaa-2222-3333-4444-555555555555";

@@ -1,8 +1,9 @@
 import { Link, useLocation, useNavigate } from "react-router-dom";
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useContainer } from "../../app/container";
 import { useAuth } from "../../app/AuthProvider";
+import { useStaggerEntrance } from "../../design/motion";
 import type { Language, LearnerLanguageProfile } from "../../lib/api/dto";
 import { SignalsRow, VoiceBox } from "./AgentPrivacyCard";
 import { AgentMemoryRow } from "./AgentMemoryCard";
@@ -23,6 +24,8 @@ export function AccountScreen() {
   const { onboarding } = useContainer();
   const profileQuery = useQuery({ queryKey: ["language-profile"], queryFn: () => onboarding.loadProfile() });
   const profile = profileQuery.data;
+  const screenRef = useRef<HTMLElement>(null);
+  useStaggerEntrance(screenRef, ".pf-card", [!!profile]);
   useEffect(() => {
     if (location.hash === "#learning-preferences" && profile) {
       requestAnimationFrame(() => document.getElementById("learning-preferences")?.scrollIntoView({ block: "start" }));
@@ -36,7 +39,7 @@ export function AccountScreen() {
   };
 
   return (
-    <section className="account-screen">
+    <section className="account-screen" ref={screenRef}>
       <h1><T>Profile</T></h1>
       {profileQuery.isPending || languagesQuery.isPending ? <div className="pf-card pf-skel-group" role="status">
         <span className="sr-only"><T>Loading profile settings…</T></span>

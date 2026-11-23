@@ -52,6 +52,7 @@ for (const [width, height, portraitY, startY] of [[390, 844, 330, 642], [1180, 8
       await expect(page.locator(".topbar")).toBeHidden();
       await expect(page.locator(".agent-practice-modes a")).toHaveCount(0);
       await expect(page.locator(".agent-mic")).toBeVisible();
+      await page.getByRole("button", { name: "Trợ giúp", exact: true }).click();
       await page.locator(".agent-live-tools > button").first().click();
       await expect(page.locator(".agent-hint-card")).toContainText("book a room");
       const controls = await page.locator(".agent-session-controls").boundingBox();

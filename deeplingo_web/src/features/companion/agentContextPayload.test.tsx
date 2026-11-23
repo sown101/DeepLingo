@@ -3,10 +3,12 @@ import { act, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter } from "react-router-dom";
-import { afterEach, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, expect, it, vi } from "vitest";
 import { ContainerProvider, type AppContainer } from "../../app/container";
 import { AgentScreen } from "./AgentScreen";
 import { AgentConversation } from "./AgentConversation";
+
+beforeAll(async () => { await import("./RealtimeScreen"); });
 
 const VIDEO = "33333333-3333-4333-8333-333333333333";
 const SEGMENT = "44444444-4444-4444-8444-444444444444";

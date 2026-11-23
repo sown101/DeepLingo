@@ -1,5 +1,9 @@
 import { useMutation } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
+import BookOpen from "lucide-react/icons/book-open";
+import Lightbulb from "lucide-react/icons/lightbulb";
+import MessageSquareQuote from "lucide-react/icons/message-square-quote";
+import Sparkles from "lucide-react/icons/sparkles";
 import { useContainer } from "../../app/container";
 import { T, useT } from "../../i18n/i18n";
 import { reviewHref } from "../notebookStudy/studySession";
@@ -37,7 +41,7 @@ export function HintCard({ hint }: { hint: RealtimeHint }) {
   const t = useT();
   const { question, frame, frame_reason, model_sentence, items } = hint;
   return <section className="card agent-hint-card" aria-label={t("Hint")}>
-    <strong><T>Hint</T></strong>
+    <div className="agent-card-title"><Sparkles size={15} aria-hidden="true" /><strong><T>Hint</T></strong></div>
     {question ? <p>{question}</p> : null}
     {items.length > 0 ? <p className="small">{items.map(item => item.meaning ? `${item.text} (${item.meaning})` : item.text).join(", ")}</p> : null}
     {frame ? <p>{frame}{frame_reason ? <span className="muted small"> — {frame_reason}</span> : null}</p> : null}
@@ -70,10 +74,18 @@ export function OptionsCard({ kind, items }: { kind: "natural" | "suggestions"; 
 export function HelpRequestButtons({ onRequest, disabled = false }: { onRequest: (request: CompanionRequest) => void; disabled?: boolean }) {
   const t = useT();
   return <div className="agent-live-tools" role="group" aria-label={t("Ask Tata for help")}>
-    <button type="button" className="dl-btn dl-btn--primary dl-btn--sm" disabled={disabled} onClick={() => onRequest("hint")}><T>Hint</T></button>
-    <button type="button" className="dl-btn dl-btn--secondary dl-btn--sm" disabled={disabled} onClick={() => onRequest("suggest")}><T>Ideas</T></button>
-    <button type="button" className="dl-btn dl-btn--secondary dl-btn--sm" disabled={disabled} onClick={() => onRequest("explain")}><T>Explain</T></button>
-    <button type="button" className="dl-btn dl-btn--secondary dl-btn--sm" disabled={disabled} onClick={() => onRequest("natural")}><T>Sound natural</T></button>
+    <button type="button" className="dl-btn dl-btn--primary dl-btn--sm" disabled={disabled} onClick={() => onRequest("hint")}>
+      <Sparkles size={14} aria-hidden="true" /><span><T>Hint</T></span>
+    </button>
+    <button type="button" className="dl-btn dl-btn--secondary dl-btn--sm" disabled={disabled} onClick={() => onRequest("suggest")}>
+      <Lightbulb size={14} aria-hidden="true" /><span><T>Ideas</T></span>
+    </button>
+    <button type="button" className="dl-btn dl-btn--secondary dl-btn--sm" disabled={disabled} onClick={() => onRequest("explain")}>
+      <BookOpen size={14} aria-hidden="true" /><span><T>Explain</T></span>
+    </button>
+    <button type="button" className="dl-btn dl-btn--secondary dl-btn--sm" disabled={disabled} onClick={() => onRequest("natural")}>
+      <MessageSquareQuote size={14} aria-hidden="true" /><span><T>Sound natural</T></span>
+    </button>
   </div>;
 }
 
