@@ -72,7 +72,8 @@ def test_the_purge_runs_in_bounded_batches_until_nothing_is_left(monkeypatch):
     client.schema.return_value.rpc.return_value.execute.side_effect = [SimpleNamespace(data=row) for row in results]
     monkeypatch.setattr(learning_tasks, "supabase_service", client)
     assert learning_tasks.purge_expired_learner_data() == {"speech_transcripts": 2 * learning_tasks.PURGE_BATCH + 7,
-                                                           "pronunciation_scores": 0}
+                                                           "pronunciation_scores": 0,
+                                                           "speaking_evaluations": 0}
     assert client.schema.return_value.rpc.call_args.args == (
         "purge_expired_learner_data", {"p_limit": learning_tasks.PURGE_BATCH})
 
@@ -84,7 +85,17 @@ def test_the_purge_keeps_going_while_pronunciation_scores_fill_a_batch(monkeypat
                                                                          "pronunciation_scores": 4}]
     client.schema.return_value.rpc.return_value.execute.side_effect = [SimpleNamespace(data=row) for row in results]
     monkeypatch.setattr(learning_tasks, "supabase_service", client)
-    assert learning_tasks.purge_expired_learner_data() == {"speech_transcripts": 3, "pronunciation_scores": batch + 4}
+    assert learning_tasks.purge_expired_learner_data() == {"speech_transcripts": 3, "pronunciation_scores": batch + 4,
+                                                           "speaking_evaluations": 0}
+
+
+def test_the_purge_keeps_going_while_speaking_evaluations_fill_a_batch(monkeypatch):
+    client = Mock()
+    batch = learning_tasks.PURGE_BATCH
+    results = [{"speaking_evaluations": batch}, {"speaking_evaluations": 2}]
+    client.schema.return_value.rpc.return_value.execute.side_effect = [SimpleNamespace(data=row) for row in results]
+    monkeypatch.setattr(learning_tasks, "supabase_service", client)
+    assert learning_tasks.purge_expired_learner_data()["speaking_evaluations"] == batch + 2
 
 
 def test_the_purge_is_scheduled_hourly():

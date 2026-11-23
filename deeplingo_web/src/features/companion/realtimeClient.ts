@@ -4,6 +4,7 @@
 
 import { parseAgentAction, type AgentAction, type CompanionEntry } from "./companionModels";
 import { parseAnalysisReference, type AnalysisReference } from "./sessionAnalysisModels";
+import { parseEvaluationReference, type EvaluationReference } from "./sessionEvaluationModels";
 import { parsePlanItem, type PlanItem } from "../plan/planModels";
 import { tr } from "../../i18n/i18n";
 
@@ -130,7 +131,7 @@ export type RealtimeEvent =
   | { type: "save_word"; offer: SaveWordOffer }
   | { type: "action"; card: AgentAction }
   | { type: "ended"; reason: string; follow_ups: PlanItem[]; analysis?: AnalysisReference;
-      summary?: SessionSummary }
+      summary?: SessionSummary; evaluation?: EvaluationReference }
   | { type: "error"; code: string; message: string };
 
 const str = (value: unknown): string | null => (typeof value === "string" && value.trim() ? value : null);
@@ -278,8 +279,9 @@ export function parseRealtimeEvent(raw: string): RealtimeEvent | null {
         followUps = [];
       }
       const summary = parseSummary(message.summary);
+      const evaluation = parseEvaluationReference(message.evaluation);
       return { type: "ended", reason: str(message.reason) ?? "ended",
-               follow_ups: followUps, ...(summary ? { summary } : {}),
+               follow_ups: followUps, ...(summary ? { summary } : {}), ...(evaluation ? { evaluation } : {}),
                ...(parseAnalysisReference(message.analysis) ? { analysis: parseAnalysisReference(message.analysis)! } : {}) };
     }
     case "error":

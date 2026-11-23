@@ -50,6 +50,7 @@ class TextSession(AgentSession):
     used_item_ids: list[str] = field(default_factory=list)
     weak_words: list[str] = field(default_factory=list)
     speech_ms: int = 0
+    pron_scores: list[list[float]] = field(default_factory=list)  # [overall, fluency] of each Azure-scored turn
     text_only: bool = False
     token_id: str = ""  # the one token that may continue this conversation
     defer_memory: bool = True  # a turn that fails is retried with the same ticket: memory is written once it is spent
@@ -103,11 +104,13 @@ def dump_state(session: TextSession) -> dict:
         "counts": {"memories": session.memories, "today_edits": session.today_edits,
                    "study_requests": session.study_requests, "redo": sorted(session.redo_points),
                    "tools": session.tool_calls,
-                   "pace": [session.pace, session.pace_successes, session.pace_long]},
+                   "pace": [session.pace, session.pace_successes, session.pace_long],
+                   "learner_turns": session.learner_turns, "corrections": session.corrections,
+                   "hints": session.hints, "suggestions": session.suggestions, "errors": list(session.error_codes)},
         "evidence": {"turns": [turn.model_dump(mode="json") for turn in session.analysis_turns],
                      "examples": list(session.examples), "truncated": session.support_truncated,
                      "used": list(session.used_item_ids), "weak": list(session.weak_words),
-                     "speech_ms": session.speech_ms},
+                     "speech_ms": session.speech_ms, "pron": [list(pair) for pair in session.pron_scores]},
     }
 
 
@@ -149,6 +152,11 @@ def load_state(data: dict, user, conversation_id: UUID) -> TextSession:
     session.examples, session.support_truncated = list(evidence["examples"]), evidence["truncated"]
     session.used_item_ids, session.weak_words = list(evidence["used"]), list(evidence["weak"])
     session.speech_ms = evidence["speech_ms"]
+    # Absent in a state saved before sessions were evaluated by criteria.
+    session.learner_turns, session.corrections = int(counts.get("learner_turns", 0)), int(counts.get("corrections", 0))
+    session.hints, session.suggestions = int(counts.get("hints", 0)), int(counts.get("suggestions", 0))
+    session.error_codes = [str(code) for code in counts.get("errors", [])]
+    session.pron_scores = [[float(overall), float(fluency)] for overall, fluency in evidence.get("pron", [])]
     return session
 
 

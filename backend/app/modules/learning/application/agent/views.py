@@ -180,3 +180,4 @@ class CompanionFinishView(_View):
     follow_ups: list[StudyPlanItemView] = Field(default_factory=list)
     analysis: dict | None = None
     weak_words: list[str] = Field(default_factory=list, max_length=6)
+    evaluation: dict | None = Field(default=None, description="The session's evaluation by criteria, to poll.")

@@ -83,6 +83,7 @@ from app.modules.learning.application.conversation_pronunciation import (
 )
 from app.modules.learning.application.session_events import LearnerTurn, SelectedWord, SessionText
 from app.modules.learning.application.shadowing import provider_failure_error
+from app.modules.learning.application.speaking_evaluation import SessionSnapshot
 from app.modules.learning.application.speaking_ports import (
     NoSpeechDetected,
     SpeakingPracticeError,
@@ -159,7 +160,7 @@ class TextChannel(ConversationSetup):
 
     def __init__(self, *, model: ToolCallingModel | None, transcriber: SpeechTranscriber | None,
                  synthesizer: SpeechSynthesizer | None, tickets: CompanionTicketCodec | None,
-                 sessions: SessionStore | None = None, consent=None, session_events=None,
+                 sessions: SessionStore | None = None, consent=None, session_events=None, evaluations=None,
                  pronunciation=None, learning_log=None, facts=None, memory=None, plan=None, video_regions=None,
                  context_builder: ContextBuilder | None = None, enabled: bool = True,
                  tracing: TurnTracing | None = None, **setup):
@@ -172,6 +173,7 @@ class TextChannel(ConversationSetup):
         # Where conversations live between turns; one process's memory unless the composition passes a shared store.
         self.sessions = sessions if sessions is not None else MemorySessionStore()
         self.consent, self.session_events = consent, session_events
+        self.evaluations = evaluations  # SpeakingEvaluationService; None = sessions are not evaluated
         self.pronunciation = pronunciation
         self.learning_log = learning_log  # the learning log (activity module); None = not recording
         self.enabled = enabled  # channel configuration: "text" in AGENT_CHANNELS
@@ -319,6 +321,7 @@ class TextChannel(ConversationSetup):
                 session.weak_words = self._score_turn(session, audio, said)
                 session.speech_ms = min(600_000, session.speech_ms + voice_activity(audio).speech_ms)
             self._require_session_consent(session)
+            session.learner_turns += 1 if said else 0
             view = self._respond(session, output, learner_said=said or None, trace=trace, took_turn=True, speak=speak)
             if view.finished:
                 view.follow_ups = self.follow_ups_after(user, ticket, session.history, day)
@@ -459,16 +462,41 @@ class TextChannel(ConversationSetup):
             return session.weak_words
         try:
             result = assessor.assess(audio, reference_text=text, language_code=language)
+            session.pron_scores.append([result.scores.pronunciation, result.scores.fluency])
             return list(dict.fromkeys([*session.weak_words, *weak_words([result])]))[:MAX_WEAK_WORDS]
         except Exception as exc:
             logger.warning("fallback pronunciation unavailable error=%s", type(exc).__name__)
             return session.weak_words
+
+    def _evaluate(self, session: TextSession) -> dict | None:
+        if self.evaluations is None or not session.learner_turns:
+            return None
+        ticket = session.ticket
+        try:
+            if session.context is None:  # a finished conversation is not given its context again; the level is in it
+                self._with_context(session)
+            return self.evaluations.submit(SessionSnapshot(
+                session_id=session.id, user_id=session.user.id, channel="text", language_code=ticket.language_code,
+                support_language_code=ticket.support_language_code,
+                level=session.context.declared_level if session.context else None,
+                transcript=[(message.role, message.text) for message in session.history],
+                learner_turns=session.learner_turns, spoken_ms=session.speech_ms,
+                help_received=session.hints + session.suggestions, corrections=session.corrections,
+                error_codes=list(session.error_codes),
+                pronunciation=[overall for overall, _ in session.pron_scores],
+                fluency=[fluency for _, fluency in session.pron_scores]))
+        except Exception as exc:
+            logger.warning("speaking evaluation could not be submitted error=%s", type(exc).__name__)
+            return None
 
     def _finish_feedback(self, session: TextSession) -> dict:
         ticket, user_id = session.ticket, session.user.id
         if session.text_only or not self._has_consent(user_id):
             return {}
         feedback = {"weak_words": list(session.weak_words)}
+        evaluation = self._evaluate(session)
+        if evaluation is not None:
+            feedback["evaluation"] = evaluation
         observations = session.analysis_turns
         if not observations:
             return feedback

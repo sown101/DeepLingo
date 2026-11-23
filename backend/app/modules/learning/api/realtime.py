@@ -4,17 +4,19 @@ Protocol: the client's first text message is {"type": "auth", "token": "<access 
 cannot set headers on a WebSocket, and a token in the URL would reach logs), then {"type": "start",
 "entry": ..., "library_item_id": ..., "day": ...}; after {"type": "ready"} it streams binary 16 kHz
 16-bit mono PCM and may send {"type": "end"}. The server sends binary PCM for the companion's speech
-and JSON events: transcript, turn_complete, interrupted, resumed, ended, error. "ready" carries the
+and JSON events: transcript, turn_complete, interrupted, resumed, ended, error. "ended" may carry an evaluation
+reference ({"session_id", "status"}) whose result is read from /learner/me/speaking-evaluations/{session_id}. "ready" carries the
 session_id: when the socket drops, a new one sends auth, then {"type": "resume", "session_id": ...,
 "last_seq": <JSON events received>} within a few seconds and gets the missed events (else 4404).
 """
 import json
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException, WebSocket
+from fastapi import APIRouter, Depends, HTTPException, Response, WebSocket
 from app.modules.identity.api.dependencies import require_authenticated_user
 from app.modules.identity.contracts import CurrentUser
 from app.bootstrap.wiring.session_events import get_session_events_service
+from app.bootstrap.wiring.speaking import get_speaking_evaluation_service
 
 from app.bootstrap.wiring.agent import get_voice_agent_service
 from app.modules.learning.application.agent.voice import VoiceChannel
@@ -28,6 +30,18 @@ def speaking_session_result(session_id: UUID, user: CurrentUser = Depends(requir
     result = service.result(user.id, session_id) if service is not None else None
     if result is None:
         raise HTTPException(404, detail={"code": "speaking_session_not_found"})
+    return result
+
+
+@router.get("/learner/me/speaking-evaluations/{session_id}")
+def speaking_evaluation_result(session_id: UUID, response: Response,
+                               user: CurrentUser = Depends(require_authenticated_user),
+                               service=Depends(get_speaking_evaluation_service)):
+    """The evaluation of the learner's own session by criteria: pending, completed or failed."""
+    response.headers["Cache-Control"] = "no-store"
+    result = service.result(user.id, session_id) if service is not None else None
+    if result is None:
+        raise HTTPException(404, detail={"code": "speaking_evaluation_not_found"})
     return result
 
 

@@ -254,3 +254,50 @@ def test_the_repository_asks_the_database_for_the_callers_totals_in_one_call():
     assert (view.pronunciation[0].pronunciation, view.pronunciation[0].accuracy, view.pronunciation[0].fluency) == (
         81.5, 70.0, None)
     assert view.weak_words == ["water"] and view.speaking.minutes == 2.5 and view.regions_completed == 1
+
+
+# --- Speaking evaluations (FR-3.10) ----------------------------------------------------------------
+
+class Evaluations:
+    def __init__(self, rows=(), fail=False):
+        self.data, self.fail, self.asked = list(rows), fail, []
+
+    def rows(self, *, user_id, language_code, since):
+        self.asked.append((user_id, language_code, since))
+        if self.fail:
+            raise ConnectionError("down")
+        return [r for r in self.data if r.occurred_at >= since]
+
+
+def test_evaluation_scores_are_averaged_per_local_day_and_per_criterion():
+    from app.modules.progress.domain.models import EvaluationRow
+    rows = [EvaluationRow(at(1), {"grammar": 3, "fluency": 2}), EvaluationRow(at(1, 20), {"grammar": 4}),
+            EvaluationRow(at(0), {"interaction": 5}), EvaluationRow(at(400), {"grammar": 1})]
+    evaluations = Evaluations(rows)
+    view = ProgressService(store=Store({}), evaluations=evaluations, clock=lambda: NOW).progress(
+        USER, language="en", utc_offset_minutes=0)
+    assert [(day.date, day.sessions, day.grammar, day.fluency, day.interaction) for day in view.evaluations] == [
+        (date(2026, 11, 13), 2, 3.5, 2.0, None), (date(2026, 11, 14), 1, None, None, 5.0)]
+    assert evaluations.asked[0][:2] == (USER, "en")
+    # The offset moves an evening session to the next local day.
+    late = ProgressService(store=Store({}), evaluations=Evaluations([EvaluationRow(at(1, 20), {"grammar": 4})]),
+                           clock=lambda: NOW).progress(USER, language=None, utc_offset_minutes=300)
+    assert late.evaluations[0].date == date(2026, 11, 14)
+
+
+def test_a_failed_evaluation_read_leaves_the_trend_empty_and_the_page_whole():
+    view = ProgressService(store=Store({USER: [row(0)]}), evaluations=Evaluations(fail=True),
+                           clock=lambda: NOW).progress(USER, language=None)
+    assert view.evaluations == [] and view.streak.active_days == 1
+
+
+def test_the_evaluation_repository_reads_the_callers_completed_scores_only():
+    from app.modules.progress.infrastructure.repositories import SpeakingEvaluationScores
+    data = [{"occurred_at": "2026-11-14T08:00:00+00:00",
+             "criteria": {"grammar": {"score": 3, "comment": "ok"}, "fluency": None, "vocabulary": {"score": 9},
+                          "unknown": {"score": 2}}}]
+    client = Client({}, data)
+    rows = SpeakingEvaluationScores(client).rows(user_id=USER, language_code="zh", since=NOW - timedelta(days=366))
+    assert [(r.occurred_at.day, r.scores) for r in rows] == [(14, {"grammar": 3})]
+    assert ("eq", ("user_id", str(USER))) in client.calls and ("eq", ("status", "completed")) in client.calls
+    assert ("eq", ("language_code", "zh")) in client.calls and ("select", ("occurred_at,criteria",)) in client.calls

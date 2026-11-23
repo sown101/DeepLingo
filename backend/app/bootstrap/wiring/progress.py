@@ -1,8 +1,9 @@
 """Composition of the progress module."""
 from app.bootstrap.wiring.clients import service_client
 from app.modules.progress.application.service import ProgressService
-from app.modules.progress.infrastructure.repositories import ProgressRepository
+from app.modules.progress.infrastructure.repositories import ProgressRepository, SpeakingEvaluationScores
 
 
 def get_progress_service() -> ProgressService:
-    return ProgressService(store=ProgressRepository(service_client()))
+    return ProgressService(store=ProgressRepository(service_client()),
+                           evaluations=SpeakingEvaluationScores(service_client()))

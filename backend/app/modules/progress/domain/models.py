@@ -9,7 +9,7 @@ from collections import Counter, defaultdict
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta, timezone
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
 
 WINDOW_DAYS = 365
 GRADED_OUTCOMES = frozenset({"correct", "incorrect", "partial"})
@@ -44,6 +44,13 @@ class PronunciationRow:
     completeness: float | None = None
     prosody: float | None = None
     weak_words: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True)
+class EvaluationRow:
+    """One evaluated speaking session: the 1-5 score of each criterion it could be judged on (FR-3.10)."""
+    occurred_at: datetime
+    scores: dict[str, int]
 
 
 @dataclass(frozen=True)
@@ -96,6 +103,18 @@ class PronunciationDay(_View):
     sessions: int
 
 
+class EvaluationDay(_View):
+    """Average 1-5 score of each criterion over the evaluated sessions of one day; None when none was judged on it."""
+    date: date
+    sessions: int
+    pronunciation: float | None
+    fluency: float | None
+    grammar: float | None
+    vocabulary: float | None
+    interaction: float | None
+    independence: float | None
+
+
 class GrammarProgress(_View):
     learned: int
     done_correctly: int
@@ -126,6 +145,7 @@ class ProgressView(_View):
     grammar: GrammarProgress
     regions_completed: int
     speaking: SpeakingProgress
+    evaluations: list[EvaluationDay] = Field(default_factory=list)  # oldest first
 
 
 def as_utc(value: datetime) -> datetime:
@@ -275,3 +295,23 @@ def build_progress(totals: ProgressTotals, languages: list[str], *, language: st
                                   weeks=[SpeakingWeek(week_start=week, minutes=round(seconds / 60, 1))
                                          for week, seconds in sorted(totals.week_seconds.items())[-WEEKS_SHOWN:]]),
     )
+
+
+EVALUATION_CRITERIA = ("pronunciation", "fluency", "grammar", "vocabulary", "interaction", "independence")
+
+
+def evaluation_days(rows: list[EvaluationRow], *, now: datetime, utc_offset_minutes: int) -> list[EvaluationDay]:
+    """The evaluated sessions inside the window, per local day, each criterion averaged over the sessions judged on it."""
+    offset, first, today = _window(now, utc_offset_minutes)
+    days: dict[date, list[EvaluationRow]] = defaultdict(list)
+    for row in rows:
+        day = (as_utc(row.occurred_at) + offset).date()
+        if first <= day <= today:
+            days[day].append(row)
+
+    def mean(items: list[EvaluationRow], name: str) -> float | None:
+        values = [item.scores[name] for item in items if name in item.scores]
+        return round(sum(values) / len(values), 1) if values else None
+
+    return [EvaluationDay(date=day, sessions=len(items), **{name: mean(items, name) for name in EVALUATION_CRITERIA})
+            for day, items in sorted(days.items())]

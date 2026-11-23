@@ -76,6 +76,7 @@ from app.modules.learning.application.conversation_pronunciation import (
 from app.modules.learning.application.learned_items import LearnedItem
 from app.modules.learning.application.session_events import LearnerTurn, SelectedWord, SessionEventsService, SessionText
 from app.modules.learning.application.speaking_activity import record_pronunciation
+from app.modules.learning.application.speaking_evaluation import SessionSnapshot
 from app.modules.learning.application.speaking_ports import NoSpeechDetected, SpeakingPracticeError, SpeechProviderFailure
 from app.modules.learning.application.speaking_signals import pace_code, turn_length_code, turn_units
 from app.modules.learning.application.spoken_words import saved_word_targets, turns_with_server_support
@@ -158,6 +159,7 @@ class VoiceSession(AgentSession):
     turn_occurred_at: datetime | None = None
     turn_support_truncated: bool = False
     analysis: dict | None = None
+    evaluation: dict | None = None  # the reference of this session's evaluation by criteria, for the client to poll
     turn_sizes: list[int] = field(default_factory=list)
     speech_ms: int = 0
     speech_units: int = 0
@@ -223,7 +225,8 @@ def _client_field(data, name: str) -> str | None:
 class VoiceChannel:
     def __init__(self, *, setup: ConversationSetup, voice: RealtimeVoice | None, gate: RealtimeGate,
                  verifier: TokenVerifier, policy: VoicePolicy,
-                 session_events: SessionEventsService | None = None, pronunciation=None, signals=None,
+                 session_events: SessionEventsService | None = None, evaluations=None, pronunciation=None,
+                 signals=None,
                  consent=None, transcripts=None, tasks=None, scores=None, consolidator=None,
                  learning_log=None, facts=None, memory=None, plan=None, video_regions=None,
                  monotonic: Callable[[], float] = time.monotonic):
@@ -233,6 +236,7 @@ class VoiceChannel:
         self.verifier = verifier
         self.policy = policy
         self.session_events = session_events
+        self.evaluations = evaluations  # SpeakingEvaluationService; None = sessions are not evaluated
         self.pronunciation = pronunciation
         self.signals = signals
         self.consent = consent
@@ -446,7 +450,8 @@ class VoiceChannel:
         await self._safe(channel.send_json({"type": "ended", "reason": session.end_reason or "ended",
                                             **({"summary": self._summary(session)} if session.learner_turns else {}),
                                             "follow_ups": [item.model_dump(mode="json") for item in follow_ups],
-                                            **({"analysis": session.analysis} if session.analysis else {})}))
+                                            **({"analysis": session.analysis} if session.analysis else {}),
+                                            **({"evaluation": session.evaluation} if session.evaluation else {})}))
         await self._safe(channel.close(1000))
         session.end()
         session.reattaches = getattr(channel, "reattaches", 0)
@@ -878,6 +883,12 @@ class VoiceChannel:
             except Exception:
                 logger.warning("speaking analysis context could not be submitted")
                 session.analysis = {"session_id": str(session.id), "status": "unavailable"}
+        if session.consented and self.evaluations is not None and session.learner_turns                 and session.end_reason not in {"policy", "invalid_audio"}:
+            try:
+                session.evaluation = await asyncio.wait_for(
+                    asyncio.to_thread(self.evaluations.submit, self._evaluation_snapshot(session)), timeout=5)
+            except Exception as exc:
+                logger.warning("speaking evaluation could not be submitted error=%s", type(exc).__name__)
         if session.transient:
             return []
         try:
@@ -886,6 +897,20 @@ class VoiceChannel:
         except Exception as exc:
             logger.warning("realtime end of conversation failed error=%s", type(exc).__name__)
             return []
+
+    @staticmethod
+    def _evaluation_snapshot(session: VoiceSession) -> SessionSnapshot:
+        ticket = session.ticket
+        return SessionSnapshot(
+            session_id=session.id, user_id=session.user.id, channel="voice", language_code=ticket.language_code,
+            support_language_code=ticket.support_language_code,
+            level=session.context.declared_level if session.context else None,
+            transcript=[(message.role, message.text) for message in session.history],
+            learner_turns=session.learner_turns, spoken_ms=session.spoken_ms,
+            help_received=session.hints + session.suggestions, corrections=session.corrections,
+            error_codes=list(session.error_codes),
+            pronunciation=[result.scores.pronunciation for result in session.pron_results],
+            fluency=[result.scores.fluency for result in session.pron_results])
 
     def _analysis_text(self, session: VoiceSession) -> SessionText | None:
         """The words to check: the selected ones plus every other saved word the learner said."""

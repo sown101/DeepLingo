@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter } from "react-router-dom";
 import { expect, it, vi } from "vitest";
@@ -19,7 +19,7 @@ const BASE: Progress = {
     { date: "2026-10-20", pronunciation: 60, accuracy: 55, fluency: 65, completeness: null, prosody: null, sessions: 1 },
     { date: "2026-10-31", pronunciation: 82.4, accuracy: 77, fluency: 88, completeness: 96, prosody: 71, sessions: 2 }],
   weak_words: ["water", "three"],
-  grammar: { learned: 2, done_correctly: 1 }, regions_completed: 3, speaking: { sessions: 2, minutes: 4.5, weeks: [{ week_start: "2026-11-09", minutes: 4.5 }] },
+  grammar: { learned: 2, done_correctly: 1 }, regions_completed: 3, speaking: { sessions: 2, minutes: 4.5, weeks: [{ week_start: "2026-11-09", minutes: 4.5 }] }, evaluations: [],
 };
 const CHINESE: Progress = { ...BASE, language: "zh", languages: ["zh"], cards: [BASE.cards[1]], accuracy: [{ kind: "cloze", attempts: 2, correct: 0, accuracy: 0 }],
   streak: { current: 1, longest: 1, active_days: 1 }, calendar: { days: [], active_days: 1, current_streak_days: 1 } };
@@ -116,4 +116,19 @@ it("draws the activity, speaking and card-state charts", async () => {
   const cards = screen.getByRole("region", { name: "Cards" });
   expect(cards.querySelectorAll(".progress-deck")).toHaveLength(2); // one stacked bar per language
   expect(within(screen.getByRole("region", { name: "Accuracy" })).getByText("3 of 4")).toBeInTheDocument();
+});
+
+it("draws each evaluation criterion by day on the 1-5 scale, or says how to get one", async () => {
+  const day = (date: string, grammar: number | null) => ({ date, sessions: 1, pronunciation: 4, fluency: 3, grammar,
+    vocabulary: 4, interaction: 5, independence: 2 });
+  mount(vi.fn(async () => ({ ...BASE, evaluations: [day("2026-11-20", 2), day("2026-11-22", 3.5)] })));
+  const evaluation = await screen.findByRole("region", { name: "Speaking evaluation" });
+  await within(evaluation).findAllByText("Grammar"); // once the progress has loaded
+  for (const criterion of ["Pronunciation", "Fluency", "Grammar", "Vocabulary", "Interaction", "Independence"]) {
+    expect(within(evaluation).getAllByText(criterion).length).toBeGreaterThan(0);
+  }
+  expect(within(evaluation).getAllByText("3.5")).toHaveLength(2); // the latest grammar score and the table
+  cleanup();
+  mount();
+  expect(await screen.findByText("Finish a conversation with Tata to see your evaluation here.")).toBeInTheDocument();
 });

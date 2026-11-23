@@ -22,7 +22,7 @@ const PROGRESS: Progress = {
     { language_code: "en", total: 6, due: 3, new: 2, learning: 1, review: 3, relearning: 0 },
     { language_code: "zh", total: 2, due: 1, new: 0, learning: 0, review: 1, relearning: 1 },
   ],
-  accuracy: [], pronunciation: [], weak_words: [], grammar: { learned: 0, done_correctly: 0 }, regions_completed: 0, speaking: { sessions: 0, minutes: 0, weeks: [] },
+  accuracy: [], pronunciation: [], weak_words: [], grammar: { learned: 0, done_correctly: 0 }, regions_completed: 0, speaking: { sessions: 0, minutes: 0, weeks: [] }, evaluations: [],
 };
 
 function mount(progress: Progress | undefined = PROGRESS, failed = false) {

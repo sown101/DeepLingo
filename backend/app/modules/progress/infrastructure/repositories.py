@@ -5,7 +5,7 @@ from __future__ import annotations
 from datetime import date, datetime
 from uuid import UUID
 
-from app.modules.progress.domain.models import METRICS, ProgressTotals, ScoreDay
+from app.modules.progress.domain.models import EVALUATION_CRITERIA, METRICS, EvaluationRow, ProgressTotals, ScoreDay
 from app.platform.persistence import V3Repository
 
 
@@ -55,3 +55,21 @@ class ProgressRepository(V3Repository):
         rows = (self.client.schema(self.schema).table("user_language_preferences").select("language_code")
                 .eq("user_id", str(user_id)).order("is_primary", desc=True).limit(50).execute().data or [])
         return list(dict.fromkeys(row["language_code"] for row in rows))
+
+
+class SpeakingEvaluationScores(V3Repository):
+    """The 1-5 scores of the learner's completed speaking evaluations (FR-3.10); never the comments."""
+    table_name = "speaking_evaluations"
+    MAX_ROWS = 2000  # a year of sessions; the trend shows days, not sessions
+
+    def rows(self, *, user_id: UUID, language_code: str | None, since: datetime) -> list[EvaluationRow]:
+        query = (self.table().select("occurred_at,criteria").eq("user_id", str(user_id)).eq("status", "completed")
+                 .gte("occurred_at", since.isoformat()))
+        if language_code is not None:
+            query = query.eq("language_code", language_code)
+        data = query.order("occurred_at").limit(self.MAX_ROWS).execute().data or []
+        return [EvaluationRow(occurred_at=datetime.fromisoformat(str(row["occurred_at"]).replace("Z", "+00:00")),
+                              scores={name: value["score"] for name, value in (row.get("criteria") or {}).items()
+                                      if name in EVALUATION_CRITERIA and isinstance(value, dict)
+                                      and isinstance(value.get("score"), int) and 1 <= value["score"] <= 5})
+                for row in data]

@@ -37,4 +37,13 @@ describe("progress decoder", () => {
     expect(() => parseProgress({ ...PROGRESS, speaking: { ...PROGRESS.speaking, weeks: [{ week_start: "Monday", minutes: 1 }] } })).toThrow();
     expect(() => parseProgress(null)).toThrow();
   });
+
+  it("reads the evaluation trend, accepts a server without one and rejects a score outside 1-5", () => {
+    const day = { date: "2026-10-14", sessions: 2, pronunciation: 4, fluency: null, grammar: 3.5, vocabulary: 4,
+      interaction: 5, independence: 1 };
+    expect(parseProgress({ ...PROGRESS, evaluations: [day] }).evaluations).toEqual([day]);
+    expect(parseProgress(PROGRESS).evaluations).toEqual([]);
+    expect(() => parseProgress({ ...PROGRESS, evaluations: [{ ...day, grammar: 6 }] })).toThrow();
+    expect(() => parseProgress({ ...PROGRESS, evaluations: [{ ...day, date: "today" }] })).toThrow();
+  });
 });

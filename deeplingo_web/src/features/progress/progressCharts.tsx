@@ -1,7 +1,7 @@
 import { useState, type PointerEvent } from "react";
 import { T, useT } from "../../i18n/i18n";
 import { localDay } from "../plan/planModels";
-import type { ActivityDay, Deck, KindAccuracy, PronunciationDay, SpeakingWeek } from "./progressApi";
+import { EVALUATION_CRITERIA, type ActivityDay, type Deck, type EvaluationCriterion, type EvaluationDay, type KindAccuracy, type PronunciationDay, type SpeakingWeek } from "./progressApi";
 
 // Card states are ordered, so they share one hue from light to dark.
 export const STATES = [
@@ -117,16 +117,22 @@ const METRICS: { key: Metric; label: string; empty: string }[] = [
   { key: "prosody", label: "Prosody", empty: "Azure scores prosody only for English." },
 ];
 
-const scored = (days: PronunciationDay[], key: Metric) =>
+type Point = { date: string; value: number };
+/** The range a chart draws and how many decimals it shows. */
+interface Scale { min: number; max: number; digits: number }
+const PERCENT: Scale = { min: 0, max: 100, digits: 0 };
+const BAND: Scale = { min: 1, max: 5, digits: 1 };
+const shown = (value: number, scale: Scale) => scale.digits ? value.toFixed(scale.digits) : String(Math.round(value));
+const scored = <K extends string>(days: ({ date: string } & Record<K, number | null>)[], key: K): Point[] =>
   days.flatMap(day => { const value = day[key]; return value === null ? [] : [{ date: day.date, value }]; });
 const mean = (items: { value: number }[]) => items.reduce((sum, item) => sum + item.value, 0) / items.length;
 
 /** How the last 7 days compare with the 7 before them, when both have scores. */
-function weekChange(points: { date: string; value: number }[]): number | null {
+function weekChange(points: Point[], scale: Scale): number | null {
   const since = (back: number) => { const date = new Date(); date.setDate(date.getDate() - back); return localDay(date); };
   const thisWeek = points.filter(point => point.date > since(7));
   const lastWeek = points.filter(point => point.date > since(14) && point.date <= since(7));
-  return thisWeek.length && lastWeek.length ? Math.round(mean(thisWeek) - mean(lastWeek)) : null;
+  return thisWeek.length && lastWeek.length ? Number((mean(thisWeek) - mean(lastWeek)).toFixed(scale.digits)) : null;
 }
 
 /** Each score in its own line chart by day, sessions per day beside them, the weakest words, and every value in one table for screen readers. */
@@ -134,7 +140,7 @@ export function PronunciationCharts({ days, weakWords, language }: { days: Pronu
   const t = useT();
   return <>
     <div className="progress-metrics">
-      {METRICS.map(metric => <MetricChart key={metric.key} days={days} metric={metric.key} label={t(metric.label)}
+      {METRICS.map(metric => <MetricChart key={metric.key} points={scored(days, metric.key)} metric={metric.key} label={t(metric.label)}
         empty={t(metric.key === "prosody" && language === "en" ? "Shown from your next speaking practice." : metric.empty)} />)}
       <SessionsChart days={days} />
     </div>
@@ -152,22 +158,22 @@ export function PronunciationCharts({ days, weakWords, language }: { days: Pronu
   </>;
 }
 
-/** One 0-100 score by day: the latest value and its weekly change above a line, the day's value on hover. */
-function MetricChart({ days, metric, label, empty }: { days: PronunciationDay[]; metric: Metric; label: string; empty: string }) {
+/** One score by day: the latest value and its weekly change above a line, the day's value on hover. */
+function MetricChart({ points, metric, label, empty, scale = PERCENT }: { points: Point[]; metric: string; label: string; empty: string; scale?: Scale }) {
   const t = useT();
   const [active, setActive] = useState<number | null>(null);
   // Only the days that have this score are drawn.
-  const points = scored(days, metric);
   if (points.length === 0) {
     return <div className={`progress-metric progress-metric--${metric}`}>
       <div className="progress-metric__head"><span>{label}</span><strong>–</strong><small>{empty}</small></div>
     </div>;
   }
   const x = (index: number) => points.length === 1 ? 50 : index / (points.length - 1) * 100;
-  const shown = active ?? points.length - 1;
-  const current = points[shown];
+  const index = active ?? points.length - 1;
+  const current = points[index];
+  const y = (value: number) => 100 - (value - scale.min) / (scale.max - scale.min) * 100;
   const latest = points[points.length - 1];
-  const change = weekChange(points);
+  const change = weekChange(points, scale);
   function track(event: PointerEvent<HTMLDivElement>) {
     const box = event.currentTarget.getBoundingClientRect();
     const ratio = box.width ? Math.min(1, Math.max(0, (event.clientX - box.left) / box.width)) : 0;
@@ -177,20 +183,20 @@ function MetricChart({ days, metric, label, empty }: { days: PronunciationDay[];
   return <div className={`progress-metric progress-metric--${metric}`}>
     <div className="progress-metric__head">
       <span>{label}</span>
-      <strong>{Math.round(latest.value)}</strong>
+      <strong>{shown(latest.value, scale)}</strong>
       <small>{latest.date === localDay() ? t("today") : t("on {date}", { date: shortDate(latest.date) })}
         {change !== null ? <> · <em className={change >= 0 ? "up" : "down"}>{t(change >= 0 ? "+{n} on the week before" : "{n} on the week before", { n: change })}</em></> : null}</small>
     </div>
     <div className="progress-plot" aria-hidden="true" onPointerMove={track} onPointerLeave={() => setActive(null)}>
-      {[100, 50, 0].map(value => <span key={value} className="progress-gridline" style={{ top: `${100 - value}%` }}><em>{value}</em></span>)}
+      {[scale.max, (scale.min + scale.max) / 2, scale.min].map(value => <span key={value} className="progress-gridline" style={{ top: `${y(value)}%` }}><em>{value}</em></span>)}
       <svg viewBox="0 0 100 100" preserveAspectRatio="none">
-        <polyline points={points.map((item, index) => `${x(index)},${100 - item.value}`).join(" ")} fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" vectorEffect="non-scaling-stroke" />
+        <polyline points={points.map((item, at) => `${x(at)},${y(item.value)}`).join(" ")} fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" vectorEffect="non-scaling-stroke" />
       </svg>
-      {active === null ? null : <i className="progress-crosshair" style={at(x(shown))} />}
-      <i className="progress-dot" style={at(x(shown), 100 - current.value)} />
-      {active === null ? null : <div className={`progress-tip${x(shown) > 60 ? " progress-tip--left" : ""}`} style={at(x(shown))}>
+      {active === null ? null : <i className="progress-crosshair" style={at(x(index))} />}
+      <i className="progress-dot" style={at(x(index), y(current.value))} />
+      {active === null ? null : <div className={`progress-tip${x(index) > 60 ? " progress-tip--left" : ""}`} style={at(x(index))}>
         <strong>{shortDate(current.date)}</strong>
-        <span>{label} <b>{Math.round(current.value)}</b></span>
+        <span>{label} <b>{shown(current.value, scale)}</b></span>
       </div>}
     </div>
     <div className="progress-axis" aria-hidden="true"><span>{shortDate(points[0].date)}</span>{points.length > 1 ? <span>{shortDate(points[points.length - 1].date)}</span> : null}</div>
@@ -213,4 +219,27 @@ function SessionsChart({ days }: { days: PronunciationDay[] }) {
     </div>
     <div className="progress-axis" aria-hidden="true"><span>{shortDate(days[0].date)}</span>{days.length > 1 ? <span>{shortDate(days[days.length - 1].date)}</span> : null}</div>
   </div>;
+}
+
+const CRITERION_LABEL: Record<EvaluationCriterion, string> = {
+  pronunciation: "Pronunciation", fluency: "Fluency", grammar: "Grammar", vocabulary: "Vocabulary",
+  interaction: "Interaction", independence: "Independence",
+};
+
+/** The 1-5 score of each evaluation criterion by day (FR-3.10), and every value in one table for screen readers. */
+export function EvaluationCharts({ days }: { days: EvaluationDay[] }) {
+  const t = useT();
+  return <>
+    <div className="progress-metrics">
+      {EVALUATION_CRITERIA.map(name => <MetricChart key={name} points={scored(days, name)} metric={`criterion-${name}`}
+        label={t(CRITERION_LABEL[name])} empty={t("No score yet.")} scale={BAND} />)}
+    </div>
+    <div className="sr-only"><table>
+      <caption>{t("Speaking evaluation by day")}</caption>
+      <thead><tr><th>{t("Date")}</th>{EVALUATION_CRITERIA.map(name => <th key={name}>{t(CRITERION_LABEL[name])}</th>)}<th>{t("Sessions")}</th></tr></thead>
+      <tbody>{days.map(item => <tr key={item.date}><td>{item.date}</td>
+        {EVALUATION_CRITERIA.map(name => { const value = item[name]; return <td key={name}>{value === null ? "–" : shown(value, BAND)}</td>; })}
+        <td>{item.sessions}</td></tr>)}</tbody>
+    </table></div>
+  </>;
 }

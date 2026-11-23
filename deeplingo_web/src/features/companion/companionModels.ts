@@ -1,9 +1,10 @@
 import { ApiError } from "../../lib/api/errors";
 import { parsePlanItem, type PlanItem, type PlanItemKind } from "../plan/planModels";
 import { parseAnalysisReference, type AnalysisReference } from "./sessionAnalysisModels";
+import { parseEvaluationReference, type EvaluationReference } from "./sessionEvaluationModels";
 import type { OpeningChoice } from "./realtimeClient";
 
-export interface CompanionFeedback { analysis?: AnalysisReference; weak_words: string[] }
+export interface CompanionFeedback { analysis?: AnalysisReference; weak_words: string[]; evaluation?: EvaluationReference }
 
 export function parseCompanionFeedback(value: unknown): CompanionFeedback {
   const r = obj(value, "conversation feedback");
@@ -11,7 +12,8 @@ export function parseCompanionFeedback(value: unknown): CompanionFeedback {
   if (!Array.isArray(weak) || weak.length > 6 || weak.some(word => typeof word !== "string" || !word.trim() || word.length > 200)) fail("Invalid pronunciation feedback");
   const analysis = parseAnalysisReference(r.analysis);
   if (r.analysis != null && !analysis) fail("Invalid speaking analysis");
-  return { analysis, weak_words: weak as string[] };
+  const evaluation = parseEvaluationReference(r.evaluation);
+  return { analysis, weak_words: weak as string[], ...(evaluation ? { evaluation } : {}) };
 }
 
 // Voice companion turn. Practice only: the backend builds the context,

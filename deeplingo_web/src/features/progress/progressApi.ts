@@ -22,6 +22,10 @@ export interface KindAccuracy { kind: string; attempts: number; correct: number;
 export interface PronunciationDay { date: string; pronunciation: number | null; accuracy: number | null; fluency: number | null;
   completeness: number | null; prosody: number | null; sessions: number }
 export interface SpeakingWeek { week_start: string; minutes: number }
+export const EVALUATION_CRITERIA = ["pronunciation", "fluency", "grammar", "vocabulary", "interaction", "independence"] as const;
+export type EvaluationCriterion = typeof EVALUATION_CRITERIA[number];
+/** Average 1-5 score of each criterion over the evaluated speaking sessions of one day (FR-3.10); null when none was judged on it. */
+export type EvaluationDay = { date: string; sessions: number } & Record<EvaluationCriterion, number | null>;
 
 export interface Progress {
   language: string | null;
@@ -35,6 +39,7 @@ export interface Progress {
   grammar: { learned: number; done_correctly: number };
   regions_completed: number;
   speaking: { sessions: number; minutes: number; weeks: SpeakingWeek[] };
+  evaluations: EvaluationDay[];
 }
 
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
@@ -105,6 +110,16 @@ export function parseProgress(raw: unknown): Progress {
     regions_completed: num(r.regions_completed),
     speaking: { sessions: num(speaking.sessions), minutes: num(speaking.minutes),
       weeks: list(speaking.weeks).map(item => { const d = record(item); return { week_start: date(d.week_start), minutes: num(d.minutes) }; }) },
+    // Absent from a server that does not evaluate sessions yet.
+    evaluations: (r.evaluations === undefined ? [] : list(r.evaluations)).map(item => {
+      const d = record(item);
+      const scores = Object.fromEntries(EVALUATION_CRITERIA.map(name => {
+        const value = score(d[name]);
+        if (value !== null && (value < 1 || value > 5)) throw bad("Invalid evaluation score");
+        return [name, value];
+      })) as Record<EvaluationCriterion, number | null>;
+      return { date: date(d.date), sessions: num(d.sessions), ...scores };
+    }),
   };
 }
 

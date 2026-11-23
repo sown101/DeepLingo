@@ -6,8 +6,10 @@ import { MicrophoneError, startPcmRecorder, type PcmRecorder } from "../../lib/a
 import { createPcmPlayer, type PcmPlayer } from "../../lib/audio/pcmPlayer";
 import { FollowUpList } from "../plan/FollowUpList";
 import { SessionAnalysis } from "./SessionAnalysis";
+import { SessionEvaluation } from "./SessionEvaluation";
 import { RoleplaySetup } from "./RoleplaySetup";
 import type { AnalysisReference } from "./sessionAnalysisModels";
+import type { EvaluationReference } from "./sessionEvaluationModels";
 import { localDay, type PlanItem } from "../plan/planModels";
 import { OFFER_PATHS, type OfferKind,
   RealtimeSession,
@@ -152,7 +154,8 @@ export function RealtimeScreen({ watching, fullPage = false, topicPicker = false
   const [lines, setLines] = useState<Line[]>([]);
   const [cards, setCards] = useState<Card[]>([]);
   const [remaining, setRemaining] = useState<number | null>(null);
-  const [ended, setEnded] = useState<{ reason: string; followUps: PlanItem[]; analysis?: AnalysisReference; summary?: SessionSummary } | null>(null);
+  const [ended, setEnded] = useState<{ reason: string; followUps: PlanItem[]; analysis?: AnalysisReference; summary?: SessionSummary;
+    evaluation?: EvaluationReference } | null>(null);
   const [helpStep, setHelpStep] = useState(0);
   const [hint, setHint] = useState<RealtimeHint | null>(null);
   const [choices, setChoices] = useState<OpeningChoice[]>([]);
@@ -263,7 +266,7 @@ export function RealtimeScreen({ watching, fullPage = false, topicPicker = false
       case "ended":
         serverEnded.current = true;
         setEnded({ reason: event.reason, followUps: event.follow_ups, analysis: event.analysis,
-          summary: event.summary });
+          summary: event.summary, evaluation: event.evaluation });
         setPhase("ended");
         setHint(null);
         setChoices([]);
@@ -443,6 +446,7 @@ export function RealtimeScreen({ watching, fullPage = false, topicPicker = false
         <section className="stack">
           <p>{END_REASON[ended.reason] ? t(END_REASON[ended.reason]) : <T>The conversation has ended.</T>}</p>
           {ended.summary ? <SummaryCard summary={ended.summary} /> : null}
+          {ended.evaluation ? <SessionEvaluation evaluation={ended.evaluation} /> : null}
           <FollowUpList items={ended.followUps} />
           {ended.analysis ? <SessionAnalysis analysis={ended.analysis} /> : null}
           {selected.entry === "video" && params.get("scope") === "video" ?

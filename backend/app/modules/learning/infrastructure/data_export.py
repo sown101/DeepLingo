@@ -1,5 +1,5 @@
 """Learning-module rows for the learner data export: speaking sessions, daily study plans with their
-proposals, looked-up words and what the agent remembers. Practice and speaking activity are in the learning
+proposals, looked-up words, what the agent remembers and the evaluations of speaking sessions. Practice and speaking activity are in the learning
 log section."""
 from __future__ import annotations
 
@@ -27,5 +27,9 @@ class LearningDataSection:
                                filters={"user_id": str(user_id)})
         memory = select_optional_rows(self.client, "learner_agent_memory", "id,language_code,kind,text,created_at",
                                       filters={"user_id": str(user_id)})
-        return {"speaking_sessions": speaking, "agent_memory": memory, "study_plans": plans,
+        evaluations = select_optional_rows(self.client, "speaking_evaluations",
+                                           "session_id,language_code,channel,status,criteria,summary,next_step,"
+                                           "occurred_at,completed_at", filters={"user_id": str(user_id)})
+        return {"speaking_sessions": speaking, "speaking_evaluations": evaluations, "agent_memory": memory,
+                "study_plans": plans,
                 "study_plan_proposals": proposals}

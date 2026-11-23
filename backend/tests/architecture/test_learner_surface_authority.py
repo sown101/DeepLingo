@@ -53,6 +53,7 @@ LEARNER_ROUTE_ALLOWLIST = {
     ("POST", "/learner/me/library/videos/{library_item_id}/shadowing/assessments"),
     # Non-evidential voice companion (raw audio + signed session ticket only).
     ("GET", "/learner/me/speaking-sessions/{session_id}"),
+    ("GET", "/learner/me/speaking-evaluations/{session_id}"),  # owner 2026-11-23: a session's scores by criteria
     ("POST", "/learner/me/companion/sessions"),
     ("GET", "/learner/me/companion/scenarios"),
     ("POST", "/learner/me/companion/turns"),

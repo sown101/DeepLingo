@@ -22,6 +22,10 @@ Bốn migration `record_personalization_signal`, `review_usage_evidence`, `atomi
 và `learner_profile_metrics` còn chờ áp. Các mã ledger trong
 mốc lịch sử bên dưới là mã dùng tại thời điểm áp migration.
 
+## Đánh giá buổi nói theo tiêu chí 2026-11-23 (nhánh `feat/speaking-evaluation`, chưa gộp)
+
+PRD FR-3.10, gồm biểu đồ điểm theo ngày ở Tiến bộ. **Code written, tested locally**: backend `pytest` 2264 đạt, 1 bỏ qua; web typecheck, lint, build, `check:bundle` (114,9 KiB) đạt, `npm test` 629/630 (ca trượt `workspace.test.tsx` "starts only when asked…" cũng trượt trên `origin/main` khi chạy cả bộ, đạt khi chạy riêng); E2E tất định 261/262 (ca trượt "Profile menu changes languages…" đạt 4/4 khi chạy riêng), gồm 3 ca mới cho thẻ đánh giá và biểu đồ. Migration `20261123120000_speaking_evaluations.sql` đã áp trên Supabase development (ledger `20261123151905`, **verified in a real environment** cho schema). Gọi Gemini thật với hội thoại mẫu: khoảng 0,0007 USD mỗi buổi. Chưa deploy backend và web, nên chưa có buổi nói thật nào được chấm.
+
 ## Đợt thu gọn 2026-11-15 (đã gộp vào `main`; deploy development 2026-11-16)
 
 Ba nhánh từ `a18ce176`: `refactor/slim-backend`, `refactor/slim-web`, `chore/status-trim`. **Code written**, **tested locally**:

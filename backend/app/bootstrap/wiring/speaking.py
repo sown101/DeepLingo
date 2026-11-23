@@ -33,6 +33,8 @@ from app.modules.learning.application.study_plan import ConversationFollowUpServ
 from app.modules.learning.infrastructure.study_plans import StudyPlanRepository
 from app.modules.learning.application.learned_items import LearnedItemCatalog
 from app.modules.learning.application.shadowing import ShadowingPracticeService
+from app.modules.learning.application.speaking_evaluation import SpeakingEvaluationService
+from app.modules.learning.infrastructure.speaking_evaluations import SpeakingEvaluationRepository
 from app.modules.learning.application.speech_transcription import SpeechTranscriber
 from app.modules.content.infrastructure.repositories.concepts import ConceptRepository
 from app.modules.content.infrastructure.repositories.learner_videos import LearnerVideoRepository
@@ -93,6 +95,16 @@ def _language_model(model_name: str) -> OpenAICompatibleLLMProvider | None:
     except Exception as exc:
         logger.warning("speaking language model unavailable error=%s", type(exc).__name__)
         return None
+
+
+@lru_cache(maxsize=1)
+def get_speaking_evaluation_service() -> SpeakingEvaluationService | None:
+    """Evaluation of a finished speaking session by criteria; off without a database."""
+    if not supabase_service:
+        return None
+    return SpeakingEvaluationService(
+        store=SpeakingEvaluationRepository(supabase_service),
+        model=_language_model(settings.COMPANION_SESSION_EVENTS_MODEL or settings.AI_EXTRACTION_MODEL))
 
 
 def speaking_ticket_secret() -> bytes | None:
@@ -388,7 +400,7 @@ def get_companion_service() -> TextChannel:
     )
     return TextChannel(
         consent=get_agent_signals_service(), session_events=get_session_events_service(),
-        pronunciation=_pronunciation_assessor(),
+        evaluations=get_speaking_evaluation_service(), pronunciation=_pronunciation_assessor(),
         preferences=UserLanguagePreferenceRepository(client),
         target_catalog=target_catalog,
         focus=FocusWordChooser(

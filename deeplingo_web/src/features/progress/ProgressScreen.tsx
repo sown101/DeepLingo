@@ -4,7 +4,7 @@ import { Link } from "react-router-dom";
 import { useContainer } from "../../app/container";
 import { T, useT } from "../../i18n/i18n";
 import { activityFacts, HeatmapLegend, YearHeatmap } from "./activityCharts";
-import { AccuracyBars, BarChart, CardsByState, dailyBars, PronunciationCharts, speakingBars, weeklyBars } from "./progressCharts";
+import { AccuracyBars, BarChart, CardsByState, dailyBars, EvaluationCharts, PronunciationCharts, speakingBars, weeklyBars } from "./progressCharts";
 import "../home/home.css";
 import "./progress.css";
 
@@ -135,6 +135,12 @@ export function ProgressScreen() {
       <div className="progress-card__head"><h2><T>Pronunciation</T></h2><span><T>score by day</T></span></div>
       {data && data.pronunciation.length === 0 ? <p className="progress-muted"><T>Speak with Tata to see your pronunciation here.</T></p>
         : data ? <PronunciationCharts days={data.pronunciation} weakWords={data.weak_words} language={language} /> : null}
+    </section>
+
+    <section className="dl-card progress-card" aria-label={t("Speaking evaluation")}>
+      <div className="progress-card__head"><h2><T>Speaking evaluation</T></h2><span><T>score 1–5 by day</T></span></div>
+      {data && data.evaluations.length === 0 ? <p className="progress-muted"><T>Finish a conversation with Tata to see your evaluation here.</T></p>
+        : data ? <EvaluationCharts days={data.evaluations} /> : null}
     </section>
   </section>;
 }

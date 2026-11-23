@@ -552,7 +552,7 @@ Phiên chỉ dùng chữ giữ ngữ cảnh tạm bằng ticket, xóa trạng th
 - Khóa Azure chỉ nằm ở server. DeepLingo không lưu âm thanh. Dữ liệu nhà cung cấp được kiểm tra trước khi dùng và không ghi log. Nếu chưa cấu hình khóa Azure thì tính năng tắt.
 
 **Quy tắc.**
-- Điểm phát âm là **phản hồi luyện tập**: **không** đổi bậc từ, **không** vào lịch ôn và **không** là điểm trình độ (nguyên tắc 3, mục 6).
+- Điểm phát âm là **phản hồi luyện tập**: **không** đổi bậc từ, **không** vào lịch ôn và **không** là điểm trình độ (nguyên tắc 3, mục 6). Từ 2026-11-23 (chủ dự án chốt) trung bình điểm phát âm và trôi chảy của một buổi là hai tiêu chí trong đánh giá buổi nói (FR-3.10).
 - Việc gửi âm thanh cho Azure nằm trong đồng ý giọng nói (FR-3.4); điều khoản xử lý của Azure thuộc phần rà pháp lý (Q8).
 
 **Hiện có trong hội thoại giọng nói (code written, tested locally với Azure giả; chưa gọi Azure thật).** Khi người học đã đồng ý và ngôn ngữ chấm được, server giữ âm thanh từng lượt trong bộ nhớ (tối đa 30 giây, không ghi đĩa, bỏ ngay sau khi chấm), gọi Azure một lần cho mỗi lượt với **chính lời người học đã nói (do phiên Gemini Live chép) làm văn bản mẫu** (cách hai bước cho lời nói tự do), tối đa 20 lượt mỗi phiên, và chỉ giữ danh sách **từ yếu** (đọc sai hoặc chính xác dưới 60; bỏ qua lỗi bỏ sót/thêm vì thường do hai bộ nhận dạng lệch nhau). Từ yếu hiện ở thẻ tổng kết cuối phiên, không ngắt lời, không điểm. Lượt quá 30 giây, quá 300 ký tự hoặc không có tiếng nói thì bỏ qua.
@@ -595,6 +595,15 @@ Phiên chỉ dùng chữ giữ ngữ cảnh tạm bằng ticket, xóa trạng th
 **Hiện có (code written, tested locally).** Cuối phiên giọng nói, màn hình hiện thẻ tóm tắt lập bằng mẫu từ số liệu của server: số lượt nói, số lần sửa, số lần Help và Ideas, các từ đã phải hiện để hỗ trợ. Không gọi mô hình thêm, không lưu, không điểm. Từ phát âm yếu (FR-3.8) và loại lỗi ngữ pháp kèm một ghi chú ngắn cho mỗi loại (FR-8.1) có khi người học đã đồng ý. Lời chào "cuối ngày" ở Home hôm sau là một dòng từ số liệu hôm qua (số buổi, số phút và tên các từ của chính người học, không có nội dung cuộc nói).
 
 **Trạng thái.** Code written, tested locally, trừ "cuối ngày". **Cần chốt.** Hình thức "cuối ngày".
+
+**Đánh giá buổi nói theo tiêu chí (chủ dự án chốt 2026-11-23, phương án C; bỏ quy tắc "không điểm" ở trên).**
+- Sáu tiêu chí, mỗi tiêu chí điểm **1–5 so với mức mong đợi ở bậc người học tự khai** (không so với người bản xứ). Server đo ba tiêu chí: **Phát âm** và **Trôi chảy** là trung bình điểm Azure của các lượt được chấm (cần ít nhất 2 lượt; ngưỡng 90/80/65/50 cho 5/4/3/2), **Tự lập** là số thẻ hỗ trợ (gợi ý, ý tưởng) mỗi lượt nói (0 → 5; ≤0,15 → 4; ≤0,35 → 3; ≤0,6 → 2). Một mô hình ngôn ngữ chấm ba tiêu chí còn lại từ cuộc hội thoại: **Ngữ pháp**, **Vốn từ**, **Tương tác**, kèm một nhận xét ngắn cho mỗi tiêu chí, hai câu tóm tắt và một việc nên luyện tiếp, viết bằng ngôn ngữ hỗ trợ. Tiêu chí không đủ dữ liệu thì để trống, không đoán.
+- Chỉ chấm buổi có **ít nhất 4 lượt nói hoặc ít nhất 60 giây có tiếng nói**; buổi ngắn hơn hiện "quá ngắn để đánh giá". Áp cho cả hội thoại giọng (Live) và hội thoại chữ/ghi âm từng lượt, chỉ khi người học đang đồng ý giọng nói lúc kết thúc.
+- Hiện **chỉ trên thẻ** "Đánh giá buổi nói" sau thẻ tổng kết; agent không nói nhận xét. Việc chấm chạy sau khi phiên kết thúc, web hỏi lại `GET /learner/me/speaking-evaluations/{session_id}` cho tới khi xong (quá 5 phút chưa xong thì coi là không chấm được).
+- **Lưu** điểm để xem tiến bộ về sau (bảng `v3.speaking_evaluations`): điểm, nhận xét, tóm tắt, việc nên luyện, tên mô hình. **Không lưu** câu nói của người học (nhận xét không trích câu); cuộc hội thoại chỉ nằm trong bộ nhớ tới khi mô hình trả lời. Xóa theo tài khoản, có trong tệp xuất, tự xóa sau 12 tháng như điểm phát âm.
+- Vẫn **không** hiện nhãn CEFR, HSK hay IELTS và không kết luận đỗ/trượt (mục 9).
+- **Tiến bộ (chủ dự án chốt 2026-11-23):** `GET /learner/me/progress` trả thêm `evaluations` (mỗi ngày: số buổi và điểm trung bình 1–5 của từng tiêu chí, theo bộ lọc ngôn ngữ, trong 365 ngày); tab Tiến bộ có mục "Đánh giá nói" với sáu biểu đồ đường 1–5 theo ngày. Không có nhận xét ở đây, chỉ điểm.
+- **Trạng thái:** code written, tested locally. Migration `20261123120000_speaking_evaluations.sql` đã áp trên Supabase development (2026-11-23, chủ dự án duyệt; bảng có RLS, chỉ `service_role` đọc ghi): **verified in a real environment** cho phần schema; backend mới chưa deploy nên chưa có buổi nói thật nào được chấm. Gọi Gemini `gemini-3.5-flash-lite` thật với hai hội thoại mẫu tự viết (tiếng Anh A2, tiếng Trung HSK1), mỗi cái hai lần: 4/4 thành công, khoảng 1,5 giây, 520–580 token vào và 200–230 token ra, ước tính **khoảng 0,0007 USD mỗi buổi**; hai lần chạy cùng hội thoại cho cùng điểm. **Cần chốt:** ngưỡng các bậc là ước tính, cần hiệu chuẩn với dữ liệu thật.
 
 **Bạn duyệt (2026-10-29):** ☑ Giữ
 
@@ -1053,7 +1062,7 @@ Không gộp các khái niệm sau thành một điểm:
 4. **Lịch ôn** (FSRS).
 5. **Trình độ tổng thể**: cần phương pháp và hiệu chuẩn riêng, chưa có.
 
-Không suy ra mục 5 từ tổng số từ, trung bình bậc, điểm Quick review hay một buổi nói ngắn.
+Không suy ra mục 5 từ tổng số từ, trung bình bậc, điểm Quick review hay một buổi nói ngắn. Đánh giá buổi nói theo tiêu chí (FR-3.10, chủ dự án chốt 2026-11-23) là điểm 1–5 của từng buổi so với bậc người học tự khai, không phải mục 5.
 
 | Bậc | Ý nghĩa | Bằng chứng |
 |---|---|---|

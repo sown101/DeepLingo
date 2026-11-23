@@ -76,6 +76,12 @@
 .progress-metric--completeness strong, .progress-metric--completeness .progress-plot { color:var(--chart-purple); }
 .progress-metric--prosody strong, .progress-metric--prosody .progress-plot { color:var(--chart-rose); }
 .progress-metric--sessions strong { color:var(--label); }
+.progress-metric--criterion-pronunciation strong, .progress-metric--criterion-pronunciation .progress-plot { color:var(--blue-strong); }
+.progress-metric--criterion-fluency strong, .progress-metric--criterion-fluency .progress-plot { color:var(--accent-text); }
+.progress-metric--criterion-grammar strong, .progress-metric--criterion-grammar .progress-plot { color:var(--blue-text); }
+.progress-metric--criterion-vocabulary strong, .progress-metric--criterion-vocabulary .progress-plot { color:var(--chart-purple); }
+.progress-metric--criterion-interaction strong, .progress-metric--criterion-interaction .progress-plot { color:var(--chart-rose); }
+.progress-metric--criterion-independence strong, .progress-metric--criterion-independence .progress-plot { color:var(--label); }
 .progress-sessions { display:flex; align-items:flex-end; gap:4px; height:120px; border-bottom:1px solid color-mix(in srgb, var(--separator) 55%, transparent); }
 .progress-sessions i { flex:1; max-width:28px; min-height:3px; border-radius:5px 5px 2px 2px; background:color-mix(in srgb, var(--blue-strong) 45%, var(--blue-tint)); transform-origin:bottom; animation:dl-grow-y var(--dur-nav) var(--spring-nav) backwards; }
 @media (max-width:1199px) { .progress-metrics { grid-template-columns:repeat(2,minmax(0,1fr)); } }

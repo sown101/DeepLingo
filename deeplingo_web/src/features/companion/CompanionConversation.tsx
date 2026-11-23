@@ -12,6 +12,7 @@ import type { CompanionFeedback } from "./companionModels";
 import type { WatchingVideo } from "./RealtimeScreen";
 import { StudyRequestCard } from "./StudyRequestCard";
 import { SessionAnalysis } from "./SessionAnalysis";
+import { SessionEvaluation } from "./SessionEvaluation";
 import { ActionCard, GrammarCard, HelpRequestButtons, openingChoiceLabel, OpeningChoices, OptionsCard } from "./AgentLiveParts";
 
 export type CompanionPhase = "ready" | "starting" | "idle" | "recording" | "thinking" | "finished" | "failed";
@@ -578,8 +579,9 @@ export function CompanionConversation({ entry, item, embedded = false, onPractic
           </aside>
         ) : null}
       </div>
-      {phase === "finished" && feedback && (feedback.analysis || feedback.weak_words?.length) ? <section className="dl-card stack" aria-label={t("Session summary")}>
+      {phase === "finished" && feedback && (feedback.analysis || feedback.weak_words?.length || feedback.evaluation) ? <section className="dl-card stack" aria-label={t("Session summary")}>
         {feedback.weak_words?.length ? <p><T v1={feedback.weak_words.join(", ")}>{"Words to practise saying: {v1}"}</T></p> : null}
+        {feedback.evaluation ? <SessionEvaluation evaluation={feedback.evaluation} /> : null}
         {feedback.analysis ? <SessionAnalysis analysis={feedback.analysis} /> : null}
       </section> : null}
     </div>
