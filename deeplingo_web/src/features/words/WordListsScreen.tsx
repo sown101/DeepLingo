@@ -5,6 +5,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useContainer } from "../../app/container";
 import { Icon } from "../../design/notebookIcons";
 import { Mascot } from "../../design/Mascot";
+import { useStaggerEntrance } from "../../design/motion";
 import { T, useT, tr } from "../../i18n/i18n";
 import { useModalDialog } from "../../lib/modalA11y";
 import { dueWords } from "../home/HomeEvidence";
@@ -66,8 +67,11 @@ export function WordListsScreen() {
     <button type="button" className={tab === "grammar" ? "on" : ""} aria-pressed={tab === "grammar"} onClick={() => selectTab("grammar")}><T>Grammar</T></button>
   </div>;
 
+  const pageRef = useRef<HTMLElement>(null);
+  useStaggerEntrance(pageRef, ".shelf-card", [tab]);
+
   return (
-    <section className="shelf-page">
+    <section className="shelf-page" ref={pageRef}>
       <h1 className="sr-only"><T>Notebooks</T></h1>
       {tab === "grammar" ? <GrammarShelf toggle={toggle} language={language} /> : (
         <div className="shelf-grid">
@@ -414,7 +418,7 @@ function DeleteDialog({ list, onClose }: { list: ListSummary; onClose: () => voi
 }
 
 // Closes a popover on an outside press or Escape; Escape also returns focus to the button that opened it.
-function useDismiss(open: boolean, onClose: () => void, popover: RefObject<HTMLElement>, trigger: RefObject<HTMLElement>) {
+function useDismiss(open: boolean, onClose: () => void, popover: RefObject<HTMLElement | null>, trigger: RefObject<HTMLElement | null>) {
   useEffect(() => {
     if (!open) return;
     function press(event: PointerEvent) {

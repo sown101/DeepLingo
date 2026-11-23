@@ -1,7 +1,8 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
 import { useContainer } from "../../app/container";
+import { useStaggerEntrance } from "../../design/motion";
 import { T, useT } from "../../i18n/i18n";
 import { activityFacts, HeatmapLegend, YearHeatmap } from "./activityCharts";
 import { AccuracyBars, BarChart, CardsByState, dailyBars, PronunciationCharts, speakingBars, weeklyBars } from "./progressCharts";
@@ -54,8 +55,10 @@ export function ProgressScreen() {
   const languages = knownLanguages.length ? knownLanguages : (data?.languages ?? []);
   const facts = data ? activityFacts(data.calendar, period.days) : null;
   const locale = t("en-US");
+  const screenRef = useRef<HTMLElement>(null);
+  useStaggerEntrance(screenRef, ".dl-card, .dl-kpi", [!!data]);
 
-  return <section className="home-screen progress-screen">
+  return <section className="home-screen progress-screen" ref={screenRef}>
     <div className="progress-top">
       <h1><T>Progress</T></h1>
       <div className="progress-periods" role="group" aria-label={t("Period")}>

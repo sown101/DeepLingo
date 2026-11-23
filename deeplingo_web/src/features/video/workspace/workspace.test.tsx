@@ -1,13 +1,15 @@
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { QueryClient, QueryClientProvider, focusManager } from "@tanstack/react-query";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { ContainerProvider, type AppContainer } from "../../../app/container";
 import { ApiError } from "../../../lib/api/errors";
 import { YOUTUBE_EMBED_ORIGIN } from "../../../lib/media";
 import type { TranscriptSegmentView } from "../../../lib/api/dto";
 import { WatchScreen } from "../WatchScreen";
 import { AppShell } from "../../../app/AppShell";
+
+beforeAll(async () => { await import("../../companion/CompanionConversation"); });
 vi.mock("../../../app/AuthProvider", () => ({ useAuth: () => ({ signOut: vi.fn() }) }));
 // These cases exercise the retained turn-based transport after Live is unavailable.
 vi.mock("../../companion/RealtimeScreen", () => ({ RealtimeScreen: () => <p>Live unavailable</p> }));

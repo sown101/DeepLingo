@@ -102,10 +102,10 @@ for (const [width, height] of [[390, 844], [320, 568], [360, 640], [820, 1000], 
     await expect(page.locator(".agent-mic")).toBeVisible();
     await expect(page.locator(".agent-choices button").first()).toBeVisible();
     expect(await overlaps(page)).toEqual([]);
+    await page.getByRole("button", { name: "Trợ giúp", exact: true }).click();
     await page.getByRole("button", { name: "Gợi ý", exact: true }).click();
     await page.getByRole("button", { name: "Ý tưởng", exact: true }).click();
     await page.getByRole("button", { name: "Giải thích", exact: true }).click();
-    await page.locator("summary").filter({ hasText: "Chi tiết" }).click({ force: true });
     await expect(page.locator(".agent-hint-card")).toHaveCount(1);
     await expect(page.locator(".agent-pron")).toBeVisible();
     expect(await overlaps(page)).toEqual([]);

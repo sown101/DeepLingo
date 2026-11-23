@@ -3,9 +3,11 @@ import { act, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter } from "react-router-dom";
-import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, expect, it, vi } from "vitest";
 import { ContainerProvider, type AppContainer } from "../../app/container";
 import { AgentScreen } from "./AgentScreen";
+
+beforeAll(async () => { await import("./RealtimeScreen"); });
 
 const recorder = { takeChunk: vi.fn(() => new Int16Array([1, 2])), dispose: vi.fn() };
 const player = { enqueue: vi.fn(), flush: vi.fn(), close: vi.fn() };
@@ -81,6 +83,7 @@ it("shows help on screen while the conversation is running", async () => {
   const socket = Socket.last!;
   act(() => { socket.readyState = 1; socket.onopen?.(); });
   act(() => socket.receive({ type: "ready", max_seconds: 60, language_code: "en", topic: "Travel" }));
+  await userEvent.click(await screen.findByRole("button", { name: "Help" }));
   expect(await screen.findByRole("button", { name: "Hint" })).toBeVisible();
   expect(screen.getByRole("button", { name: "Ideas" })).toBeVisible();
   act(() => socket.receive({ type: "suggestions", items: [{ sentence: "I would like a window seat.", explanation: "Asking politely." }] }));
