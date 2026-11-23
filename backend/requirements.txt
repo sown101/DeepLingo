@@ -26,6 +26,7 @@ pypinyin==0.55.0
 celery==5.4.0
 
 # Logging & Monitoring
+langfuse==5.2.0
 
 # Testing
 pytest

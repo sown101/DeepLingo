@@ -32,6 +32,7 @@ from app.modules.learning.application.speaking_prompts import language_name
 from app.modules.learning.domain.companion import level_policy, reply_in_learning_script, reply_within_policy
 from app.modules.learning.domain.realtime import language_slip, makes_grading_claim, transcript_breach
 from app.modules.learning.domain.speaking import spoken_unit_count
+from app.platform.observability.port import current_turn
 
 logger = logging.getLogger(__name__)
 
@@ -151,6 +152,24 @@ class AgentCore:
     async def run_calls(self, session: AgentSession, calls: Sequence[tuple[str, object]]) -> list[ToolResult]:
         """One batch of calls (name, arguments), results in the batch's order: reads at once, the rest in order, and a
         repeat of a call in the batch answered with the first one's result."""
+        turn_trace = current_turn()
+
+        async def call(index: int) -> ToolResult:
+            name, args = calls[index]
+            if turn_trace is None:
+                return await self.call(session, name, args)
+            # An unrecognized name is model output and may contain learner data.
+            with turn_trace.span("tool", name if name in self.allowed else "unknown") as span:
+                result = await self.call(session, name, args)
+                if span is not None:
+                    if result.refused:
+                        span.status = "refused"
+                    elif "error" in result.response:
+                        span.status = "error"
+                    elif _declined(result.response):
+                        span.status = "declined"
+                return result
+
         results: list[ToolResult | None] = [None] * len(calls)
         first: dict[str, int] = {}
         repeats: dict[int, int] = {}
@@ -163,7 +182,7 @@ class AgentCore:
         reads = [index for index, (name, _) in enumerate(calls)
                  if index not in repeats and self.kind(name) == "read"]
         if reads:
-            done = await asyncio.gather(*(self.call(session, *calls[index]) for index in reads))
+            done = await asyncio.gather(*(call(index) for index in reads))
             for index, result in zip(reads, done):
                 results[index] = result
         for index, (name, args) in enumerate(calls):
@@ -173,7 +192,7 @@ class AgentCore:
                 results[index] = (ToolResult(refused, refused=True) if refused is not None
                                   else ToolResult(dict(original.response), refused=original.refused))
             elif results[index] is None:
-                results[index] = await self.call(session, name, args)
+                results[index] = await call(index)
         return results
 
     def kind(self, name: str) -> str | None:

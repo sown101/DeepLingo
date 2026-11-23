@@ -383,7 +383,8 @@ def get_companion_service() -> TextChannel:
         ),
     )
     from app.bootstrap.wiring.agent import (
-        agent_channels, get_agent_memory, get_context_builder, get_learner_facts, lazy_plan_editor, lazy_video_regions,
+        agent_channels, get_agent_memory, get_context_builder, get_learner_facts,
+        lazy_plan_editor, lazy_text_turn_tracing, lazy_video_regions,
     )
     return TextChannel(
         consent=get_agent_signals_service(), session_events=get_session_events_service(),
@@ -414,7 +415,7 @@ def get_companion_service() -> TextChannel:
         tickets=_companion_ticket_codec(), sessions=companion_sessions(),
         word_lookup=_DictionaryLookup(get_word_concept_service()),
         facts=get_learner_facts(), memory=get_agent_memory(), context_builder=get_context_builder(), enabled="text" in agent_channels(),
-        plan=lazy_plan_editor(), video_regions=lazy_video_regions(),
+        plan=lazy_plan_editor(), video_regions=lazy_video_regions(), tracing=lazy_text_turn_tracing(),
         follow_ups=ConversationFollowUpService(
             preferences=UserLanguagePreferenceRepository(client), library=LearnerVideoRepository(client),
             videos=VideoRepository(client),

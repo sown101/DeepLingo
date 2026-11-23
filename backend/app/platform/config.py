@@ -2,7 +2,7 @@ import re
 from typing import Literal
 from urllib.parse import urlparse
 
-from pydantic import Field, model_validator
+from pydantic import Field, SecretStr, model_validator
 from pydantic_settings import BaseSettings
 
 
@@ -94,6 +94,11 @@ class Settings(BaseSettings):
     AI_STRUCTURED_OUTPUT_MODE: Literal["json_schema"] = "json_schema"
     # 2026-11-05: token counts of every structured model call go to v3.ai_usage_events (no learner data).
     AI_USAGE_LEDGER_ENABLED: bool = True
+    LANGFUSE_ENABLED: bool = False
+    LANGFUSE_HOST: str = ""
+    LANGFUSE_PUBLIC_KEY: SecretStr = Field(default=SecretStr(""), repr=False)
+    LANGFUSE_SECRET_KEY: SecretStr = Field(default=SecretStr(""), repr=False)
+    LANGFUSE_CAPTURE_CONTENT: bool = False
     AI_PROVIDER_TIMEOUT_SECONDS: float = Field(default=30.0, gt=0, le=120)
     # Vertex AI authenticates with Application Default Credentials, never an API key.
     VERTEX_PROJECT_ID: str = ""

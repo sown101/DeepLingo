@@ -17,6 +17,7 @@ from app.modules.learning.application.agent.voice import RealtimeGate, VoiceChan
 from app.modules.learning.domain.realtime import RealtimeLimits
 from app.modules.learning.infrastructure.speech.gemini_live import GeminiLiveVoice
 from app.platform.config import settings
+from app.platform.observability.port import NoopTracing, TurnTracing
 
 logger = logging.getLogger(__name__)
 
@@ -450,6 +451,29 @@ def lazy_plan_editor() -> _Lazy:
 
 def lazy_video_regions() -> _Lazy:
     return _Lazy(get_video_regions)
+
+
+@lru_cache(maxsize=1)
+def get_text_turn_tracing() -> TurnTracing:
+    if not settings.LANGFUSE_ENABLED:
+        return NoopTracing()
+    if not (settings.LANGFUSE_HOST and settings.LANGFUSE_PUBLIC_KEY and settings.LANGFUSE_SECRET_KEY):
+        logger.warning("Langfuse tracing configuration is incomplete")
+        return NoopTracing()
+    try:
+        from app.platform.observability.langfuse import LangfuseTracing, create_client
+
+        client = create_client(host=settings.LANGFUSE_HOST,
+                               public_key=settings.LANGFUSE_PUBLIC_KEY.get_secret_value(),
+                               secret_key=settings.LANGFUSE_SECRET_KEY.get_secret_value())
+        return LangfuseTracing(client, capture_content=settings.LANGFUSE_CAPTURE_CONTENT)
+    except Exception:
+        logger.warning("Langfuse tracing client could not be initialized")
+        return NoopTracing()
+
+
+def lazy_text_turn_tracing() -> TurnTracing:
+    return _Lazy(get_text_turn_tracing)
 
 
 def get_voice_agent_service() -> VoiceChannel:
