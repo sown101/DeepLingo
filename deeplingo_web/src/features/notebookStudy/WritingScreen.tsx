@@ -195,13 +195,14 @@ function WritingDesk({ words, showReading }: { words: ScopeWord[]; showReading: 
   return (
     <div className="st-wr">
       <section className="st-wr-main">
-        <div className="st-wr-head">
+        <div className="st-wr-head" style={{ flexWrap: "wrap", rowGap: "6px" }}>
           <span className="st-wr-char" lang={unit.word.languageCode}>{character}</span>
           {showReading && unit.reading ? <span className="st-wr-reading">{unit.reading}</span> : null}
           {unit.word.gloss ? <span className="small muted">{unit.word.gloss}</span> : null}
-          <button type="button" className="nb-btn" aria-label={t("Listen")}
+          <button type="button" className="nb-btn" aria-label={t("Listen")} title={t("Listen")}
+            style={{ width: 34, height: 34, padding: 0, borderRadius: 999, display: "grid", placeItems: "center" }}
             onClick={() => void audio.play(unit.word.languageCode, unit.word.text, 1, unit.word.conceptId)}>
-            <Volume2 size={16} aria-hidden="true" /><span><T>Listen</T></span>
+            <Volume2 size={16} aria-hidden="true" />
           </button>
           <StudySwitch label={t("Free writing")} on={free} onToggle={() => setFree(!free)} />
         </div>

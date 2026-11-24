@@ -15,6 +15,7 @@ const MIN_ATTEMPT_MS = 400;
 export interface ShadowingPlayer {
   playClip: (startMs: number, endMs: number, onEnd?: () => void) => void;
   pause: () => void;
+  setRate?: (rate: number) => void;
 }
 
 /** Sentences short enough to shadow (the backend assesses at most about 30 s). */
@@ -44,6 +45,7 @@ export function ShadowingPanel({
   const [index, setIndex] = useState(Math.min(startIndex, Math.max(segments.length - 1, 0)));
   const [phase, setPhase] = useState<Phase>("idle");
   const [listening, setListening] = useState(false);
+  const [slow, setSlow] = useState(false);
   const [level, setLevel] = useState(0);
   const [elapsedMs, setElapsedMs] = useState(0);
   const [error, setError] = useState<string | null>(null);
@@ -84,6 +86,7 @@ export function ShadowingPanel({
   function listen() {
     if (!segment) return;
     setListening(true);
+    player.setRate?.(slow ? 0.75 : 1);
     player.playClip(segment.start_ms, segment.end_ms, () => setListening(false));
   }
 
@@ -185,6 +188,10 @@ export function ShadowingPanel({
       <div className="row">
         <button type="button" className="dl-btn dl-btn--secondary" onClick={listen} disabled={phase !== "idle"}>
           {listening ? <T>Playing…</T> : <T>Listen</T>}
+        </button>
+        <button type="button" className="dl-btn dl-btn--secondary dl-btn--sm" aria-pressed={slow} disabled={phase !== "idle"}
+          onClick={() => setSlow(value => !value)}>
+          0.75×
         </button>
         {phase === "recording" ? (
           <button type="button" className="dl-btn record recording" onClick={() => void stopRecording()}>
