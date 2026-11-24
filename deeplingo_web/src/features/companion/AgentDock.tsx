@@ -29,7 +29,7 @@ export function AgentDock({ onClose, onVideoHost, videoPhase, segmentId }: { onC
       <span className="agent-face" data-state={phase === "recording" ? "listening" : "idle"}><Mascot state={phase === "recording" ? "listen" : phase === "thinking" ? "speak" : "idle"} className="dl-dock-mascot" /></span>
       <div className="ag-heading"><strong>Tata</strong><span className={micBlocked ? "ag-alert-text ag-dock-status" : "ag-dock-status"} role={micBlocked ? "alert" : undefined}>
         <StatusDot
-          variant={micBlocked ? "error" : phase === "recording" ? "accent" : phase === "thinking" || phase === "starting" ? "warning" : "success"}
+          variant={micBlocked || phase === "failed" ? "error" : phase === "recording" ? "accent" : phase === "thinking" || phase === "starting" ? "warning" : "success"}
           isPulsing={phase === "recording" || phase === "thinking"}
           label={t(status)}
         />
