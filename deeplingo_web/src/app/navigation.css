@@ -33,6 +33,7 @@
 .dl-app .ag-heading { flex:1; min-width:0; display:flex; flex-direction:column; gap:var(--space-half); }
 .dl-app .ag-heading strong { font:600 17px/22px var(--font-sans); }
 .dl-app .ag-heading > span { font:400 13px/18px var(--font-sans); color:var(--label-3); }
+.dl-app .ag-dock-status { display:inline-flex; align-items:center; gap:6px; }
 .dl-app .ag-head .dl-icon-btn { flex:none; color:var(--label); text-decoration:none; }
 .dl-app .ag-choices { display:flex; flex-wrap:wrap; gap:var(--space-1); }
 .dl-app .ag-choices .dl-chip { text-decoration:none; cursor:pointer; }

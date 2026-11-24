@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useSearchParams } from "react-router-dom";
+import { Badge } from "@astryxdesign/core/Badge";
+import { Card } from "@astryxdesign/core/Card";
 import { ChatMessage, ChatMessageBubble } from "@astryxdesign/core/Chat";
 import "@astryxdesign/core/astryx.css";
 import { useContainer } from "../../app/container";
@@ -613,29 +615,29 @@ function TypedTurnForm({ onType }: { onType: (text: string) => boolean }) {
 function SummaryCard({ summary }: { summary: SessionSummary }) {
   const t = useT();
   return (
-    <section className="card stack" aria-label={t("Session summary")}>
-      <strong><T>Session summary</T></strong>
-      <p>{summary.spoken_turns === 1 ? <T n={1}>{"You spoke {n} time."}</T> : <T n={summary.spoken_turns}>{"You spoke {n} times."}</T>}</p>
-      <p className="small muted">
-        {summary.corrections === 1 ? <T n={1}>{"{n} correction"}</T> : <T n={summary.corrections}>{"{n} corrections"}</T>}
-        {" · "}
-        {summary.hints === 1 ? <T n={1}>{"{n} hint"}</T> : <T n={summary.hints}>{"{n} hints"}</T>}
-        {" · "}
-        {summary.suggestions === 1 ? <T n={1}>{"{n} idea request"}</T> : <T n={summary.suggestions}>{"{n} idea requests"}</T>}
-      </p>
-      {summary.words_to_reuse.length > 0 ? <p><T v1={summary.words_to_reuse.join(", ")}>{"Words to try again: {v1}"}</T></p> : null}
-      {summary.weak_words ? <p><T v1={summary.weak_words.join(", ")}>{"Words to practise saying: {v1}"}</T></p> : null}
-      {summary.error_types ? <p><T v1={summary.error_types.map((kind) => kind.replace(/_/g, " ")).join(", ")}>{"Grammar to review: {v1}"}</T></p> : null}
-      {summary.grammar_notes ? (
-        <>
-          <ul className="stack tight">
-            {summary.grammar_notes.map((entry) => (
-              <li key={entry.code}>{entry.note}{entry.example ? <><br /><span className="muted">{entry.example}</span></> : null}</li>
-            ))}
-          </ul>
-          <p className="muted small"><T>Short notes, not yet reviewed by an editor.</T></p>
-        </>
-      ) : null}
+    <section aria-label={t("Session summary")}>
+      <Card variant="muted" className="stack agent-summary-card">
+        <strong><T>Session summary</T></strong>
+        <p>{summary.spoken_turns === 1 ? <T n={1}>{"You spoke {n} time."}</T> : <T n={summary.spoken_turns}>{"You spoke {n} times."}</T>}</p>
+        <div className="row wrap">
+          <Badge variant="info" label={summary.corrections === 1 ? <T n={1}>{"{n} correction"}</T> : <T n={summary.corrections}>{"{n} corrections"}</T>} />
+          <Badge variant="neutral" label={summary.hints === 1 ? <T n={1}>{"{n} hint"}</T> : <T n={summary.hints}>{"{n} hints"}</T>} />
+          <Badge variant="teal" label={summary.suggestions === 1 ? <T n={1}>{"{n} idea request"}</T> : <T n={summary.suggestions}>{"{n} idea requests"}</T>} />
+        </div>
+        {summary.words_to_reuse.length > 0 ? <p><T v1={summary.words_to_reuse.join(", ")}>{"Words to try again: {v1}"}</T></p> : null}
+        {summary.weak_words ? <p><T v1={summary.weak_words.join(", ")}>{"Words to practise saying: {v1}"}</T></p> : null}
+        {summary.error_types ? <p><T v1={summary.error_types.map((kind) => kind.replace(/_/g, " ")).join(", ")}>{"Grammar to review: {v1}"}</T></p> : null}
+        {summary.grammar_notes ? (
+          <>
+            <ul className="stack tight">
+              {summary.grammar_notes.map((entry) => (
+                <li key={entry.code}>{entry.note}{entry.example ? <><br /><span className="muted">{entry.example}</span></> : null}</li>
+              ))}
+            </ul>
+            <p className="muted small"><T>Short notes, not yet reviewed by an editor.</T></p>
+          </>
+        ) : null}
+      </Card>
     </section>
   );
 }
