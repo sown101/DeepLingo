@@ -1711,6 +1711,8 @@ input[type="radio"] {
 .dl-btn--primary { background: var(--blue-strong); color: var(--on-blue); }
 .dl-btn--secondary { background: var(--blue-tint); color: var(--blue-text); }
 .dl-btn--plain { background: transparent; color: var(--blue-text); }
+.dl-btn--ghost { background: transparent; color: var(--label-2); }
+.dl-btn--ghost:hover { background: var(--fill); color: var(--label); }
 .dl-btn--danger { background: var(--danger-tint); color: var(--danger-text); }
 .dl-btn--block { display: flex; width: 100%; }
 .dl-btn[disabled], .dl-btn[aria-disabled="true"] { background: var(--fill); color: var(--label-disabled); cursor: not-allowed; transform: none; }

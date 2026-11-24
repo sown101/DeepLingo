@@ -1,5 +1,5 @@
 /* Nav.dc.html geometry with the existing fifth notebook destination. */
-.dl-app > .topbar { position:absolute; z-index:10; top:var(--space-2); left:var(--space-4); right:var(--space-4); display:grid; grid-template-columns:256px 1fr 256px; border:0; box-shadow:inset 0 0 0 1px var(--glass-edge),var(--shadow-float); height:var(--topbar-h); margin:0; padding:0 var(--space-2); gap:0; }
+.dl-app > .topbar { position:fixed; z-index:10; top:var(--space-2); left:var(--space-4); right:var(--space-4); display:grid; grid-template-columns:256px 1fr 256px; border:0; box-shadow:inset 0 0 0 1px var(--glass-edge),var(--shadow-float); height:var(--topbar-h); margin:0; padding:0 var(--space-2); gap:0; }
 .dl-app .topbar .brand { position:relative; width:max-content; padding-left:var(--space-5); font:700 17px/22px var(--font-display); }
 .dl-app .topbar .brand::before { content:""; position:absolute; left:0; width:var(--space-4); height:var(--space-4); border-radius:var(--radius-pill); background:var(--card) url("../design/assets/otter-idle.png") center -3px / 54px 54px no-repeat; }
 .dl-app .topbar .dl-brand-mascot { display:none; }

@@ -455,12 +455,21 @@ export function RealtimeScreen({ watching, fullPage = false, topicPicker = false
         </section>
       ) : null}
     </>;
+    const displaySummary: SessionSummary | null = ended
+      ? (ended.summary ?? {
+          spoken_turns: shownLines.filter((line) => line.role === "learner" && !line.typed).length,
+          corrections: cards.filter((card) => card.kind === "correction").length,
+          hints: cards.filter((card) => card.kind === "grammar" || card.kind === "lookup").length + (helpStep > 0 ? 1 : 0),
+          suggestions: cards.filter((card) => card.kind === "suggestions" || card.kind === "natural").length,
+          words_to_reuse: [],
+        })
+      : null;
     return <>
       {ended ? (
         <section className="stack agent-ended-summary">
           <div className="card stack">
             <p className="agent-status">{END_REASON[ended.reason] ? t(END_REASON[ended.reason]) : <T>The conversation has ended.</T>}</p>
-            {ended.summary ? <SummaryCard summary={ended.summary} /> : null}
+            {displaySummary ? <SummaryCard summary={displaySummary} /> : null}
             <FollowUpList items={ended.followUps} />
             {ended.analysis ? <SessionAnalysis analysis={ended.analysis} /> : null}
             {selected.entry === "video" && params.get("scope") === "video" ?
