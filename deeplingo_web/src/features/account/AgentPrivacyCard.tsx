@@ -1,4 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import Sparkles from "lucide-react/icons/sparkles";
 import { useContainer } from "../../app/container";
 import type { AgentSignal, AgentSignalKind } from "../companion/companionModels";
 import { T, useT } from "../../i18n/i18n";
@@ -31,7 +32,10 @@ function useAgentPrivacy() {
     },
     retry: false,
   });
-  const refresh = () => queryClient.invalidateQueries({ queryKey: KEY });
+  const refresh = () => {
+    void queryClient.invalidateQueries({ queryKey: KEY });
+    void queryClient.invalidateQueries({ queryKey: ["agent-consent"] });
+  };
   const setConsent = useMutation({ mutationFn: (granted: boolean) => companion.setAgentConsent(granted), onSettled: refresh });
   const removeOne = useMutation({ mutationFn: (id: string) => companion.deleteAgentSignal(id), onSettled: refresh });
   const removeAll = useMutation({ mutationFn: () => companion.deleteAllAgentSignals(), onSettled: refresh });
@@ -74,7 +78,7 @@ export function SignalsRow() {
   const { query, removeOne, removeAll, busy } = useAgentPrivacy();
   const signals = query.data?.signals;
   const summary = !signals ? "" : signals.length ? t("{n} notes", { n: signals.length }) : t("Tata has not noted anything yet");
-  return <ProfileRow icon="✨" title={t("What Tata knows about you")} subtitle={summary} disabled={!signals}>
+  return <ProfileRow icon={<Sparkles size={18} aria-hidden="true" />} title={t("What Tata knows about you")} subtitle={summary} disabled={!signals}>
     {signals && signals.length === 0 ? <p className="pf-hint"><T>The agent has not noted anything about you yet.</T></p> : null}
     {signals && signals.length > 0 ? <>
       <ul className="signal-chips">

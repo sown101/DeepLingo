@@ -114,7 +114,7 @@ const METRICS: { key: Metric; label: string; empty: string }[] = [
   { key: "accuracy", label: "Accuracy", empty: "No score yet." },
   { key: "fluency", label: "Fluency", empty: "No score yet." },
   { key: "completeness", label: "Completeness", empty: "Shown from your next speaking practice." },
-  { key: "prosody", label: "Prosody", empty: "Azure scores prosody only for English." },
+  { key: "prosody", label: "Prosody", empty: "Prosody scoring is only available for English." },
 ];
 
 const scored = (days: PronunciationDay[], key: Metric) =>
@@ -163,15 +163,26 @@ function MetricChart({ days, metric, label, empty }: { days: PronunciationDay[];
       <div className="progress-metric__head"><span>{label}</span><strong>–</strong><small>{empty}</small></div>
     </div>;
   }
-  const x = (index: number) => points.length === 1 ? 50 : index / (points.length - 1) * 100;
+  const times = points.map(point => Date.parse(point.date));
+  const minTime = times[0] ?? 0;
+  const spanTime = (times[times.length - 1] ?? minTime) - minTime;
+  const x = (index: number) => points.length === 1 ? 50
+    : spanTime > 0 ? ((times[index] - minTime) / spanTime) * 100
+    : index / (points.length - 1) * 100;
   const shown = active ?? points.length - 1;
   const current = points[shown];
   const latest = points[points.length - 1];
   const change = weekChange(points);
   function track(event: PointerEvent<HTMLDivElement>) {
     const box = event.currentTarget.getBoundingClientRect();
-    const ratio = box.width ? Math.min(1, Math.max(0, (event.clientX - box.left) / box.width)) : 0;
-    setActive(Math.round(ratio * (points.length - 1)));
+    const target = box.width ? Math.min(100, Math.max(0, ((event.clientX - box.left) / box.width) * 100)) : 0;
+    let best = 0;
+    let bestDist = Infinity;
+    for (let i = 0; i < points.length; i += 1) {
+      const dist = Math.abs(x(i) - target);
+      if (dist < bestDist) { bestDist = dist; best = i; }
+    }
+    setActive(best);
   }
   const at = (left: number, top?: number): { left: string; top?: string } => ({ left: `${left}%`, ...(top === undefined ? {} : { top: `${top}%` }) });
   return <div className={`progress-metric progress-metric--${metric}`}>

@@ -70,12 +70,12 @@ export function PrivacyScreen() {
 
       <h2><T>5. Quyền của bạn</T></h2>
       <ul>
-        <li><strong><T>Xem và tải dữ liệu:</T></strong> <T>nút "Tải dữ liệu của tôi" ở trang chủ (file JSON).</T></li>
+        <li><strong><T>Xem và tải dữ liệu:</T></strong> <T>nút "Tải dữ liệu của tôi" ở trang Profile (file JSON).</T></li>
         <li><strong><T>Đồng ý xử lý giọng nói:</T></strong> <T>đồng ý một lần, bật hoặc tắt bất cứ lúc nào tại</T> <Link to="/account"><T>trang Profile</T></Link><T>. Khi tắt, agent không xử lý giọng nói của bạn, không phân tích và không chấm phát âm.</T></li>
         <li><strong><T>Điều agent biết về bạn:</T></strong> <T>xem và xoá từng tín hiệu hoặc xoá hết tại trang Profile.</T></li>
         <li><strong><T>Bản ghi lời nói:</T></strong> <T>bật hoặc tắt đồng ý riêng, xem, xoá từng bản ghi hoặc xoá hết tại trang Profile. Bản ghi có trong file "Tải dữ liệu của tôi".</T></li>
         <li><strong><T>Xoá tài khoản:</T></strong> <T>thẻ "Delete my account" ở trang Profile (gõ DELETE để xác nhận) xoá tài khoản và mọi dữ liệu riêng của bạn ngay. Video, transcript và từ điển dùng chung không bị xoá.</T></li>
-        <li><strong><T>Sửa dữ liệu hoặc rút lại các sự đồng ý khác:</T></strong> <T>gửi yêu cầu tới</T> <code>[email liên hệ]</code> <T>từ email bạn dùng để đăng nhập.</T></li>
+        <li><strong><T>Sửa dữ liệu hoặc rút lại các sự đồng ý khác:</T></strong> <T>thực hiện trực tiếp tại trang Profile hoặc qua kênh hỗ trợ từ email bạn dùng để đăng nhập.</T></li>
       </ul>
 
       <h2><T>6. Nguồn từ điển</T></h2>

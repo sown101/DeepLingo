@@ -38,7 +38,7 @@ export function HomeEvidence({ progress, failed, retry }: { progress?: Progress;
     <div className="home-due" aria-label={t("Cards")} role="group">
       <div className="home-due__head">
         <span><b><T>Cards</T></b><small>{progress ? t("{n} due now", { n: due }) : ""}</small></span>
-        <Link className="dl-btn dl-btn--primary dl-btn--sm home-due-action" to="/review/quick"><T>Review now</T></Link>
+        <Link className={`dl-btn ${due > 0 ? "dl-btn--primary" : "dl-btn--secondary"} dl-btn--sm home-due-action`} to="/review/quick"><T>Review now</T></Link>
       </div>
       {failed ? null : !progress ? <div className="home-skeleton home-skeleton-chart" aria-label={t("Loading cards…")} />
         : <ul className="home-cards" aria-label={t("{n} cards", { n: total })}>

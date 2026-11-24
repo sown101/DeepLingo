@@ -1,5 +1,7 @@
 import { useState, type CSSProperties, type ReactNode } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { ProgressBar } from "@astryxdesign/core/ProgressBar";
+import "@astryxdesign/core/astryx.css";
 import { useContainer } from "../../app/container";
 import { Mascot } from "../../design/Mascot";
 import { T, useT } from "../../i18n/i18n";
@@ -160,6 +162,7 @@ function GrammarExercises({ language, exercises, onAnswered, onDone }: {
       <button type="button" className="dl-btn dl-btn--secondary" onClick={onDone}><T>Choose another set</T></button></div>;
   }
   return <div className="card stack grammar-question">
+    <ProgressBar value={index + 1} max={exercises.length} label={t("Question {n}/{total}", { n: index + 1, total: exercises.length })} isLabelHidden />
     <p className="small muted">{t("Question {n}/{total}", { n: index + 1, total: exercises.length })}</p>
     <p>{exercise.prompt}</p>
     <fieldset className="grammar-options" disabled={answer.isPending || !!grade}><legend>{t("Choose an answer")}</legend>

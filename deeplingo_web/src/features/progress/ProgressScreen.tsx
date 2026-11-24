@@ -129,14 +129,14 @@ export function ProgressScreen() {
       </section>
       <section className="dl-card progress-card progress-card--wide" aria-label={t("Speaking per week")}>
         <div className="progress-card__head"><h2><T>Speaking per week</T></h2><span>{t("Last {n} weeks", { n: SPEAKING_WEEKS })}</span></div>
-        {data && data.speaking.weeks.length === 0 ? <p className="progress-muted"><T>Speak with Tata to see your speaking time here.</T></p>
+        {data && data.speaking.weeks.length === 0 ? <div className="row between"><p className="progress-muted"><T>Speak with Tata to see your speaking time here.</T></p><Link className="dl-btn dl-btn--secondary dl-btn--sm" to="/agent"><T>Talk with Tata</T></Link></div>
           : data ? <BarChart bars={speakingBars(data.speaking.weeks, SPEAKING_WEEKS)} label={t("Minutes of speaking in each of the last {n} weeks", { n: SPEAKING_WEEKS })} lastLabel={t("This week")} /> : null}
       </section>
     </div>
 
     <section className="dl-card progress-card" aria-label={t("Pronunciation")}>
       <div className="progress-card__head"><h2><T>Pronunciation</T></h2><span><T>score by day</T></span></div>
-      {data && data.pronunciation.length === 0 ? <p className="progress-muted"><T>Speak with Tata to see your pronunciation here.</T></p>
+      {data && data.pronunciation.length === 0 ? <div className="row between"><p className="progress-muted"><T>Speak with Tata to see your pronunciation here.</T></p><Link className="dl-btn dl-btn--secondary dl-btn--sm" to="/agent"><T>Talk with Tata</T></Link></div>
         : data ? <PronunciationCharts days={data.pronunciation} weakWords={data.weak_words} language={language} /> : null}
     </section>
   </section>;

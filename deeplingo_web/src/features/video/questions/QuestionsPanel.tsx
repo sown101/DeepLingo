@@ -156,7 +156,7 @@ function QuestionCard({
       {answer ? (
         <div className="question-result" role="status">
           <p className={answer.correct ? "result-right" : "result-wrong"}>
-            {answer.correct ? <T>Right.</T> : `Not quite. The answer is “${question.options[answer.correct_index]}”.`}
+            {answer.correct ? <T>Right.</T> : <T v1={question.options[answer.correct_index]}>{"Not quite. The answer is “{v1}”."}</T>}
           </p>
           <p>
             <span className="muted small"><T>In the video:</T> </span>

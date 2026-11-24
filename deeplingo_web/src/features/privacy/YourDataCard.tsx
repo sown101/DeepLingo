@@ -1,5 +1,7 @@
 import { useState, type ReactNode } from "react";
 import { Link } from "react-router-dom";
+import Download from "lucide-react/icons/download";
+import Shield from "lucide-react/icons/shield";
 import { useContainer } from "../../app/container";
 import { T, useT } from "../../i18n/i18n";
 import { ProfileActionRow } from "../account/ProfileParts";
@@ -31,12 +33,12 @@ export function YourDataCard({ children }: { children?: ReactNode }) {
     <section className="pf-card" aria-labelledby="pf-data-title">
       <h2 id="pf-data-title"><T>Data and account</T></h2>
       <div className="pf-rows">
-        <ProfileActionRow icon="⬇" title={t("Download my data")}
+        <ProfileActionRow icon={<Download size={18} aria-hidden="true" />} title={t("Download my data")}
           subtitle={state === "loading" ? t("Preparing…") : t("A file with everything DeepLingo stores about you")}
           disabled={state === "loading"} onClick={() => void download()} />
         <div className="pf-row">
           <Link className="pf-row__head" to="/privacy">
-            <span className="pf-row__icon" aria-hidden="true">🛡</span>
+            <span className="pf-row__icon" aria-hidden="true"><Shield size={18} aria-hidden="true" /></span>
             <span className="pf-row__text"><span><T>Privacy notice</T></span></span>
             <span className="pf-row__chevron" aria-hidden="true">›</span>
           </Link>

@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
+import Trash2 from "lucide-react/icons/trash-2";
 import { useContainer } from "../../app/container";
 import { useAuth } from "../../app/AuthProvider";
 import { T, useT } from "../../i18n/i18n";
@@ -35,7 +36,7 @@ export function DeleteAccountRow() {
   function close() { setOpen(false); setTyped(""); setFailed(false); }
 
   return (
-    <ProfileRow icon="🗑" tone="danger" title={t("Delete my account")} subtitle={t("Words, notebooks, progress and what Tata knows. Cannot be undone.")}
+    <ProfileRow icon={<Trash2 size={18} aria-hidden="true" />} tone="danger" title={t("Delete my account")} subtitle={t("Words, notebooks, progress and what Tata knows. Cannot be undone.")}
       open={open} onToggle={next => (next ? setOpen(true) : close())}>
       <p className="pf-hint">
         <T>Deletes your account and everything that belongs to it: your words, notebooks, progress and what the agent knows about you. This cannot be undone. Videos shared by everyone stay.</T>
