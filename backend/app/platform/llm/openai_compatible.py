@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import base64
 import json
 import logging
 import threading
@@ -252,41 +251,6 @@ class OpenAICompatibleLLMProvider:
             _log_provider_failure(error, provider=self, response_model=_TOOL_CHAT,
                                   http_status=error.http_status)
             raise error from exc
-
-    def generate_structured_with_audio(
-        self,
-        prompt: str,
-        wav_audio: bytes,
-        response_model: type[TStructuredResponse],
-        *,
-        system_prompt: str,
-        temperature: float = 0.0,
-        max_tokens: int = 1000,
-    ) -> TStructuredResponse:
-        """Structured generation over one WAV clip, with the same failure taxonomy."""
-        if not wav_audio:
-            raise LLMProviderError(
-                "Audio input is empty",
-                category=LLMProviderFailureCategory.INCOMPATIBLE_RESPONSE,
-            )
-        return self._parse_structured(
-            [
-                {"role": "system", "content": system_prompt},
-                {
-                    "role": "user",
-                    "content": [
-                        {"type": "text", "text": prompt},
-                        {
-                            "type": "input_audio",
-                            "input_audio": {"data": base64.b64encode(wav_audio).decode("ascii"), "format": "wav"},
-                        },
-                    ],
-                },
-            ],
-            response_model,
-            temperature=temperature,
-            max_tokens=max_tokens,
-        )
 
     def _parse_structured(
         self,

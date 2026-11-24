@@ -136,12 +136,13 @@ function renderAt(path: string, companion: object, client: object = {}) {
 describe("the text conversation", () => {
   it("starts a video conversation with only the entry and selected item", async () => {
     const start = vi.fn().mockResolvedValue(parseCompanionTurn(companionTurn));
-    renderAt(`/companion?entry=video&item=${ITEM}`, { start, turn: vi.fn() });
+    renderAt(`/companion?entry=video&item=${ITEM}`, { start });
     expect(await screen.findByText("Have you ever had a difficult job?")).toBeInTheDocument();
     expect(start).toHaveBeenCalledWith("video", ITEM);
     expect(screen.getByText("Turn 0 of 20")).toBeInTheDocument();
     expect(screen.getByText(/Saved words you use correctly can update/)).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Tap to speak" })).toBeInTheDocument();
+    expect(screen.getByRole("textbox", { name: "Type your answer" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Tap to speak" })).not.toBeInTheDocument();  // spoken turns are live only
     // The voice link goes to the agent screen (there is no /companion/realtime route) in voice mode.
     expect(screen.getByRole("link", { name: "Reflex practice (trial)" }))
       .toHaveAttribute("href", `/agent?mode=voice&entry=video&item=${ITEM}`);
@@ -149,7 +150,7 @@ describe("the text conversation", () => {
 
   it("shows a looked-up word with its dictionary source", async () => {
     const start = vi.fn().mockResolvedValue(parseCompanionTurn({ ...companionTurn, looked_up: [lookedUpFarm] }));
-    renderAt(`/companion?entry=video&item=${ITEM}`, { start, turn: vi.fn() });
+    renderAt(`/companion?entry=video&item=${ITEM}`, { start });
     expect(await screen.findByLabelText("Dictionary: farm")).toBeInTheDocument();
     expect(screen.getByText("A place where crops are grown or animals are raised.")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Wiktionary" })).toHaveAttribute("href", "https://en.wiktionary.org/wiki/farm");
@@ -158,8 +159,7 @@ describe("the text conversation", () => {
 
   it("shows the Vietnamese line on request and opens hints one level at a time", async () => {
     const user = userEvent.setup();
-    renderAt("/companion?entry=home", { start: vi.fn().mockResolvedValue(parseCompanionTurn(companionTurn)),
-      turn: vi.fn() });
+    renderAt("/companion?entry=home", { start: vi.fn().mockResolvedValue(parseCompanionTurn(companionTurn)) });
     await screen.findByText("Have you ever had a difficult job?");
     expect(screen.queryByText(companionTurn.reply_support)).toBeNull();
     await user.click(screen.getByRole("button", { name: "Vietnamese" }));
@@ -185,7 +185,7 @@ describe("the text conversation", () => {
       choices: [{ id: "words", count: 3 }, { id: "free" }] });
     const reply = parseCompanionTurn({ ...companionTurn, turn: 1, reply: "Let's start.", session_ticket: "next.ticket.value" });
     const turnText = vi.fn().mockResolvedValue(reply);
-    renderAt("/companion?entry=home", { start: vi.fn().mockResolvedValue(opening), turn: vi.fn(), turnText,
+    renderAt("/companion?entry=home", { start: vi.fn().mockResolvedValue(opening), turnText,
       finish: vi.fn().mockResolvedValue(undefined) });
     await screen.findByText("Hi! What would you like to do today?");
     await user.click(screen.getByRole("button", { name: "Practise 3 words due today" }));
@@ -196,7 +196,7 @@ describe("the text conversation", () => {
 
   it("explains why a conversation cannot start and offers a new one", async () => {
     const start = vi.fn().mockRejectedValue(new ApiError("conflict", 409, { code: "companion_no_items" }));
-    renderAt("/companion?entry=review", { start, turn: vi.fn() });
+    renderAt("/companion?entry=review", { start });
     expect(await screen.findByRole("alert")).toHaveTextContent("Watch and prepare a video first");
     expect(screen.getByRole("button", { name: "Start a new conversation" })).toBeInTheDocument();
   });
@@ -223,17 +223,16 @@ describe("the text conversation", () => {
     await user.click(screen.getByRole("button", { name: "Send" }));
     expect(await screen.findByText("Nice to meet you.")).toBeInTheDocument();
     expect(turnText).toHaveBeenCalledWith("signed.ticket.value", "Hello Tata", undefined);
-    expect(screen.queryByRole("button", { name: "Tap to speak" })).not.toBeInTheDocument();
     expect(setAgentConsent).not.toHaveBeenCalled();
   });
 
-  it("takes a typed answer when the microphone is unavailable", async () => {
+  it("takes a typed answer", async () => {
     const user = userEvent.setup();
     const reply = parseCompanionTurn({ ...companionTurn, turn: 1, learner_transcript: "I had a job at a farm",
       reply: "A farm! Was it hard?", session_ticket: "next.ticket.value" });
     const turnText = vi.fn().mockResolvedValue(reply);
     renderAt("/companion?entry=home", { start: vi.fn().mockResolvedValue(parseCompanionTurn(companionTurn)),
-      turn: vi.fn(), turnText, finish: vi.fn().mockResolvedValue(undefined) });
+      turnText, finish: vi.fn().mockResolvedValue(undefined) });
     await screen.findByText("Have you ever had a difficult job?");
     await user.type(screen.getByRole("textbox", { name: "Type your answer" }), "I had a job at a farm");
     await user.click(screen.getByRole("button", { name: "Send" }));
@@ -248,7 +247,7 @@ describe("the text conversation", () => {
       session_ticket: "next.ticket.value", auto_hint_level: 1,
       study_request: { kind: "grammar_redo", item: "en.a1.past_simple", title: "Past simple" } });
     renderAt("/companion?entry=home", { start: vi.fn().mockResolvedValue(parseCompanionTurn(companionTurn)),
-      turn: vi.fn(), turnText: vi.fn().mockResolvedValue(hesitated), finish: vi.fn().mockResolvedValue(undefined) });
+      turnText: vi.fn().mockResolvedValue(hesitated), finish: vi.fn().mockResolvedValue(undefined) });
     await screen.findByText("Have you ever had a difficult job?");
     await user.type(screen.getByRole("textbox", { name: "Type your answer" }), "um... uh");
     await user.click(screen.getByRole("button", { name: "Send" }));
@@ -298,8 +297,7 @@ describe("help the agent gives without a tap: parsing", () => {
 
 describe("help the agent gives without a tap: the text conversation", () => {
   async function startWith(extra: object) {
-    renderAt("/companion?entry=home", { start: vi.fn().mockResolvedValue(parseCompanionTurn({ ...companionTurn, ...extra })),
-      turn: vi.fn() });
+    renderAt("/companion?entry=home", { start: vi.fn().mockResolvedValue(parseCompanionTurn({ ...companionTurn, ...extra })) });
     await screen.findByText("Have you ever had a difficult job?");
   }
 
@@ -358,7 +356,7 @@ describe("help the agent gives without a tap: the text conversation", () => {
     const next = parseCompanionTurn({ ...companionTurn, turn: 1, reply: "Tell me more.", hints: emptyHints,
       session_ticket: "next.ticket.value" });
     renderAt("/companion?entry=home", { start: vi.fn().mockResolvedValue(parseCompanionTurn(companionTurn)),
-      turn: vi.fn(), turnText: vi.fn().mockResolvedValue(next), finish: vi.fn().mockResolvedValue(undefined) });
+      turnText: vi.fn().mockResolvedValue(next), finish: vi.fn().mockResolvedValue(undefined) });
     await screen.findByText("Have you ever had a difficult job?");
     await user.click(screen.getByRole("button", { name: "Need a hint?" }));
     expect(screen.getByText("Bạn có thể kể về một công việc khó.")).toBeInTheDocument();
@@ -371,24 +369,11 @@ describe("help the agent gives without a tap: the text conversation", () => {
 });
 
 describe("leaving a conversation", () => {
-  it("shows final pronunciation and server-confirmed word use without deciding correctness locally", async () => {
-    const sessionId = "11111111-1111-4111-8111-111111111111";
-    const conceptId = "22222222-2222-4222-8222-222222222222";
-    const get = vi.fn().mockResolvedValue({ session_id: sessionId, status: "completed",
-      events: [{ concept_id: conceptId, text: "reservation", kind: "framed_use" }] });
-    renderAt("/companion?entry=home", { start: vi.fn().mockResolvedValue(parseCompanionTurn({ ...companionTurn,
-      finished: true, session_ticket: null, expires_at: null, weak_words: ["reservation"],
-      analysis: { session_id: sessionId, status: "queued" } })) }, { get });
-    expect(await screen.findByText("Words to practise saying: reservation")).toBeVisible();
-    expect(await screen.findByText(/Used with support/)).toBeVisible();
-    expect(get).toHaveBeenCalledWith(`/learner/me/speaking-sessions/${sessionId}`);
-  });
-
   it("leaving before speaking does not finish a session on the server", async () => {
     const user = userEvent.setup();
     const finish = vi.fn().mockResolvedValue(undefined);
     renderAt("/companion?entry=home", {
-      start: vi.fn().mockResolvedValue(parseCompanionTurn(companionTurn)), turn: vi.fn(), finish,
+      start: vi.fn().mockResolvedValue(parseCompanionTurn(companionTurn)), finish,
     });
     await screen.findByText("Have you ever had a difficult job?");
     await user.click(screen.getByRole("button", { name: "Leave" }));

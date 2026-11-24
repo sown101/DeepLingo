@@ -525,7 +525,7 @@ export function RealtimeScreen({ watching, fullPage = false, topicPicker = false
         {latestCard?.kind === "study_request" && previousCard ? <HelpCard card={previousCard} /> : null}
         {latestCard ? <HelpCard card={latestCard} /> : null}
       </> : null}
-      errorActions={onFallback ? <button type="button" className="dl-btn dl-btn--secondary dl-btn--sm" onClick={() => { stopMedia(); session.current?.close(); onFallback(); }}><T>Type or record instead</T></button> : null}
+      errorActions={onFallback ? <button type="button" className="dl-btn dl-btn--secondary dl-btn--sm" onClick={() => { stopMedia(); session.current?.close(); onFallback(); }}><T>Type instead</T></button> : null}
       feedback={ended ? <div className="agent-feedback">{feedback(false)}</div> : null}
       helpLabel={t(helpStep === 0 ? "Hint" : helpStep === 1 ? "More help" : "Show a full example")}
       onStart={() => void start()} onPause={() => { muted.current = !muted.current; setPaused(muted.current); }}
@@ -556,7 +556,7 @@ export function RealtimeScreen({ watching, fullPage = false, topicPicker = false
       </p> : null}
 
       {error ? <p className="error" role="alert">{t(error)}</p> : null}
-      {error && onFallback ? <button type="button" className="dl-btn dl-btn--secondary" onClick={onFallback}><T>Use recorded turns</T></button> : null}
+      {error && onFallback ? <button type="button" className="dl-btn dl-btn--secondary" onClick={onFallback}><T>Type instead</T></button> : null}
 
       {permissions}
 

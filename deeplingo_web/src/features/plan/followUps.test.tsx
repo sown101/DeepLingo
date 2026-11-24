@@ -40,7 +40,7 @@ describe("follow-ups on a finished conversation", () => {
       .toThrow(ApiError);
   });
 
-  it("sends the learner's local day with turns and finish", async () => {
+  it("sends the learner's local day with typed turns and finish", async () => {
     const forms: FormData[] = [];
     const client = {
       postForm: vi.fn(async (_path: string, form: FormData) => {
@@ -49,7 +49,7 @@ describe("follow-ups on a finished conversation", () => {
       }),
     };
     const api = new CompanionApi(client as never);
-    await api.turn("ticket", new Int16Array(16));
+    await api.turnText("ticket", "I like it");
     await api.finish("ticket");
     expect(forms.map((form) => form.get("day"))).toEqual([localDay(), localDay()]);
   });

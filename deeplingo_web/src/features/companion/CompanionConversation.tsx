@@ -6,38 +6,30 @@ import CheckCircle2 from "lucide-react/icons/check-circle-2";
 import ChevronDown from "lucide-react/icons/chevron-down";
 import Languages from "lucide-react/icons/languages";
 import LogOut from "lucide-react/icons/log-out";
-import Mic from "lucide-react/icons/mic";
 import Send from "lucide-react/icons/send";
 import Sparkles from "lucide-react/icons/sparkles";
 import Volume2 from "lucide-react/icons/volume-2";
 import { useContainer } from "../../app/container";
 import { ApiError } from "../../lib/api/errors";
-import { MicrophoneError, startPcmRecorder, type PcmRecorder } from "../../lib/audio/pcmRecorder";
-import { pcmDurationMs } from "../../lib/audio/wav";
 import type { CompanionEntry, CompanionRequest, CompanionTurn, PracticeSuggestion } from "./companionModels";
 import { T, useT, tr } from "../../i18n/i18n";
 import { Mascot } from "../../design/Mascot";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import type { CompanionFeedback } from "./companionModels";
 import type { WatchingVideo } from "./RealtimeScreen";
 import { StudyRequestCard } from "./StudyRequestCard";
-import { SessionAnalysis } from "./SessionAnalysis";
 import { ActionCard, GrammarCard, HelpRequestButtons, openingChoiceLabel, OpeningChoices, OptionsCard } from "./AgentLiveParts";
 import { useHelpTrayAnimation, useSmoothChatScroll } from "./useChatMotion";
 
+// "recording" is the live voice phase (AgentConversation maps it for the video workspace); this typed chat never enters it.
 export type CompanionPhase = "ready" | "starting" | "idle" | "recording" | "thinking" | "finished" | "failed";
 
-const MAX_UTTERANCE_MS = 15_000;
 const MAX_TYPED_CHARS = 300;
-const MIN_UTTERANCE_MS = 400;
 
 export function companionErrorMessage(error: unknown): string {
   const code = error instanceof ApiError ? error.detail.code : undefined;
   switch (code) {
     case "voice_consent_required":
       return tr("Allow voice processing in Profile to talk with the agent.");
-    case "no_speech_detected":
-      return tr("We could not hear you. Check your microphone and try again.");
     case "companion_no_items":
       return tr("Watch and prepare a video first, then come back to talk about it.");
     case "companion_video_not_ready":
@@ -156,7 +148,6 @@ export function CompanionConversation({ entry, item, embedded = false, onPractic
   const allow = useMutation({ mutationFn: () => companion.setAgentConsent(true),
     onSuccess: value => cache.setQueryData(["agent-consent"], value) });
   const granted = consent.data?.status === "granted";
-  const [feedback, setFeedback] = useState<CompanionFeedback | null>(null);
   const autoStarted = useRef(false);
   const [textOnly, setTextOnly] = useState(preferText);
   const [phase, setPhase] = useState<CompanionPhase>(embedded || preferText ? "ready" : "starting");
@@ -166,7 +157,6 @@ export function CompanionConversation({ entry, item, embedded = false, onPractic
   const [hintLevel, setHintLevel] = useState(0);
   const [toolsOpen, setToolsOpen] = useState(false);
   const [showSupport, setShowSupport] = useState<Record<number, boolean>>({});
-  const [elapsedMs, setElapsedMs] = useState(0);
   const [typed, setTyped] = useState("");
   const threadRef = useRef<HTMLDivElement | null>(null);
   const trayRef = useRef<HTMLDivElement | null>(null);
@@ -176,8 +166,6 @@ export function CompanionConversation({ entry, item, embedded = false, onPractic
     const thread = threadRef.current;
     if (thread) thread.scrollTop = thread.scrollHeight;
   }, [turns.length]);
-  const recorderRef = useRef<PcmRecorder | null>(null);
-  const timerRef = useRef<number | null>(null);
   const generationRef = useRef(0);
   const playerRef = useRef<Player>({ audio: null, url: null, queue: [], playing: false });
   // The speech of streamed replies, by turn, for "Play again"; `clipsTick` re-renders when a part arrives.
@@ -209,7 +197,6 @@ export function CompanionConversation({ entry, item, embedded = false, onPractic
     // The learner hesitated: the server's hint step opens without a tap (1 question and words, 2 frame, 3 example).
     setHintLevel(turn.auto_hint_level ? turn.auto_hint_level + 1 : 0);
     setPhase(turn.finished ? "finished" : "idle");
-    if (turn.finished) setFeedback(turn);
     playAudio(turn, playerRef.current);
   };
 
@@ -221,7 +208,6 @@ export function CompanionConversation({ entry, item, embedded = false, onPractic
     setPhase("starting");
     setError(null);
     setTurns([]);
-    setFeedback(null);
     try {
       const segment = watching?.segmentId() ?? segmentId;
       const context = { ...(segment ? { segment_id: segment } : {}), ...(topicId ? { topic_id: topicId } : {}),
@@ -243,8 +229,6 @@ export function CompanionConversation({ entry, item, embedded = false, onPractic
       generationRef.current += 1;
       // A remount (React StrictMode, or the agent screen falling back here) starts the conversation again.
       autoStarted.current = false;
-      if (timerRef.current !== null) window.clearInterval(timerRef.current);
-      recorderRef.current?.dispose();
       stopAudio(player);
       if (player.url) URL.revokeObjectURL(player.url);
     };
@@ -260,22 +244,15 @@ export function CompanionConversation({ entry, item, embedded = false, onPractic
   }, [granted, embedded, preferText]);
 
   async function endConversation() {
-    let open = openTicketRef.current;
+    const open = openTicketRef.current;
     if (!open || phase === "thinking") return;
-    if (phase === "recording") {
-      const turn = await stopRecording();
-      if (!turn || turn.finished || !turn.session_ticket) return;
-      open = { ticket: turn.session_ticket, spoke: true };
-    }
     openTicketRef.current = null;
     const generation = ++generationRef.current;
-    recorderRef.current?.dispose(); recorderRef.current = null;
-    if (timerRef.current !== null) window.clearInterval(timerRef.current);
     stopAudio(playerRef.current);
     setPhase("thinking");
     try {
-      const result = await companion.finish(open.ticket);
-      if (generation === generationRef.current) { setFeedback(result); setPhase("finished"); }
+      await companion.finish(open.ticket);
+      if (generation === generationRef.current) setPhase("finished");
     } catch (cause) {
       if (generation === generationRef.current) { setError(companionErrorMessage(cause)); setPhase("failed"); }
     }
@@ -295,69 +272,10 @@ export function CompanionConversation({ entry, item, embedded = false, onPractic
       return;
     }
     generationRef.current += 1;
-    recorderRef.current?.dispose();
-    recorderRef.current = null;
     stopAudio(playerRef.current);
     setTurns([]);
     setError(null);
     setPhase("ready");
-  }
-
-  async function startRecording() {
-    if (phase !== "idle" || recorderRef.current || !granted || textOnly) return;
-    watching?.onTalk();
-    setError(null);
-    stopAudio(playerRef.current);
-    const generation = generationRef.current;
-    try {
-      const recorder = await startPcmRecorder();
-      if (generation !== generationRef.current) {
-        recorder.dispose();
-        return;
-      }
-      recorderRef.current = recorder;
-    } catch (cause) {
-      setError(cause instanceof MicrophoneError && cause.kind === "denied"
-        ? tr("Microphone access was blocked. Allow the microphone in your browser settings and try again.")
-        : tr("No microphone is available in this browser."));
-      return;
-    }
-    const startedAt = performance.now();
-    setElapsedMs(0);
-    setPhase("recording");
-    timerRef.current = window.setInterval(() => {
-      const elapsed = performance.now() - startedAt;
-      setElapsedMs(elapsed);
-      if (elapsed >= MAX_UTTERANCE_MS) void stopRecording();
-    }, 100);
-  }
-
-  async function stopRecording() {
-    const recorder = recorderRef.current;
-    if (!recorder) return;
-    recorderRef.current = null;
-    if (timerRef.current !== null) window.clearInterval(timerRef.current);
-    timerRef.current = null;
-    const samples = recorder.stop();
-    recorder.dispose();
-    const ticket = latest?.session_ticket;
-    if (!ticket || pcmDurationMs(samples) < MIN_UTTERANCE_MS) {
-      setError(ticket ? tr("That was very short. Hold on a little longer while you speak.") : null);
-      setPhase("idle");
-      return;
-    }
-    const generation = generationRef.current;
-    setPhase("thinking");
-    try {
-      const speech = streamAudio(generation);
-      const turn = await companion.turn(ticket, samples, speech.onAudio);
-      if (generation === generationRef.current) { clipsRef.current.set(turn, speech.clips); accept(turn); return turn; }
-    } catch (cause) {
-      if (generation !== generationRef.current) return;
-      setError(companionErrorMessage(cause));
-      // The same ticket stays valid after a failed turn, so the learner can simply retry.
-      setPhase(cause instanceof ApiError && cause.detail.code === "companion_session_invalid" ? "finished" : "idle");
-    }
   }
 
   async function sendText(answer: string) {
@@ -432,8 +350,8 @@ export function CompanionConversation({ entry, item, embedded = false, onPractic
           {!embedded && !preferText ? <p className="muted"><T>Talk about your study part: what happens in it and your own experience.</T></p> : null}
           {readyActions}
           {!preferText ? <button type="button" disabled={!granted} className={embedded ? "dl-chip dl-chip--neutral" : "dl-btn dl-btn--primary"} onClick={() => void begin()}>
-            {embedded ? <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 14a3 3 0 0 0 3-3V5a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.9V21h2v-3.1A7 7 0 0 0 19 11z" /></svg> : null}
-            <T>Start talking</T>
+            {/* Typed turns in the consented conversation: Tata still reads replies aloud and remembers (PRD FR-3.2). */}
+            <T>Type with Tata</T>
           </button> : null}
           <div className="stack tight">
             <p className="muted small"><T>The AI processes what you type to respond. DeepLingo keeps the messages temporarily for this conversation.</T></p>
@@ -535,14 +453,14 @@ export function CompanionConversation({ entry, item, embedded = false, onPractic
           </ol>
 
           {phase === "starting" ? <p role="status"><T>Starting the conversation…</T></p> : null}
-          {phase === "thinking" ? <p role="status"><T>Listening and thinking…</T></p> : null}
+          {phase === "thinking" ? <p role="status"><T>Tata is thinking…</T></p> : null}
           {error ? <p className="error" role="alert">{error}</p> : null}
         </div>
 
         {phase !== "ready" ? (
           <aside className="companion-stage" data-phase={phase} aria-label={t("Conversation controls")}>
-            <Mascot state={phase === "finished" ? "happy" : phase === "recording" ? "listen" : "idle"} className="conversation-mascot" />
-            {latest && !latest.finished && (phase === "idle" || phase === "recording") && givenHints.length > 0 ? (
+            <Mascot state={phase === "finished" ? "happy" : "idle"} className="conversation-mascot" />
+            {latest && !latest.finished && phase === "idle" && givenHints.length > 0 ? (
               <section className="companion-hints" aria-label={t("Hints")}>
                 {hintLevel >= 1 && latest.hints.question ? <p>{latest.hints.question}</p> : null}
                 {hintLevel >= 2 && latest.hints.items.length > 0 ? (
@@ -599,36 +517,9 @@ export function CompanionConversation({ entry, item, embedded = false, onPractic
                     <Send size={16} aria-hidden="true" />
                   </button>
                 </form>
-                {!textOnly && granted ? (
-                  <button
-                    type="button"
-                    aria-label={t("Tap to speak")}
-                    title={t("Tap to speak")}
-                    className="dl-btn dl-btn--primary companion-icon-btn"
-                    onClick={() => void startRecording()}
-                  >
-                    <Mic size={16} aria-hidden="true" />
-                  </button>
-                ) : null}
               </div>
             ) : null}
             <div className="row companion-controls companion-footer-actions">
-              {phase === "idle" && !latest?.session_ticket && !textOnly && granted ? (
-                <button
-                  type="button"
-                  aria-label={t("Tap to speak")}
-                  title={t("Tap to speak")}
-                  className="dl-btn dl-btn--primary companion-icon-btn"
-                  onClick={() => void startRecording()}
-                >
-                  <Mic size={16} aria-hidden="true" />
-                </button>
-              ) : null}
-              {phase === "recording" ? (
-                <button type="button" className="dl-btn dl-btn--primary recording" onClick={() => void stopRecording()}>
-                  <T v1={Math.ceil((MAX_UTTERANCE_MS - elapsedMs) / 1000)}>{"Tap to send ({v1}s)"}</T>
-                </button>
-              ) : null}
               {/* M1 Q1: study-plan follow-ups are not offered on web. */}
               {phase === "finished" || phase === "failed" ? (
                 <button type="button" className="dl-btn dl-btn--primary" onClick={() => void begin(textOnly)}>
@@ -647,10 +538,6 @@ export function CompanionConversation({ entry, item, embedded = false, onPractic
           </aside>
         ) : null}
       </div>
-      {phase === "finished" && feedback && (feedback.analysis || feedback.weak_words?.length) ? <section className="dl-card stack" aria-label={t("Session summary")}>
-        {feedback.weak_words?.length ? <p><T v1={feedback.weak_words.join(", ")}>{"Words to practise saying: {v1}"}</T></p> : null}
-        {feedback.analysis ? <SessionAnalysis analysis={feedback.analysis} /> : null}
-      </section> : null}
     </div>
   );
 }

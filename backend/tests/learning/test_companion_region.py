@@ -23,7 +23,6 @@ from tests.learning.test_companion import (
     VIDEO_ID,
     error_of,
     make_service,
-    speech,
     ticket,
     turn_output,
 )
@@ -36,9 +35,9 @@ REGION = StudyRegionContext(
 )
 
 
-def region_service(*, outputs=(turn_output(),), texts=(), region=REGION, reader=None, items=None,
+def region_service(*, outputs=(turn_output(),), region=REGION, reader=None, items=None,
                    video_status="ready"):
-    service = make_service(outputs=outputs, texts=texts, video_status=video_status,
+    service = make_service(outputs=outputs, video_status=video_status,
                            **({"items": items} if items is not None else {}))
     if reader is None:
         reader = Mock()
@@ -72,10 +71,9 @@ def test_a_study_region_is_the_conversation_context_as_delimited_lines():
 
 
 def test_a_suggestion_on_an_offered_line_is_shown_with_that_line_and_never_opens_anything():
-    service = region_service(outputs=(turn_output(), turn_output(suggest_practice=suggestion())),
-                             texts=["Sorry, I could not hear the second sentence"])
+    service = region_service(outputs=(turn_output(), turn_output(suggest_practice=suggestion())))
     first = service.start(USER, CompanionEntry.VIDEO, ITEM_ID)
-    view = service.turn(USER, first.session_ticket, speech())
+    view = service.turn(USER, first.session_ticket, text="Sorry, I could not hear the second sentence")
 
     shown = view.practice_suggestion
     assert (shown.tool, str(shown.segment_id), shown.start_ms, shown.end_ms) == ("dictation", SEG_B, 12_000, 15_500)
@@ -89,16 +87,16 @@ def test_a_suggestion_on_an_offered_line_is_shown_with_that_line_and_never_opens
 
 @pytest.mark.parametrize("bad", [suggestion(segment_ref="s9"), suggestion(reason_support="   ")])
 def test_a_suggestion_outside_the_offered_region_is_dropped_but_the_turn_is_kept(bad):
-    service = region_service(outputs=(turn_output(), turn_output(suggest_practice=bad)), texts=["I could not hear it"])
-    view = service.turn(USER, service.start(USER, CompanionEntry.VIDEO, ITEM_ID).session_ticket, speech())
+    service = region_service(outputs=(turn_output(), turn_output(suggest_practice=bad)))
+    view = service.turn(USER, service.start(USER, CompanionEntry.VIDEO, ITEM_ID).session_ticket, text="I could not hear it")
     assert view.practice_suggestion is None and view.reply == "Do you like flying?"
 
 
 def test_without_a_region_the_video_start_is_delimited_data_and_suggestions_are_dropped():
     service = region_service(region=None, outputs=(turn_output(), turn_output(
-        suggest_practice=suggestion(segment_ref="s1"))), texts=["I could not hear it"])
+        suggest_practice=suggestion(segment_ref="s1"))))
     first = service.start(USER, CompanionEntry.VIDEO, ITEM_ID)
-    view = service.turn(USER, first.session_ticket, speech())
+    view = service.turn(USER, first.session_ticket, text="I could not hear it")
     prompt = service.model.prompts[0]
     assert "<excerpt>\nI love flying. Airports are stressful.\n</excerpt>" in prompt
     assert "<video_part>\n" not in prompt

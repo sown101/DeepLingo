@@ -67,7 +67,7 @@ def test_release_accepts_explicit_paid_openrouter_provider(environment: str) -> 
 
 
 @pytest.mark.parametrize("field", ["AI_EXTRACTION_MODEL", "AI_ACTIVITY_GENERATION_MODEL", "AI_SEMANTIC_ASSESSMENT_MODEL",
-                                   "SPEAKING_TRANSCRIPTION_MODEL", "SPEAKING_COACH_MODEL"])
+                                   "SPEAKING_COACH_MODEL"])
 def test_release_rejects_free_override_model(field: str) -> None:
     with pytest.raises(ValidationError, match="OpenRouter free models are development-only"):
         Settings(

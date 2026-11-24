@@ -27,7 +27,7 @@ from app.modules.learning.domain.practice_log import (
 )
 from app.platform.rate_limit import SlidingWindowLimiter
 from tests.activity.fakes import BrokenLog, make_activity
-from tests.learning.test_companion import ITEM_ID, OWNER, USER, make_service, speech, turn_output
+from tests.learning.test_companion import ITEM_ID, OWNER, USER, make_service, turn_output
 from tests.learning.test_companion_region import REGION, SEG_B
 
 OTHER = uuid4()
@@ -144,7 +144,7 @@ def test_a_learning_log_failure_never_fails_the_dictation_check():
 
 def test_the_companion_sees_recent_practice_in_the_region_from_the_learning_log_by_region_line():
     from tests.learning.test_companion import FakeFacts
-    service = make_service(outputs=(turn_output(), turn_output()), texts=["I could not hear it"])
+    service = make_service(outputs=(turn_output(), turn_output()))
     reader = Mock()
     reader.for_learner.return_value = REGION
     service.regions = reader
@@ -156,7 +156,7 @@ def test_the_companion_sees_recent_practice_in_the_region_from_the_learning_log_
     # The learner opens the suggested Dictation during the conversation; the flow writes one log row.
     service.facts.region = [{"kind": "dictation", "outcome": "partial", "segment_id": SEG_B,
                              "detail": {"total": 6, "correct": 4, "missed": ["ended", "up"]}}]
-    service.turn(USER, first.session_ticket, speech())
+    service.turn(USER, first.session_ticket, text="I could not hear it")
     assert "<practice>\n- dictation of s2: 4 of 6 right; missed: ended, up\n</practice>" in service.model.prompts[1]
     assert "never score it" in service.model.prompts[1]
     assert ("region_activity", OWNER, region_id) in service.facts.calls

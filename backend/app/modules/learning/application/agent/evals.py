@@ -265,7 +265,7 @@ def build_channel(model, scenario: Scenario, *, now: datetime | None = None
         preferences=SimpleNamespace(get_profile_for_user=lambda user_id: profile),
         catalog=SimpleNamespace(for_learner=lambda user_id, **kwargs: list(_ITEMS[scenario.language])),
         library=None, videos=None, transcripts=None, segments=None,
-        model=model, transcriber=SimpleNamespace(), synthesizer=None, tickets=_Codec(),
+        model=model, synthesizer=None, tickets=_Codec(),
         consent=SimpleNamespace(has_consent=lambda user_id: True),
         learning_log=SimpleNamespace(record=lambda entry: logged.append(entry) or True),
         facts=facts, memory=memory, plan=plan)

@@ -29,7 +29,7 @@ export const AI_CAPABLE_OPERATIONS = [
     via: "CompanionService.start -> _model_turn -> _turn_attempts, then optional Azure TTS; no speech transcription on opening",
     source: "backend/app/modules/learning/application/companion.py:197" },
   { step: "Companion learner turn and leaving (POST .../companion/turns/stream, .../companion/finish)",
-    via: "turn -> speech transcription -> model/optional dictionary step -> optional TTS; closing or finish can propose memory only with consent",
+    via: "typed turn -> model/optional dictionary step -> optional TTS; a text-only chat keeps no memory",
     source: "backend/app/modules/learning/application/companion.py:229" },
 ];
 
@@ -186,25 +186,21 @@ export async function workspace(page, videoUrl, { tool = process.env.E2E_PRACTIC
       // Same requests the product client sends (companionApi.ts): open the conversation, then one real
       // learner turn. Opening alone records nothing, so the summary below must see a turn.
       await page.getByRole("button", { name: "Open agent", exact: true }).click();
-      await page.getByLabel("More conversation tools", { exact: true }).click();
-      await page.getByRole("button", { name: "Use recorded turns", exact: true }).click();
+      await page.getByRole("button", { name: "Text chat", exact: true }).click();
       const opened = page.waitForResponse((r) => r.request().method() === "POST" &&
         new URL(r.url()).pathname.endsWith("/learner/me/companion/sessions"));
-      await page.getByRole("button", { name: "Start talking", exact: true }).click();
+      await page.getByRole("button", { name: "Start text chat", exact: true }).click();
       const openResponse = await opened;
       if (!openResponse.ok()) throw new Error("Companion session did not open");
       const opening = await openResponse.json();
       if (typeof opening.session_ticket !== "string" || opening.finished !== false)
         throw new Error("Companion opening has no running session");
-      const speak = page.getByRole("button", { name: "Tap to speak", exact: true });
-      await speak.waitFor();
+      const answer = page.getByRole("textbox", { name: "Type your answer", exact: true });
+      await answer.waitFor();
       const turned = page.waitForResponse((r) => r.request().method() === "POST" &&
         /\/learner\/me\/companion\/turns(\/stream)?$/.test(new URL(r.url()).pathname));
-      await speak.click();
-      const send = page.getByRole("button", { name: /^Tap to send/ });
-      await send.waitFor();
-      await page.waitForTimeout(COMPANION_UTTERANCE_MS);
-      await send.click();
+      await answer.fill("I like to watch videos about animals.");
+      await page.getByRole("button", { name: "Send", exact: true }).click();
       const turnResponse = await turned;
       if (!turnResponse.ok()) throw new Error("Companion turn failed");
       // /turns/stream answers in NDJSON: the turn is the first line.

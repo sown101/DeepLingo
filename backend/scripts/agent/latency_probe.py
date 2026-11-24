@@ -10,7 +10,7 @@ mono). Only timings are recorded: no audio, transcript or payload is written.
 Voice (the Live WebSocket), per run:
 - utterance_end_to_speech_ms: last audio frame of the utterance sent -> first agent audio frame received.
 - interrupt_to_stop_ms: the learner starts speaking over the agent -> the server's "interrupted" event.
-Text (`/companion/turns` with the same WAV), per run:
+Text (`/companion/turns` with a short typed answer), per run:
 - turn_round_trip_ms: request sent -> the whole turn (reply, audio) received.
 
 Every run costs real model and speech calls; the owner approves the environment and the budget first.
@@ -139,7 +139,7 @@ def _json(raw: str) -> dict:
     return value if isinstance(value, dict) else {}
 
 
-def probe_text(base_url: str, token: str, wav_bytes: bytes, samples: Samples) -> None:
+def probe_text(base_url: str, token: str, samples: Samples) -> None:
     import httpx
 
     headers = {"Authorization": f"Bearer {token}"}
@@ -148,8 +148,8 @@ def probe_text(base_url: str, token: str, wav_bytes: bytes, samples: Samples) ->
         started.raise_for_status()
         ticket = started.json()["session_ticket"]
         sent = time.perf_counter()
-        turn = client.post("/learner/me/companion/turns", data={"session_ticket": ticket},
-                           files={"audio": ("turn.wav", wav_bytes, "audio/wav")})
+        turn = client.post("/learner/me/companion/turns",
+                           data={"session_ticket": ticket, "text": "I like to travel and talk about my day."})
         samples.add("turn_round_trip_ms", (time.perf_counter() - sent) * 1000 if turn.status_code == 200 else None)
         if turn.status_code == 200 and turn.json().get("session_ticket"):
             client.post("/learner/me/companion/finish", json={"session_ticket": turn.json()["session_ticket"]})
@@ -167,7 +167,6 @@ def main() -> int:
         print("Set DEEPLINGO_PROBE_TOKEN.", file=sys.stderr)
         return 2
     pcm = read_wav(args.wav)
-    wav_bytes = args.wav.read_bytes()
     base = args.base_url.rstrip("/")
     samples = Samples()
     for run in range(args.runs):
@@ -178,7 +177,7 @@ def main() -> int:
                 print(f"voice run {run + 1} failed: {type(exc).__name__}", file=sys.stderr)
         if args.channel in ("text", "both"):
             try:
-                probe_text(base, token, wav_bytes, samples)
+                probe_text(base, token, samples)
             except Exception as exc:
                 print(f"text run {run + 1} failed: {type(exc).__name__}", file=sys.stderr)
     for row in summarize(samples):

@@ -1,11 +1,7 @@
 import { expect, test } from "@playwright/test";
 
-test.use({ permissions: ["microphone"], launchOptions: { args: [
-  "--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream",
-] } });
-
 for (const [width, height] of [[390, 844], [1280, 900], [1920, 1080]]) {
-  test(`recorded fallback keeps its transcript and controls separate at ${width}px`, async ({ page }, info) => {
+  test(`typed fallback keeps its transcript and controls separate at ${width}px`, async ({ page }, info) => {
     await page.setViewportSize({ width, height });
     await page.emulateMedia({ colorScheme: "dark", reducedMotion: "reduce" });
     const unexpected: string[] = [], errors: string[] = [];
@@ -14,24 +10,11 @@ for (const [width, height] of [[390, 844], [1280, 900], [1920, 1080]]) {
     await page.addInitScript(() => {
       localStorage.setItem("deeplingo.ui_language", "vi");
       localStorage.setItem("sb-ci-dummy-auth-token", JSON.stringify({
-        access_token: "recorded-dummy.header.token", token_type: "bearer", refresh_token: "dummy-refresh",
+        access_token: "typed-dummy.header.token", token_type: "bearer", refresh_token: "dummy-refresh",
         expires_in: 3600, expires_at: Math.floor(Date.now() / 1000) + 3600,
-        user: { id: "recorded-ci-user", aud: "authenticated", role: "authenticated", email: "recorded@ci.invalid",
+        user: { id: "typed-ci-user", aud: "authenticated", role: "authenticated", email: "typed@ci.invalid",
           app_metadata: {}, user_metadata: {}, created_at: "2026-01-01T00:00:00Z" },
       }));
-      const probe = window as unknown as { recordedPcmSeconds: number };
-      probe.recordedPcmSeconds = 0;
-      const NativeWorklet = window.AudioWorkletNode;
-      window.AudioWorkletNode = class extends NativeWorklet {
-        constructor(context: BaseAudioContext, name: string, options?: AudioWorkletNodeOptions) {
-          super(context, name, options);
-          probe.recordedPcmSeconds = 0;
-          this.port.addEventListener("message", (event: MessageEvent<Float32Array>) => {
-            probe.recordedPcmSeconds += event.data.length / context.sampleRate;
-          });
-          this.port.start();
-        }
-      };
     });
     const turn = () => ({
       session_ticket: `signed.ticket-${turns}`, expires_at: "2099-01-01T00:00:00Z",
@@ -64,7 +47,7 @@ for (const [width, height] of [[390, 844], [1280, 900], [1920, 1080]]) {
       if (url.origin === "http://localhost:5173" && !url.pathname.startsWith("/api/")) return route.continue();
       unexpected.push(url.pathname); return route.abort();
     });
-    // Live voice is unavailable: the same agent screen continues as recorded or typed turns.
+    // Live voice is unavailable: the same agent screen continues as typed turns.
     await page.routeWebSocket("**/learner/me/companion/realtime", socket => socket.onMessage(raw => {
       if (typeof raw === "string" && JSON.parse(raw).type === "start") {
         socket.send(JSON.stringify({ type: "error", code: "realtime_unavailable", message: "unavailable" }));
@@ -72,9 +55,9 @@ for (const [width, height] of [[390, 844], [1280, 900], [1920, 1080]]) {
       }
     }));
     await page.goto("/agent?entry=home");
-    await page.getByRole("button", { name: "Gõ chữ hoặc ghi âm từng lượt", exact: true }).click();
-    const speak = page.getByRole("button", { name: "Chạm để nói", exact: true });
-    await expect(speak).toBeVisible();
+    await page.getByRole("button", { name: "Gõ chữ thay vì nói", exact: true }).click();
+    const answer = page.getByRole("textbox", { name: "Gõ câu trả lời", exact: true });
+    await expect(answer).toBeVisible();
     const thread = page.locator(".companion-thread"), stage = page.locator(".companion-stage");
     async function checkLayout() {
       const layoutBox = (await page.locator(".companion-layout").boundingBox())!;
@@ -93,16 +76,11 @@ for (const [width, height] of [[390, 844], [1280, 900], [1920, 1080]]) {
       }
     }
     await checkLayout();
-    await page.screenshot({ path: info.outputPath("recorded-start.png") });
+    await page.screenshot({ path: info.outputPath("typed-start.png") });
     for (let index = 0; index < 6; index++) {
-      await speak.click();
-      const send = page.getByRole("button", { name: /^Chạm để gửi/ });
-      await expect(send).toBeVisible();
-      await expect.poll(() => page.evaluate(() =>
-        (window as unknown as { recordedPcmSeconds: number }).recordedPcmSeconds
-      )).toBeGreaterThan(.5); // Wait for captured PCM, not wall time on a busy worker.
-      await send.click();
-      await expect(speak).toBeVisible();
+      await answer.fill(`I read a book at school. This is my answer ${index + 1}.`);
+      await page.getByRole("button", { name: "Gửi", exact: true }).click();
+      await expect(answer).toBeVisible();
       await expect.poll(() => turns).toBe(index + 1);
     }
     await expect(page.locator(".bubble.learner")).toHaveCount(6);
@@ -116,7 +94,7 @@ for (const [width, height] of [[390, 844], [1280, 900], [1920, 1080]]) {
     await thread.evaluate(element => { element.scrollTop = element.scrollHeight; });
     await checkLayout();
     expect(await thread.evaluate(element => element.scrollHeight > element.clientHeight)).toBe(true);
-    await page.screenshot({ path: info.outputPath("recorded-history.png") });
+    await page.screenshot({ path: info.outputPath("typed-history.png") });
     await page.getByRole("button", { name: "Kết thúc trò chuyện", exact: true }).click();
     await expect(page.getByRole("button", { name: "Bắt đầu cuộc trò chuyện mới", exact: true })).toBeVisible();
     expect(finishes).toBe(1);

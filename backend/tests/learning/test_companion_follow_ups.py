@@ -18,9 +18,10 @@ from app.modules.learning.domain.study_plan import (
     compose_follow_ups,
 )
 from app.modules.learning.infrastructure.study_plans import StudyPlanRepository
-from tests.learning.test_companion import ITEM_ID, OWNER, USER, make_service, speech, turn_output
+from tests.learning.test_companion import ITEM_ID, OWNER, USER, make_service, turn_output
 from tests.learning.test_study_plan import NOW, TODAY, FakeStore, make_service as make_plan_service
 
+SAID = "I like my job"
 VIDEO = PlanVideo(library_item_id=ITEM_ID, title="Neil's difficult summer job")
 
 
@@ -135,8 +136,8 @@ class FakeFollowUps:
                                   companion_entry=None)]
 
 
-def closing(follow_ups, *, texts=("I like my job",), outputs=None):
-    service = make_service(outputs=outputs or (turn_output(), turn_output(next="close")), texts=list(texts))
+def closing(follow_ups, *, outputs=None):
+    service = make_service(outputs=outputs or (turn_output(), turn_output(next="close")))
     service.follow_ups = follow_ups
     return service, service.start(USER, CompanionEntry.VIDEO, ITEM_ID).session_ticket
 
@@ -144,7 +145,7 @@ def closing(follow_ups, *, texts=("I like my job",), outputs=None):
 def test_a_closing_turn_returns_follow_ups_for_the_learners_day():
     follow_ups = FakeFollowUps()
     service, ticket = closing(follow_ups)
-    view = service.turn(USER, ticket, speech(), day=TODAY)
+    view = service.turn(USER, ticket, text=SAID, day=TODAY)
     assert view.finished and len(view.follow_ups) == 1
     assert follow_ups.calls == [(OWNER, TODAY, ITEM_ID)]
 
@@ -152,21 +153,21 @@ def test_a_closing_turn_returns_follow_ups_for_the_learners_day():
 def test_follow_ups_need_an_ended_conversation_a_day_and_never_break_the_turn():
     follow_ups = FakeFollowUps()
     service, ticket = closing(follow_ups, outputs=(turn_output(), turn_output()))
-    assert service.turn(USER, ticket, speech(), day=TODAY).follow_ups == [] and follow_ups.calls == []
+    assert service.turn(USER, ticket, text=SAID, day=TODAY).follow_ups == [] and follow_ups.calls == []
 
     service, ticket = closing(follow_ups)
-    assert service.turn(USER, ticket, speech()).follow_ups == []  # no day sent
+    assert service.turn(USER, ticket, text=SAID).follow_ups == []  # no day sent
 
     broken = FakeFollowUps(error=RuntimeError("down"))
     service, ticket = closing(broken)
-    view = service.turn(USER, ticket, speech(), day=TODAY)
+    view = service.turn(USER, ticket, text=SAID, day=TODAY)
     assert view.finished and view.follow_ups == []
 
 
-def test_finishing_after_speaking_returns_follow_ups_but_not_before():
+def test_finishing_after_a_turn_returns_follow_ups_but_not_before():
     follow_ups = FakeFollowUps()
     service, ticket = closing(follow_ups, outputs=(turn_output(), turn_output()))
-    ticket = service.turn(USER, ticket, speech(), day=TODAY).session_ticket
+    ticket = service.turn(USER, ticket, text=SAID, day=TODAY).session_ticket
     assert len(service.finish(USER, ticket, day=TODAY).follow_ups) == 1
 
     silent = FakeFollowUps()
@@ -192,7 +193,6 @@ def test_the_turn_route_passes_the_learners_day_and_rejects_a_bad_one():
     from app.main import app
     from app.modules.identity.contracts import CurrentUser
     from app.platform.rate_limit import SlidingWindowLimiter
-    from tests.learning.speaking_fixtures import speech_like_wav
 
     follow_ups = FakeFollowUps()
     service, ticket = closing(follow_ups)
@@ -205,11 +205,9 @@ def test_the_turn_route_passes_the_learners_day_and_rejects_a_bad_one():
         client = TestClient(app)
         url = "/api/v1/v3/learner/me/companion/turns"
         headers = {"Authorization": "Bearer owner.test.jwt"}
-        bad = client.post(url, headers=headers, data={"session_ticket": ticket, "day": "tomorrow"},
-                          files={"audio": ("t.wav", speech_like_wav(), "audio/wav")})
+        bad = client.post(url, headers=headers, data={"session_ticket": ticket, "day": "tomorrow", "text": SAID})
         assert bad.status_code == 422
-        good = client.post(url, headers=headers, data={"session_ticket": ticket, "day": TODAY.isoformat()},
-                           files={"audio": ("t.wav", speech_like_wav(), "audio/wav")})
+        good = client.post(url, headers=headers, data={"session_ticket": ticket, "day": TODAY.isoformat(), "text": SAID})
         assert good.status_code == 200 and good.json()["follow_ups"][0]["kind"] == "review"
         assert follow_ups.calls == [(OWNER, TODAY, ITEM_ID)]
     finally:

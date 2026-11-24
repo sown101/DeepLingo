@@ -40,16 +40,6 @@ class PronunciationAssessor(Protocol):
     def assess(self, audio: SpeechAudio, *, reference_text: str, language_code: str) -> PronunciationResult: ...
 
 
-class StructuredAudioModel(Protocol):
-    provider_name: str
-    model_name: str
-
-    def generate_structured_with_audio(
-        self, prompt: str, wav_audio: bytes, response_model: type[TModel], *,
-        system_prompt: str, temperature: float = 0.0, max_tokens: int = 1000,
-    ) -> TModel: ...
-
-
 class StructuredTextModel(Protocol):
     provider_name: str
     model_name: str

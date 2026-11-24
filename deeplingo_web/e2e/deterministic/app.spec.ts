@@ -1006,7 +1006,7 @@ test.describe("extra-narrow viewport (320px, long localized text)", () => {
 
 // The live harness helper itself, Companion branch, against the product's real client routes:
 // POST /learner/me/companion/sessions, POST /learner/me/companion/turns, then the part result.
-test.describe("live harness Companion helper (fake microphone)", () => {
+test.describe("live harness Companion helper (typed turn)", () => {
   // test.use(launchOptions) cannot be scoped to a describe, so the same options the live runner uses launch here.
   const region = { transcript_id: SEG_ID, start_segment_id: SEG_ID, end_segment_id: SEG_ID,
     start_ms: 1200, end_ms: 7974, segment_count: 1, preparation: null };
@@ -1036,12 +1036,19 @@ test.describe("live harness Companion helper (fake microphone)", () => {
         gloss: "con voi", list: "saved", saved: true, save_source: "occurrence" }));
     await page.route("**" + API + "/learner/me/companion/sessions", (route) => {
       expect(route.request().method()).toBe("POST");
-      // The embed has not started: the selected study region supplies context on the server.
-      expect(route.request().postDataJSON()).toEqual({ entry: "video", library_item_id: LIB_ID });
+      // The embed has not started: the selected study region supplies context on the server. The harness types.
+      expect(route.request().postDataJSON()).toEqual({ entry: "video", library_item_id: LIB_ID, text_only: true });
       log.push("sessions");
       return json(route, turnBody(0, null));
     });
-    // The conversation takes its turns on /turns/stream: the turn as one NDJSON line, then its speech, then done.
+    // A text-only chat has no speech to stream, so its typed turns go to /turns as plain JSON.
+    await page.route("**" + API + "/learner/me/companion/turns", (route) => {
+      expect(route.request().headers()["content-type"]).toContain("multipart/form-data");
+      log.push("turns");
+      turns += 1;
+      return json(route, turnBody(turns, "I see elephants"));
+    });
+    // A conversation with speech takes its turns on /turns/stream: the turn as one NDJSON line, then its speech, then done.
     await page.route("**" + API + "/learner/me/companion/turns/stream", (route) => {
       expect(route.request().headers()["content-type"]).toContain("multipart/form-data");
       log.push("turns");

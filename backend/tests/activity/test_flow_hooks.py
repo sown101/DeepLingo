@@ -16,7 +16,6 @@ from app.modules.learning.domain.companion import CompanionEntry
 from tests.activity.fakes import BrokenLog, make_activity
 from tests.learner.test_my_words import concept, me, service as my_words_service
 from tests.learning.test_companion import ITEM_ID, USER, make_service as make_companion
-from tests.learning.test_companion import speech as companion_speech
 from tests.learning.test_practice_log import ITEM_ID as LOG_ITEM, OWNER, SENTENCE, dictation, log_service
 from tests.learning.test_realtime_companion import FakeChannel, auth, run, service as live_service, start
 from tests.learning.test_region_questions import ITEM as REGION_ITEM, OWNER as REGION_OWNER, QUESTION, SEGMENT, TRACK, make as make_region
@@ -198,17 +197,16 @@ def test_starting_a_live_roleplay_logs_one_roleplay_and_a_mid_conversation_one_i
     assert row.language_code == "en" and row.user_id == OWNER
 
 
-def test_the_text_companion_logs_a_roleplay_start_and_a_finished_session():
+def test_the_text_companion_logs_a_roleplay_start_and_a_typed_turn():
     from tests.learning.test_companion import turn_output
     activity, log, _, _ = make_activity()
-    service = make_companion(outputs=[turn_output(), turn_output()], texts=["Hello there"])
+    service = make_companion(outputs=[turn_output(), turn_output()])
     service.learning_log = activity
     opened = service.start(USER, CompanionEntry.HOME, None, scenario_id="hotel")
     assert only(log, "roleplay").detail["scenario"] == "hotel"
-    answered = service.turn(USER, opened.session_ticket, companion_speech())
-    service.finish(USER, answered.session_ticket)
-    session = only(log, "speaking_session")
-    assert session.detail["channel"] == "text" and session.language_code == "en"
+    service.turn(USER, opened.session_ticket, text="Hello there")
+    turn = only(log, "speaking_turn")
+    assert turn.detail["channel"] == "text" and turn.detail["typed"] is True and turn.language_code == "en"
     assert ITEM_ID  # imported for the other helpers
 
 

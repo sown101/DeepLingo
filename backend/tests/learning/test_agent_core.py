@@ -363,7 +363,7 @@ def test_the_text_channel_turns_a_corrected_grammar_point_into_a_redo_request_on
         reply="Try again: I went to the airport.", next="retry",
         correction={"quote": "I go", "suggestion": "I went", "note_support": "Dùng quá khứ.",
                     "grammar_point": PAST_SIMPLE})
-    service = make_service(outputs=(turn_output(), step, step), texts=["Yesterday I go to the airport"] * 2)
+    service = make_service(outputs=(turn_output(), step, step))
     service.facts = facts
     first = service.start(USER, CompanionEntry.VIDEO, ITEM_ID)
     view = service.turn(USER, first.session_ticket, text="Yesterday I go to the airport")
@@ -376,12 +376,11 @@ def test_the_text_channel_turns_a_corrected_grammar_point_into_a_redo_request_on
 
 # --- Text channel: typed turns ---------------------------------------------------------------------
 
-def test_a_typed_turn_needs_no_transcriber_or_audio_and_is_logged():
+def test_a_typed_turn_is_logged_as_typed():
     logged = []
     service = make_service(outputs=(turn_output(), turn_output()))
     service.learning_log = SimpleNamespace(record=lambda entry: logged.append(entry) or True)
     first = service.start(USER, CompanionEntry.VIDEO, ITEM_ID)
-    service.transcriber.texts = [AssertionError("no transcription for typed text")]
     view = service.turn(USER, first.session_ticket, text="  I love   flying ")
     assert view.learner_transcript == "I love flying" and view.turn == 1
     [row] = [entry for entry in logged if entry.kind == "speaking_turn"]
@@ -408,7 +407,7 @@ def test_a_typed_filler_only_turn_reaches_the_agent_as_an_event_and_the_agent_ch
     assert service.load(USER, answered.session_ticket).scaffolding.level == 0
 
 
-def test_the_turn_endpoint_takes_audio_or_text_but_not_both_or_neither():
+def test_the_turn_endpoint_takes_text_or_a_help_request_and_never_audio():
     service = make_service(outputs=(turn_output(), turn_output()))
     app.dependency_overrides[get_companion_service] = lambda: service
     app.dependency_overrides[get_jwt_verifier] = lambda: SimpleNamespace(verify=lambda token: CurrentUser(id=OWNER))
@@ -420,6 +419,9 @@ def test_the_turn_endpoint_takes_audio_or_text_but_not_both_or_neither():
         url = "/api/v1/v3/learner/me/companion/turns"
         neither = client.post(url, data={"session_ticket": ticket}, headers=headers)
         assert neither.status_code == 422 and neither.json()["detail"]["code"] == "companion_turn_input_invalid"
+        audio = client.post(url, data={"session_ticket": ticket}, headers=headers,
+                            files={"audio": ("t.wav", b"RIFF", "audio/wav")})  # spoken turns are Live only
+        assert audio.status_code == 422 and audio.json()["detail"]["code"] == "companion_turn_input_invalid"
         typed = client.post(url, data={"session_ticket": ticket, "text": "I love flying"}, headers=headers)
         assert typed.status_code == 200 and typed.json()["learner_transcript"] == "I love flying"
         assert client.post(url, data={"session_ticket": ticket, "text": "x" * 301}, headers=headers).status_code == 422

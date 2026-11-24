@@ -20,15 +20,13 @@ from app.modules.learning.application.agent.ports import (
     SynthesizedSpeech,
 )
 from app.modules.learning.application.learned_items import LearnedItem
-from app.modules.learning.application.speaking_ports import SpeakingPracticeError, SpeechProviderFailure
-from app.modules.learning.application.speech_transcription import SpeechTranscript
+from app.modules.learning.application.speaking_ports import SpeakingPracticeError
 from app.modules.learning.domain.companion import MAX_TURNS, CompanionEntry, CompanionItem
-from app.modules.learning.domain.speech_audio import SpeechAudio
 from app.modules.learning.infrastructure.speech.azure_tts import AzureSpeechSynthesizer
 from app.modules.learning.infrastructure.speech.companion_tickets import SignedCompanionTicketCodec
 from app.platform.llm.port import ChatReply, ToolCall
 from app.platform.rate_limit import SlidingWindowLimiter
-from tests.learning.speaking_fixtures import pcm_silence, pcm_tone, speech_like_wav
+from tests.learning.speaking_fixtures import speech_like_wav
 
 OWNER, OTHER = uuid4(), uuid4()
 ITEM_ID, VIDEO_ID = uuid4(), uuid4()
@@ -109,17 +107,6 @@ class FakeModel:
         return value
 
 
-class FakeTranscriber:
-    def __init__(self, texts=()):
-        self.texts = list(texts)
-
-    def transcribe(self, audio, *, language_code):
-        value = self.texts.pop(0)
-        if isinstance(value, Exception):
-            raise value
-        return SpeechTranscript(text=value, model="fake")
-
-
 class FakeSynthesizer:
     provider_name = "fake"
 
@@ -145,7 +132,7 @@ class FakeCatalog:
         return list(self.items)
 
 
-def make_service(*, outputs=(turn_output(),), texts=(), synthesizer=None, video_status="ready",
+def make_service(*, outputs=(turn_output(),), synthesizer=None, video_status="ready",
                  due=(AIRPORT.concept_id,), items=(FLY, AIRPORT), codec=None):
     preferences = Mock()
     preferences.get_profile_for_user.return_value = SimpleNamespace(language_code="en", support_language_code="vi")
@@ -167,15 +154,11 @@ def make_service(*, outputs=(turn_output(),), texts=(), synthesizer=None, video_
     service = TextChannel(
         preferences=preferences, catalog=FakeCatalog(items), library=library, videos=videos,
         transcripts=transcripts, segments=segments, due=due_reader, model=FakeModel(outputs),
-        transcriber=FakeTranscriber(texts), synthesizer=synthesizer or FakeSynthesizer(),
+        synthesizer=synthesizer or FakeSynthesizer(),
         tickets=codec or SignedCompanionTicketCodec(b"k" * 32),
         consent=SimpleNamespace(has_consent=lambda _: True),
     )
     return service
-
-
-def speech(ms=2000):
-    return SpeechAudio(pcm_tone(ms))
 
 
 def error_of(callable_):
@@ -241,16 +224,16 @@ def started(service):
     return service.start(USER, CompanionEntry.VIDEO, ITEM_ID).session_ticket
 
 
-def test_turn_transcribes_validates_and_carries_history_in_a_new_ticket():
+def test_turn_validates_and_carries_history_in_a_new_ticket():
     reply = turn_output(
         reply="Great! Why do you like the airport?",
         correction={"quote": "I like fly", "suggestion": "I like flying",
                     "note_support": "Thử nói lại với 'flying' nhé."},
         used_item_ids=[AIRPORT.concept_id], next="retry")  # `used_item_ids` and `next` are no longer the model's
-    service = make_service(outputs=(turn_output(), reply), texts=["I like fly to the airport"])
+    service = make_service(outputs=(turn_output(), reply))
     ticket = started(service)
 
-    view = service.turn(USER, ticket, speech())
+    view = service.turn(USER, ticket, text="I like fly to the airport")
 
     assert view.learner_transcript == "I like fly to the airport" and view.turn == 1 and view.next == "retry"
     assert view.correction.quote == "I like fly" and view.correction.suggestion == "I like flying"
@@ -263,7 +246,7 @@ def test_turn_transcribes_validates_and_carries_history_in_a_new_ticket():
 
 
 def test_a_turn_rechecks_ownership_with_one_read_and_reuses_the_signed_excerpt():
-    service = make_service(outputs=(turn_output(), turn_output()), texts=["I like flying"])
+    service = make_service(outputs=(turn_output(), turn_output()))
     ticket = started(service)
     assert service.load(USER, ticket).ticket.excerpt == "I love flying. Airports are stressful."
     service.transcripts.reset_mock()
@@ -271,7 +254,7 @@ def test_a_turn_rechecks_ownership_with_one_read_and_reuses_the_signed_excerpt()
     service.videos.reset_mock()
     service.library.get_for_user.reset_mock()
 
-    service.turn(USER, ticket, speech())
+    service.turn(USER, ticket, text="I like flying")
 
     assert "I love flying. Airports are stressful." in service.model.prompts[1]
     service.library.get_for_user.assert_called_once_with(library_item_id=ITEM_ID, user_id=OWNER)
@@ -281,43 +264,42 @@ def test_a_turn_rechecks_ownership_with_one_read_and_reuses_the_signed_excerpt()
 
 
 def test_a_video_removed_from_the_library_ends_the_conversation_on_the_next_turn():
-    service = make_service(outputs=(turn_output(), turn_output()), texts=["I like flying"])
+    service = make_service(outputs=(turn_output(), turn_output()))
     ticket = started(service)
     service.library.get_for_user.side_effect = lambda library_item_id, user_id: None
 
-    assert error_of(lambda: service.turn(USER, ticket, speech())) == ("not_found", "companion_video_not_found")
+    assert error_of(lambda: service.turn(USER, ticket, text="I like flying")) == ("not_found", "companion_video_not_found")
 
 
 def test_the_whole_session_stays_in_the_history_the_model_sees():
     turns = 12
-    service = make_service(outputs=tuple(turn_output() for _ in range(turns + 1)),
-                           texts=["I have a cat"] + [f"Answer {index}" for index in range(1, turns)])
+    service = make_service(outputs=tuple(turn_output() for _ in range(turns + 1)))
     ticket = started(service)
-    for _ in range(turns):
-        ticket = service.turn(USER, ticket, speech()).session_ticket
+    for said in ["I have a cat"] + [f"Answer {index}" for index in range(1, turns)]:
+        ticket = service.turn(USER, ticket, text=said).session_ticket
     # Said in turn 1, known in 12: the conversation keeps each turn as the model saw it.
     assert {"role": "user", "content": "<learner_said>I have a cat</learner_said>"} in service.model.calls[-1][0]
     assert len(service.load(USER, ticket).history) == 2 * turns + 1
 
 
 def test_a_ticket_is_single_use_and_bound_to_its_learner():
-    service = make_service(outputs=(turn_output(), turn_output(), turn_output()), texts=["Yes", "Yes"])
+    service = make_service(outputs=(turn_output(), turn_output(), turn_output()))
     ticket = started(service)
-    service.turn(USER, ticket, speech())
-    assert error_of(lambda: service.turn(USER, ticket, speech())) == ("invalid_input", "companion_session_invalid")
+    service.turn(USER, ticket, text="Yes")
+    assert error_of(lambda: service.turn(USER, ticket, text="Yes")) == ("invalid_input", "companion_session_invalid")
     other = make_service()
-    assert error_of(lambda: other.turn(CurrentUser(id=OTHER), started(other), speech()))[1] == \
+    assert error_of(lambda: other.turn(CurrentUser(id=OTHER), started(other), text="Yes"))[1] == \
         "companion_session_invalid"
-    assert error_of(lambda: service.turn(USER, ticket[:-4] + "abcd", speech()))[1] == "companion_session_invalid"
+    assert error_of(lambda: service.turn(USER, ticket[:-4] + "abcd", text="Yes"))[1] == "companion_session_invalid"
 
 
 def test_an_answer_that_keeps_breaking_the_level_policy_fails_closed_without_spending_the_ticket():
     bad = turn_output(reply="Yes " * 25)
-    service = make_service(outputs=(turn_output(), *[bad] * 6, turn_output()), texts=["I like fly", "I like fly"])
+    service = make_service(outputs=(turn_output(), *[bad] * 6, turn_output()))
     ticket = started(service)
 
-    assert error_of(lambda: service.turn(USER, ticket, speech())) == ("unavailable", "companion_turn_unavailable")
-    assert service.turn(USER, ticket, speech()).turn == 1  # the same ticket still works after a failure
+    assert error_of(lambda: service.turn(USER, ticket, text="I like fly")) == ("unavailable", "companion_turn_unavailable")
+    assert service.turn(USER, ticket, text="I like fly").turn == 1  # the same ticket still works after a failure
 
 
 @pytest.mark.parametrize("bad", [
@@ -325,34 +307,31 @@ def test_an_answer_that_keeps_breaking_the_level_policy_fails_closed_without_spe
     turn_output(correction={"quote": "I liked flying", "suggestion": "x", "note_support": "y"}),  # not what was said
 ])
 def test_a_tool_call_the_server_refuses_is_dropped_and_the_turn_still_answers(bad):
-    service = make_service(outputs=(turn_output(), bad), texts=["I like fly"])
-    view = service.turn(USER, started(service), speech())
+    service = make_service(outputs=(turn_output(), bad))
+    view = service.turn(USER, started(service), text="I like fly")
     assert view.correction is None and view.next == "continue" and view.hints.frame is None
     assert view.auto_hint_level is None
 
 
 def test_a_valid_retry_is_used_after_one_invalid_output():
-    service = make_service(outputs=(turn_output(), turn_output(reply="Yes " * 25), turn_output(reply="Nice!")),
-                           texts=["I like flying"])
-    assert service.turn(USER, started(service), speech()).reply == "Nice!"
+    service = make_service(outputs=(turn_output(), turn_output(reply="Yes " * 25), turn_output(reply="Nice!")))
+    assert service.turn(USER, started(service), text="I like flying").reply == "Nice!"
 
 
-def test_silence_and_provider_failure_are_not_learner_failure_and_keep_the_ticket():
-    service = make_service(outputs=(turn_output(), turn_output()),
-                           texts=[SpeechProviderFailure("transcription_unavailable"), "Hello"])
+def test_an_empty_or_too_long_typed_turn_is_refused_and_keeps_the_ticket():
+    service = make_service(outputs=(turn_output(), turn_output()))
     ticket = started(service)
-    assert error_of(lambda: service.turn(USER, ticket, SpeechAudio(pcm_silence(2000))))[1] == "no_speech_detected"
-    kind, _ = error_of(lambda: service.turn(USER, ticket, speech()))
-    assert kind == "unavailable"
-    assert service.turn(USER, ticket, speech()).learner_transcript == "Hello"
+    assert error_of(lambda: service.turn(USER, ticket, text="   ")) == ("invalid_input", "companion_text_invalid")
+    assert error_of(lambda: service.turn(USER, ticket, text="a" * 301)) == ("invalid_input", "companion_text_invalid")
+    assert service.turn(USER, ticket, text="Hello").learner_transcript == "Hello"
 
 
 def test_the_turn_limit_ends_the_session_without_a_new_ticket():
-    service = make_service(outputs=(turn_output(), turn_output()), texts=["Yes"])
+    service = make_service(outputs=(turn_output(), turn_output()))
     session = service.load(USER, started(service))
     session.turn = MAX_TURNS - 1
     near_end, _ = service.save(session)
-    view = service.turn(USER, near_end, speech())
+    view = service.turn(USER, near_end, text="Yes")
     assert view.turn == MAX_TURNS and view.finished and view.session_ticket is None
     assert service.sessions.get(session.id, OWNER) is None  # a finished conversation is not kept
 
@@ -439,7 +418,7 @@ def test_azure_tts_failures_are_synthesis_unavailable(response):
 def api():
     verifier = Mock()
     verifier.verify.side_effect = lambda token: CurrentUser(id=OWNER)
-    service = make_service(outputs=(turn_output(), turn_output(reply="Nice!")), texts=["I like flying"])
+    service = make_service(outputs=(turn_output(), turn_output(reply="Nice!")))
     limiter = SlidingWindowLimiter({"companion_start": (1, 60), "companion_turn": (5, 60)})
     app.dependency_overrides[get_jwt_verifier] = lambda: verifier
     app.dependency_overrides[get_companion_service] = lambda: service
@@ -463,11 +442,16 @@ def test_companion_endpoints_round_trip_the_ticket_and_reject_client_authority(a
     assert body["entry"] == "video" and body["audio"]["mime_type"] == "audio/mpeg"
     for hidden in ("item_id=", "sense_id", "prompt", "score", "mastery"):
         assert hidden not in str(body)
-    turn = api.client.post(f"{url}/turns", headers=api.headers, data={"session_ticket": body["session_ticket"]},
-                           files={"audio": ("t.wav", speech_like_wav(2000), "audio/wav")})
+    # Spoken turns are Live only: an audio upload alone is not a turn (the field is ignored; text is required).
+    audio_only = api.client.post(f"{url}/turns", headers=api.headers, data={"session_ticket": body["session_ticket"]},
+                                 files={"audio": ("t.wav", speech_like_wav(2000), "audio/wav")})
+    assert audio_only.status_code == 422 and audio_only.json()["detail"]["code"] == "companion_turn_input_invalid"
+    turn = api.client.post(f"{url}/turns", headers=api.headers,
+                           data={"session_ticket": body["session_ticket"], "text": "I like flying"})
     assert turn.status_code == 200 and turn.json()["reply"] == "Nice!"
-    too_long = api.client.post(f"{url}/turns", headers=api.headers, data={"session_ticket": body["session_ticket"]},
-                               files={"audio": ("t.wav", speech_like_wav(16_000), "audio/wav")})
+    assert turn.json()["learner_transcript"] == "I like flying"
+    too_long = api.client.post(f"{url}/turns", headers=api.headers,
+                               data={"session_ticket": turn.json()["session_ticket"], "text": "a" * 301})
     assert too_long.status_code == 422
     assert api.client.post(f"{url}/sessions", headers=api.headers, json={"entry": "home"}).status_code == 429
 
