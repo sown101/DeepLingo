@@ -1,7 +1,7 @@
 from uuid import UUID
 
 from app.modules.content.domain.knowledge import LearningObject
-from app.platform.persistence import V3Repository, cached_read
+from app.platform.persistence import MAX_SELECT_ROWS, SelectTooLarge, V3Repository, cached_read, fetch_pages
 
 
 class LearningObjectRepository(V3Repository):
@@ -11,6 +11,16 @@ class LearningObjectRepository(V3Repository):
     def list_for_video(self, video_id: UUID) -> list[LearningObject]:
         result = self.table().select("*").eq("video_id", str(video_id)).execute()
         return [LearningObject(**row) for row in (result.data or [])]
+
+    def in_segments(self, video_id: UUID, segment_ids: set[UUID]) -> list[LearningObject]:
+        if not segment_ids:
+            return []
+        query = (self.table().select("*").eq("video_id", str(video_id))
+                 .in_("transcript_segment_id", [str(item) for item in sorted(segment_ids, key=str)]).order("id"))
+        rows = fetch_pages(query, MAX_SELECT_ROWS + 1)
+        if len(rows) > MAX_SELECT_ROWS:
+            raise SelectTooLarge(self.table_name)
+        return [LearningObject(**row) for row in rows]
 
     def list_for_videos(self, video_ids: list[UUID]) -> list[LearningObject]:
         """All occurrences of several videos in one round trip."""

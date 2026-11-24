@@ -26,6 +26,7 @@ from uuid import UUID
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from app.modules.activity.contracts import log_activity
+from app.modules.identity.contracts import AuthenticationUnavailable
 from app.modules.learning.application.agent.choices import opening_choices, starts_open
 from app.modules.learning.application.agent.context import ContextBuilder
 from app.modules.learning.application.agent.core import MAX_LANGUAGE_SLIPS, AgentCore  # noqa: F401 (re-exported)
@@ -226,6 +227,7 @@ class VoiceChannel:
                  session_events: SessionEventsService | None = None, pronunciation=None, signals=None,
                  consent=None, transcripts=None, tasks=None, scores=None, consolidator=None,
                  learning_log=None, facts=None, memory=None, plan=None, video_regions=None,
+                 context_builder: ContextBuilder | None = None,
                  monotonic: Callable[[], float] = time.monotonic):
         self.setup = setup
         self.voice = voice
@@ -246,6 +248,8 @@ class VoiceChannel:
         self.monotonic = monotonic
         self.live = RUNNING  # this process's running sessions, by id (reattach), shared by every channel object
         self.facts = facts
+        if context_builder is not None:
+            self.context_builder = context_builder
 
     @property
     def facts(self):
@@ -354,6 +358,9 @@ class VoiceChannel:
             return None
         try:
             return await asyncio.to_thread(self.verifier.verify, auth.token.strip())
+        except AuthenticationUnavailable:
+            await self._refuse(channel, 1011, "authentication_unavailable", "Sign-in is temporarily unavailable.")
+            return None
         except Exception:
             await self._refuse(channel, 4401, "authentication_required", "Sign in again.")
             return None
@@ -435,6 +442,11 @@ class VoiceChannel:
             done, _ = await asyncio.wait(set(tasks), timeout=budget, return_when=asyncio.FIRST_COMPLETED)
             if not done:
                 session.end_reason = session.end_reason or "time_limit"
+            for task in done:
+                error = None if task.cancelled() else task.exception()
+                if error is not None:
+                    logger.warning("realtime relay failed error=%s", type(error).__name__)
+                    session.end_reason = session.end_reason or "provider_closed"
         finally:
             for task in tasks:
                 task.cancel()
@@ -457,7 +469,7 @@ class VoiceChannel:
         while True:
             await asyncio.sleep(CONSENT_RECHECK_S)
             if not await self._has_consent(session.user):
-                session.score_speech = False  # the turn in progress must not go to Azure
+                session.consented = session.score_speech = False
                 session.end_reason = session.end_reason or "consent_revoked"
                 return
 
@@ -745,6 +757,8 @@ class VoiceChannel:
 
     async def _assess(self, session: VoiceSession, clip: SpeechAudio, said: str, language: str,
                       kept: KeptTurn | None = None, channel: ClientChannel | None = None, turn: int = 0) -> None:
+        if not session.consented or not await self._has_consent(session.user):
+            return
         try:
             result = await asyncio.to_thread(self.pronunciation.assess, clip, reference_text=said,
                                              language_code=language)
@@ -752,6 +766,8 @@ class VoiceChannel:
             return
         except Exception as exc:
             logger.warning("conversation pronunciation unavailable error=%s", type(exc).__name__)
+            return
+        if not session.consented or not await self._has_consent(session.user):
             return
         session.pron_results.append(result)
         if kept is not None:
@@ -844,15 +860,16 @@ class VoiceChannel:
     async def _finish(self, session: VoiceSession) -> list:
         """Wrap-up: what the learner allowed is remembered; the follow-ups for today's plan are returned."""
         # Revoking consent stops analysis, scoring and remembering, even for a conversation already running.
-        session.consented = await self._has_consent(session.user)
+        session.consented = session.consented and await self._has_consent(session.user)
         await self._finish_scoring(session)
+        session.consented = session.consented and await self._has_consent(session.user)
         ticket = session.ticket
         if session.consented:
             await self._remember_signals(session)
             await self._keep_transcripts(session)
             await asyncio.to_thread(record_pronunciation, self.scores, session.user.id,
                                     language_code=ticket.language_code, source="conversation",
-                                    results=list(session.pron_results))
+                                    results=list(session.pron_results), reference_text="")
             if session.learner_turns:
                 seconds = session.spoken_ms // 1000  # what the learner said, not how long the call lasted
                 await asyncio.to_thread(

@@ -57,15 +57,18 @@ class Store:
     def claim(self, sid):
         row = self.rows.get(sid)
         if not row or row["status"] != "queued":
-            return False
+            return None
         row["status"] = "processing"
-        return True
-    def fail(self, sid, code):
-        if sid in self.rows and self.rows[sid]["status"] in {"queued", "processing", "projecting"}:
+        row["claim"] = uuid4()
+        return row["claim"]
+    def fail(self, sid, code, *, claim=None):
+        if (sid in self.rows and self.rows[sid]["status"] in {"queued", "processing"}
+                and (claim is None or claim == self.rows[sid].get("claim"))):
             self.rows[sid]["status"] = "expired" if code == "expired" else "failed"
     def projected(self, sid):
         self.rows[sid]["status"] = "completed"
-    def complete(self, sid, uses, model):
+    def complete(self, sid, uses, model, *, claim):
+        assert self.rows[sid]["claim"] == claim
         events = [{**use, "text": "travel"} for use in uses]
         self.rows[sid].update(status="projecting", events=events)
         for use in uses:
@@ -342,8 +345,8 @@ def test_confirmed_session_use_updates_the_existing_l1_ladder_without_activating
     s.rungs=env.service
     s.model.generate_structured.return_value=output(data,concept_id=word.id)
     original_complete=s.store.complete
-    def complete(sid,uses,model):
-        result=original_complete(sid,uses,model)
+    def complete(sid, uses, model, *, claim):
+        result = original_complete(sid, uses, model, claim=claim)
         for use in result:
             env.events.record(USER_ID,concept_id=word.id,kind=use["kind"],outcome="correct",event_key=f"l2:{sid}:{word.id}",occurred_at=NOW,context_key="home:travel")
         return result
@@ -387,8 +390,8 @@ def test_worker_retries_only_projection_and_bounds_the_number_of_retries(monkeyp
     finally:tasks.extract_speaking_events.pop_request()
     tasks.extract_speaking_events.push_request(retries=2)
     try:
-        assert tasks.extract_speaking_events.run(str(sid))["status"]=="failed"
-        processor.fail_projection.assert_called_once_with(sid)
+        assert tasks.extract_speaking_events.run(str(sid))["status"] == "projection_pending"
+        processor.fail_projection.assert_not_called()
     finally:tasks.extract_speaking_events.pop_request()
 
 

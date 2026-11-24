@@ -42,7 +42,7 @@ def lookup(word):
 
 def tool_service(outputs, *, said="I live on a farm with my family", lookup_tool=None, level=None):
     service = make_service(outputs=(turn_output(), *outputs), texts=[said])
-    service.word_lookup = lookup_tool or FakeLookup()
+    service.setup.word_lookup = lookup_tool or FakeLookup()
     if level:
         service.facts = FakeFacts(level=level)
     ticket = service.start(USER, CompanionEntry.VIDEO, ITEM_ID).session_ticket
@@ -61,7 +61,7 @@ def tool_result(service):
 def test_the_opening_turn_never_offers_the_tool():
     service, _ = tool_service([])
     assert service.model.calls[0][1] == []
-    assert service.word_lookup.calls == []
+    assert service.setup.word_lookup.calls == []
 
 
 def test_most_turns_answer_directly_in_one_call():
@@ -70,7 +70,7 @@ def test_most_turns_answer_directly_in_one_call():
 
     assert view.reply == "Nice! Do you like animals?" and view.looked_up == []
     assert len(service.model.calls) == 2 and "lookup_word" in service.model.calls[1][1]
-    assert service.word_lookup.calls == []
+    assert service.setup.word_lookup.calls == []
 
 
 def test_a_lookup_gives_the_entry_to_the_model_as_data_and_to_the_learner_with_its_source(caplog):
@@ -78,7 +78,7 @@ def test_a_lookup_gives_the_entry_to_the_model_as_data_and_to_the_learner_with_i
     service, ticket = tool_service([lookup("farm"), turn_output(reply="A farm! Do you have animals?")])
     view = service.turn(USER, ticket, speech())
 
-    assert service.word_lookup.calls == [("farm", "en")]
+    assert service.setup.word_lookup.calls == [("farm", "en")]
     result = tool_result(service)
     assert result["tool_call_id"] == "l1" and "A place where crops are grown" in result["content"]
     assert view.reply == "A farm! Do you have animals?"
@@ -102,7 +102,7 @@ def test_a_lookup_the_rules_do_not_allow_finds_nothing_and_the_turn_goes_on(word
                                    said="I live on a farm and I like to fly")
     view = service.turn(USER, ticket, speech())
     assert view.reply == "Tell me more!" and view.looked_up == []
-    assert service.word_lookup.calls == []
+    assert service.setup.word_lookup.calls == []
     assert '"found": false' in tool_result(service)["content"]
 
 

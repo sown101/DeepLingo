@@ -11,6 +11,7 @@ from app.modules.content.application.playback_views import (
 )
 from app.modules.content.application.library import LearnerLibraryError
 from app.modules.content.domain.pinyin import HANYU_PINYIN
+from app.modules.content.domain.catalog import select_original_track
 from app.modules.content.domain.prepared_context import prepared_context
 
 
@@ -33,13 +34,6 @@ def original_track(transcripts, video):
     if track is None:
         raise LearnerLibraryError("Transcript is temporarily unavailable.", status_code=409, code="transcript_unavailable")
     return track
-
-
-def select_original_track(tracks, language_code):
-    return min(
-        (track for track in tracks if track.is_original and track.language_code == language_code),
-        key=lambda track: (track.source != "caption_track", str(track.id)), default=None,
-    )
 
 
 class VideoPlaybackService:

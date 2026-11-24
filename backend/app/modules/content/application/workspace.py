@@ -151,6 +151,8 @@ class VideoWorkspaceService:
         dispatcher=None,
         preparation_policy: RegionPreparationPolicy | None = None,
         questions: RegionQuestionStore | None = None,
+        resume_candidates=None,
+        preferences=None,
     ):
         if (regions is None) != (preparation_policy is None):
             raise ValueError("Region preparation needs both its store and its policy")
@@ -163,6 +165,8 @@ class VideoWorkspaceService:
         self.dispatcher = dispatcher
         self.preparation_policy = preparation_policy
         self.questions = questions
+        self.resume_candidates = resume_candidates
+        self.preferences = preferences
 
     def get(self, user, item_id: UUID) -> VideoWorkspaceView:
         video = owned_ready_video(self.library, self.videos, user, item_id)
@@ -172,7 +176,9 @@ class VideoWorkspaceService:
     def continue_learning(self, user) -> ContinueLearningView:
         """The most recent workspace whose video is still in the learner's Library and ready, and that
         still has a place to resume: a position, or a region that matches the current transcript."""
-        for state in self.workspaces.list_recent_for_user(user_id=user.id, limit=CONTINUE_LEARNING_CANDIDATES):
+        candidates = (self.resume_candidates(user.id) if self.resume_candidates is not None else
+                      self.workspaces.list_recent_for_user(user_id=user.id, limit=CONTINUE_LEARNING_CANDIDATES))
+        for state in candidates:
             if state.user_id != user.id or (state.position_ms is None and state.region_transcript_id is None):
                 continue
             try:
@@ -210,7 +216,7 @@ class VideoWorkspaceService:
             library_item_id=item_id, user_id=user.id, transcript_id=track.id,
             start_segment_id=start.id, end_segment_id=end.id,
         )
-        admission = self._admit(user, item_id, track.id, start.id, end.id)
+        admission = self._admit(user, item_id, track.id, start.id, end.id, track.language_code)
         return self._view(item_id, video, state, admission=admission)
 
     def current_region_questions(self, user, item_id: UUID) -> CurrentRegionQuestions:
@@ -226,7 +232,7 @@ class VideoWorkspaceService:
             row = self.regions.find(
                 transcript_id=region.transcript_id, start_segment_id=region.start_segment_id,
                 end_segment_id=region.end_segment_id,
-                support_language_code=self.preparation_policy.support_language_code,
+                support_language_code=self._support_language(user.id, video.original_language_code),
                 preparation_version=self.preparation_policy.preparation_version,
             )
             if row is None:
@@ -244,7 +250,14 @@ class VideoWorkspaceService:
                                       transcript_id=region.transcript_id, questions=questions,
                                       region_id=region_id(region.start_segment_id, region.end_segment_id))
 
-    def _admit(self, user, item_id: UUID, transcript_id: UUID, start_id: UUID, end_id: UUID) -> RegionAdmission | None:
+    def _support_language(self, user_id: UUID, language_code: str) -> str:
+        profile = (self.preferences.get_by_language_for_user(user_id=user_id, language_code=language_code)
+                   if self.preferences is not None else None)
+        return (profile.support_language_code if profile and profile.support_language_code
+                else self.preparation_policy.support_language_code)
+
+    def _admit(self, user, item_id: UUID, transcript_id: UUID, start_id: UUID, end_id: UUID,
+               language_code: str) -> RegionAdmission | None:
         """Ask for this region's preparation. The region itself is already saved either way."""
         if self.regions is None or self.preparation_policy is None:
             return None
@@ -253,7 +266,7 @@ class VideoWorkspaceService:
             admission = self.regions.admit(
                 user_id=user.id, library_item_id=item_id, transcript_id=transcript_id,
                 start_segment_id=start_id, end_segment_id=end_id,
-                support_language_code=policy.support_language_code,
+                support_language_code=self._support_language(user.id, language_code),
                 preparation_version=policy.preparation_version, max_segments=MAX_REGION_SEGMENTS,
                 limit=policy.limit, window_seconds=policy.window_seconds,
             )
@@ -288,7 +301,7 @@ class VideoWorkspaceService:
             region=self._region(video, state, admission), updated_at=state.updated_at,
         )
 
-    def _preparation(self, transcript_id: UUID, start_id: UUID, end_id: UUID,
+    def _preparation(self, user_id: UUID, language_code: str, transcript_id: UUID, start_id: UUID, end_id: UUID,
                      admission: RegionAdmission | None) -> RegionPreparationView | None:
         if self.regions is None or self.preparation_policy is None:
             return None
@@ -298,7 +311,7 @@ class VideoWorkspaceService:
         try:
             row = self.regions.find(
                 transcript_id=transcript_id, start_segment_id=start_id, end_segment_id=end_id,
-                support_language_code=self.preparation_policy.support_language_code,
+                support_language_code=self._support_language(user_id, language_code),
                 preparation_version=self.preparation_policy.preparation_version,
             )
         except Exception:
@@ -330,5 +343,5 @@ class VideoWorkspaceService:
         return StudyRegionView(
             transcript_id=track.id, start_segment_id=start.id, end_segment_id=end.id,
             start_ms=start_ms, end_ms=end_ms, segment_count=count,
-            preparation=self._preparation(track.id, start.id, end.id, admission),
+            preparation=self._preparation(state.user_id, track.language_code, track.id, start.id, end.id, admission),
         )

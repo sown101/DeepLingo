@@ -26,3 +26,31 @@ class PlaybackTranscriptRepository(V3Repository):
             if len(page) < 500:
                 return rows
         raise ValueError("Transcript exceeds supported size")
+
+    def grammar_window(self, transcript_id, segment_id, context_chars):
+        columns = ("id,sequence_number,text,learning_objects(id,concept_id,start_codepoint,end_codepoint,"
+                   "evidence_text,raw_ai_diagnostics,concepts(id,sense_key,language_code,type,metadata))")
+        target = (self.table().select(columns).eq("transcript_id", str(transcript_id)).eq("id", str(segment_id))
+                  .limit(1).execute().data or [])
+        if not target:
+            return []
+
+        def neighbors(*, before):
+            cursor = target[0]["sequence_number"]
+            remaining = context_chars
+            rows = []
+            while remaining > 0:
+                query = self.table().select(columns).eq("transcript_id", str(transcript_id))
+                query = query.lt("sequence_number", cursor) if before else query.gt("sequence_number", cursor)
+                page = query.order("sequence_number", desc=before).limit(32).execute().data or []
+                for row in page:
+                    rows.append(row)
+                    remaining -= max(len(row["text"]), 1)
+                    if remaining <= 0:
+                        return rows
+                if len(page) < 32:
+                    break
+                cursor = page[-1]["sequence_number"]
+            return rows
+
+        return [*reversed(neighbors(before=True)), *target, *neighbors(before=False)]

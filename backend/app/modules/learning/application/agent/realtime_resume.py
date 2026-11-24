@@ -38,6 +38,7 @@ class ResumableConnection:
         self.voice, self.current, self.open_args = voice, connection, dict(open_args)
         self.handle: str | None = None
         self.resumes, self.max_resumes = 0, max_resumes
+        self._reopen_lock = asyncio.Lock()
         self._ready = asyncio.Event()
         self._ready.set()
         self._closed = False
@@ -79,10 +80,8 @@ class ResumableConnection:
                 await action(connection)
                 return
             except RealtimeUnavailable:
-                if self.handle is None:
+                if not await self._reopen(connection):
                     raise
-                if connection is self.current:
-                    self._ready.clear()  # the reader will reconnect; wait for it once
         raise RealtimeUnavailable("provider closed")
 
     async def close(self) -> None:
@@ -92,15 +91,20 @@ class ResumableConnection:
     # --- From the provider -------------------------------------------------------------------
 
     async def events(self) -> AsyncIterator[RealtimeEvent]:
-        while True:
+        while not self._closed:
+            connection = self.current
             try:
-                async for event in self.current.events():
+                async for event in connection.events():
+                    if connection is not self.current:
+                        break
                     if isinstance(event, ResumptionUpdate):
                         self.handle = event.handle if event.resumable and event.handle else self.handle
                         continue
                     if isinstance(event, GoAway):
                         break  # resume now, before the provider closes this connection
                     yield event
+                    if connection is not self.current:
+                        break
             except RealtimeUnavailable:
                 if self.handle is None or self._closed:
                     raise
@@ -109,24 +113,33 @@ class ResumableConnection:
                     return
                 if self.handle is None:
                     return  # the provider ended the session and it cannot be continued
-            if not await self._reopen():
+            if not await self._reopen(connection):
                 raise RealtimeUnavailable("provider session could not be resumed")
             yield Resumed()
 
-    async def _reopen(self) -> bool:
-        if self.handle is None or self.resumes >= self.max_resumes:
-            return False
-        self._ready.clear()
-        old = self.current
-        try:
-            self.current = await self.voice.open(**self.open_args, resume_handle=self.handle)
-        except Exception as exc:
-            logger.warning("realtime session not resumed error=%s", type(exc).__name__)
-            return False
-        self.resumes += 1
-        self._ready.set()
-        try:
-            await old.close()
-        except Exception:
-            pass
-        return True
+    async def _reopen(self, old: RealtimeConnection) -> bool:
+        async with self._reopen_lock:
+            if self._closed:
+                return False
+            if old is not self.current:
+                return True
+            if self.handle is None or self.resumes >= self.max_resumes:
+                return False
+            self._ready.clear()
+            try:
+                replacement = await self.voice.open(**self.open_args, resume_handle=self.handle)
+                if self._closed:
+                    await replacement.close()
+                    return False
+                self.current = replacement
+                self.resumes += 1
+            except Exception as exc:
+                logger.warning("realtime session not resumed error=%s", type(exc).__name__)
+                return False
+            finally:
+                self._ready.set()
+            try:
+                await old.close()
+            except Exception:
+                pass
+            return True

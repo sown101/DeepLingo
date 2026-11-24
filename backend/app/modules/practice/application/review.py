@@ -9,9 +9,12 @@ they are graded and logged but never move the schedule.
 """
 from __future__ import annotations
 
+import hashlib
+import hmac
+import json
 import logging
 from collections.abc import Callable
-from dataclasses import dataclass, field
+from dataclasses import asdict, dataclass, field
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Any
 from uuid import UUID, uuid4
@@ -68,12 +71,21 @@ class ReviewAnswer:
     answer: dict[str, Any] = field(default_factory=dict)
     hint_used: bool = False
     response_ms: int | None = None
+    revision: str | None = None
 
 
 class ReviewService:
     def __init__(self, *, store: "ReviewDeckRepository", cards: "WordCards", adapter,
-                 clock: Callable[[], datetime] = lambda: datetime.now(UTC)):
+                 clock: Callable[[], datetime] = lambda: datetime.now(UTC), revision_secret: str = ""):
         self.store, self.cards, self.adapter, self.clock = store, cards, adapter, clock
+        self.revision_key = hmac.digest(revision_secret.encode(), b"review-question-v1", "sha256") if revision_secret else None
+
+    def _revision(self, user_id: UUID, card: WordCard, exercise_type: str) -> str | None:
+        if self.revision_key is None:
+            return None
+        signed = json.dumps([str(user_id), exercise_type, asdict(card)], sort_keys=True,
+                            separators=(",", ":"), ensure_ascii=False, default=str)
+        return hmac.new(self.revision_key, signed.encode(), hashlib.sha256).hexdigest()
 
     # --- Reading ------------------------------------------------------------------------------------------------
 
@@ -98,8 +110,13 @@ class ReviewService:
         counts = next((deck for deck in self.store.deck_counts(user_id) if deck["language_code"] == language_code),
                       {"due_count": 0, "new_count": 0})
         cards = self.cards.cards(user_id, language_code, [row["concept_id"] for row in rows])
-        pools = {"meaning_pool": self.cards.meaning_pool(user_id, language_code),
-                 "word_pool": [card.text for card in cards.values()] + self.cards.word_pool(language_code)}
+        meaning_needed = "choice" in chosen or not chosen
+        listening_needed = "listening" in chosen or (not chosen and mode in {"listening", "mixed"})
+        pools = {
+            "meaning_pool": self.cards.meaning_pool(user_id, language_code) if cards and meaning_needed else [],
+            "word_pool": ([card.text for card in cards.values()] + self.cards.word_pool(language_code)
+                          if cards and listening_needed else []),
+        }
         views = []
         for row in rows:
             card = cards.get(row["concept_id"])
@@ -115,7 +132,10 @@ class ReviewService:
                     exercise = generate_with_fallback(wanted, card, seed=seed, **pools)
             except ExerciseUnavailable:
                 continue
-            views.append({"concept_id": card.concept_id, "text": card.text, "reading": card.reading,
+            listening = exercise.type == "listening"
+            views.append({"concept_id": card.concept_id, "text": "…" if listening else card.text,
+                          "reading": None if listening else card.reading,
+                          "revision": self._revision(user_id, card, exercise.type),
                           "is_new": bool(row["is_new"]), "due_at": row.get("due_at"),
                           "exercise": {"type": exercise.type, "prompt": exercise.prompt}})
         return {"language_code": language_code, "due_count": int(counts["due_count"]),
@@ -140,6 +160,11 @@ class ReviewService:
             raise PracticeError("Choose how well you remembered the word.", status_code=422,
                                 code="flashcard_rating_required")
         card = self._card(request)
+        if request.revision is not None:
+            revision = self._revision(request.user_id, card, request.exercise_type)
+            if revision is None or not hmac.compare_digest(revision, request.revision):
+                raise PracticeError("This exercise changed. Reload the review.", status_code=409,
+                                    code="review_exercise_changed")
         try:
             graded = grade(request.exercise_type, card, request.answer)
         except ExerciseUnavailable as exc:
@@ -187,6 +212,11 @@ class ReviewService:
 
     def _commit(self, request: ReviewAnswer, card: WordCard, graded: Graded) -> dict[str, Any]:
         event_id = f"review:{request.client_event_id}"
+        review_detail = dict(graded.detail)
+        if len(graded.expected.encode("utf-8")) <= 300:
+            review_detail["expected"] = graded.expected
+        if request.revision is not None:
+            review_detail["revision"] = request.revision
         for _ in range(MAX_COMMIT_TRIES):
             context = self.store.answer_context(request.user_id, card.concept_id, request.pass_id) or {}
             review_grade = self._grade(request, graded, context)
@@ -197,19 +227,24 @@ class ReviewService:
             fast = graded.correct and is_fast(request.response_ms)
             log = {"client_event_id": event_id, "language_code": card.language_code, "kind": request.exercise_type,
                    "outcome": graded.outcome, "score": graded.score, "source_id": request.pass_id,
-                   "detail": {**graded.detail, "grade": review_grade.value, "correct": graded.correct,
+                   "detail": {**review_detail, "grade": review_grade.value, "correct": graded.correct,
                               "hint": request.hint_used, "fast": fast}}
             stored = self.store.submit_answer(request.user_id, card.concept_id, transition, log)
             status = stored.get("status")
             if status == "conflict":
                 continue
+            if status == "event_conflict":
+                raise PracticeError("This answer ID was already used.", status_code=409, code="review_event_conflict")
+            if status == "voice_consent_required":
+                raise PracticeError("Voice processing requires your consent.", status_code=409,
+                                    code="voice_consent_required")
             if status == "skipped":
                 raise PracticeError("This word is not being reviewed.", status_code=409, code="word_not_in_review")
             if status == "duplicate":
                 detail = stored.get("detail") or {}
                 return self._view(request, card, outcome=stored.get("outcome"), correct=bool(detail.get("correct")),
                                   grade=detail.get("grade"), scheduled=bool(detail.get("scheduled")),
-                                  next_review_at=detail.get("next_review_at"), expected=graded.expected,
+                                  next_review_at=detail.get("next_review_at"), expected=detail.get("expected", graded.expected),
                                   duplicate=True)
             if status not in {"applied", "graded"}:
                 raise RuntimeError("Unconfirmed review answer commit")

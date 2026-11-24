@@ -21,7 +21,7 @@ from app.modules.content.domain.region_questions import (
     RegionSentence,
     validate_region_questions,
 )
-from app.platform.llm.port import LLMProviderError
+from app.platform.llm.port import LLMProviderError, LLMProviderFailureCategory
 
 logger = logging.getLogger(__name__)
 
@@ -39,13 +39,20 @@ class RegionQuestionGenerationService:
             source_language=source_language, support_language=support_language,
             sentences=[(sentence.ref, sentence.text) for sentence in sentences], max_questions=MAX_REGION_QUESTIONS,
         )
-        try:
-            proposed = self.provider.generate(prompt)
-        except (LLMProviderError, ValidationError, ValueError) as exc:
-            # Fail closed: no questions for this region rather than unchecked ones.
-            logger.warning("Region questions not generated error=%s", type(exc).__name__)
-            self.writer.write(status="failed", questions=[])
-            return "failed"
+        for attempt in range(2):
+            try:
+                proposed = self.provider.generate(prompt)
+                break
+            except (LLMProviderError, ValidationError, ValueError) as exc:
+                transient = isinstance(exc, LLMProviderError) and (
+                    exc.http_status in {408, 500, 502, 503, 504}
+                    or (exc.http_status is None and exc.category == LLMProviderFailureCategory.TRANSPORT)
+                )
+                if attempt == 0 and transient:
+                    continue
+                logger.warning("Region questions not generated error=%s", type(exc).__name__)
+                self.writer.write(status="failed", questions=[])
+                return "failed"
         rejected: Counter = Counter()
         questions = validate_region_questions(
             proposed, sentences, generation_version=REGION_QUESTIONS_GENERATION_VERSION, rejected=rejected,

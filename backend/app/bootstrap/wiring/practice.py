@@ -1,7 +1,6 @@
 """Composition of the exercise engine (practice module): review decks, grammar, and their speech."""
 from functools import lru_cache
 
-from app.bootstrap.wiring.activity import build_activity_service
 from app.bootstrap.wiring.clients import service_client
 
 
@@ -18,13 +17,14 @@ def _word_cards(client):
     from app.modules.content.infrastructure.repositories.videos import VideoRepository
     from app.modules.learner.infrastructure.user_language_preferences import UserLanguagePreferenceRepository
     from app.modules.practice.infrastructure.word_cards import WordCards
+    concepts = ConceptRepository(client)
     return WordCards(
-        profiles=UserLanguagePreferenceRepository(client), concepts=ConceptRepository(client),
+        profiles=UserLanguagePreferenceRepository(client), concepts=concepts,
         meanings=SenseTranslationRepository(client), examples=ExampleSentenceRepository(client),
         occurrences=LibraryOccurrenceService(
             library=LearnerVideoRepository(client), videos=VideoRepository(client),
             transcripts=VideoTranscriptRepository(client), objects=LearningObjectRepository(client),
-            segments=TranscriptSegmentRepository(client)),
+            segments=TranscriptSegmentRepository(client), concepts=concepts),
         readings=DictionaryEntryRepository(client))
 
 
@@ -32,7 +32,9 @@ def build_review_service(client):
     from app.modules.practice.application.review import ReviewService
     from app.modules.practice.infrastructure.repositories import ReviewDeckRepository
     from app.modules.review.infrastructure.fsrs_adapter import FSRSAdapter
-    return ReviewService(store=ReviewDeckRepository(client), cards=_word_cards(client), adapter=FSRSAdapter())
+    from app.platform.config import settings
+    return ReviewService(store=ReviewDeckRepository(client), cards=_word_cards(client), adapter=FSRSAdapter(),
+                         revision_secret=settings.SPEAKING_TICKET_SECRET or settings.SUPABASE_SERVICE_ROLE_KEY)
 
 
 def get_review_service():
@@ -40,13 +42,14 @@ def get_review_service():
 
 
 def get_grammar_service():
+    from app.modules.activity.infrastructure.repositories import StudyRequestRepository
     from app.modules.content.infrastructure.grammar_banks import GrammarBanks
     from app.modules.learner.infrastructure.user_language_preferences import UserLanguagePreferenceRepository
     from app.modules.practice.application.grammar import GrammarService
     from app.modules.practice.infrastructure.repositories import GrammarProgressRepository
     client = service_client()
     return GrammarService(profiles=UserLanguagePreferenceRepository(client), banks=GrammarBanks(),
-                          progress=GrammarProgressRepository(client), requests=build_activity_service(client))
+                          progress=GrammarProgressRepository(client), read_redo=StudyRequestRepository(client).list_redo)
 
 
 def get_review_speech():
@@ -58,14 +61,11 @@ def get_review_speech():
 @lru_cache(maxsize=1)
 def _review_speech():
     from app.bootstrap.wiring.learner import get_agent_signals_service
-    from app.bootstrap.wiring.speaking import (
-        PronunciationScoreRepository,
-        _pronunciation_assessor,
-        _speech_synthesizer,
-    )
+    from app.bootstrap.wiring.providers import pronunciation_assessor, speech_synthesizer
     from app.modules.content.infrastructure.repositories.dictionary_entries import DictionaryEntryRepository
     from app.modules.learning.application.word_speech import WordSpeechService
+    from app.modules.learning.infrastructure.speaking_activity import PronunciationScoreRepository
     client = service_client()
-    return WordSpeechService(dictionary=DictionaryEntryRepository(client), synthesizer=_speech_synthesizer(),
-                             assessor=_pronunciation_assessor(), consent=get_agent_signals_service(),
+    return WordSpeechService(dictionary=DictionaryEntryRepository(client), synthesizer=speech_synthesizer(),
+                             assessor=pronunciation_assessor(), consent=get_agent_signals_service(),
                              scores=PronunciationScoreRepository(client), learning_log=None)

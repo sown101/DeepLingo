@@ -5,6 +5,7 @@ import { useContainer } from "../../app/container";
 import { Icon } from "../../design/notebookIcons";
 import { Mascot } from "../../design/Mascot";
 import { T, useT } from "../../i18n/i18n";
+import { ApiError } from "../../lib/api/errors";
 import { newEventId, newPassId, type Answer, type AnswerResult, type ReviewCard } from "../review/reviewModels";
 import { ChoiceQuestion, MatchQuestion, OrderQuestion, SpeakQuestion, WriteQuestion } from "./practiceQuestions";
 import { SpeedSlider, StudyHeader, StudyMessage, StudySwitch } from "./StudyParts";
@@ -41,6 +42,7 @@ function PracticeRun({ language, setup, onAgain }: { language: string; setup: Se
   const [boardDone, setBoardDone] = useState<{ firstTry: boolean; missed: ReviewCard[] } | null>(null);
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
+  const [stale, setStale] = useState(false);
   const [audioFailed, setAudioFailed] = useState(false);
   const shownAt = useRef(performance.now());
   const player = useRef<HTMLAudioElement | null>(null);
@@ -125,10 +127,11 @@ function PracticeRun({ language, setup, onAgain }: { language: string; setup: Se
     try {
       return await review.answer({
         clientEventId: newEventId(), passId, conceptId: card.conceptId, languageCode: language, exerciseType, answer,
-        hintUsed: false, responseMs: Math.round(performance.now() - shownAt.current),
+        hintUsed: false, responseMs: Math.round(performance.now() - shownAt.current), revision: card.revision,
       });
-    } catch {
-      setFailed(true);
+    } catch (error) {
+      if (error instanceof ApiError && error.detail.code === "review_exercise_changed") setStale(true);
+      else setFailed(true);
       return null;
     } finally {
       setBusy(false);
@@ -162,6 +165,13 @@ function PracticeRun({ language, setup, onAgain }: { language: string; setup: Se
     <span>{index + 1}/{items.length}</span>
   </div>;
 
+  if (stale) {
+    return shell(<div className="st-card">
+      <p role="alert"><T>This exercise changed. Reload the review.</T></p>
+      <button type="button" className="nb-btn wide main" onClick={onAgain}>{t("Reload")}</button>
+    </div>);
+  }
+
   if (item.kind === "match") {
     return shell(<div className="st-card">
       {header}
@@ -182,7 +192,11 @@ function PracticeRun({ language, setup, onAgain }: { language: string; setup: Se
 
   async function check(event?: FormEvent) {
     event?.preventDefault();
-    if (result) { next([{ card, right: result.correct, skipped: false }]); return; }
+    if (result) {
+      const reviewedCard = exercise.type === "listening" ? { ...card, text: result.expected } : card;
+      next([{ card: reviewedCard, right: result.correct, skipped: false }]);
+      return;
+    }
     if (isSpeak) { next([{ card, right: false, skipped: true }]); return; }
     if (!ready || busy || !typed) return;
     const graded = await send(card, ready, exercise.type as "order" | "writing");

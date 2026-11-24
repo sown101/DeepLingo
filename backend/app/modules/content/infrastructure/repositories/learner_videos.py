@@ -2,7 +2,7 @@ from datetime import UTC, datetime
 from uuid import UUID
 
 from app.modules.content.domain.library import LearnerVideo
-from app.platform.persistence import V3Repository
+from app.platform.persistence import MAX_SELECT_ROWS, SelectTooLarge, V3Repository, fetch_pages
 
 
 class LearnerVideoRepository(V3Repository):
@@ -46,3 +46,11 @@ class LearnerVideoRepository(V3Repository):
             .execute()
         )
         return [LearnerVideo(**row) for row in (result.data or [])]
+
+    def all_for_user(self, user_id: UUID) -> list[LearnerVideo]:
+        query = (self.table().select("*").eq("user_id", str(user_id))
+                 .order("created_at", desc=True).order("id", desc=True))
+        rows = fetch_pages(query, MAX_SELECT_ROWS + 1)
+        if len(rows) > MAX_SELECT_ROWS:
+            raise SelectTooLarge(self.table_name)
+        return [LearnerVideo(**row) for row in rows]

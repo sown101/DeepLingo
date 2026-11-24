@@ -35,7 +35,7 @@ from app.modules.content.application.store_ports import (
 logger = logging.getLogger(__name__)
 
 
-_FAILURE_MESSAGES = {
+FAILURE_MESSAGES = {
     ContentProcessingFailureCode.INVALID_VIDEO_URL: "Enter a valid YouTube video URL.",
     ContentProcessingFailureCode.VIDEO_UNAVAILABLE: "This YouTube video is unavailable.",
     ContentProcessingFailureCode.TRANSCRIPT_UNAVAILABLE: "A usable transcript is not available for this video.",
@@ -55,7 +55,7 @@ class ContentIngestionError(Exception):
         self.code = code
         self.retryable = retryable
         self.status_code = status_code
-        self.public_message = _FAILURE_MESSAGES[code]
+        self.public_message = FAILURE_MESSAGES[code]
         super().__init__(self.public_message)
 
 

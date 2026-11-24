@@ -64,13 +64,7 @@ class LexicalProfile:
 
 
 class ProfileStore(Protocol):
-    def get(self, transcript_id: UUID) -> StoredProfile | None: ...
-
-    def get_many(self, transcript_ids: list[UUID]) -> dict[UUID, StoredProfile]: ...
-
-    def lexemes(self, transcript_id: UUID) -> list[Lexeme]: ...
-
-    def lexemes_for_many(self, transcript_ids: list[UUID]) -> dict[UUID, list[Lexeme]]: ...
+    def snapshots(self, transcript_ids: list[UUID]) -> dict[UUID, LexicalProfile]: ...
 
     def replace(self, profile: StoredProfile, lexemes: list[Lexeme]) -> None: ...
 
@@ -92,13 +86,11 @@ class LexicalProfileService:
         self.dictionary = dictionary
 
     def cached(self, transcript_id: UUID) -> LexicalProfile | None:
-        stored = self.store.get(transcript_id)
-        if stored is None or stored.version != PROFILE_VERSION or stored.source_hash is None:
+        found = self.store.snapshots([transcript_id]).get(transcript_id)
+        if found is None or found.profile.version != PROFILE_VERSION or found.profile.source_hash is None:
             return None
         rows = self.segments.spans_and_texts(transcript_id)
-        if stored.source_hash != _source_hash(rows):
-            return None
-        return LexicalProfile(stored, self.store.lexemes(transcript_id))
+        return found if _matches_source(found, rows) else None
 
     def cached_many(self, transcript_ids: list[UUID]) -> dict[UUID, LexicalProfile]:
         # Keep a bounded set of transcripts in each segment and lexeme read.
@@ -106,13 +98,11 @@ class LexicalProfileService:
         profiles: dict[UUID, LexicalProfile] = {}
         batch_size = 10
         for start in range(0, len(ids), batch_size):
-            stored = {key: value for key, value in self.store.get_many(ids[start:start + batch_size]).items()
-                      if value.version == PROFILE_VERSION and value.source_hash is not None}
+            stored = {key: value for key, value in self.store.snapshots(ids[start:start + batch_size]).items()
+                      if value.profile.version == PROFILE_VERSION and value.profile.source_hash is not None}
             segments = self.segments.spans_and_texts_for_many(list(stored))
-            fresh = {key: value for key, value in stored.items()
-                     if value.source_hash == _source_hash(segments.get(key, []))}
-            lexemes = self.store.lexemes_for_many(list(fresh))
-            profiles.update({key: LexicalProfile(value, lexemes.get(key, [])) for key, value in fresh.items()})
+            profiles.update({key: value for key, value in stored.items()
+                             if _matches_source(value, segments.get(key, []))})
         return profiles
 
     def get_or_build(self, transcript_id: UUID, language_code: str) -> LexicalProfile | None:
@@ -222,6 +212,11 @@ class LexicalProfileService:
                     language_code=language, normalized_headwords=unique[start:start + LOOKUP_BATCH]):
                 grouped[entry.normalized_headword].append(entry)
         return grouped
+
+
+def _matches_source(snapshot: LexicalProfile, rows: list[tuple[int, int, str]]) -> bool:
+    return (snapshot.profile.source_hash == _source_hash(rows)
+            and snapshot.profile.token_count == sum(item.occurrences for item in snapshot.lexemes))
 
 
 def _source_hash(rows: list[tuple[int, int, str]]) -> str:

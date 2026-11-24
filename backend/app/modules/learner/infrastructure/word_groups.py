@@ -53,9 +53,20 @@ class WordGroupItemRepository(V3Repository):
         return True
 
     def saved_ids(self, group_id: UUID) -> list[UUID]:
-        rows = (self.table().select("saved_concept_id").eq("group_id", str(group_id))
-                .order("added_at").limit(MAX_LISTED).execute().data or [])
+        query = (self.table().select("saved_concept_id").eq("group_id", str(group_id))
+                 .order("added_at").order("saved_concept_id"))
+        rows = fetch_pages(query, MAX_LISTED)
         return [UUID(str(row["saved_concept_id"])) for row in rows]
+
+    def membership(self, group_ids: list[UUID]) -> dict[str, set[str]]:
+        grouped = {str(group): set() for group in group_ids}
+        if not grouped:
+            return grouped
+        query = (self.table().select("group_id,saved_concept_id").in_("group_id", list(grouped))
+                 .order("group_id").order("saved_concept_id"))
+        for row in fetch_pages(query, len(grouped) * MAX_LISTED):
+            grouped[row["group_id"]].add(row["saved_concept_id"])
+        return grouped
 
     def remove(self, group_id: UUID, saved_concept_id: UUID) -> bool:
         result = (self.table().delete().eq("group_id", str(group_id))
@@ -80,8 +91,9 @@ class ImportRowRepository(V3Repository):
         return rows[0]
 
     def list(self, group_id: UUID) -> list[dict]:
-        return (self.table().select("id,position,raw_text,user_gloss,resolution,candidates")
-                .eq("group_id", str(group_id)).order("position").limit(MAX_LISTED).execute().data or [])
+        query = (self.table().select("id,position,raw_text,user_gloss,resolution,candidates")
+                 .eq("group_id", str(group_id)).order("position"))
+        return fetch_pages(query, MAX_LISTED)
 
     def get(self, group_id: UUID, row_id: UUID) -> dict | None:
         rows = (self.table().select("id,position,raw_text,user_gloss,resolution,candidates")
@@ -93,6 +105,14 @@ class ImportRowRepository(V3Repository):
 
     def counts(self, group_ids: list[UUID]) -> dict[UUID, int]:
         return _counts(self, group_ids)
+
+    def choose_meaning(self, *, user_id: UUID, group_id: UUID, row_id: UUID, concept_id: UUID, entry_id: UUID,
+                       sense_id: str, level_label: str | None, priority: int) -> dict | None:
+        return self.client.schema(self.schema).rpc("resolve_word_group_import_row", {
+            "p_user_id": str(user_id), "p_group_id": str(group_id), "p_row_id": str(row_id),
+            "p_concept_id": str(concept_id), "p_entry_id": str(entry_id), "p_sense_id": sense_id,
+            "p_level_label": level_label, "p_priority": priority,
+        }).execute().data
 
     def next_position(self, group_id: UUID) -> int:
         rows = (self.table().select("position").eq("group_id", str(group_id)).order("position", desc=True)

@@ -69,4 +69,5 @@ def undo_plan_edit(
     service: StudyPlanService = Depends(get_study_plan_service),
 ):
     """Reverses one edit the agent made to today's tasks: `added` dismisses the task, `removed` opens it again."""
-    return _call(lambda: service.undo_edit(user, item_id, body.change))
+    options = {"edit_id": body.edit_id} if body.edit_id is not None else {}
+    return _call(lambda: service.undo_edit(user, item_id, body.change, **options))

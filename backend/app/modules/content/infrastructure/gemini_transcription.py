@@ -6,10 +6,12 @@ that still fails after its bounded retry fails the whole transcript (no gapped t
 """
 import json
 import logging
+import math
 import threading
 import time
 from collections import Counter
 from concurrent.futures import FIRST_EXCEPTION, ThreadPoolExecutor, wait
+from threading import Event
 from dataclasses import dataclass
 from typing import Callable, Iterable
 
@@ -101,7 +103,7 @@ class Transcription:
 def parse_clock(value: str) -> float:
     """Parse `MM:SS.s`, `H:MM:SS.s` or plain seconds; raises ValueError otherwise."""
     parts = [float(part) for part in str(value).strip().split(":")]
-    if not 1 <= len(parts) <= 3 or any(part < 0 for part in parts):
+    if not 1 <= len(parts) <= 3 or any(not math.isfinite(part) or part < 0 for part in parts):
         raise ValueError("invalid clock value")
     seconds = 0.0
     for part in parts:
@@ -140,6 +142,7 @@ class GeminiYouTubeTranscriber:
         self._languages: list[str] | None = None
         self._api_key = api_key
         self._clock = clock
+        self._timeout_seconds = timeout_seconds
         self._client = httpx.Client(timeout=timeout_seconds, transport=transport)
 
     def transcribe(self, video_id: str, duration_seconds: int) -> Transcription:
@@ -154,8 +157,9 @@ class GeminiYouTubeTranscriber:
         deadline = self._clock() + self.deadline_seconds
         usage = _Usage()
         executor = ThreadPoolExecutor(max_workers=min(self.max_parallel, len(clips)))
+        stop = Event()
         try:
-            futures = [executor.submit(self._clip_with_retry, video_id, start, end, deadline, usage)
+            futures = [executor.submit(self._clip_with_retry, video_id, start, end, deadline, usage, stop)
                        for start, end in clips]
             done, pending = wait(futures, timeout=max(0.0, deadline - self._clock()), return_when=FIRST_EXCEPTION)
             for future in done:
@@ -165,7 +169,8 @@ class GeminiYouTubeTranscriber:
                 raise ContentProviderFailure("transient_timeout", transient=True)
             results = [future.result() for future in futures]
         finally:
-            executor.shutdown(wait=False, cancel_futures=True)
+            stop.set()
+            executor.shutdown(wait=True, cancel_futures=True)
             totals = usage.as_dict()
             logger.info(
                 "gemini_transcription_usage model=%s thinking_level=%s requests=%s prompt_tokens=%s "
@@ -211,21 +216,23 @@ class GeminiYouTubeTranscriber:
                 totals["output_tokens"], totals["thinking_tokens"],
             )
 
-    def _clip_with_retry(self, video_id: str, start: int, end: int, deadline: float, usage: _Usage) -> _ClipResult:
+    def _clip_with_retry(self, video_id: str, start: int, end: int, deadline: float, usage: _Usage,
+                         stop: Event | None = None) -> _ClipResult:
         last: ContentProviderFailure | None = None
         for _ in range(self.max_attempts):
-            if self._clock() >= deadline:
+            remaining = deadline - self._clock()
+            if remaining <= 0 or (stop is not None and stop.is_set()):
                 raise ContentProviderFailure("transient_timeout", transient=True)
             try:
-                return self._clip(video_id, start, end, usage)
+                return self._clip(video_id, start, end, usage, timeout=min(self._timeout_seconds, remaining))
             except ContentProviderFailure as failure:
-                if not failure.transient:
+                if not failure.transient or failure.code.startswith("ai_budget_"):
                     raise
                 last = failure
         assert last is not None
         raise last
 
-    def _clip(self, video_id: str, start: int, end: int, usage: _Usage | None = None) -> _ClipResult:
+    def _clip(self, video_id: str, start: int, end: int, usage: _Usage, *, timeout: float) -> _ClipResult:
         clip_length = float(end - start)
         body = {
             "contents": [{"parts": [
@@ -242,10 +249,12 @@ class GeminiYouTubeTranscriber:
         prompt_estimate = len(json.dumps(body)) + int(clip_length * _ESTIMATED_VIDEO_TOKENS_PER_SECOND)
         reservation = budget.reserve(text_cost(self.model, prompt_estimate, _CLIP_OUTPUT_TOKENS))
         if reservation is None:
-            raise ContentProviderFailure("provider_rate_limit", transient=False)
+            code = "ai_budget_exhausted" if math.isfinite(budget.spent()) else "ai_budget_unavailable"
+            raise ContentProviderFailure(code, transient=True)
         try:
             response = self._client.post(
                 GEMINI_GENERATE_URL.format(model=self.model), json=body, headers={"x-goog-api-key": self._api_key},
+                timeout=timeout,
             )
         except httpx.TimeoutException as exc:
             raise ContentProviderFailure("transient_timeout", transient=True) from exc

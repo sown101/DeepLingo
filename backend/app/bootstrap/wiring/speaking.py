@@ -8,27 +8,29 @@ from __future__ import annotations
 
 import hashlib
 import hmac
-import logging
 from datetime import UTC, datetime
 from functools import lru_cache
 from uuid import UUID
 
-import httpx
 from fastapi import HTTPException, status
 
 from app.bootstrap.wiring.activity import build_activity_service
+from app.modules.activity.infrastructure.repositories import ActivityLogRepository
 from app.platform.rate_limit import SlidingWindowLimiter
 from app.bootstrap.wiring.clients import redis_client, request_limiter
+from app.bootstrap.wiring.providers import language_model as _language_model
+from app.bootstrap.wiring.providers import pronunciation_assessor as _pronunciation_assessor
+from app.bootstrap.wiring.providers import speech_synthesizer as _speech_synthesizer
 from app.platform.config import settings
 from app.platform.supabase import supabase_service
 from app.bootstrap.wiring.content import get_word_concept_service
 from app.modules.learning.application.agent.ports import DictionarySense, DictionaryWord
-from app.modules.learning.domain.companion import RegionLine, StudyRegionContext
-from app.modules.content.domain.workspace import MAX_REGION_SEGMENTS
+from app.modules.learning.application.agent.regions import StudyRegions as _StudyRegions
 from app.modules.content.infrastructure.repositories.learner_video_workspaces import (
     LearnerVideoWorkspaceRepository,
 )
 from app.modules.learning.application.agent.text import TextChannel
+from app.modules.learning.application.agent.setup import ConversationSetup
 from app.modules.learning.application.study_plan import ConversationFollowUpService
 from app.modules.learning.infrastructure.study_plans import StudyPlanRepository
 from app.modules.learning.application.learned_items import LearnedItemCatalog
@@ -49,16 +51,10 @@ from app.modules.content.infrastructure.repositories.video_transcripts import (
     VideoTranscriptRepository,
 )
 from app.modules.content.infrastructure.repositories.videos import VideoRepository
-from app.platform.llm.openai_compatible import OpenAICompatibleLLMProvider
 from app.modules.learning.infrastructure.speaking_activity import PronunciationScoreRepository
-from app.modules.learning.infrastructure.speech.azure_pronunciation import (
-    AzurePronunciationAssessor,
-)
-from app.modules.learning.infrastructure.speech.azure_tts import AzureSpeechSynthesizer
 from app.modules.learning.infrastructure.speech.companion_tickets import SignedCompanionTicketCodec
 from app.modules.review.infrastructure.review_states import ReviewStateRepository
-
-logger = logging.getLogger(__name__)
+from app.modules.review.application.readiness import ReviewReadiness as _DueInLanguage
 
 SPEAKING_LIMITS = {
     "shadowing": (30, 300.0),
@@ -75,24 +71,6 @@ def _require_database():
                             detail={"code": "speech_service_unavailable",
                                     "message": "Speech practice is temporarily unavailable."})
     return supabase_service
-
-
-@lru_cache(maxsize=1)
-def _pronunciation_assessor() -> AzurePronunciationAssessor | None:
-    if not settings.AZURE_SPEECH_KEY or not settings.AZURE_SPEECH_REGION:
-        return None
-    return AzurePronunciationAssessor(
-        key=settings.AZURE_SPEECH_KEY, region=settings.AZURE_SPEECH_REGION,
-        client=httpx.Client(timeout=20.0),
-    )
-
-
-def _language_model(model_name: str) -> OpenAICompatibleLLMProvider | None:
-    try:
-        return OpenAICompatibleLLMProvider(model_name=model_name or settings.AI_MODEL_NAME)
-    except Exception as exc:
-        logger.warning("speaking language model unavailable error=%s", type(exc).__name__)
-        return None
 
 
 def speaking_ticket_secret() -> bytes | None:
@@ -115,6 +93,7 @@ def _practice_log(client):
     """M1 S4: the learner's practice log (learning-owned)."""
     from app.modules.learning.application.practice_log import PracticeLogService
     return PracticeLogService(
+        read_event=ActivityLogRepository(client).by_event,
         library=LearnerVideoRepository(client), videos=VideoRepository(client),
         transcripts=VideoTranscriptRepository(client), segments=TranscriptSegmentRepository(client),
         learning_log=build_activity_service(client),
@@ -160,8 +139,7 @@ def _study_regions(client) -> "_StudyRegions":
 def get_region_result_service():
     """The result card of a study region, read back from the learning log."""
     from app.modules.learning.application.region_result import RegionResultService
-    client = _require_database()
-    return RegionResultService(library=LearnerVideoRepository(client), activity=build_activity_service(client))
+    return RegionResultService(read_totals=ActivityLogRepository(_require_database()).region_totals)
 
 
 def get_region_question_service():
@@ -171,7 +149,8 @@ def get_region_question_service():
     client = _require_database()
     return RegionQuestionService(questions=_RegionQuestions(get_video_workspace_service()),
                                  transcripts=VideoTranscriptRepository(client),
-                                 learning_log=build_activity_service(client))
+                                 learning_log=build_activity_service(client),
+                                 read_event=ActivityLogRepository(client).by_event)
 
 
 # Dictation checks and lookups are small; bound runaway client loops only.
@@ -239,16 +218,6 @@ def companion_sessions():
     return MemorySessionStore()
 
 
-@lru_cache(maxsize=1)
-def _speech_synthesizer() -> AzureSpeechSynthesizer | None:
-    if settings.COMPANION_TTS_PROVIDER != "azure" or not settings.AZURE_SPEECH_KEY or not settings.AZURE_SPEECH_REGION:
-        return None
-    return AzureSpeechSynthesizer(
-        key=settings.AZURE_SPEECH_KEY, region=settings.AZURE_SPEECH_REGION,
-        client=httpx.Client(timeout=15.0), rate=settings.COMPANION_TTS_RATE,
-    )
-
-
 class _DictionaryLookup:
     """Adapter: the content module's dictionary search (no translation call)."""
 
@@ -265,62 +234,6 @@ class _DictionaryLookup:
         ) for entry in self.words.search(language_code=language_code, query=word)]
 
 
-class _DueInLanguage:
-    """Review items due now whose Concept is in the learning language (two reads)."""
-
-    def __init__(self, states: ReviewStateRepository, concepts: ConceptRepository):
-        self.states = states
-        self.concepts = concepts
-
-    def ready_count(self, user, *, language_code: str) -> int:
-        # Filtered by language in the query: due cards of another language must not fill the limit.
-        rows = self.states.list_due_for_user(user_id=user.id, due_at=datetime.now(UTC), limit=50,
-                                             language_code=language_code)
-        ids = list(dict.fromkeys(row.concept_id for row in rows))
-        if not ids:
-            return 0
-        in_language = {concept.id for concept in self.concepts.list_by_ids(ids) if concept.language_code == language_code}
-        return sum(1 for row in rows if row.concept_id in in_language)
-
-
-class _StudyRegions:
-    """M1 S3: read-only adapter over the learner's saved study region (content data).
-
-    Rechecks Library ownership, resolves the current original transcript and returns the region's
-    lines only when the stored range still matches it, like the workspace view does.
-    """
-
-    def __init__(self, *, workspaces, library, videos, transcripts, segments):
-        self.workspaces = workspaces
-        self.library = library
-        self.videos = videos
-        self.transcripts = transcripts
-        self.segments = segments
-
-    def for_learner(self, user_id: UUID, library_item_id: UUID) -> StudyRegionContext | None:
-        association = self.library.get_for_user(library_item_id=library_item_id, user_id=user_id)
-        state = self.workspaces.get_for_user(library_item_id=library_item_id, user_id=user_id) if association else None
-        if state is None or state.region_transcript_id is None or state.region_start_segment_id is None                 or state.region_end_segment_id is None:
-            return None
-        video = self.videos.get_by_id(association.video_id)
-        track = next((row for row in self.transcripts.list_for_video(video.id)
-                      if row.is_original and row.language_code == video.original_language_code), None) if video else None
-        if track is None or track.id != state.region_transcript_id:
-            return None
-        rows = sorted(self.segments.list_for_transcript(track.id), key=lambda row: row.sequence_number)
-        index = {row.id: position for position, row in enumerate(rows)}
-        first, last = index.get(state.region_start_segment_id), index.get(state.region_end_segment_id)
-        if first is None or last is None or last < first or last - first + 1 > MAX_REGION_SEGMENTS:
-            return None
-        lines = tuple(RegionLine(ref=f"s{number}", segment_id=str(row.id), start_ms=row.start_ms,
-                                 end_ms=row.end_ms, text=row.text)
-                      for number, row in enumerate(rows[first:last + 1], start=1))
-        return StudyRegionContext(
-            lines=lines, before=rows[first - 1].text if first > 0 else None,
-            after=rows[last + 1].text if last + 1 < len(rows) else None,
-        )
-
-
 class _DueConcepts:
     """Read-only adapter over review data for the companion's review entry point."""
 
@@ -329,7 +242,7 @@ class _DueConcepts:
 
     def due_concept_ids(self, user_id: UUID, *, language_code: str, limit: int) -> list[str]:
         rows = self.states.list_due_for_user(user_id=user_id, due_at=datetime.now(UTC), limit=limit,
-                                             language_code=language_code)
+                                             language_code=language_code, eligible_only=True)
         return list(dict.fromkeys(str(row.concept_id) for row in rows))
 
 
@@ -362,66 +275,66 @@ class _VideoTopics:
         return {key: title for key, (_, title) in found.items()}
 
 
-def get_companion_service() -> TextChannel:
-    from app.bootstrap.wiring.learner import get_agent_signals_service
-    from app.bootstrap.wiring.session_events import get_session_events_service
+def _conversation_dependencies(client) -> dict:
     from app.modules.learning.application.selected_targets import SelectedTargetCatalog
     from app.modules.content.application.library_occurrences import LibraryOccurrenceService
     from app.modules.content.infrastructure.repositories.saved_concepts import SavedConceptRepository
     from app.modules.content.infrastructure.repositories.sense_translations import SenseTranslationRepository
     from app.modules.learner.infrastructure.word_groups import WordGroupItemRepository, WordGroupRepository
     from app.modules.learning.application.focus_words import FocusWordChooser
-    client = _require_database()
-    audio_model = _language_model(settings.SPEAKING_TRANSCRIPTION_MODEL)
+    targets, group_items = SavedConceptRepository(client), WordGroupItemRepository(client)
+    concepts = ConceptRepository(client)
+    library, videos = LearnerVideoRepository(client), VideoRepository(client)
+    transcripts, segments = VideoTranscriptRepository(client), TranscriptSegmentRepository(client)
+    preferences = UserLanguagePreferenceRepository(client)
+    objects = LearningObjectRepository(client)
+    states = ReviewStateRepository(client)
+    due = _DueConcepts(states)
     target_catalog = SelectedTargetCatalog(
-        targets=SavedConceptRepository(client),
-        concepts=ConceptRepository(client), meanings=SenseTranslationRepository(client),
+        targets=targets, active_ids=targets.active_ids,
+        concepts=concepts, meanings=SenseTranslationRepository(client),
         occurrences=LibraryOccurrenceService(
-            library=LearnerVideoRepository(client), videos=VideoRepository(client),
-            transcripts=VideoTranscriptRepository(client), objects=LearningObjectRepository(client),
-            segments=TranscriptSegmentRepository(client),
+            library=library, videos=videos, transcripts=transcripts, objects=objects,
+            segments=segments, concepts=concepts,
         ),
     )
+    return dict(
+        preferences=preferences, target_catalog=target_catalog, library=library, videos=videos,
+        transcripts=transcripts, segments=segments, due=due,
+        focus=FocusWordChooser(due=due, groups=WordGroupRepository(client), group_items=group_items,
+                               membership=group_items.membership, targets=targets, catalog=target_catalog,
+                               video_topics=_VideoTopics(library, videos, objects)),
+        catalog=LearnedItemCatalog(library=library, videos=videos, learning_objects=objects, concepts=concepts),
+        word_lookup=_DictionaryLookup(get_word_concept_service()),
+        follow_ups=ConversationFollowUpService(preferences=preferences, library=library, videos=videos,
+                                               reviews=_DueInLanguage(states, concepts),
+                                               store=StudyPlanRepository(client)),
+        regions=_study_regions(client),
+    )
+
+
+def get_conversation_setup() -> ConversationSetup:
+    return ConversationSetup(**_conversation_dependencies(_require_database()))
+
+
+def get_companion_service() -> TextChannel:
+    from app.bootstrap.wiring.learner import get_agent_signals_service
+    from app.bootstrap.wiring.session_events import get_session_events_service
     from app.bootstrap.wiring.agent import (
         agent_channels, get_agent_memory, get_context_builder, get_learner_facts,
         lazy_plan_editor, lazy_text_turn_tracing, lazy_video_regions,
     )
+    client = _require_database()
+    audio_model = _language_model(settings.SPEAKING_TRANSCRIPTION_MODEL)
     return TextChannel(
+        setup=ConversationSetup(**_conversation_dependencies(client)),
         consent=get_agent_signals_service(), session_events=get_session_events_service(),
         pronunciation=_pronunciation_assessor(),
-        preferences=UserLanguagePreferenceRepository(client),
-        target_catalog=target_catalog,
-        focus=FocusWordChooser(
-            due=_DueConcepts(ReviewStateRepository(client)), groups=WordGroupRepository(client),
-            group_items=WordGroupItemRepository(client), targets=SavedConceptRepository(client),
-            catalog=target_catalog,
-            video_topics=_VideoTopics(LearnerVideoRepository(client), VideoRepository(client),
-                                      LearningObjectRepository(client)),
-        ),
-        catalog=LearnedItemCatalog(
-            library=LearnerVideoRepository(client),
-            videos=VideoRepository(client),
-            learning_objects=LearningObjectRepository(client),
-            concepts=ConceptRepository(client),
-        ),
-        library=LearnerVideoRepository(client),
-        videos=VideoRepository(client),
-        transcripts=VideoTranscriptRepository(client),
-        segments=TranscriptSegmentRepository(client),
-        due=_DueConcepts(ReviewStateRepository(client)),
         model=_language_model(settings.COMPANION_MODEL or settings.SPEAKING_COACH_MODEL),
         transcriber=SpeechTranscriber(audio_model) if audio_model is not None else None,
         synthesizer=_speech_synthesizer(),
         tickets=_companion_ticket_codec(), sessions=companion_sessions(),
-        word_lookup=_DictionaryLookup(get_word_concept_service()),
         facts=get_learner_facts(), memory=get_agent_memory(), context_builder=get_context_builder(), enabled="text" in agent_channels(),
         plan=lazy_plan_editor(), video_regions=lazy_video_regions(), tracing=lazy_text_turn_tracing(),
-        follow_ups=ConversationFollowUpService(
-            preferences=UserLanguagePreferenceRepository(client), library=LearnerVideoRepository(client),
-            videos=VideoRepository(client),
-            reviews=_DueInLanguage(ReviewStateRepository(client), ConceptRepository(client)),
-            store=StudyPlanRepository(client),
-        ),
-        regions=_study_regions(client),
         learning_log=build_activity_service(client),
     )

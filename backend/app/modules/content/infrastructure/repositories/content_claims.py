@@ -61,7 +61,7 @@ class ClaimedSegments(TranscriptSegmentRepository):
     def upsert_many(self, segments):
         if not segments:
             return []
-        rows = fenced_rpc(self.client, "write_claimed_transcript_segments", self.claim, p_segments=segments)
+        rows = fenced_rpc(self.client, "replace_claimed_transcript_segments", self.claim, p_segments=segments)
         return sorted([TranscriptSegment(**row) for row in rows], key=lambda row: row.sequence_number)
 
 

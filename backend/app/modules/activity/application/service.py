@@ -65,18 +65,30 @@ class StudyRequestStore(Protocol):
 
 class ActivityService:
     def __init__(self, *, log: ActivityLogStore, requests: StudyRequestStore,
-                 clock: Callable[[], datetime] = lambda: datetime.now(UTC)):
+                 clock: Callable[[], datetime] = lambda: datetime.now(UTC),
+                 record_with_closure: Callable[[ActivityEntry, str], bool] | None = None,
+                 record_consented: Callable[[ActivityEntry, str | None], bool] | None = None,
+                 create_deduped: Callable[..., tuple[StudyRequest, bool]] | None = None):
         self.log, self.requests, self.clock = log, requests, clock
+        self.record_with_closure = record_with_closure
+        self.record_consented = record_consented
+        self.create_deduped = create_deduped
 
     def record(self, entry: ActivityEntry) -> bool:
         """True when a new row was stored. A retry with the same client_event_id stores nothing."""
+        closes = REQUEST_CLOSED_BY.get(entry.kind) if entry.outcome == "correct" and entry.item_type else None
         try:
+            if self.record_consented is not None and (
+                entry.kind in ("shadowing", "pronunciation") or entry.detail.get("channel") == "voice"
+            ):
+                return self.record_consented(entry, closes)
+            if closes is not None and self.record_with_closure is not None:
+                return self.record_with_closure(entry, closes)
             created = self.log.insert_once(entry)
         except Exception as exc:
             logger.warning("activity log write failed kind=%s error=%s", entry.kind, type(exc).__name__)
             return False
-        closes = REQUEST_CLOSED_BY.get(entry.kind)
-        if created and entry.outcome == "correct" and entry.item_type is not None and closes is not None:
+        if created and closes is not None:
             try:
                 self.requests.close_open_for_item(user_id=entry.user_id, language_code=entry.language_code,
                                                   item_type=entry.item_type, item_id=entry.item_id,
@@ -101,16 +113,22 @@ class ActivityService:
                                   limit=max(1, min(limit, MAX_REQUEST_ROWS)))
 
     def create_study_request(self, user_id: UUID, *, language_code: str, kind: str, item_id: str,
-                             reason: str | None, created_by: str) -> tuple[StudyRequest, bool]:
+                             reason: str | None, created_by: str,
+                             deadline: datetime | None = None) -> tuple[StudyRequest, bool]:
         """The caller has checked that the item exists in this language. The same open request from the last
         seven days is returned instead of a second one: (request, created)."""
         item_type = STUDY_REQUEST_ITEMS.get(kind)
         if item_type is None or created_by not in ("agent", "system"):
             raise ActivityError("Unknown study request.", status_code=422, code="study_request_invalid")
         reason = " ".join((reason or "").split())[:MAX_REASON_CHARS] or None
+        created_after = self.clock() - timedelta(days=STUDY_REQUEST_DEDUPE_DAYS)
+        if self.create_deduped is not None:
+            return self.create_deduped(user_id=user_id, language_code=language_code, kind=kind, item_type=item_type,
+                                       item_id=item_id, reason=reason, created_by=created_by,
+                                       created_after=created_after, **({"deadline": deadline} if deadline else {}))
         existing = self.requests.open_for_item(
             user_id=user_id, language_code=language_code, kind=kind, item_type=item_type, item_id=item_id,
-            created_after=self.clock() - timedelta(days=STUDY_REQUEST_DEDUPE_DAYS))
+            created_after=created_after)
         if existing is not None:
             return existing, False
         return self.requests.create(user_id=user_id, language_code=language_code, kind=kind, item_type=item_type,

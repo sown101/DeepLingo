@@ -27,11 +27,15 @@ def prepared_context(
     return enrichment
 
 
-def sense_translated_meaning(diagnostics: dict | None, support_language_code: str | None) -> tuple[str | None, str | None]:
+def sense_translated_meaning(
+    diagnostics: dict | None, support_language_code: str | None, *,
+    concept_id: str, sense_key: str, source_language_code: str,
+) -> tuple[str | None, str | None]:
     """M1 S7d: an occurrence's meaning and part of speech in the support language, only when that
     meaning was translated from a dictionary sense (never an unverified model meaning)."""
-    enrichment = ((diagnostics or {}).get("enrichments") or {}).get(support_language_code or "")
-    if not isinstance(enrichment, dict) or enrichment.get("meaning_provenance") != "translated_from_sense":
+    enrichment = prepared_context(diagnostics, concept_id=concept_id, sense_key=sense_key,
+                                  source_language_code=source_language_code, support_language_code=support_language_code)
+    if enrichment is None or enrichment.get("meaning_provenance") != "translated_from_sense":
         return None, None
     meaning = " ".join(str(enrichment.get("contextual_meaning") or "").split())
     sense = enrichment.get("dictionary_sense") if isinstance(enrichment.get("dictionary_sense"), dict) else {}

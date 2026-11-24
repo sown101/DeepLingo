@@ -1,16 +1,14 @@
 """M1 S7d: dictionary senses in a support language (`dictionary_sense_translations`, global content).
 
 The first stored meaning of a sense and language is kept. Writes come from lookups, dictionary search
-and claimed enrichment; Quick review reads them so it never calls a model while building a batch.
+and claimed enrichment; the review deck reads them while building a batch.
 """
 from __future__ import annotations
 
-import logging
 from uuid import UUID
 
-from app.platform.persistence import V3Repository
+from app.platform.persistence import IN_CHUNK, V3Repository, fetch_pages
 
-logger = logging.getLogger(__name__)
 MAX_MEANING_CHARS = 160
 
 
@@ -32,9 +30,13 @@ class SenseTranslationRepository(V3Repository):
         if not senses:
             return {}
         entries = list(dict.fromkeys(str(entry) for entry, _ in senses))
-        rows = (self.table().select("dictionary_entry_id,sense_id,headword,meaning,part_of_speech")
-                .eq("support_language_code", support_language_code).in_("dictionary_entry_id", entries)
-                .execute().data or [])
+        rows = []
+        for start in range(0, len(entries), IN_CHUNK):
+            query = (self.table().select("dictionary_entry_id,sense_id,headword,meaning,part_of_speech")
+                     .eq("support_language_code", support_language_code)
+                     .in_("dictionary_entry_id", entries[start:start + IN_CHUNK])
+                     .order("dictionary_entry_id").order("sense_id"))
+            rows.extend(fetch_pages(query, 100_000))
         wanted = set(senses)
         return {(UUID(row["dictionary_entry_id"]), row["sense_id"]): row for row in rows
                 if (UUID(row["dictionary_entry_id"]), row["sense_id"]) in wanted}

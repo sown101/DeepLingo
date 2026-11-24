@@ -22,15 +22,19 @@ def test_speaking_export_is_owned_and_has_no_raw_transcript_quote_or_provider_di
 
 
 def test_repository_owner_filter_and_atomic_claim_are_explicit():
-    client=Mock();query=client.schema.return_value.table.return_value
-    query.limit.return_value.execute.return_value.data=[]
-    query.select.return_value=query;query.eq.return_value=query;query.update.return_value=query
-    repo=SpeakingSessionRepository(client);sid,uid=uuid4(),uuid4()
-    repo.get(sid,uid)
-    assert ("user_id",str(uid)) in [call.args for call in query.eq.call_args_list]
-    query.eq.reset_mock();query.execute.return_value.data=[{"id":str(sid)}]
-    assert repo.claim(sid)
-    assert ("status","queued") in [call.args for call in query.eq.call_args_list]
+    client = Mock()
+    query = client.schema.return_value.table.return_value
+    query.limit.return_value.execute.return_value.data = []
+    query.select.return_value = query
+    query.eq.return_value = query
+    repo = SpeakingSessionRepository(client)
+    sid, uid, lease = uuid4(), uuid4(), uuid4()
+    repo.get(sid, uid)
+    assert ("user_id", str(uid)) in [call.args for call in query.eq.call_args_list]
+
+    client.rpc.return_value.execute.return_value.data = str(lease)
+    assert repo.claim(sid) == lease
+    client.rpc.assert_called_once_with("claim_speaking_event_analysis", {"p_session_id": str(sid)})
 
 
 def test_forward_migration_protects_ownership_and_commits_only_eligible_selected_word_uses():

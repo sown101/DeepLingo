@@ -15,7 +15,7 @@ export type Exercise =
   | { type: "pronunciation"; text: string; reading: string | null; meaning: string | null }
   | { type: "writing"; script: "strokes"; characters: string; reading: string | null; meaning: string | null };
 
-export interface ReviewCard { conceptId: string; text: string; reading: string | null; isNew: boolean; exercise: Exercise }
+export interface ReviewCard { conceptId: string; text: string; reading: string | null; isNew: boolean; exercise: Exercise; revision?: string }
 
 export interface DueCards { languageCode: string; dueCount: number; newCount: number; cards: ReviewCard[] }
 
@@ -111,7 +111,7 @@ export function parseDue(raw: unknown): DueCards {
   const cards = raw.cards.map((card) => {
     if (!isObject(card) || !isText(card.concept_id) || !isText(card.text) || typeof card.is_new !== "boolean") return fail("card");
     return { conceptId: card.concept_id, text: card.text, reading: optionalText(card.reading), isNew: card.is_new,
-      exercise: parseExercise(card.exercise) };
+      exercise: parseExercise(card.exercise), revision: optionalText(card.revision) ?? undefined };
   });
   return { languageCode: raw.language_code, dueCount: raw.due_count, newCount: raw.new_count, cards };
 }

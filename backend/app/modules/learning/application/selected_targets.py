@@ -9,17 +9,21 @@ from app.modules.learning.domain.companion import MAX_ITEMS
 
 
 class SelectedTargetCatalog:
-    def __init__(self, *, targets, concepts, meanings, occurrences):
+    def __init__(self, *, targets, concepts, meanings, occurrences, active_ids=None):
         self.targets, self.concepts = targets, concepts
         self.meanings, self.occurrences = meanings, occurrences
+        self.active_ids = active_ids
 
     def select(self, user_id: UUID, concept_ids: list[UUID], *, language_code: str,
                support_language_code: str) -> list[LearnedItem]:
         if not 1 <= len(concept_ids) <= MAX_ITEMS or len(set(concept_ids)) != len(concept_ids):
             raise SpeakingPracticeError("invalid_input", "companion_targets_invalid",
                                         "Choose between one and twelve different words.")
-        owned = {UUID(str(row["concept_id"])) for row in self.targets.list_for_user(
-            user_id, language_code=language_code) if row.get("status") in {"active", "backlog"}}
+        if self.active_ids is not None:
+            owned = self.active_ids(user_id, concept_ids, language_code)
+        else:
+            owned = {UUID(str(row["concept_id"])) for row in self.targets.list_for_user(
+                user_id, language_code=language_code) if row.get("status") in {"active", "backlog"}}
         if not set(concept_ids) <= owned:
             raise self._unavailable()
         concepts = {concept.id: concept for concept in self.concepts.list_by_ids(concept_ids)

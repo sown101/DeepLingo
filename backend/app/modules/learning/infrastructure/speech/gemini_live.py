@@ -31,6 +31,7 @@ from app.modules.learning.application.agent.realtime_port import (
 from app.modules.learning.domain.realtime import INPUT_SAMPLE_RATE
 
 SETUP_TIMEOUT_S = 15
+MAX_PROVIDER_MESSAGE_BYTES = 2 * 1024 * 1024
 DEFAULT_OUTPUT_RATE = 24_000
 _RATE = re.compile(r"rate=(\d+)")
 _SECONDS = re.compile(r"^(\d+(?:\.\d+)?)s$")
@@ -74,14 +75,18 @@ def parse_server_message(message: dict) -> list[RealtimeEvent]:
     for part in (content.get("modelTurn") or {}).get("parts", []):
         data = part.get("inlineData") or {}
         if data.get("data"):
-            match = _RATE.search(data.get("mimeType", ""))
-            events.append(AudioOut(pcm=base64.b64decode(data["data"]),
-                                   sample_rate=int(match.group(1)) if match else DEFAULT_OUTPUT_RATE))
+            mime = data.get("mimeType") or "audio/pcm"
+            match = _RATE.search(mime)
+            rate = int(match.group(1)) if match else DEFAULT_OUTPUT_RATE
+            pcm = base64.b64decode(data["data"], validate=True)
+            if mime.split(";")[0] != "audio/pcm" or not 8000 <= rate <= 48000 or len(pcm) % 2 or not pcm:
+                raise ValueError("invalid provider audio")
+            events.append(AudioOut(pcm=pcm, sample_rate=rate))
     learner = (content.get("inputTranscription") or {}).get("text")
-    if learner:
+    if isinstance(learner, str) and learner:
         events.append(TranscriptPiece(role="learner", text=learner))
     companion = (content.get("outputTranscription") or {}).get("text")
-    if companion:
+    if isinstance(companion, str) and companion:
         events.append(TranscriptPiece(role="companion", text=companion))
     if content.get("interrupted"):
         events.append(Interrupted())
@@ -137,7 +142,11 @@ class GeminiLiveConnection:
     async def events(self) -> AsyncIterator[RealtimeEvent]:
         try:
             async for raw in self.ws:
-                for event in parse_server_message(json.loads(raw)):
+                try:
+                    events = parse_server_message(json.loads(raw))
+                except (AttributeError, TypeError, ValueError) as exc:
+                    raise RealtimeUnavailable("invalid provider message") from exc
+                for event in events:
                     yield event
         except WebSocketException as exc:
             raise RealtimeUnavailable("provider closed") from exc
@@ -163,10 +172,12 @@ class GeminiLiveVoice:
 
     async def open(self, *, language_code: str, instruction: str, silence_ms: int,
                    resume_handle: str | None = None) -> GeminiLiveConnection:
+        ws = None
+        opened = False
         try:
             token = await asyncio.to_thread(self.token_provider, self.project)
             ws = await connect(self._url(), additional_headers={"Authorization": f"Bearer {token}"},
-                               max_size=None, open_timeout=SETUP_TIMEOUT_S)
+                               max_size=MAX_PROVIDER_MESSAGE_BYTES, open_timeout=SETUP_TIMEOUT_S)
             await ws.send(json.dumps({"setup": {
                 "model": f"projects/{self.project}/locations/{self.region}/publishers/google/models/{self.model_name}",
                 "generationConfig": {"responseModalities": ["AUDIO"]},
@@ -180,15 +191,16 @@ class GeminiLiveVoice:
                 "sessionResumption": {"handle": resume_handle} if resume_handle else {},
             }}))
             reply = json.loads(await asyncio.wait_for(ws.recv(), SETUP_TIMEOUT_S))
+            if not isinstance(reply, dict) or "setupComplete" not in reply:
+                raise RealtimeUnavailable("provider setup refused")
+            if not resume_handle:
+                # The companion speaks first on a new session.
+                await ws.send(json.dumps({"clientContent": {
+                    "turns": [{"role": "user", "parts": [{"text": JOINED_CUE}]}], "turnComplete": True}}))
+            opened = True
+            return GeminiLiveConnection(ws)
         except (OSError, WebSocketException, asyncio.TimeoutError, ValueError) as exc:
             raise RealtimeUnavailable("provider setup failed") from exc
-        if "setupComplete" not in reply:
-            await ws.close()
-            raise RealtimeUnavailable("provider setup refused")
-        connection = GeminiLiveConnection(ws)
-        if resume_handle:
-            return connection  # the session goes on where it was: no new greeting
-        # The companion speaks first, as in the turn-based mode.
-        await ws.send(json.dumps({"clientContent": {"turns": [{"role": "user", "parts": [{"text": JOINED_CUE}]}],
-                                                    "turnComplete": True}}))
-        return connection
+        finally:
+            if ws is not None and not opened:
+                await GeminiLiveConnection(ws).close()

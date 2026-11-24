@@ -96,7 +96,8 @@ class SelectTooLarge(RuntimeError):
 
 
 def select_rows(client: Any, table: str, columns: str, *, filters: dict[str, str], limit: int = MAX_SELECT_ROWS,
-                in_filter: tuple[str, list[str]] | None = None, schema: str = "v3") -> list[dict]:
+                in_filter: tuple[str, list[str]] | None = None, schema: str = "v3",
+                order_by: tuple[str, ...] = ()) -> list[dict]:
     """Plain filtered read used by per-module data exports; every filter is an equality. Every row is returned (a
     long `in` list is read in chunks); more than `limit` rows raise SelectTooLarge instead of being cut."""
     def query():
@@ -104,13 +105,15 @@ def select_rows(client: Any, table: str, columns: str, *, filters: dict[str, str
                  else client.table(f"{schema}.{table}")).select(columns)
         for column, value in filters.items():
             built = built.eq(column, value)
+        for column in order_by:
+            built = built.order(column)
         return built
 
     if in_filter is None:
         chunks: list = [None]
     else:
         column, values = in_filter
-        # An empty `in` list makes no chunk and so returns no rows.
+        values = list(dict.fromkeys(values))
         chunks = [values[start:start + IN_CHUNK] for start in range(0, len(values), IN_CHUNK)]
     rows: list[dict] = []
     for chunk in chunks:
@@ -121,10 +124,11 @@ def select_rows(client: Any, table: str, columns: str, *, filters: dict[str, str
     return rows
 
 
-def select_optional_rows(client: Any, table: str, columns: str, *, filters: dict[str, str]) -> list[dict]:
+def select_optional_rows(client: Any, table: str, columns: str, *, filters: dict[str, str],
+                         order_by: tuple[str, ...] = ()) -> list[dict]:
     """Allow an older schema to omit a section, while propagating incomplete reads and outages."""
     try:
-        return select_rows(client, table, columns, filters=filters)
+        return select_rows(client, table, columns, filters=filters, order_by=order_by)
     except APIError as exc:
         if exc.code not in {"42P01", "42703", "PGRST205"}:
             raise

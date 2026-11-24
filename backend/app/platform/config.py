@@ -20,9 +20,9 @@ _VERTEX_LOCATION = re.compile(r"^[a-z0-9]+(-[a-z0-9]+)*$")
 _AZURE_SPEECH_REGION = re.compile(r"^[a-z0-9]{3,40}$")
 
 
-def _valid_http_url(value: str) -> bool:
+def _valid_https_url(value: str) -> bool:
     parsed = urlparse(value)
-    return parsed.scheme in {"http", "https"} and bool(parsed.netloc)
+    return parsed.scheme == "https" and bool(parsed.hostname) and parsed.username is None
 
 
 def _is_free_router_model(model: str) -> bool:
@@ -176,14 +176,6 @@ class Settings(BaseSettings):
         return [code.strip().lower() for code in self.CONTENT_TRANSCRIPTION_LANGUAGES.split(",") if code.strip()]
 
     @property
-    def cors_origin_list(self) -> list[str]:
-        return [
-            origin.strip()
-            for origin in self.BACKEND_CORS_ORIGINS.split(",")
-            if origin.strip()
-        ]
-
-    @property
     def ai_provider_deployment_class(self) -> ProviderDeploymentClass | None:
         if self.AI_PROVIDER == "fake":
             return "development_only"
@@ -202,6 +194,8 @@ class Settings(BaseSettings):
                 self.AI_SEMANTIC_ASSESSMENT_MODEL,
                 self.SPEAKING_TRANSCRIPTION_MODEL,
                 self.SPEAKING_COACH_MODEL,
+                self.COMPANION_MODEL,
+                self.COMPANION_SESSION_EVENTS_MODEL,
             ) if model.strip()
         )
 
@@ -279,10 +273,10 @@ class Settings(BaseSettings):
         if not resolved_api_key and not self.ai_uses_application_default_credentials:
             raise ValueError(f"A semantic provider API key is required when ENVIRONMENT={environment}")
         if not self.ai_uses_application_default_credentials and (
-            "AI_BASE_URL" not in self.model_fields_set or not _valid_http_url(self.AI_BASE_URL)
+            "AI_BASE_URL" not in self.model_fields_set or not _valid_https_url(self.AI_BASE_URL)
         ):
             raise ValueError(
-                f"An explicit valid AI_BASE_URL is required when ENVIRONMENT={environment}"
+                f"An explicit valid AI_BASE_URL is required over HTTPS when ENVIRONMENT={environment}"
             )
         explicit_model = (
             self.AI_SEMANTIC_ASSESSMENT_MODEL

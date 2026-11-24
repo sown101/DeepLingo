@@ -50,9 +50,10 @@ def _signal_view(signal: PersonalizationSignal) -> SignalView:
 
 
 class AgentSignalsService:
-    def __init__(self, *, consents, signals):
+    def __init__(self, *, consents, signals, record_consented=None):
         self.consents = consents
         self.store = signals
+        self.record_consented = record_consented
 
     def consent(self, user_id: UUID) -> AgentConsentView:
         row = self.consents.get(user_id)
@@ -79,8 +80,13 @@ class AgentSignalsService:
 
     def record(self, user_id: UUID, *, language_code: str, kind: SignalKind, code: str) -> bool:
         """Store one closed-code signal; False (and nothing stored) without consent or for any other code."""
-        if not is_allowed(kind, code) or not self.has_consent(user_id):
+        if not is_allowed(kind, code):
             return False
-        self.store.record(user_id, language_code=language_code, kind=kind, code=code,
-                          replace_kind=kind in SINGLE_VALUE_KINDS)
+        replace_kind = kind in SINGLE_VALUE_KINDS
+        if self.record_consented is not None:
+            return self.record_consented(user_id, language_code=language_code, kind=kind, code=code,
+                                         replace_kind=replace_kind)
+        if not self.has_consent(user_id):
+            return False
+        self.store.record(user_id, language_code=language_code, kind=kind, code=code, replace_kind=replace_kind)
         return True

@@ -2,7 +2,7 @@ from datetime import UTC, datetime
 from uuid import UUID
 
 from app.modules.content.domain.catalog import Video
-from app.platform.persistence import V3Repository, cached_read
+from app.platform.persistence import IN_CHUNK, V3Repository, cached_read
 
 
 class VideoRepository(V3Repository):
@@ -45,11 +45,14 @@ class VideoRepository(V3Repository):
         return Video(**rows[0]) if rows else None
 
     def get_many_by_ids(self, video_ids: list[UUID]) -> dict[UUID, Video]:
-        if not video_ids:
-            return {}
-        result = self.table().select("*").in_("id", [str(video_id) for video_id in video_ids]).execute()
-        videos = [Video(**row) for row in result.data or []]
-        return {video.id: video for video in videos}
+        ids = list(dict.fromkeys(str(item) for item in video_ids))
+        videos = {}
+        for start in range(0, len(ids), IN_CHUNK):
+            rows = self.table().select("*").in_("id", ids[start:start + IN_CHUNK]).execute().data or []
+            for row in rows:
+                video = Video(**row)
+                videos[video.id] = video
+        return videos
 
     def get_by_source_external(self, source: str, external_video_id: str) -> Video | None:
         result = (

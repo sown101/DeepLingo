@@ -45,6 +45,12 @@ class SavedConceptRepository(V3Repository):
         )
         return {UUID(str(row["concept_id"])) for row in rows}
 
+    def active_ids(self, user_id: UUID, concept_ids: list[UUID], language_code: str) -> set[UUID]:
+        rows = (self.table().select("concept_id").eq("user_id", str(user_id)).eq("language_code", language_code)
+                .in_("concept_id", [str(value) for value in concept_ids])
+                .in_("status", ["active", "backlog"]).execute().data or [])
+        return {UUID(row["concept_id"]) for row in rows}
+
     def save(self, user_id: UUID, *, concept_id: UUID, save_source: str,
              source_learning_object_id: UUID | None = None, language_code: str | None = None,
              level_label: str | None = None, priority: int = 100, explicit: bool = True) -> dict:
@@ -90,7 +96,7 @@ class SavedConceptRepository(V3Repository):
 
     def set_rung(self, user_id: UUID, *, concept_id: UUID, rung: int) -> None:
         (self.table().update({"rung": rung}).eq("user_id", str(user_id)).eq("concept_id", str(concept_id))
-         .neq("rung", rung).execute())
+         .lt("rung", rung).execute())
 
     def remove(self, user_id: UUID, *, concept_id: UUID) -> bool:
         result = self.table().delete().eq("user_id", str(user_id)).eq("concept_id", str(concept_id)).execute()

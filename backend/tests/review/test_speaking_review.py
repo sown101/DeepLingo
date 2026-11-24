@@ -27,7 +27,7 @@ def test_independent_use_is_good_at_the_time_of_speech_and_never_an_attempt():
     payload = identity[3]
     assert identity[:3] == (session, user, concept)
     assert payload['create'] is True
-    assert payload['event']['rating'] == 3 and payload['event']['attempt_id'] is None
+    assert payload['event']['rating'] == 3 and 'attempt_id' not in payload['event']
     assert payload['event']['provenance'] == 'speaking_use'
     assert payload['event']['reviewed_at'] == NOW.isoformat()
     assert payload['next']['reps'] == 1 and payload['next']['lapses'] == 0

@@ -26,6 +26,15 @@ from app.modules.learning.infrastructure.session_events import require_transient
 logger = logging.getLogger(__name__)
 
 SECONDS_KEY_TTL = 2 * 86_400
+_COMMIT_TURN = """
+local raw = redis.call('GET', KEYS[1])
+if not raw then return 0 end
+local token = cjson.decode(raw).token
+if token == ARGV[2] then return 1 end
+if token ~= ARGV[1] then return 0 end
+redis.call('SET', KEYS[1], ARGV[3], 'EX', ARGV[4])
+return 1
+"""
 
 
 class RedisSessionStore:
@@ -54,6 +63,16 @@ class RedisSessionStore:
             require_transient_redis(self.client)
             self.client.set(self._key(conversation_id, user_id), value, ex=max(1, ttl_seconds))
         self._call("put", write)
+
+    def commit_turn(self, conversation_id: UUID, user_id: UUID, previous_token_id: str, state: dict, *,
+                    ttl_seconds: int) -> bool:
+        value = json.dumps(state, ensure_ascii=False, separators=(",", ":"))
+
+        def write():
+            require_transient_redis(self.client)
+            return self.client.eval(_COMMIT_TURN, 1, self._key(conversation_id, user_id),
+                                    previous_token_id, state["token"], value, max(1, ttl_seconds))
+        return bool(self._call("commit_turn", write))
 
     def delete(self, conversation_id: UUID, user_id: UUID) -> None:
         self._call("delete", lambda: self.client.delete(self._key(conversation_id, user_id)))

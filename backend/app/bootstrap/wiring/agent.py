@@ -7,12 +7,12 @@ Default Credentials. The text channel is composed in `speaking.py` (`get_compani
 from __future__ import annotations
 
 import logging
-import time
 from functools import lru_cache
 from uuid import UUID
 
 from app.bootstrap.wiring.activity import build_activity_service
 from app.bootstrap.wiring.identity import get_jwt_verifier
+from app.modules.learning.application.agent.regions import VideoRegions
 from app.modules.learning.application.agent.voice import RealtimeGate, VoiceChannel, VoicePolicy
 from app.modules.learning.domain.realtime import RealtimeLimits
 from app.modules.learning.infrastructure.speech.gemini_live import GeminiLiveVoice
@@ -146,8 +146,6 @@ class SpeechTranscripts:
 # --- What the agent may read about the learner (the AgentFacts port) ----------------------------
 
 _DETAIL_KEYS = ("text", "total", "correct", "missed", "accuracy", "scenario", "turns", "channel", "band", "rating")
-_BRIEF_SECONDS = 300
-_BRIEF_MAX_ENTRIES = 1000
 
 
 # The usage ladder (learner/domain/ladder.py) as the agent reads it with a due word: how to bring it back.
@@ -161,6 +159,8 @@ class LearnerFacts:
     Rows are short: kind, outcome, score, the word or grammar point they were about, when, and a few detail
     values. Never another learner's rows; never free text beyond what the learner looked up.
     """
+
+    profile_brief_cacheable = False
 
     def __init__(self, *, activity, decks, concepts, brief, grammar_points, grammar_menu, declared_level=None,
                  grammar_titles=None, saved=None):
@@ -236,7 +236,7 @@ class LearnerFacts:
                 for row in rows]
 
     def create_request(self, user_id, language_code: str, support_language_code, *, kind: str, item_id: str,
-                       reason):
+                       reason, deadline=None):
         if kind == "grammar_redo":
             exists = item_id in self._grammar_points(language_code, support_language_code or "vi")
         elif kind == "word_review":
@@ -246,8 +246,13 @@ class LearnerFacts:
         if not exists:
             return "invalid"
         _, created = self.activity.create_study_request(user_id, language_code=language_code, kind=kind,
-                                                        item_id=item_id, reason=reason, created_by="agent")
+                                                        item_id=item_id, reason=reason, created_by="agent",
+                                                        **({"deadline": deadline} if deadline else {}))
         return "created" if created else "exists"
+
+    def create_request_before(self, user_id, language_code, support_language_code, *, kind, item_id, deadline):
+        return self.create_request(user_id, language_code, support_language_code, kind=kind, item_id=item_id,
+                                   reason=None, deadline=deadline)
 
     def grammar_menu(self, user_id, language_code: str, support_language_code: str):
         return self._grammar_menu(user_id, language_code, support_language_code)
@@ -289,24 +294,14 @@ class LearnerFacts:
 
 
 def _profile_brief():
-    """(user_id, language_code) -> the learner profile brief (counts and closed codes only), cached a few minutes
-    per learner and language so a text conversation does not rebuild it on every turn."""
+    """Read the current profile and its consent-controlled signals for each prompt."""
     from app.bootstrap.wiring.learner_profile import get_learner_profile_snapshot_service
     from app.modules.identity.contracts import CurrentUser
 
     service = get_learner_profile_snapshot_service()
-    cache: dict[tuple, tuple[float, str]] = {}
 
     def brief(user_id, language_code):
-        key, now = (user_id, language_code), time.monotonic()
-        cached = cache.get(key)
-        if cached is not None and now - cached[0] < _BRIEF_SECONDS:
-            return cached[1]
-        text = service.snapshot(CurrentUser(id=user_id), language_code).brief()
-        if len(cache) >= _BRIEF_MAX_ENTRIES:
-            cache.clear()
-        cache[key] = (now, text)
-        return text
+        return service.snapshot(CurrentUser(id=user_id), language_code).brief()
 
     return brief
 
@@ -352,13 +347,21 @@ def get_learner_facts() -> LearnerFacts:
 def get_memory_consolidator():
     """Phase 5: the agent's notes from a conversation's kept turns, one background thread per process; None when no
     language model is configured. Each run checks the day's AI budget first."""
-    from app.bootstrap.wiring.speaking import _language_model
-    from app.modules.learning.application.agent.memory_consolidation import MemoryConsolidator
+    from app.bootstrap.wiring.learner import get_speech_transcripts_service
+    from app.bootstrap.wiring.providers import language_model
+    from app.modules.learning.application.agent.memory_consolidation import KeptTurnText, MemoryConsolidator
     from app.platform.ai_budget import daily_budget
-    model = _language_model(settings.COMPANION_MODEL or settings.SPEAKING_COACH_MODEL)
+    model = language_model(settings.COMPANION_MODEL or settings.SPEAKING_COACH_MODEL)
     if model is None:
         return None
-    return MemoryConsolidator(model, get_agent_memory(), allows=lambda: daily_budget().allows())
+    transcripts = get_speech_transcripts_service()
+
+    def read_kept_turns(user_id, session_id, indexes):
+        return [KeptTurnText(row.turn_index, row.learner_text) for row in
+                transcripts.turns_for_agent(user_id, [(session_id, index) for index in indexes])]
+
+    return MemoryConsolidator(model, get_agent_memory(), allows=lambda: daily_budget().allows(),
+                              read_kept_turns=read_kept_turns)
 
 
 @lru_cache(maxsize=1)
@@ -396,32 +399,6 @@ def get_plan_editor():
     """Adds or removes one of today's tasks for the agent: the study-plan service, built once."""
     from app.bootstrap.wiring.study_plan import get_study_plan_service
     return get_study_plan_service()
-
-
-class VideoRegions:
-    """Checks a study region the agent wants to open: an own Library video, and a region whose two ends are sentences
-    of its current original transcript, in order and within the length a region may have. Read-only."""
-
-    def __init__(self, *, library, videos, transcripts, segments):
-        self.library, self.videos, self.transcripts, self.segments = library, videos, transcripts, segments
-
-    def check(self, user_id, library_item_id, region_id: str):
-        from app.kernel.region_ids import split_region_id
-        from app.modules.content.domain.workspace import MAX_REGION_SEGMENTS
-        from app.modules.learning.application.agent.ports import RegionTarget
-        ends = split_region_id(region_id)
-        association = self.library.get_for_user(library_item_id=library_item_id, user_id=user_id) if ends else None
-        video = self.videos.get_by_id(association.video_id) if association is not None else None
-        track = next((row for row in self.transcripts.list_for_video(video.id)
-                      if row.is_original and row.language_code == video.original_language_code), None) if video else None
-        if track is None:
-            return None
-        start, end = (self.segments.get_by_id(segment_id) for segment_id in ends)
-        if (start is None or end is None or not start.transcript_id == end.transcript_id == track.id
-                or end.sequence_number < start.sequence_number
-                or end.sequence_number - start.sequence_number + 1 > MAX_REGION_SEGMENTS):
-            return None
-        return RegionTarget(title=" ".join((video.title or "").split())[:200] or None, start_ms=start.start_ms)
 
 
 def get_video_regions() -> VideoRegions:
@@ -479,18 +456,20 @@ def lazy_text_turn_tracing() -> TurnTracing:
 def get_voice_agent_service() -> VoiceChannel:
     from app.bootstrap.wiring.clients import service_client
     from app.bootstrap.wiring.learner import get_agent_signals_service, get_speech_transcripts_service
+    from app.bootstrap.wiring.providers import pronunciation_assessor
     from app.bootstrap.wiring.session_events import get_session_events_service
-    from app.bootstrap.wiring.speaking import _pronunciation_assessor, get_companion_service
+    from app.bootstrap.wiring.speaking import get_conversation_setup
     from app.modules.learning.infrastructure.speaking_activity import PronunciationScoreRepository
     return VoiceChannel(
-        session_events=get_session_events_service(), pronunciation=_pronunciation_assessor(),
+        session_events=get_session_events_service(), pronunciation=pronunciation_assessor(),
         signals=PersonalizationSignals(get_agent_signals_service()),
         consent=VoiceConsent(get_agent_signals_service()),
         transcripts=SpeechTranscripts(get_speech_transcripts_service()),
-        setup=get_companion_service(), voice=_realtime_voice(), gate=_realtime_gate(),
+        setup=get_conversation_setup(), voice=_realtime_voice(), gate=_realtime_gate(),
         verifier=get_jwt_verifier(), policy=voice_policy(),
         tasks=_today_tasks(), scores=PronunciationScoreRepository(service_client()),
         learning_log=build_activity_service(service_client()), facts=get_learner_facts(),
+        context_builder=get_context_builder(),
         memory=get_agent_memory(), consolidator=get_memory_consolidator(),
         plan=lazy_plan_editor(), video_regions=lazy_video_regions(),
     )

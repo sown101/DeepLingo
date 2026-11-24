@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 import logging
-from typing import Protocol
+from typing import Callable, Protocol
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict
@@ -112,6 +112,10 @@ class ImageStore(Protocol):
 
     def save(self, row: dict) -> None: ...
 
+    def list_personal(self, user_id: UUID, concept_ids: list[UUID]) -> list[dict]: ...
+
+    def save_personal(self, user_id: UUID, row: dict) -> None: ...
+
 
 class ImageSearch(Protocol):
     def search(self, term: str, *, index: int) -> dict | None: ...
@@ -198,9 +202,11 @@ class WordReferenceService:
 
     # --- Pictures ---------------------------------------------------------------------------------
 
-    def images_for(self, concept_ids: list[UUID], *, refresh: UUID | None = None) -> list[ConceptImageView]:
+    def images_for(self, user_id: UUID, concept_ids: list[UUID], *, refresh: UUID | None = None,
+                   allow_search: Callable[[], bool] = lambda: True) -> list[ConceptImageView]:
         ids = list(dict.fromkeys(concept_ids))[:MAX_IMAGES_PER_REQUEST]
         stored = {UUID(str(row["concept_id"])): row for row in self.images.list_for(ids)}
+        stored.update({UUID(str(row["concept_id"])): row for row in self.images.list_personal(user_id, ids)})
         missing = [concept_id for concept_id in ids if concept_id not in stored or concept_id == refresh]
         if missing and self.image_search is not None:
             concepts = {concept.id: concept for concept in self.concepts.list_by_ids(missing)}
@@ -208,25 +214,31 @@ class WordReferenceService:
                 concept = concepts.get(concept_id)
                 if concept is None:
                     continue
+                if not allow_search():
+                    break
                 previous = stored.get(concept_id)
-                row = self._fetch(concept, previous)
+                row = self._fetch(concept, previous, allow_search, user_id=user_id if concept_id == refresh else None)
                 if row is not None:
                     stored[concept_id] = row
         return [ConceptImageView(**{name: stored[concept_id].get(name) for name in
                                     ("image_url", "thumbnail_url", "title", "creator", "license", "source_url")},
                                  concept_id=concept_id) for concept_id in ids if concept_id in stored]
 
-    def _fetch(self, concept, previous: dict | None) -> dict | None:
+    def _fetch(self, concept, previous: dict | None, allow_search: Callable[[], bool],
+               *, user_id: UUID | None) -> dict | None:
         term = previous["search_term"] if previous else self._term(concept)
         index = previous["result_index"] + 1 if previous else 0
         try:
             found = self.image_search.search(term, index=index)
-            if found is None and index:  # Past the last result: start again.
+            if found is None and index and allow_search():  # Past the last result: start again.
                 index, found = 0, self.image_search.search(term, index=0)
             if found is None:
                 return previous
             row = {**found, "concept_id": str(concept.id), "search_term": term, "result_index": index}
-            self.images.save(row)
+            if user_id is None:
+                self.images.save(row)
+            else:
+                self.images.save_personal(user_id, row)
             return row
         except Exception as exc:
             logger.warning("word image unavailable error=%s", type(exc).__name__)

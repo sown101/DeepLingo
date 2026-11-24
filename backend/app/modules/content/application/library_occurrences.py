@@ -1,4 +1,4 @@
-"""M1 S7b: one trusted occurrence per word in the learner's own Library videos (Quick review sentences).
+"""One trusted occurrence per word in the learner's own Library videos.
 
 Only videos in this learner's Library, only the current original transcript, and only an occurrence
 whose exact span still matches its sentence; the earliest occurrence in the video comes first. The
@@ -11,6 +11,7 @@ from __future__ import annotations
 from uuid import UUID
 
 from app.modules.content.application.store_ports import (
+    ConceptStore,
     LearnerVideoStore,
     LearningObjectStore,
     TranscriptSegmentStore,
@@ -28,12 +29,13 @@ READ_CHUNK = 100
 
 class LibraryOccurrenceService:
     def __init__(self, *, library: LearnerVideoStore, videos: VideoStore, transcripts: VideoTranscriptStore,
-                 objects: LearningObjectStore, segments: TranscriptSegmentStore):
+                 objects: LearningObjectStore, segments: TranscriptSegmentStore, concepts: ConceptStore):
         self.library = library
         self.videos = videos
         self.transcripts = transcripts
         self.objects = objects
         self.segments = segments
+        self.concepts = concepts
 
     def sentences_for(self, user_id: UUID, concept_ids: list[UUID], *,
                       support_language_code: str | None = None) -> dict[UUID, LibraryOccurrence]:
@@ -55,6 +57,8 @@ class LibraryOccurrenceService:
         video_ids = list(dict.fromkeys(row.video_id for row in rows))
         videos = self.videos.get_many_by_ids(video_ids)
         tracks = _original_tracks(videos, self.transcripts.list_for_videos(video_ids))
+        concepts = ({concept.id: concept for concept in self.concepts.list_by_ids(wanted)}
+                    if support_language_code else {})
         candidates: dict[UUID, list] = {}
         for row in rows:  # earliest first, only in a video with an original transcript
             if tracks.get(row.video_id) is not None:
@@ -71,7 +75,14 @@ class LibraryOccurrenceService:
                 if is_trusted_occurrence(row, video_id=row.video_id, transcript_id=tracks[row.video_id],
                                          segment_for=segments.get):
                     segment = segments[row.transcript_segment_id]
-                    meaning, pos = sense_translated_meaning(row.raw_ai_diagnostics, support_language_code)
+                    concept = concepts.get(concept_id)
+                    source_language = videos[row.video_id].original_language_code
+                    meaning, pos = (None, None)
+                    if concept is not None and concept.language_code == source_language:
+                        meaning, pos = sense_translated_meaning(
+                            row.raw_ai_diagnostics, support_language_code, concept_id=str(concept_id),
+                            sense_key=concept.sense_key, source_language_code=source_language,
+                        )
                     found[concept_id] = LibraryOccurrence(
                         learning_object_id=row.id, transcript_segment_id=segment.id, sentence=segment.text,
                         target_form=row.evidence_text, library_item_id=items.get(row.video_id),

@@ -10,20 +10,21 @@ class VideoTranscriptRepository(V3Repository):
     def upsert_track(self, data: dict) -> VideoTranscript:
         result = (
             self.table()
-            .upsert(data, on_conflict="video_id,language_code,source")
+            .upsert(data, on_conflict="video_id,language_code,source,source_generation")
             .execute()
         )
         return VideoTranscript(**result.data[0])
 
     @cached_read
     def list_for_video(self, video_id: UUID) -> list[VideoTranscript]:
-        result = self.table().select("*").eq("video_id", str(video_id)).execute()
+        result = self.table().select("*").eq("video_id", str(video_id)).eq("is_current", True).execute()
         return [VideoTranscript(**row) for row in (result.data or [])]
 
     def list_for_videos(self, video_ids: list[UUID]) -> list[VideoTranscript]:
         if not video_ids:
             return []
-        result = self.table().select("*").in_("video_id", [str(video_id) for video_id in video_ids]).execute()
+        result = (self.table().select("*").in_("video_id", [str(video_id) for video_id in video_ids])
+                  .eq("is_current", True).execute())
         return [VideoTranscript(**row) for row in (result.data or [])]
 
     @cached_read

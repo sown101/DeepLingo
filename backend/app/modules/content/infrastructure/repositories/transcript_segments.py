@@ -1,7 +1,7 @@
 from uuid import UUID
 
 from app.modules.content.domain.catalog import TranscriptSegment
-from app.platform.persistence import V3Repository, cached_read
+from app.platform.persistence import MAX_SELECT_ROWS, V3Repository, cached_read, fetch_pages
 
 
 class TranscriptSegmentRepository(V3Repository):
@@ -23,14 +23,15 @@ class TranscriptSegmentRepository(V3Repository):
 
     @cached_read
     def list_for_transcript(self, transcript_id: UUID) -> list[TranscriptSegment]:
-        result = (
-            self.table()
-            .select("*")
-            .eq("transcript_id", str(transcript_id))
-            .order("sequence_number")
-            .execute()
-        )
-        return [TranscriptSegment(**row) for row in (result.data or [])]
+        query = self.table().select("*").eq("transcript_id", str(transcript_id)).order("sequence_number")
+        rows = fetch_pages(query, MAX_SELECT_ROWS)
+        return [TranscriptSegment(**row) for row in rows]
+
+    def in_sequence_range(self, transcript_id: UUID, first: int, last: int) -> list[TranscriptSegment]:
+        rows = (self.table().select("*").eq("transcript_id", str(transcript_id))
+                .gte("sequence_number", first).lte("sequence_number", last).order("sequence_number")
+                .execute().data or [])
+        return [TranscriptSegment(**row) for row in rows]
 
     @cached_read
     def list_head_for_transcript(self, transcript_id: UUID, *, limit: int) -> list[TranscriptSegment]:

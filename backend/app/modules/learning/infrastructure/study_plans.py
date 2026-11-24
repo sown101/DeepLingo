@@ -6,7 +6,9 @@ from __future__ import annotations
 from datetime import UTC, date, datetime
 from uuid import UUID
 
-from app.modules.learning.application.study_plan import StoredPlan, StoredPlanItem
+from postgrest.exceptions import APIError
+
+from app.modules.learning.application.study_plan import StoredPlan, StoredPlanItem, StudyPlanError
 from app.modules.learning.domain.study_plan import PlanItemDraft, PlanItemKind, PlanItemStatus
 from app.platform.persistence import V3Repository
 
@@ -86,7 +88,8 @@ class StudyPlanRepository(V3Repository):
 
     def decide(self, user_id: UUID, item_id: UUID, *, status: PlanItemStatus) -> bool:
         rows = (
-            self._proposals().update({"status": status.value, "decided_at": datetime.now(UTC).isoformat()})
+            self._proposals().update({"status": status.value, "decided_at": datetime.now(UTC).isoformat(),
+                                      "agent_edit_id": None, "agent_edit_kind": None})
             .eq("id", str(item_id)).eq("user_id", str(user_id)).eq("status", PlanItemStatus.OPEN.value)
             .execute().data or []
         )
@@ -100,3 +103,29 @@ class StudyPlanRepository(V3Repository):
             .execute().data or []
         )
         return bool(rows)
+
+    def apply_agent_edit(self, user_id: UUID, item_id: UUID, change: str, previous: PlanItemStatus) -> UUID | None:
+        value = self.client.schema(self.schema).rpc("apply_companion_plan_edit", {
+            "p_user_id": str(user_id), "p_item_id": str(item_id), "p_change": change, "p_previous": previous.value,
+        }).execute().data
+        return UUID(value) if value else None
+
+    def undo_agent_edit(self, user_id: UUID, item_id: UUID, edit_id: UUID, change: str) -> bool:
+        return self.client.schema(self.schema).rpc("undo_companion_plan_edit", {
+            "p_user_id": str(user_id), "p_item_id": str(item_id), "p_edit_id": str(edit_id), "p_change": change,
+        }).execute().data is True
+
+    def commit_timed_agent_edit(self, user_id: UUID, plan_id: UUID, *, item_id: UUID | None, change: str,
+                                previous: PlanItemStatus, draft: PlanItemDraft | None,
+                                deadline: datetime) -> tuple[UUID, UUID] | None:
+        try:
+            data = self.client.schema(self.schema).rpc("commit_timed_companion_plan_edit", {
+                "p_user_id": str(user_id), "p_plan_id": str(plan_id), "p_item_id": str(item_id) if item_id else None,
+                "p_change": change, "p_previous": previous.value, "p_draft": _draft_payload(draft) if draft else None,
+                "p_deadline": deadline.isoformat(),
+            }).execute().data
+        except APIError as exc:
+            if exc.code == "57014":
+                raise StudyPlanError("conflict", "plan_edit_timeout", "The plan edit expired.") from exc
+            raise
+        return (UUID(data["item_id"]), UUID(data["edit_id"])) if data is not None else None

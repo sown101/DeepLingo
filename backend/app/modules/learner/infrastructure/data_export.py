@@ -22,16 +22,25 @@ class LearnerOwnDataSection:
     def export(self, user_id: UUID) -> dict[str, Any]:
         uid = str(user_id)
 
-        def rows(table: str, columns: str, column: str = "user_id", *, optional: bool = False) -> list[dict]:
+        def rows(table: str, columns: str, column: str = "user_id", *, optional: bool = False,
+                 order_by: tuple[str, ...] = ("id",)) -> list[dict]:
             read = select_optional_rows if optional else select_rows
-            return read(self.client, table, columns, filters={column: uid})
+            return read(self.client, table, columns, filters={column: uid}, order_by=order_by)
 
         groups = rows("word_groups", "id,language_code,name,color,description,created_at")
         group_items = select_rows(self.client, "word_group_items", "group_id,saved_concept_id,added_at", filters={},
-                                  in_filter=("group_id", [group["id"] for group in groups]))
+                                  in_filter=("group_id", [group["id"] for group in groups]),
+                                  order_by=("group_id", "saved_concept_id"))
+        imports = rows("word_group_import_rows", "id,group_id,position,raw_text,user_gloss,resolution,created_at")
+        items_by_group: dict[str, list[dict]] = {}
+        imports_by_group: dict[str, list[dict]] = {}
+        for item in group_items:
+            items_by_group.setdefault(item["group_id"], []).append(item)
+        for item in imports:
+            imports_by_group.setdefault(item["group_id"], []).append(item)
         profile = rows("profiles", "display_name,timezone,created_at", column="id")
         transcript_consent = (rows("learner_agent_consent", "transcript_consent,transcript_decided_at",
-                                   optional=True) or [None])[0]
+                                   optional=True, order_by=("user_id",)) or [None])[0]
         cutoff = retention_cutoff(datetime.now(UTC))
         transcripts = [row for row in rows("learner_speech_transcripts", TRANSCRIPT_COLUMNS, optional=True)
                        if datetime.fromisoformat(str(row["occurred_at"]).replace("Z", "+00:00")) > cutoff]
@@ -46,10 +55,12 @@ class LearnerOwnDataSection:
                 "id,concept_id,note,save_source,created_at,status,explicit,priority,level_label,rung,activated_at,"
                 "language_code,favorite"),
             "target_events": rows("target_events", "concept_id,kind,outcome,context_key,quote,error_type,occurred_at"),
-            "video_words": rows("learner_video_words", "library_item_id,concept_id,created_at"),
-            "word_groups": [{**group, "items": [item for item in group_items if item["group_id"] == group["id"]]}
-                            for group in groups],
-            "voice_consent": (rows("learner_agent_consent", "voice_consent,decided_at,updated_at") or [None])[0],
+            "video_words": rows("learner_video_words", "library_item_id,concept_id,created_at",
+                                order_by=("library_item_id", "concept_id")),
+            "word_groups": [{**group, "items": items_by_group.get(group["id"], []),
+                             "pending_imports": imports_by_group.get(group["id"], [])} for group in groups],
+            "voice_consent": (rows("learner_agent_consent", "voice_consent,decided_at,updated_at",
+                                   order_by=("user_id",)) or [None])[0],
             "personalization_signals": rows(
                 "learner_personalization_signals", "language_code,kind,code,usage_count,created_at,updated_at"),
             "transcript_consent": transcript_consent,

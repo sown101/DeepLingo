@@ -127,6 +127,7 @@ class CompanionActionView(_View):
     # today_edited: one task added or removed; `item_id` is what the undo call takes.
     change: Literal["added", "removed"] | None = None
     item_id: UUID | None = None
+    edit_id: UUID | None = None
     kind: Literal["review", "conversation", "video_practice", "my_words", "add_video"] | None = None
     minutes: int | None = Field(default=None, ge=1)
     title: str | None = Field(default=None, max_length=300)

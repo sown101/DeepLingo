@@ -188,7 +188,7 @@ class GrantedConsent:
 def service(*, voice=_DEFAULT, enabled=True, allowed=(OWNER,), limits=None):
     limits = limits or RealtimeLimits()
     return VoiceChannel(
-        setup=make_service(), voice=FakeVoice() if voice is _DEFAULT else voice,
+        setup=make_service().setup, voice=FakeVoice() if voice is _DEFAULT else voice,
         gate=RealtimeGate(limits), verifier=FakeVerifier(), consent=GrantedConsent(),
         policy=VoicePolicy(enabled=enabled, allowed_user_ids=frozenset(allowed), limits=limits))
 
@@ -385,7 +385,7 @@ def test_websocket_route_speaks_the_protocol():
 
 def test_transcripts_lose_markdown_and_function_arguments_follow_the_turn_contract():
     assert clean_transcript("Yesterday, I **went** to the `market`.") == "Yesterday, I went to the market."
-    items = make_service().prepare(CurrentUser(id=OWNER), CompanionEntry.VIDEO, ITEM_ID).ticket.items
+    items = make_service().setup.prepare(CurrentUser(id=OWNER), CompanionEntry.VIDEO, ITEM_ID).ticket.items
     assert [item.text for item in hint_items(["Fly", "airport"], items)] == ["fly", "airport"]
     assert hint_items(["helicopter", "fly"], items) == [items[0]]  # unknown words are dropped
     assert valid_hint(question="Bạn thích đi đâu?", frame="I like ___.", frame_reason="Dùng like.",

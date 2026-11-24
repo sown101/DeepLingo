@@ -1,5 +1,5 @@
 from app.modules.content.domain.knowledge import Concept
-from app.platform.persistence import V3Repository, cached_read
+from app.platform.persistence import IN_CHUNK, V3Repository, cached_read
 
 
 class ConceptRepository(V3Repository):
@@ -7,10 +7,12 @@ class ConceptRepository(V3Repository):
 
     @cached_read
     def list_by_ids(self, concept_ids: list) -> list[Concept]:
-        if not concept_ids:
-            return []
-        result = self.table().select("*").in_("id", [str(item) for item in concept_ids]).execute()
-        return [Concept(**row) for row in (result.data or [])]
+        ids = list(dict.fromkeys(str(item) for item in concept_ids))
+        concepts: list[Concept] = []
+        for start in range(0, len(ids), IN_CHUNK):
+            rows = self.table().select("*").in_("id", ids[start:start + IN_CHUNK]).execute().data or []
+            concepts.extend(Concept(**row) for row in rows)
+        return concepts
 
     @cached_read
     def get_by_id(self, concept_id) -> Concept | None:

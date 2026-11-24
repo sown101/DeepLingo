@@ -63,7 +63,17 @@ class VideoTranscript(BaseModel):
     language_code: str
     source: str = "caption_track"
     is_original: bool = False
+    is_current: bool = True
     provider_metadata: dict[str, Any] = Field(default_factory=dict)
+
+
+def select_original_track(tracks, language_code: str) -> VideoTranscript | None:
+    """The current original-language track, with captions preferred over generated tracks."""
+    return min(
+        (track for track in tracks if track.is_original and track.language_code == language_code
+         and getattr(track, "is_current", True)),
+        key=lambda track: (getattr(track, "source", None) != "caption_track", str(track.id)), default=None,
+    )
 
 
 class TranscriptSegment(BaseModel):

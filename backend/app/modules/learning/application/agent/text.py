@@ -15,6 +15,8 @@ from __future__ import annotations
 
 import asyncio
 import base64
+import hmac
+import json
 import logging
 import re
 from collections.abc import Iterator
@@ -90,6 +92,7 @@ from app.modules.learning.application.speaking_ports import (
 )
 from app.modules.learning.application.speech_transcription import SpeechTranscriber
 from app.modules.learning.application.spoken_words import saved_word_targets, turns_with_server_support
+from app.modules.learning.domain.realtime import transcript_breach
 from app.modules.learning.domain.companion import (
     MAX_HELP_REQUESTS,
     MAX_HISTORY_MESSAGES,
@@ -99,7 +102,6 @@ from app.modules.learning.domain.companion import (
     clip_message,
     data_text,
     level_policy,
-    reply_in_learning_script,
 )
 from app.modules.learning.domain.realtime import clean_transcript
 from app.modules.learning.domain.roleplay import roleplay_instruction
@@ -153,17 +155,17 @@ def _run(coroutine):
             loop.close()  # shuts its executor down without waiting for running threads
 
 
-class TextChannel(ConversationSetup):
+class TextChannel:
     plan = None  # TodayPlanEditor: edits today's tasks for the agent (set by the constructor)
     video_regions = None  # VideoRegionChecker: checks a video part the agent wants to open
 
-    def __init__(self, *, model: ToolCallingModel | None, transcriber: SpeechTranscriber | None,
+    def __init__(self, *, setup: ConversationSetup, model: ToolCallingModel | None, transcriber: SpeechTranscriber | None,
                  synthesizer: SpeechSynthesizer | None, tickets: CompanionTicketCodec | None,
                  sessions: SessionStore | None = None, consent=None, session_events=None,
                  pronunciation=None, learning_log=None, facts=None, memory=None, plan=None, video_regions=None,
                  context_builder: ContextBuilder | None = None, enabled: bool = True,
-                 tracing: TurnTracing | None = None, **setup):
-        super().__init__(**setup)
+                 tracing: TurnTracing | None = None):
+        self.setup = setup
         self.model = model
         self.tracing = tracing if tracing is not None else NoopTracing()
         self.transcriber = transcriber
@@ -192,11 +194,14 @@ class TextChannel(ConversationSetup):
 
     @property
     def tools(self) -> ToolRegistry:
-        return ToolRegistry(facts=self.facts, word_lookup=self.word_lookup,
+        return ToolRegistry(facts=self.facts, word_lookup=self.setup.word_lookup,
                             learning_log=self.learning_log, memory=self.memory,
                             plan=self.plan, video_regions=self.video_regions)
 
     # --- Start -----------------------------------------------------------------------------
+
+    def scenarios(self, user) -> list[dict]:
+        return self.setup.scenarios(user)
 
     def start(self, user, entry, library_item_id: UUID | None, segment_id: UUID | None = None,
               topic_id: UUID | None = None, scenario_id: str | None = None,
@@ -208,7 +213,7 @@ class TextChannel(ConversationSetup):
                     or (not text_only and self.transcriber is None)):
                 raise SpeakingPracticeError(*UNAVAILABLE)
             with trace.timed("context"):
-                prepared = self.prepare(user, entry, library_item_id, segment_id, topic_id,
+                prepared = self.setup.prepare(user, entry, library_item_id, segment_id, topic_id,
                                         scenario_id=scenario_id, swap_roles=swap_roles)
             session = self._with_context(TextSession(user=user, prepared=PreparedConversation(ticket=prepared.ticket),
                                                      id=prepared.ticket.session_id, text_only=text_only))
@@ -242,8 +247,8 @@ class TextChannel(ConversationSetup):
             if not session.text_only and not self._has_consent(user.id):
                 return CompanionFinishView()
             if ticket.library_item_id is not None:
-                self.recheck_owner(user, ticket.library_item_id)
-            return CompanionFinishView(follow_ups=self.follow_ups_after(user, ticket, session.history, day),
+                self.setup.recheck_owner(user, ticket.library_item_id)
+            return CompanionFinishView(follow_ups=self.setup.follow_ups_after(user, ticket, session.history, day),
                                        **self._finish_feedback(session))
 
     # --- Turn ------------------------------------------------------------------------------
@@ -254,7 +259,12 @@ class TextChannel(ConversationSetup):
         (hint, explain, natural, suggest): the learner asked for it explicitly, with or without words."""
         with traced("turn") as trace, trace_turn(self.tracing, "turn"):
             reference = self._reference(user, token)
-            session = self._load(user, reference)
+            text_key = _text_turn_key(token, text, day, request) if audio is None else None
+            state = self._state(reference)
+            replay = self._replay_text_turn(user, reference, state, text_key, text)
+            if replay is not None:
+                return replay
+            session = self._load_current(user, reference, state)
             self._require_session_consent(session)
             if session.text_only and audio is not None:
                 raise SpeakingPracticeError("invalid_input", "companion_text_only",
@@ -269,49 +279,51 @@ class TextChannel(ConversationSetup):
                 raise SpeakingPracticeError("invalid_input", "companion_request_invalid", "Choose one of the help buttons.")
             if request is not None and session.help_requests >= MAX_HELP_REQUESTS:
                 raise SpeakingPracticeError("conflict", "companion_help_limit", "That is enough help for this conversation.")
-            said = (self._typed(text, allow_empty=request is not None) if audio is None
-                    else self._transcribe(audio, ticket, trace))
             if ticket.library_item_id is not None:
                 with trace.timed("context"):
-                    self.recheck_owner(user, ticket.library_item_id)
-            self._with_context(session)
-            session.day = day
-            session.learner_turn = [said]
-            session.learner_spoke()
-            # Hesitation is an event for the agent, which chooses the help (PRD 8.12 point 5); Scaffolding counts the
-            # stalls in a row for the current question, as on the voice channel.
-            event = None
-            stalled = False
-            if said:
-                streak = session.scaffolding.learner_said(said, ticket.language_code)
-                if streak is not None:
-                    stalled = True
-                    event = hesitation_event(stall_kind(said, ticket.language_code) or "stuck", streak)
-            if request is not None:
-                # An explicit press, like the voice channel's: the agent is told what the learner asked for, and for a
-                # hint how much of one this question already showed.
-                session.help_requests += 1
-                if request == "hint":
-                    session.scaffolding.tapped()
-                event = learner_request(request, hint_seen=session.scaffolding.hint_step if request == "hint" else 0)
-            if said:  # phase 6: how the learner is doing, told to the agent when it changed
-                change = observe_pace(session, said, ticket.language_code, stalled=stalled, helped=request is not None)
-                if change is not None:
-                    event = "\n".join(part for part in (event, pace_note(change)) if part)
-            examples_seen = len(session.examples)
-            # The ticket is reserved before the model runs, so a second request carrying it (a double tap, a
-            # retry while this one still runs) is refused before it costs a model call. A turn that fails gives it
-            # back, so the learner can simply try again with the same ticket; a replayed ticket stays refused.
-            self._claim(reference)
+                    self.setup.recheck_owner(user, ticket.library_item_id)
+            # Hold the ticket before any provider call, including transcription.
             try:
+                self._claim(reference)
+            except SpeakingPracticeError as exc:
+                if exc.code == EXPIRED[1] and session.text_only and text_key is not None:
+                    replay = self._replay_text_turn(user, reference, self._state(reference), text_key, text)
+                    if replay is not None:
+                        return replay
+                raise
+            try:
+                said = (self._typed(text, allow_empty=request is not None) if audio is None
+                        else self._transcribe(audio, ticket, trace))
+                self._with_context(session)
+                session.day = day
+                session.learner_turn = [said]
+                session.learner_spoke()
+                # Hesitation is an event for the agent, which chooses the help (PRD 8.12 point 5); Scaffolding counts the
+                # stalls in a row for the current question, as on the voice channel.
+                event = None
+                stalled = False
+                if said:
+                    streak = session.scaffolding.learner_said(said, ticket.language_code)
+                    if streak is not None:
+                        stalled = True
+                        event = hesitation_event(stall_kind(said, ticket.language_code) or "stuck", streak)
+                if request is not None:
+                    # An explicit press, like the voice channel's: the agent is told what the learner asked for, and for a
+                    # hint how much of one this question already showed.
+                    session.help_requests += 1
+                    if request == "hint":
+                        session.scaffolding.tapped()
+                    event = learner_request(request, hint_seen=session.scaffolding.hint_step if request == "hint" else 0)
+                if said:  # phase 6: how the learner is doing, told to the agent when it changed
+                    change = observe_pace(session, said, ticket.language_code, stalled=stalled, helped=request is not None)
+                    if change is not None:
+                        event = "\n".join(part for part in (event, pace_note(change)) if part)
+                examples_seen = len(session.examples)
                 output = self._model_turn(session, learner_said=said, trace=trace, event=event)
             except BaseException:
                 self._release(reference)
                 raise
             self._require_session_consent(session)
-            if not session.text_only:
-                # Commit after a successful model turn so a retry cannot repeat a memory write.
-                _run(self.tools.commit_memory(session))
             if audio is not None and said and len(session.analysis_turns) < MAX_KEPT_LEARNER_TURNS:
                 session.analysis_turns.append(LearnerTurn(text=clip_message(said), occurred_at=datetime.now(UTC),
                                                           examples_seen=examples_seen, truncated=len(said) > 300))
@@ -321,9 +333,12 @@ class TextChannel(ConversationSetup):
             self._require_session_consent(session)
             view = self._respond(session, output, learner_said=said or None, trace=trace, took_turn=True, speak=speak)
             if view.finished:
-                view.follow_ups = self.follow_ups_after(user, ticket, session.history, day)
+                view.follow_ups = self.setup.follow_ups_after(user, ticket, session.history, day)
+            elif session.text_only and text_key is not None:
+                self.save(session, text_turn=(reference.token_id, text_key, view))
             _record(trace, view, ticket.language_code)
-            if not session.text_only:
+            if not session.text_only and self._has_consent(session.user.id):
+                _run(self.tools.commit_memory(session))
                 self._record_turn(session, view, typed=audio is None)
             return view
 
@@ -353,14 +368,31 @@ class TextChannel(ConversationSetup):
         """The conversation this learner's ticket refers to, as stored (without the per-request learner context)."""
         return self._load(user, self._reference(user, token))
 
-    def save(self, session: TextSession) -> tuple[str, datetime]:
+    def save(self, session: TextSession, *,
+             text_turn: tuple[str, str, CompanionTurnView] | None = None) -> tuple[str, datetime]:
         """Keep the conversation for its next turn under a new single-use ticket, which is returned."""
         token, reference = self.tickets.issue(session.id, session.user.id, started_at=session.ticket.started_at)
         session.token_id = reference.token_id
         state = dump_state(session)
-        self._store(lambda: self.sessions.put(session.id, session.user.id, state,
-                                              ttl_seconds=seconds_until(reference.expires_at)))
-        return token, reference.expires_at
+        if text_turn is not None:
+            previous_id, key, view = text_turn
+            view.session_ticket = token
+            view.expires_at = reference.expires_at
+            state["text_turn_receipt"] = {
+                "token_id": previous_id, "key": key,
+                "view": view.model_dump(mode="json", exclude={"learner_transcript"}),
+            }
+        for attempt in range(2):
+            try:
+                ttl = seconds_until(reference.expires_at)
+                if text_turn is None:
+                    self.sessions.put(session.id, session.user.id, state, ttl_seconds=ttl)
+                elif not self.sessions.commit_turn(session.id, session.user.id, previous_id, state, ttl_seconds=ttl):
+                    raise SpeakingPracticeError(*EXPIRED)
+                return token, reference.expires_at
+            except SessionStoreUnavailable as exc:
+                if attempt == 1:
+                    raise SpeakingPracticeError(*UNAVAILABLE) from exc
 
     def _reference(self, user, token: str) -> SessionToken:
         if self.tickets is None:
@@ -374,7 +406,33 @@ class TextChannel(ConversationSetup):
         return reference
 
     def _load(self, user, reference: SessionToken) -> TextSession:
-        data = self._store(lambda: self.sessions.get(reference.conversation_id, user.id))
+        return self._load_current(user, reference, self._state(reference))
+
+    def _state(self, reference: SessionToken) -> dict | None:
+        return self._store(lambda: self.sessions.get(reference.conversation_id, reference.user_id))
+
+    def _replay_text_turn(self, user, reference: SessionToken, state: dict | None,
+                          key: str | None, text: str | None) -> CompanionTurnView | None:
+        if state is None or key is None:
+            return None
+        receipt = state.get("text_turn_receipt")
+        if not isinstance(receipt, dict) or receipt.get("token_id") != reference.token_id:
+            return None
+        saved_key = receipt.get("key")
+        if not isinstance(saved_key, str) or not hmac.compare_digest(saved_key, key):
+            return None
+        try:
+            view = CompanionTurnView.model_validate({
+                **receipt["view"], "learner_transcript": " ".join((text or "").split()) or None,
+            })
+        except (KeyError, ValueError, TypeError) as exc:
+            raise SpeakingPracticeError(*EXPIRED) from exc
+        if view.library_item_id is not None:
+            self.setup.recheck_owner(user, view.library_item_id)
+        return view
+
+    @staticmethod
+    def _load_current(user, reference: SessionToken, data: dict | None) -> TextSession:
         if data is None:
             raise SpeakingPracticeError(*EXPIRED)  # expired, finished or never started
         try:
@@ -478,10 +536,10 @@ class TextChannel(ConversationSetup):
                      detail={"turns": len(observations), "seconds": session.speech_ms // 1000,
                              "channel": "text"})
         unavailable = {"session_id": str(session.id), "status": "unavailable"}
-        if session.support_truncated or self.session_events is None or self.target_catalog is None:
+        if session.support_truncated or self.session_events is None or self.setup.target_catalog is None:
             return {**feedback, "analysis": unavailable}
         try:
-            saved = self.target_catalog.saved_items(user_id, language_code=ticket.language_code,
+            saved = self.setup.target_catalog.saved_items(user_id, language_code=ticket.language_code,
                                                     support_language_code=ticket.support_language_code)
             targets = saved_word_targets(saved, observations, ticket.language_code)
             if targets:
@@ -566,7 +624,7 @@ class TextChannel(ConversationSetup):
     def _specs(self, *, text_only: bool = False) -> list[ToolSpec]:
         """The tools this conversation can use; a read needs its data source."""
         unavailable = set()
-        if self.word_lookup is None:
+        if self.setup.word_lookup is None:
             unavailable.add("lookup_word")
         if self.facts is None:
             unavailable |= {"get_recent_activity", "get_progress_summary", "get_due_cards", "get_study_requests",
@@ -629,7 +687,7 @@ class TextChannel(ConversationSetup):
         token, expires_at = (None, None)
         if finished:
             self._forget(session)
-        else:
+        elif not (session.text_only and took_turn):
             token, expires_at = self.save(session)
         if session.text_only:
             audio, audio_status = None, "unavailable"
@@ -681,7 +739,7 @@ class TextChannel(ConversationSetup):
     def _speakable(self, text: str, language: str) -> bool:
         # A reply in the support language (an A1-A2 explanation) is shown, not spoken by the learning-language voice.
         return (self.synthesizer is not None and self.synthesizer.supports(language)
-                and bool(text.strip()) and reply_in_learning_script(text))
+                and bool(text.strip()) and transcript_breach(text, language) is None)
 
     def speak_parts(self, view: CompanionTurnView) -> Iterator[CompanionAudioView]:
         """The reply's speech one sentence at a time (harness plan, phase 4): the first is ready long before the whole
@@ -699,11 +757,20 @@ class TextChannel(ConversationSetup):
             return None, "unavailable"
         try:
             speech = self.synthesizer.synthesize(text, language_code=language)
+            return CompanionAudioView(mime_type=speech.mime_type,
+                                      base64=base64.b64encode(speech.audio).decode("ascii")), "ready"
         except SpeechSynthesisUnavailable:
             return None, "unavailable"
-        return CompanionAudioView(mime_type=speech.mime_type,
-                                  base64=base64.b64encode(speech.audio).decode("ascii")), "ready"
+        except Exception as exc:
+            logger.warning("companion synthesis unavailable error=%s", type(exc).__name__)
+            return None, "unavailable"
 
+
+def _text_turn_key(ticket: str, text: str | None, day: date | None, request: str | None) -> str:
+    """Bind replay to the original typed request without keeping another copy of its input."""
+    payload = json.dumps([" ".join((text or "").split()), day.isoformat() if day is not None else None, request],
+                         ensure_ascii=False, separators=(",", ":"))
+    return hmac.digest(ticket.encode(), payload.encode(), "sha256").hex()
 
 
 def _declared_level(session: TextSession) -> str | None:

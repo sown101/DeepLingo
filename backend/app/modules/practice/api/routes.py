@@ -60,6 +60,7 @@ class DueCardView(BaseModel):
     is_new: bool
     due_at: datetime | None
     exercise: ExerciseView
+    revision: str | None = None
 
 
 class DueView(BaseModel):
@@ -90,6 +91,7 @@ class ReviewAnswerRequest(BaseModel):
     answer: AnswerInput
     hint_used: bool = False
     response_ms: int | None = Field(default=None, ge=0, le=3_600_000)
+    revision: str | None = Field(default=None, pattern=r"^[0-9a-f]{64}$")
 
 
 class ReviewAnswerView(BaseModel):
@@ -151,7 +153,7 @@ def answer_review_card(body: ReviewAnswerRequest, user: CurrentUser = Depends(re
             user_id=user.id, concept_id=body.concept_id, language_code=body.language_code,
             exercise_type=body.exercise_type, client_event_id=body.client_event_id, pass_id=body.pass_id,
             answer=body.answer.model_dump(exclude_none=True), hint_used=body.hint_used,
-            response_ms=body.response_ms)))
+            response_ms=body.response_ms, revision=body.revision)))
     except PracticeError as exc:
         raise _fail(exc) from exc
 

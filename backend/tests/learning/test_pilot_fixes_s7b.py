@@ -35,12 +35,19 @@ def test_occurrences_come_only_from_the_learners_videos_current_transcript_and_e
         SimpleNamespace(id=track, video_id=mine, is_original=True, language_code="en", source="caption_track")]
     by_id = {row.id: row for row in (segment, old_segment, moved)}
     segments.list_by_ids.side_effect = lambda ids: [by_id[segment_id] for segment_id in ids if segment_id in by_id]
+    concepts = Mock()
+    concepts.list_by_ids.return_value = [SimpleNamespace(id=word, language_code="en", sense_key="delay")]
+    rows[2].raw_ai_diagnostics = {"enrichments": {"vi": {
+        "concept_id": str(word), "concept_sense_key": "different-sense", "source_language_code": "en",
+        "target_language_code": "vi", "meaning_provenance": "translated_from_sense", "contextual_meaning": "other",
+    }}}
     reader = LibraryOccurrenceService(library=library, videos=videos, transcripts=transcripts, objects=objects,
-                                      segments=segments)
-    found = reader.sentences_for(uuid4(), [word, other])
+                                      segments=segments, concepts=concepts)
+    found = reader.sentences_for(uuid4(), [word, other], support_language_code="vi")
     assert set(found) == {word}  # the other word only occurs in someone else's video
     assert found[word].learning_object_id == rows[2].id  # old transcript and a moved span are skipped
     assert found[word].sentence == "We put off the trip." and found[word].target_form == "put off"
+    assert found[word].meaning is None
     # One read per store whatever the number of videos or occurrences; sentences are read for each
     # word's next candidate only, so the two stale candidates here cost one more round each.
     for store, method in ((library, "list_for_user"), (objects, "list_for_videos_concepts"),
@@ -54,12 +61,17 @@ def test_occurrences_come_only_from_the_learners_videos_current_transcript_and_e
 
 def test_a_library_occurrence_carries_only_a_meaning_translated_from_a_dictionary_sense():
     from app.modules.content.domain.prepared_context import sense_translated_meaning
-    translated = {"enrichments": {"vi": {"meaning_provenance": "translated_from_sense",
-                                         "contextual_meaning": " hoãn  lại ", "dictionary_sense": {"pos": "verb"}}}}
-    assert sense_translated_meaning(translated, "vi") == ("hoãn lại", "verb")
-    unverified = {"enrichments": {"vi": {"meaning_provenance": "ai_unverified", "contextual_meaning": "hoãn"}}}
-    assert sense_translated_meaning(unverified, "vi") == (None, None)
-    assert sense_translated_meaning(translated, "fr") == (None, None) == sense_translated_meaning(None, "vi")
+    identity = {"concept_id": str(uuid4()), "sense_key": "delay", "source_language_code": "en"}
+    context = {"concept_id": identity["concept_id"], "concept_sense_key": "delay",
+               "source_language_code": "en", "target_language_code": "vi", "meaning_provenance": "translated_from_sense",
+               "contextual_meaning": " hoãn  lại ", "dictionary_sense": {"pos": "verb"}}
+    translated = {"enrichments": {"vi": context}}
+    assert sense_translated_meaning(translated, "vi", **identity) == ("hoãn lại", "verb")
+    unverified = {"enrichments": {"vi": context | {"meaning_provenance": "ai_unverified"}}}
+    assert sense_translated_meaning(unverified, "vi", **identity) == (None, None)
+    assert sense_translated_meaning(translated, "fr", **identity) == (None, None)
+    assert sense_translated_meaning(None, "vi", **identity) == (None, None)
+    assert sense_translated_meaning(translated, "vi", **(identity | {"source_language_code": "zh"})) == (None, None)
 
 
 # --- Retention ----------------------------------------------------------------------------------

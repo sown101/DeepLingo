@@ -190,17 +190,19 @@ class PlanEdit:
     kind: str
     minutes: int
     video_title: str | None = None
+    edit_id: UUID | None = None
 
 
-def _edit(change: Literal["added", "removed"], item: StoredPlanItem) -> PlanEdit:
+def _edit(change: Literal["added", "removed"], item: StoredPlanItem, edit_id: UUID | None = None) -> PlanEdit:
     return PlanEdit(change=change, item_id=item.id, kind=item.kind.value, minutes=item.minutes,
-                    video_title=item.video_title)
+                    video_title=item.video_title, edit_id=edit_id)
 
 
 class PlanEditBody(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     change: Literal["added", "removed"]
+    edit_id: UUID | None = None
 
 
 # --- Service ---------------------------------------------------------------------------
@@ -209,7 +211,11 @@ class StudyPlanService:
     def __init__(self, *, preferences, library, videos, reviews: ReviewReadiness, saved_words: SavedWordCount,
                  recurring, model: StructuredTextModel | None, store: StudyPlanStore,
                  resume: ResumeReader | None = None, speaking=None,
-                 clock: Callable[[], datetime] = lambda: datetime.now(UTC)):
+                 clock: Callable[[], datetime] = lambda: datetime.now(UTC), apply_bound_edit=None, undo_bound_edit=None,
+                 commit_timed_edit=None):
+        self.apply_bound_edit = apply_bound_edit
+        self.undo_bound_edit = undo_bound_edit
+        self.commit_timed_edit = commit_timed_edit
         self.preferences = preferences
         self.library = library
         self.videos = videos
@@ -286,7 +292,16 @@ class StudyPlanService:
 
     # --- Edits the agent makes for the learner (PRD 8.12 point 4) ---------------------------
 
-    def add_item(self, user, day: date, *, kind: str, library_item_id: UUID | None = None) -> PlanEdit:
+    def edit_before(self, user, day: date, *, change: str, kind: str,
+                    library_item_id: UUID | None, deadline: datetime) -> PlanEdit:
+        if change == "add":
+            return self.add_item(user, day, kind=kind, library_item_id=library_item_id, deadline=deadline)
+        if change == "remove":
+            return self.remove_item(user, day, kind=kind, library_item_id=library_item_id, deadline=deadline)
+        raise StudyPlanError("invalid_input", "plan_edit_invalid", "Choose add or remove.")
+
+    def add_item(self, user, day: date, *, kind: str, library_item_id: UUID | None = None,
+                 deadline: datetime | None = None) -> PlanEdit:
         """One proposal added to the day's existing plan (a dismissed one is reopened). Refusals raise StudyPlanError."""
         plan, language = self._edit_plan(user, day)
         try:
@@ -308,27 +323,54 @@ class StudyPlanService:
             raise StudyPlanError("conflict", "plan_nothing_to_add", "There is nothing for this task yet.")
         same = next((item for item in plan.items if _same_target(item, draft)), None)
         if same is not None:
-            if same.status == PlanItemStatus.DISMISSED and self.store.reopen(user.id, same.id):
-                return _edit("added", same)
+            if same.status == PlanItemStatus.DISMISSED:
+                if self.apply_bound_edit is not None or (deadline is not None and self.commit_timed_edit is not None):
+                    return self._apply_edit(user.id, plan.id, same, "added", deadline)
+                if self.store.reopen(user.id, same.id):
+                    return _edit("added", same)
             raise StudyPlanError("conflict", "plan_item_exists", "This task is already in today's plan.")
+        if deadline is not None and self.commit_timed_edit is not None:
+            result = self.commit_timed_edit(user.id, plan.id, item_id=None, change="added",
+                                            previous=PlanItemStatus.OPEN, draft=draft, deadline=deadline)
+            if result is None:
+                raise StudyPlanError("conflict", "plan_full", "Today's plan changed or is full.")
+            item_id, edit_id = result
+            return PlanEdit(change="added", item_id=item_id, kind=draft.kind.value, minutes=draft.minutes,
+                            video_title=draft.video_title, edit_id=edit_id)
         added = self.store.append_items(user.id, plan.id, [draft])
         stored = self.store.get_item(user.id, added[0]) if added else None
         if stored is None:
             raise StudyPlanError("conflict", "plan_full", "Today's plan is full.")
+        if self.apply_bound_edit is not None:
+            return self._apply_edit(user.id, plan.id, stored, "added", deadline)
         return _edit("added", stored)
 
-    def remove_item(self, user, day: date, *, kind: str, library_item_id: UUID | None = None) -> PlanEdit:
+    def _apply_edit(self, user_id, plan_id, item, change, deadline):
+        if deadline is not None and self.commit_timed_edit is not None:
+            result = self.commit_timed_edit(user_id, plan_id, item_id=item.id, change=change,
+                                            previous=item.status, draft=None, deadline=deadline)
+            edit_id = result[1] if result is not None else None
+        else:
+            edit_id = self.apply_bound_edit(user_id, item.id, change, item.status)
+        if edit_id is None:
+            raise StudyPlanError("conflict", "plan_item_decided", "This task changed. Open today's plan again.")
+        return _edit(change, item, edit_id)
+
+    def remove_item(self, user, day: date, *, kind: str, library_item_id: UUID | None = None,
+                    deadline: datetime | None = None) -> PlanEdit:
         """The first open proposal of this kind (and video) is dismissed. Refusals raise StudyPlanError."""
         plan, _ = self._edit_plan(user, day)
         match = next((item for item in plan.items if item.status == PlanItemStatus.OPEN and item.kind.value == kind
                       and (library_item_id is None or item.library_item_id == library_item_id)), None)
         if match is None:
             raise StudyPlanError("not_found", "plan_item_not_found", "That task is not in today's plan.")
+        if self.apply_bound_edit is not None or (deadline is not None and self.commit_timed_edit is not None):
+            return self._apply_edit(user.id, plan.id, match, "removed", deadline)
         if not self.store.decide(user.id, match.id, status=PlanItemStatus.DISMISSED):
             raise StudyPlanError("conflict", "plan_item_decided", "You already chose for this task.")
         return _edit("removed", match)
 
-    def undo_edit(self, user, item_id: UUID, change: str) -> StudyPlanItemView:
+    def undo_edit(self, user, item_id: UUID, change: str, *, edit_id: UUID | None = None) -> StudyPlanItemView:
         """Reverses exactly one agent edit of one item: an added task is dismissed, a removed one is open again.
         Repeating it is harmless; a task the learner already started cannot be taken back."""
         item = self.store.get_item(user.id, item_id)
@@ -336,6 +378,13 @@ class StudyPlanService:
             raise StudyPlanError("not_found", "plan_item_not_found", "This task was not found.")
         if (self.clock().date() - item.plan_day).days > 1:
             raise StudyPlanError("conflict", "plan_item_expired", "This task is from an earlier day.")
+        if self.undo_bound_edit is not None:
+            if edit_id is None or not self.undo_bound_edit(user.id, item_id, edit_id, change):
+                raise StudyPlanError("conflict", "plan_edit_changed", "This change is no longer available to undo.")
+            updated = self.store.get_item(user.id, item_id)
+            if updated is None:
+                raise StudyPlanError("not_found", "plan_item_not_found", "This task was not found.")
+            return _item_view(updated)
         if change == "added":
             if item.status == PlanItemStatus.OPEN:
                 self.store.decide(user.id, item_id, status=PlanItemStatus.DISMISSED)

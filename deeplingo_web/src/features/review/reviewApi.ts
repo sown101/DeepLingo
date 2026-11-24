@@ -27,6 +27,7 @@ export interface AnswerRequest {
   answer: Answer;
   hintUsed: boolean;
   responseMs: number | null;
+  revision?: string;
 }
 
 /** The notebook's review decks and grammar. The client sends selectors and the learner's own input only. */
@@ -48,7 +49,7 @@ export class ReviewApi {
     const raw = await this.client.post<unknown>("/learner/me/review/answers", {
       client_event_id: request.clientEventId, pass_id: request.passId, concept_id: request.conceptId,
       language_code: request.languageCode, exercise_type: request.exerciseType, answer: request.answer,
-      hint_used: request.hintUsed, response_ms: request.responseMs,
+      hint_used: request.hintUsed, response_ms: request.responseMs, revision: request.revision,
     });
     return parseAnswer(raw, request.conceptId);
   }

@@ -15,7 +15,7 @@ from app.modules.content.domain.library import (
     ProductVideoProcessingStatus,
 )
 from app.modules.content.domain.catalog import Video
-from app.modules.content.application.ingestion import ContentIngestionService
+from app.modules.content.application.ingestion import FAILURE_MESSAGES, ContentIngestionService
 from app.modules.content.application.store_ports import (
     ContentWorkAdmissionConflict,
     ContentWorkBackpressure,
@@ -27,15 +27,6 @@ from app.modules.content.application.store_ports import (
 
 
 logger = logging.getLogger(__name__)
-
-
-_FAILURE_MESSAGES = {
-    ContentProcessingFailureCode.INVALID_VIDEO_URL: "Enter a valid YouTube video URL.",
-    ContentProcessingFailureCode.VIDEO_UNAVAILABLE: "This YouTube video is unavailable.",
-    ContentProcessingFailureCode.TRANSCRIPT_UNAVAILABLE: "A usable transcript is not available for this video.",
-    ContentProcessingFailureCode.UNSUPPORTED_CONTENT: "This video is not supported for learning yet.",
-    ContentProcessingFailureCode.PROCESSING_FAILED: "Video processing failed. Try again later.",
-}
 
 
 class LearnerLibraryError(ValueError):
@@ -71,10 +62,12 @@ class LearnerLibraryService:
         ingestion: ContentIngestionService,
         work_intents: VideoWorkIntentStore,
         dispatcher,
-        import_budget: NewVideoImportBudget,
+        import_budget: NewVideoImportBudget | None = None,
+        all_items=None,
     ):
         self.import_budget = import_budget
         self.library = library
+        self.all_items = all_items
         self.videos = videos
         self.transcripts = transcripts
         self.ingestion = ingestion
@@ -89,7 +82,8 @@ class LearnerLibraryService:
                 status_code=503,
                 code="video_identity_unavailable",
             )
-        self._charge_import(current_user, video)
+        if self.import_budget is not None:
+            self._charge_import(current_user, video)
         admitted = self._admit(
             user_id=current_user.id, video_id=video.id, action="import",
         )
@@ -131,7 +125,8 @@ class LearnerLibraryService:
 
     def list_videos(self, current_user: CurrentUser) -> list[LibraryVideoSummary]:
         summaries: list[LibraryVideoSummary] = []
-        associations = self.library.list_for_user(current_user.id)
+        associations = (self.all_items(current_user.id) if self.all_items is not None
+                        else self.library.list_for_user(current_user.id))
         videos = self.videos.get_many_by_ids([association.video_id for association in associations])
         for association in associations:
             video = videos.get(association.video_id)
@@ -281,5 +276,5 @@ def _safe_failure(video: Video) -> LibraryVideoFailure | None:
     return LibraryVideoFailure(
         code=code,
         retryable=video.processing_retryable,
-        message=_FAILURE_MESSAGES[code],
+        message=FAILURE_MESSAGES[code],
     )

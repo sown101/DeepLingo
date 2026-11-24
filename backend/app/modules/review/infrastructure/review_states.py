@@ -5,7 +5,7 @@ from app.modules.review.domain.models import (
     ReviewMode,
     ReviewState,
 )
-from app.platform.persistence import V3Repository
+from app.platform.persistence import IN_CHUNK, V3Repository
 
 
 class ReviewStateRepository(V3Repository):
@@ -32,16 +32,15 @@ class ReviewStateRepository(V3Repository):
 
     def next_due_by_concept(self, *, user_id: UUID, concept_ids: list[UUID],
                             recognition_only: bool = False) -> dict[UUID, datetime]:
-        """Earliest due per Concept; Familiarize can select the same mode as graded Quick review."""
-        if not concept_ids:
-            return {}
-        query = (
-            self.table().select("concept_id,due_at").eq("user_id", str(user_id))
-            .in_("concept_id", [str(item) for item in dict.fromkeys(concept_ids)])
-        )
-        if recognition_only:
-            query = query.eq("review_mode", ReviewMode.CONCEPT_TO_MEANING.value)
-        rows = query.execute().data or []
+        """Earliest due per concept, optionally restricted to the current review deck's mode."""
+        ids = list(dict.fromkeys(str(item) for item in concept_ids))
+        rows = []
+        for start in range(0, len(ids), IN_CHUNK):
+            query = (self.table().select("concept_id,due_at").eq("user_id", str(user_id))
+                     .in_("concept_id", ids[start:start + IN_CHUNK]))
+            if recognition_only:
+                query = query.eq("review_mode", ReviewMode.CONCEPT_TO_MEANING.value)
+            rows.extend(query.execute().data or [])
         due: dict[UUID, datetime] = {}
         for row in rows:
             if not row.get("due_at"):
@@ -61,8 +60,17 @@ class ReviewStateRepository(V3Repository):
         review_mode: ReviewMode | None = None,
         concept_ids: list[UUID] | None = None,
         language_code: str | None = None,
+        eligible_only: bool = False,
     ) -> list[ReviewState]:
         """Due cards, earliest first; only one ReviewMode or language when given (the limit then counts those only)."""
+        if eligible_only:
+            if language_code is None or concept_ids is not None or review_mode is not None:
+                raise ValueError("Eligible deck reads require only a language selector")
+            rows = self.client.schema(self.schema).rpc("eligible_review_due", {
+                "p_user_id": str(user_id), "p_language_code": language_code,
+                "p_now": due_at.isoformat(), "p_limit": limit,
+            }).execute().data or []
+            return [ReviewState(**row) for row in rows]
         if concept_ids == []:
             return []
         query = self.table().select("*").eq("user_id", str(user_id)).lte("due_at", due_at.isoformat())

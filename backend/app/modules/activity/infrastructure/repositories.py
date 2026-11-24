@@ -6,7 +6,7 @@ from datetime import datetime
 from uuid import UUID
 
 from app.modules.activity.domain.models import ActivityEntry, ActivityRecord, StudyRequest
-from app.platform.persistence import V3Repository
+from app.platform.persistence import V3Repository, fetch_pages
 
 _LOG_COLUMNS = "id,language_code,kind,item_type,item_id,source_type,source_id,outcome,score,detail,occurred_at"
 
@@ -14,7 +14,8 @@ _LOG_COLUMNS = "id,language_code,kind,item_type,item_id,source_type,source_id,ou
 class ActivityLogRepository(V3Repository):
     table_name = "learner_activity_log"
 
-    def insert_once(self, entry: ActivityEntry) -> bool:
+    @staticmethod
+    def _insert_row(entry: ActivityEntry) -> dict:
         row = {
             "user_id": str(entry.user_id), "language_code": entry.language_code,
             "client_event_id": entry.client_event_id, "kind": entry.kind, "outcome": entry.outcome,
@@ -24,9 +25,36 @@ class ActivityLogRepository(V3Repository):
         }
         if entry.occurred_at is not None:
             row["occurred_at"] = entry.occurred_at.isoformat()
+        return row
+
+    def insert_once(self, entry: ActivityEntry) -> bool:
         # ON CONFLICT DO NOTHING: only a newly inserted row comes back.
-        result = self.table().upsert(row, on_conflict="user_id,client_event_id", ignore_duplicates=True).execute()
+        result = self.table().upsert(self._insert_row(entry), on_conflict="user_id,client_event_id",
+                                     ignore_duplicates=True).execute()
         return bool(result.data)
+
+    def insert_and_close(self, entry: ActivityEntry, request_kind: str) -> bool:
+        result = self.client.schema(self.schema).rpc("record_activity_with_closure", {
+            "p_entry": self._insert_row(entry), "p_request_kind": request_kind,
+        }).execute()
+        return result.data is True
+
+    def insert_consented(self, entry: ActivityEntry, request_kind: str | None) -> bool:
+        result = self.client.schema(self.schema).rpc("record_consented_speech_activity", {
+            "p_entry": self._insert_row(entry), "p_request_kind": request_kind,
+        }).execute()
+        return result.data is True
+
+    def by_event(self, user_id: UUID, event_id: str) -> ActivityRecord | None:
+        rows = (self.table().select(_LOG_COLUMNS).eq("user_id", str(user_id))
+                .eq("client_event_id", event_id).limit(1).execute().data or [])
+        return ActivityRecord(**rows[0]) if rows else None
+
+    def region_totals(self, user_id: UUID, library_item_id: UUID, start_id: UUID, end_id: UUID) -> dict:
+        return self.client.schema(self.schema).rpc("study_region_result", {
+            "p_user_id": str(user_id), "p_library_item_id": str(library_item_id),
+            "p_start_id": str(start_id), "p_end_id": str(end_id),
+        }).execute().data
 
     def recent(self, *, user_id: UUID, language_code: str, since: datetime | None, kinds: list[str] | None,
                limit: int) -> list[ActivityRecord]:
@@ -37,6 +65,12 @@ class ActivityLogRepository(V3Repository):
             query = query.in_("kind", kinds)
         rows = query.order("occurred_at", desc=True).limit(limit).execute().data or []
         return [ActivityRecord(**row) for row in rows]
+
+    def speaking_between(self, user_id: UUID, start: datetime, end: datetime, *, language_code: str):
+        query = (self.table().select(_LOG_COLUMNS).eq("user_id", str(user_id)).eq("language_code", language_code)
+                 .eq("kind", "speaking_session").gte("occurred_at", start.isoformat()).lt("occurred_at", end.isoformat())
+                 .order("occurred_at", desc=True).order("id", desc=True))
+        return [ActivityRecord(**row) for row in fetch_pages(query, 10_000)]
 
     def for_source(self, *, user_id: UUID, source_type: str, source_id: str, limit: int) -> list[ActivityRecord]:
         rows = (self.table().select(_LOG_COLUMNS).eq("user_id", str(user_id)).eq("source_type", source_type)
@@ -65,11 +99,32 @@ class StudyRequestRepository(V3Repository):
             raise RuntimeError("study request was not stored")
         return StudyRequest(**rows[0])
 
+    def create_deduped(self, *, user_id: UUID, language_code: str, kind: str, item_type: str, item_id: str,
+                       reason: str | None, created_by: str, created_after: datetime,
+                       deadline: datetime | None = None) -> tuple[StudyRequest, bool]:
+        params = {
+            "p_user_id": str(user_id), "p_language_code": language_code, "p_kind": kind, "p_item_type": item_type,
+            "p_item_id": item_id, "p_reason": reason, "p_created_by": created_by,
+            "p_created_after": created_after.isoformat(),
+        }
+        function = "create_deduped_study_request"
+        if deadline is not None:
+            function = "create_timed_study_request"
+            params["p_deadline"] = deadline.isoformat()
+        result = self.client.schema(self.schema).rpc(function, params).execute().data
+        return StudyRequest(**result["request"]), result["created"]
+
     def list(self, *, user_id: UUID, language_code: str, status: str | None, limit: int) -> list[StudyRequest]:
         query = self.table().select("*").eq("user_id", str(user_id)).eq("language_code", language_code)
         if status is not None:
             query = query.eq("status", status)
         return [StudyRequest(**row) for row in query.order("created_at", desc=True).limit(limit).execute().data or []]
+
+    def list_redo(self, user_id: UUID, language_code: str, *, limit: int = 100) -> list[StudyRequest]:
+        rows = (self.table().select("*").eq("user_id", str(user_id)).eq("language_code", language_code)
+                .eq("status", "open").eq("kind", "grammar_redo").order("created_at", desc=True)
+                .order("id", desc=True).limit(limit).execute().data or [])
+        return [StudyRequest(**row) for row in rows]
 
     def close_open_for_item(self, *, user_id: UUID, language_code: str, item_type: str, item_id: str,
                             closed_at: datetime, kind: str | None = None) -> int:

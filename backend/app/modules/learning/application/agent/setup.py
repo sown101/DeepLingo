@@ -12,6 +12,7 @@ from datetime import date
 from uuid import UUID
 
 from app.kernel.region_ids import region_id as make_region_id
+from app.modules.content.contracts import select_original_track
 from app.modules.learning.application.agent.ports import (
     CompanionTicket,
     ConversationFollowUps,
@@ -64,7 +65,7 @@ class ConversationSetup:
     def __init__(self, *, preferences, catalog: LearnedItemCatalog, library, videos, transcripts, segments,
                  due: DueConceptReader | None = None, regions: StudyRegionReader | None = None,
                  target_catalog: SelectedTargetCatalog | None = None, focus=None,
-                 word_lookup: WordLookup | None = None, follow_ups: ConversationFollowUps | None = None, **_channel):
+                 word_lookup: WordLookup | None = None, follow_ups: ConversationFollowUps | None = None):
         self.preferences = preferences
         self.catalog = catalog
         self.library = library
@@ -254,8 +255,7 @@ class ConversationSetup:
     def _watching(self, video, segment_id: UUID) -> tuple[str, set[UUID]]:
         """The part being watched with its neighbours. The segment must belong to the original transcript
         of this learner's own video: Library item, video, transcript and segment are checked as a chain."""
-        transcript = next((row for row in self.transcripts.list_for_video(video.id)
-                           if row.is_original and row.language_code == video.original_language_code), None)
+        transcript = select_original_track(self.transcripts.list_for_video(video.id), video.original_language_code)
         current = self.segments.get_by_id(segment_id) if transcript is not None and transcript.id else None
         if current is None or current.transcript_id != transcript.id:
             raise SpeakingPracticeError("not_found", "companion_segment_not_found", "That part of the video was not found.")
@@ -271,8 +271,7 @@ class ConversationSetup:
         return " ".join(pieces), ids
 
     def _excerpt(self, video) -> str | None:
-        transcript = next((row for row in self.transcripts.list_for_video(video.id)
-                           if row.is_original and row.language_code == video.original_language_code), None)
+        transcript = select_original_track(self.transcripts.list_for_video(video.id), video.original_language_code)
         if transcript is None or transcript.id is None:
             return None
         segments = self.segments.list_head_for_transcript(transcript.id, limit=EXCERPT_SEGMENTS)

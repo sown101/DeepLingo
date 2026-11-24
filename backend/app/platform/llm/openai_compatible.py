@@ -342,30 +342,9 @@ class OpenAICompatibleLLMProvider:
             )
             _log_provider_failure(error, provider=self, response_model=response_model)
             raise error from exc
-        except APIStatusError as exc:
-            category = (
-                LLMProviderFailureCategory.CONFIGURATION if exc.status_code in {401, 403}
-                else LLMProviderFailureCategory.INCOMPATIBLE_RESPONSE
-                if exc.status_code in {400, 422}
-                else LLMProviderFailureCategory.TRANSPORT
-            )
-            error = LLMProviderError("Structured generation provider failed", category=category, http_status=exc.status_code)
-            _log_provider_failure(
-                error, provider=self, response_model=response_model,
-                http_status=exc.status_code,
-            )
-            raise error from exc
-        except (APITimeoutError, APIConnectionError) as exc:
-            # Missing or unrefreshable credentials are a deployment fault, not a learner signal.
-            error = LLMProviderError(
-                "Structured generation provider failed",
-                category=(
-                    LLMProviderFailureCategory.CONFIGURATION
-                    if isinstance(exc.__cause__, ProviderCredentialsError)
-                    else LLMProviderFailureCategory.TRANSPORT
-                ),
-            )
-            _log_provider_failure(error, provider=self, response_model=response_model)
+        except (APIStatusError, APITimeoutError, APIConnectionError) as exc:
+            error = _provider_error(exc, message="Structured generation provider failed")
+            _log_provider_failure(error, provider=self, response_model=response_model, http_status=error.http_status)
             raise error from exc
         except Exception as exc:
             if isinstance(exc, LLMProviderError):
@@ -403,16 +382,15 @@ def _json_object(raw) -> dict:
     return value if isinstance(value, dict) else {}
 
 
-def _provider_error(exc: Exception) -> LLMProviderError:
-    """The failure taxonomy of `_parse_structured`, for a call without a response schema."""
+def _provider_error(exc: Exception, *, message: str = "Tool-calling provider failed") -> LLMProviderError:
     if isinstance(exc, APIStatusError):
         category = (LLMProviderFailureCategory.CONFIGURATION if exc.status_code in {401, 403}
                     else LLMProviderFailureCategory.INCOMPATIBLE_RESPONSE if exc.status_code in {400, 422}
                     else LLMProviderFailureCategory.TRANSPORT)
-        return LLMProviderError("Tool-calling provider failed", category=category, http_status=exc.status_code)
+        return LLMProviderError(message, category=category, http_status=exc.status_code)
     if isinstance(exc, (APITimeoutError, APIConnectionError)) and isinstance(exc.__cause__, ProviderCredentialsError):
-        return LLMProviderError("Tool-calling provider failed", category=LLMProviderFailureCategory.CONFIGURATION)
-    return LLMProviderError("Tool-calling provider failed", category=LLMProviderFailureCategory.TRANSPORT)
+        return LLMProviderError(message, category=LLMProviderFailureCategory.CONFIGURATION)
+    return LLMProviderError(message, category=LLMProviderFailureCategory.TRANSPORT)
 
 
 def _reserve_budget(model: str, request: dict, *, max_tokens: int) -> SpendReservation:

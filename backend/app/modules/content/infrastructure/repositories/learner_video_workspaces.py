@@ -34,6 +34,18 @@ class LearnerVideoWorkspaceRepository(V3Repository):
         )
         return [LearnerVideoWorkspace(**row) for row in (result.data or [])]
 
+    def resume_candidates(self, user_id: UUID):
+        offset, page_size = 0, 50
+        while True:
+            page = (self.table().select("*").eq("user_id", str(user_id))
+                    .or_("position_ms.not.is.null,region_transcript_id.not.is.null")
+                    .order("updated_at", desc=True).order("library_item_id", desc=True)
+                    .range(offset, offset + page_size - 1).execute().data or [])
+            yield from (LearnerVideoWorkspace(**row) for row in page)
+            if len(page) < page_size:
+                return
+            offset += page_size
+
     def save_position(self, *, library_item_id: UUID, user_id: UUID, position_ms: int) -> LearnerVideoWorkspace:
         return self._upsert(library_item_id, user_id, {"position_ms": position_ms})
 

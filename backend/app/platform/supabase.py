@@ -122,13 +122,13 @@ supabase_service = ProcessClientProxy(supabase_service_client)
 
 def probe_database() -> bool:
     """Check PostgREST and PostgreSQL through a bounded, read-only request."""
-    key = settings.SUPABASE_SERVICE_ROLE_KEY or settings.SUPABASE_KEY
+    key = settings.SUPABASE_SERVICE_ROLE_KEY
     if not settings.SUPABASE_URL or not key:
         return False
     try:
         response = httpx.get(
-            f"{settings.SUPABASE_URL.rstrip('/')}/rest/v1/languages",
-            params={"select": "code", "limit": 1},
+            f"{settings.SUPABASE_URL.rstrip('/')}/rest/v1/learner_activity_log",
+            params={"select": "id", "limit": 0},
             headers={"apikey": key, "Authorization": f"Bearer {key}", "Accept-Profile": SUPABASE_DEFAULT_SCHEMA},
             timeout=0.75,
         )

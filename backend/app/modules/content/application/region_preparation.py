@@ -64,6 +64,7 @@ class RegionPreparationService:
         regions: RegionPreparationStore, resolution: V3CandidateResolutionService,
         enrichment: LearningObjectEnrichmentService, propagate_failures: bool = False,
         questions: RegionQuestionGenerationService | None = None,
+        read_segment_range=None, read_region_objects=None,
     ):
         self.videos = videos
         self.transcripts = transcripts
@@ -74,6 +75,7 @@ class RegionPreparationService:
         self.enrichment = enrichment
         self.propagate_failures = propagate_failures
         self.questions = questions
+        self.read_segment_range, self.read_region_objects = read_segment_range, read_region_objects
 
     def prepare_claimed(self, claim: ContentClaim) -> LearningPreparationOutcome:
         """Call only after `claim_leased_content_work` returned this region claim."""
@@ -88,7 +90,10 @@ class RegionPreparationService:
         if (video is None or transcript is None or transcript.id is None or not transcript.is_original
                 or transcript.video_id != video.id or transcript.language_code != video.original_language_code):
             raise ValueError("Region transcript is unavailable")
-        ordered = sorted(self.segments.list_for_transcript(transcript.id), key=lambda row: row.sequence_number)
+        if self.read_segment_range is not None:
+            ordered = self.read_segment_range(transcript.id, max(1, region.start_sequence - 1), region.end_sequence + 1)
+        else:
+            ordered = sorted(self.segments.list_for_transcript(transcript.id), key=lambda row: row.sequence_number)
         indexes = [index for index, row in enumerate(ordered) if region.covers(row.sequence_number)]
         if not indexes or ordered[indexes[0]].id != region.start_segment_id \
                 or ordered[indexes[-1]].id != region.end_segment_id:
@@ -98,12 +103,12 @@ class RegionPreparationService:
             transcript_id=transcript.id, support_language_code=region.support_language_code,
             preparation_version=region.preparation_version,
         ), exclude=region.id)
-        region_segment_ids = {ordered[index].id for index in indexes}
+        region_segments = {ordered[index].id: ordered[index] for index in indexes}
+        region_segment_ids = set(region_segments)
 
         def trusted(row) -> bool:
-            return (row.transcript_segment_id in region_segment_ids
-                    and is_trusted_occurrence(row, video_id=video.id, transcript_id=transcript.id,
-                                              segment_for=self.segments.get_by_id))
+            return is_trusted_occurrence(row, video_id=video.id, transcript_id=transcript.id,
+                                         segment_for=region_segments.get)
 
         rows: dict[UUID, object] = {}
         failures = 0
@@ -125,7 +130,9 @@ class RegionPreparationService:
             for resolved in result.resolved:
                 if trusted(resolved.learning_object):
                     rows[resolved.learning_object.id] = resolved.learning_object
-        for row in self.learning_objects.list_for_video(video.id):
+        existing = (self.read_region_objects(video.id, region_segment_ids) if self.read_region_objects is not None
+                    else self.learning_objects.list_for_video(video.id))
+        for row in existing:
             if trusted(row):
                 rows[row.id] = row
 

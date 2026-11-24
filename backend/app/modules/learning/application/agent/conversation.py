@@ -173,6 +173,22 @@ class MemorySessionStore:
         with self._lock:
             self._set(("state", conversation_id, user_id), value, ttl_seconds)
 
+    def commit_turn(self, conversation_id: UUID, user_id: UUID, previous_token_id: str, state: dict, *,
+                    ttl_seconds: int) -> bool:
+        value = json.dumps(state, ensure_ascii=False)
+        key = ("state", conversation_id, user_id)
+        with self._lock:
+            found = self._values.get(key)
+            if found is None or found[0] <= self.clock():
+                return False
+            current_token = json.loads(found[1])["token"]
+            if current_token == state["token"]:
+                return True
+            if current_token != previous_token_id:
+                return False
+            self._set(key, value, ttl_seconds)
+            return True
+
     def delete(self, conversation_id: UUID, user_id: UUID) -> None:
         with self._lock:
             self._values.pop(("state", conversation_id, user_id), None)
