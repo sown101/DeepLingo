@@ -116,11 +116,13 @@ export function AgentVoiceStage({ phase, paused, remaining, words, wordsLoading,
           >
             {toolsOpen ? <ChevronDown size={18} aria-hidden="true" /> : <Sparkles size={18} aria-hidden="true" />}
           </button>
+          {/* An input tool beside Help, not a session control: the session controls stay microphone and End. */}
+          {onType ? <button type="button" className="dl-btn dl-btn--secondary agent-tools-toggle agent-keyboard-btn"
+            aria-label={t("Type instead")} title={t("Type instead")} aria-pressed={typing}
+            onClick={typing ? backToVoice : openKeyboard}>
+            <Keyboard size={18} aria-hidden="true" />
+          </button> : null}
           <div className="agent-session-controls">
-            {onType ? <button type="button" className="dl-icon-btn agent-keyboard-btn" aria-label={t("Type instead")}
-              title={t("Type instead")} aria-pressed={typing} onClick={typing ? backToVoice : openKeyboard}>
-              <Keyboard size={18} aria-hidden="true" />
-            </button> : null}
             <button type="button" className="agent-mic" aria-label={typing ? t("Speak instead") : paused ? t("Resume microphone") : t("Pause microphone")}
               aria-pressed={!paused} onClick={typing ? backToVoice : onPause}>
               {paused ? <MicOff size={24} aria-hidden="true" /> : <Mic size={24} aria-hidden="true" />}
