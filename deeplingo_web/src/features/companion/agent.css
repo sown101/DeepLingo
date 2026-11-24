@@ -134,5 +134,8 @@
 /* After the conversation: a small mascot, then the summary and next steps. */
 .agent-voice[data-phase="ended"] .agent-stage-mascot { width:calc(var(--space-8) * 2); height:calc(var(--space-8) * 2); }
 .agent-feedback { width:100%; max-width:var(--content-max); text-align:left; }
+.agent-ended-summary { width:100%; max-width:var(--content-max); text-align:left; }
+.agent-ended-transcript summary { cursor:pointer; font-weight:600; color:var(--label-2); }
+.agent-ended-transcript[open] summary { margin-bottom:var(--space-2); }
 .agent-feedback .plan-item { align-items:center; }
 .agent-feedback .plan-item-body { text-align:left; }

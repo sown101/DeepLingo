@@ -433,7 +433,7 @@ export function RealtimeScreen({ watching, fullPage = false, topicPicker = false
       ? (cards.at(-1)?.kind === "study_request" && cards.length > 1 ? 2 : 1)
       : 0;
     const detailCards = stageCardCount > 0 ? cards.slice(0, -stageCardCount) : cards;
-    return <>
+    const historyBlock = <>
       {(withHint && hint) || detailCards.length > 0 ? (
         <section className="stack" aria-label={t("Help from the companion")}>
           {withHint && hint ? <HintCard hint={hint} /> : null}
@@ -454,18 +454,28 @@ export function RealtimeScreen({ watching, fullPage = false, topicPicker = false
           })}
         </section>
       ) : null}
-
+    </>;
+    return <>
       {ended ? (
-        <section className="stack">
-          <p>{END_REASON[ended.reason] ? t(END_REASON[ended.reason]) : <T>The conversation has ended.</T>}</p>
-          {ended.summary ? <SummaryCard summary={ended.summary} /> : null}
-          <FollowUpList items={ended.followUps} />
-          {ended.analysis ? <SessionAnalysis analysis={ended.analysis} /> : null}
-          {selected.entry === "video" && params.get("scope") === "video" ?
-            <Link className="dl-btn dl-btn--secondary" to={`/library/videos/${selected.item}/watch`}
-                  ><T>Watch this video</T></Link> : null}
+        <section className="stack agent-ended-summary">
+          <div className="card stack">
+            <p className="agent-status">{END_REASON[ended.reason] ? t(END_REASON[ended.reason]) : <T>The conversation has ended.</T>}</p>
+            {ended.summary ? <SummaryCard summary={ended.summary} /> : null}
+            <FollowUpList items={ended.followUps} />
+            {ended.analysis ? <SessionAnalysis analysis={ended.analysis} /> : null}
+            {selected.entry === "video" && params.get("scope") === "video" ?
+              <Link className="dl-btn dl-btn--secondary" to={`/library/videos/${selected.item}/watch`}
+                    ><T>Watch this video</T></Link> : null}
+          </div>
+          {(withHint && hint) || detailCards.length > 0 || shownLines.length > 0 ? (
+            <details className="card agent-ended-transcript">
+              <summary><T>Conversation details</T></summary>
+              <div className="stack">{historyBlock}</div>
+            </details>
+          ) : null}
         </section>
-      ) : null}  </>;
+      ) : historyBlock}
+    </>;
   };
   if (fullPage) {
     const saved = previewWords.data?.words.filter(word => word.saved && word.status === "active").slice(0, 5) ?? [];
