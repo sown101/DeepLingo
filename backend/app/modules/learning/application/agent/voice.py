@@ -65,6 +65,7 @@ from app.modules.learning.application.agent.prompts import (
     hesitation_event,
     learner_request,
     selected_word_hint,
+    typed_turn,
 )
 from app.modules.learning.application.agent.scaffolding import stall_kind
 from app.modules.learning.application.agent.session import AgentSession, Phase
@@ -74,7 +75,9 @@ from app.modules.learning.application.conversation_pronunciation import (
     MAX_SCORED_TURNS, MAX_TURN_AUDIO_MS, MAX_TURN_TEXT_CHARS, TurnAudioBuffer, weak_words,
 )
 from app.modules.learning.application.learned_items import LearnedItem
-from app.modules.learning.application.session_events import LearnerTurn, SelectedWord, SessionEventsService, SessionText
+from app.modules.learning.application.session_events import (
+    LearnerTurn, SelectedWord, SessionEventsService, SessionText, contains_form,
+)
 from app.modules.learning.application.speaking_activity import record_pronunciation
 from app.modules.learning.application.speaking_ports import NoSpeechDetected, SpeakingPracticeError, SpeechProviderFailure
 from app.modules.learning.application.speaking_signals import pace_code, turn_length_code, turn_units
@@ -105,6 +108,9 @@ MIN_FRAME_SPEECH_MS = 60  # a frame with this much voiced audio means the learne
 MAX_HELP_REQUESTS = 20  # help buttons and "why?" questions per session
 MAX_SPOKEN_MS = 3_600_000  # an hour of the learner's own speech is more than any session allows
 _REQUEST_ACTIONS = {"help": "hint", "explain": "explain", "natural": "natural", "suggest": "suggest"}
+MAX_TYPED_CHARS = 300  # one typed turn, as on the text channel
+MAX_TYPED_TURNS = 40  # typed turns per session
+MAX_WRITTEN_WORDS = 12  # saved words logged as written use per session
 
 
 # --- Messages from the learner's client ------------------------------------------------------
@@ -193,6 +199,8 @@ class VoiceSession(AgentSession):
     help_seen: int = 0  # help requests already counted for the pace (one learner turn at a time)
     pace_pending: str | None = None  # a delivery note for the agent, sent once its turn is complete
     reattaches: int = 0  # new learner sockets this conversation went on with
+    # PRD 8.3: what the learner typed instead of saying it; memory only, never scored or counted as speech.
+    typed_turns: list[str] = field(default_factory=list)
 
 
 @dataclass(frozen=True)
@@ -514,6 +522,8 @@ class VoiceChannel:
                     if cue:
                         session.learner_spoke()
                         await connection.send_text(cue)
+                if action == "typed":
+                    await self._learner_typed(channel, connection, session, _client_field(data, "text"))
                 continue  # other control text is ignored
             if not valid_audio_frame(data):
                 session.end_reason = "invalid_audio"
@@ -523,6 +533,33 @@ class VoiceChannel:
             if session.scaffolding.waiting_since is not None and _voiced(data):
                 session.scaffolding.pause()  # the learner started to answer
             await connection.send_audio(data)
+
+    async def _learner_typed(self, channel: ClientChannel, connection: RealtimeConnection, session: VoiceSession,
+                             text: str | None) -> None:
+        """PRD 8.3: the learner typed instead of speaking, in the learning or the support language. The agent gets it
+        framed as the learner's words and models how to say it, then invites them to say it aloud. A typed turn is
+        not speech: no pronunciation score, no speaking time, no spoken evidence, not kept as a spoken transcript."""
+        said = " ".join((text or "").split())
+        if not said or len(said) > MAX_TYPED_CHARS or len(session.typed_turns) >= MAX_TYPED_TURNS:
+            return
+        if session.learner_turn or session.companion_turn:
+            await self._flush_turn(session, channel)  # what was said before the typing is its own turn
+        session.audio.clear()  # audio from before the typing belongs to no turn
+        session.scaffolding.pause()
+        session.learner_spoke()
+        session.typed_turns.append(said)
+        session.history.append(CompanionMessage(role="learner", text=clip_message(said)))
+        session.history = session.history[-MAX_HISTORY_MESSAGES:]
+        await channel.send_json({"type": "transcript", "role": "learner", "text": said, "typed": True})
+        if session.consented:
+            await asyncio.to_thread(
+                log_activity, self.learning_log, user_id=session.user.id,
+                language_code=session.ticket.language_code,
+                client_event_id=f"typed_turn:{session.id}:{len(session.typed_turns)}",
+                kind="speaking_turn", outcome="done", source_type="agent_session",
+                source_id=str(session.id), detail={"channel": "voice", "typed": True,
+                                                   "hint_level": session.help_level})
+        await connection.send_learner_text(typed_turn(said))
 
     async def _from_provider(self, channel: ClientChannel, connection: RealtimeConnection, session: VoiceSession) -> None:
         language = session.ticket.language_code
@@ -850,6 +887,7 @@ class VoiceChannel:
         if session.consented:
             await self._remember_signals(session)
             await self._keep_transcripts(session)
+            await self._record_written_use(session)
             await asyncio.to_thread(record_pronunciation, self.scores, session.user.id,
                                     language_code=ticket.language_code, source="conversation",
                                     results=list(session.pron_results))
@@ -886,6 +924,28 @@ class VoiceChannel:
         except Exception as exc:
             logger.warning("realtime end of conversation failed error=%s", type(exc).__name__)
             return []
+
+    async def _record_written_use(self, session: VoiceSession) -> None:
+        """PRD 8.3: a saved word the learner typed is logged as a written use, apart from spoken evidence (typed turns
+        never reach the speaking analysis), one entry per word and session."""
+        catalog = self.setup.target_catalog
+        if not session.typed_turns or catalog is None or self.learning_log is None:
+            return
+        ticket = session.ticket
+        try:
+            saved = await asyncio.to_thread(catalog.saved_items, session.user.id, language_code=ticket.language_code,
+                                            support_language_code=ticket.support_language_code)
+        except Exception as exc:
+            logger.warning("saved words unavailable for written use error=%s", type(exc).__name__)
+            return
+        used = [word for word in saved if any(contains_form(text, form, ticket.language_code)
+                                              for text in session.typed_turns for form in word.forms)]
+        for word in used[:MAX_WRITTEN_WORDS]:
+            await asyncio.to_thread(
+                log_activity, self.learning_log, user_id=session.user.id, language_code=ticket.language_code,
+                client_event_id=f"written_use:{session.id}:{word.concept_id}", kind="speaking_turn", outcome="done",
+                item_type="concept", item_id=str(word.concept_id), source_type="agent_session",
+                source_id=str(session.id), detail={"channel": "voice", "typed": True, "use": "written"})
 
     def _analysis_text(self, session: VoiceSession) -> SessionText | None:
         """The words to check: the selected ones plus every other saved word the learner said."""
@@ -933,12 +993,12 @@ class VoiceChannel:
         logger.info(
             "agent_voice_trace entry=%s mode=%s language=%s end=%s breach=%s slips=%s turns=%s hints=%s auto_hints=%s "
             "corrections=%s study_requests=%s rejected_calls=%s help=%s audio_in_s=%.1f audio_out_s=%.1f "
-            "session_s=%.1f resumes=%s reattaches=%s model=%s prompt=%s",
+            "session_s=%.1f resumes=%s reattaches=%s typed=%s model=%s prompt=%s",
             session.ticket.entry.value, session.mode, session.ticket.language_code, session.end_reason,
             session.breach, session.language_slips, session.turns, session.hints, session.scaffolding.auto_hints, session.corrections,
             session.study_requests, session.rejected_calls, session.help_requests, session.audio_in_s,
             session.audio_out_s, time.monotonic() - session.started, session.resumes, session.reattaches,
-            getattr(self.voice, "model_name", None),
+            len(session.typed_turns), getattr(self.voice, "model_name", None),
             VOICE_PROMPT_VERSION,
         )
 

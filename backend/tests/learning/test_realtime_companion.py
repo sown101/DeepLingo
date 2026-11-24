@@ -131,7 +131,7 @@ class FakeChannel:
 class FakeConnection:
     def __init__(self):
         self.sent, self.events_queue, self.closed = [], asyncio.Queue(), False
-        self.tool_responses, self.texts = [], []
+        self.tool_responses, self.texts, self.learner_texts = [], [], []
 
     async def send_audio(self, pcm):
         self.sent.append(pcm)
@@ -141,6 +141,9 @@ class FakeConnection:
 
     async def send_text(self, text):
         self.texts.append(text)
+
+    async def send_learner_text(self, text):
+        self.learner_texts.append(text)
 
     async def events(self):
         while True:
@@ -471,6 +474,64 @@ def test_help_asks_the_model_for_a_hint_and_markdown_never_reaches_the_learner()
     run(scenario())
     assert len(voice.connection.texts) == 1 and "show_hint" in voice.connection.texts[0]
     assert [m["text"] for m in channel.json if m["type"] == "transcript"] == ["I went too."]
+
+
+def _typed_session(*inbound_texts, relay=None):
+    """A session where the learner types each text (or sends the raw message), then the agent answers once."""
+    relay = relay or service()
+    voice = relay.voice
+    channel = FakeChannel([auth(), start()])
+    relay.setup.end_conversation = lambda user, prepared, history, day: []
+
+    async def scenario():
+        task = asyncio.create_task(relay.run(channel))
+        await asyncio.sleep(0.05)
+        for text in inbound_texts:
+            message = text if isinstance(text, dict) else {"type": "typed", "text": text}
+            await channel.inbound.put(("text", json.dumps(message)))
+        await asyncio.sleep(0.05)
+        for event in (TranscriptPiece("companion", "You can say: I want to fly. Now you try!"), TurnComplete()):
+            await voice.connection.events_queue.put(event)
+        await asyncio.sleep(0.05)
+        await channel.inbound.put(("text", '{"type": "end"}'))
+        await task
+
+    run(scenario())
+    return relay, channel
+
+
+def test_a_typed_turn_reaches_the_agent_as_the_learners_quoted_words_and_shows_as_typed():
+    relay, channel = _typed_session("Tôi muốn   đi máy bay")
+    sent = relay.voice.connection.learner_texts
+    assert len(sent) == 1 and '"Tôi muốn đi máy bay"' in sent[0] and "say it aloud" in sent[0]
+    assert relay.voice.connection.texts == []  # never through the server-cue path
+    typed = [m for m in channel.json if m["type"] == "transcript" and m["role"] == "learner"]
+    assert typed == [{"type": "transcript", "role": "learner", "text": "Tôi muốn đi máy bay", "typed": True}]
+    # Not speech: no spoken turn in the summary, no pronunciation score.
+    assert "summary" not in channel.json[-1] and "pronunciation" not in channel.types()
+
+
+def test_a_typed_turn_that_is_empty_too_long_or_over_the_limit_is_ignored(monkeypatch):
+    monkeypatch.setattr(realtime_module, "MAX_TYPED_TURNS", 2)
+    relay, channel = _typed_session("   ", "x" * 301, {"type": "typed"}, {"type": "typed", "text": 5},
+                                    "one", "two", "three")
+    assert len(relay.voice.connection.learner_texts) == 2
+    assert [m["text"] for m in channel.json if m.get("typed")] == ["one", "two"]
+
+
+def test_typed_turns_are_logged_as_typed_and_a_typed_saved_word_as_a_written_use():
+    from tests.learning.test_companion import FLY
+    logged = []
+    relay = service()
+    relay.learning_log = SimpleNamespace(record=lambda entry: logged.append(entry) or True)
+    relay.setup.target_catalog = SimpleNamespace(saved_items=lambda *args, **kwargs: [FLY])
+    _typed_session("I like flying", "and trains", relay=relay)
+    turns = [entry for entry in logged if entry.client_event_id.startswith("typed_turn:")]
+    assert len(turns) == 2 and all(entry.detail["typed"] and entry.item_id is None for entry in turns)
+    written = [entry for entry in logged if entry.client_event_id.startswith("written_use:")]
+    assert [(entry.item_type, entry.item_id, entry.detail["use"]) for entry in written] == [
+        ("concept", FLY.concept_id, "written")]
+    assert not any(entry.kind == "speaking_session" for entry in logged)  # typing adds no speaking time
 
 
 def test_sessions_opened_together_cannot_spend_more_than_the_daily_allowance():

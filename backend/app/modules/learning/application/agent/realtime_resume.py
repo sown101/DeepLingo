@@ -60,6 +60,9 @@ class ResumableConnection:
     async def send_text(self, text: str) -> None:
         await self._send(lambda connection: connection.send_text(text))
 
+    async def send_learner_text(self, text: str) -> None:
+        await self._send(lambda connection: connection.send_learner_text(text))
+
     async def send_context(self, text: str) -> None:
         async def note(connection) -> None:
             send = getattr(connection, "send_context", None)

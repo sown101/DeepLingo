@@ -117,3 +117,40 @@ for (const [width, height] of [[390, 844], [320, 568], [360, 640], [820, 1000], 
     }
   });
 }
+
+for (const [width, height] of [[320, 568], [390, 844], [1440, 900]]) {
+  test(`live Agent ${width}x${height}: typing instead of speaking keeps the controls on screen and nothing overlaps`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    const typed: string[] = [];
+    await open(page, (send, type) => {
+      if (type === "start") {
+        send({ type: "ready", max_seconds: 600, topic: "Travel", language_code: "en", mode: "topic" });
+        send({ type: "transcript", role: "companion", text: LONG });
+        send({ type: "turn_complete" });
+      }
+      if (type === "typed") {
+        typed.push(type);
+        send({ type: "transcript", role: "learner", text: "Tôi muốn đặt phòng gần biển", typed: true });
+        send({ type: "transcript", role: "companion", text: "You can say: I want to book a room near the beach. Now you try!" });
+        send({ type: "turn_complete" });
+      }
+    });
+    await page.goto("/agent?mode=voice");
+    await page.getByRole("button", { name: "Gõ chữ thay vì nói" }).click();
+    const box = page.getByRole("textbox", { name: "Gõ điều bạn muốn nói" });
+    await expect(box).toBeFocused();
+    expect(await overlaps(page)).toEqual([]);
+    const controls = await page.locator(".agent-session-controls").boundingBox();
+    expect(controls!.y + controls!.height).toBeLessThanOrEqual(height);
+    await box.fill("Tôi muốn đặt phòng gần biển");
+    await box.press("Enter");
+    await expect(page.locator(".agent-line--me")).toHaveText(/Tôi muốn đặt phòng gần biển/);
+    await expect(box).toBeHidden();
+    await expect(page.getByRole("button", { name: "Tạm dừng micro" })).toBeVisible();
+    expect(typed).toHaveLength(1);
+    expect(await overlaps(page)).toEqual([]);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    await page.getByRole("button", { name: "Gõ chữ thay vì nói" }).click();
+    await page.screenshot({ path: `test-results/agent-typing-${width}x${height}.png` });
+  });
+}

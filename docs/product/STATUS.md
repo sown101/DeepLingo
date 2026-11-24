@@ -22,6 +22,10 @@ Bốn migration `record_personalization_signal`, `review_usage_evidence`, `atomi
 và `learner_profile_metrics` còn chờ áp. Các mã ledger trong
 mốc lịch sử bên dưới là mã dùng tại thời điểm áp migration.
 
+## Gõ chữ trong phiên nói 2026-11-24 (nhánh `feat/agent-typed-in-live`, chưa commit, chưa gộp)
+
+PRD FR-3.2 (quyết định 2026-11-24). **Code written, tested locally:** backend `python -m pytest -q` 2253 đạt, 1 bỏ qua; web `typecheck`, `lint`, `npm test` 625, `build`, `check:bundle` (137,6 KiB), E2E tất định có mock cho phần gõ chữ 3/3 (320, 390, 1440 px). Chưa chạy với Gemini Live thật, chưa deploy, không có migration.
+
 ## Đợt thu gọn 2026-11-15 (đã gộp vào `main`; deploy development 2026-11-16)
 
 Ba nhánh từ `a18ce176`: `refactor/slim-backend`, `refactor/slim-web`, `chore/status-trim`. **Code written**, **tested locally**:

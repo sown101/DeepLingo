@@ -123,6 +123,10 @@ class GeminiLiveConnection:
         await self._send({"clientContent": {"turns": [{"role": "user", "parts": [{"text": text}]}],
                                             "turnComplete": True}})
 
+    async def send_learner_text(self, text: str) -> None:
+        # A typed learner turn is a complete user turn: the model answers it like speech.
+        await self.send_text(text)
+
     async def send_context(self, text: str) -> None:
         # turnComplete false: the text joins the context and the model answers only the learner's next turn.
         await self._send({"clientContent": {"turns": [{"role": "user", "parts": [{"text": text}]}],

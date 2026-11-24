@@ -144,3 +144,47 @@ it("pauses PCM transmission from the design's microphone button and resumes only
   expect(screen.getByRole("button", { name: "Start again" })).toBeInTheDocument();
   expect(screen.queryByRole("alert")).not.toBeInTheDocument();
 });
+
+it("types instead of speaking: the keyboard pauses the microphone, sending goes back to speaking (PRD 8.3)", async () => {
+  mount();
+  await waitFor(() => expect(Socket.last).not.toBeNull());
+  const socket = Socket.last!;
+  act(() => { socket.readyState = 1; socket.onopen?.(); });
+  vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
+  act(() => socket.receive({ type: "ready", max_seconds: 60, language_code: "en", topic: "Travel" }));
+  const audio = () => socket.sent.filter(message => typeof message !== "string").length;
+  const typed = () => socket.sent.filter((item): item is string => typeof item === "string").map(item => JSON.parse(item))
+    .filter(item => item.type === "typed");
+  await userEvent.click(screen.getByRole("button", { name: "Type instead" }));
+  const before = audio();
+  act(() => vi.advanceTimersByTime(500));
+  expect(audio()).toBe(before); // no audio while typing
+  await userEvent.type(screen.getByRole("textbox", { name: "Type what you want to say" }), "  Tôi muốn đi máy bay {Enter}");
+  expect(typed()).toEqual([{ type: "typed", text: "Tôi muốn đi máy bay" }]);
+  expect(screen.queryByRole("textbox", { name: "Type what you want to say" })).not.toBeInTheDocument();
+  act(() => vi.advanceTimersByTime(100));
+  expect(audio()).toBeGreaterThan(before); // speaking again
+  act(() => socket.receive({ type: "transcript", role: "learner", text: "Tôi muốn đi máy bay", typed: true }));
+  act(() => socket.receive({ type: "transcript", role: "learner", text: "I want to fly." }));
+  act(() => socket.receive({ type: "pronunciation", turn: 1, overall: 81, weak_words: [] }));
+  // The typed line is its own line and the score belongs to the first spoken turn, not to the typed one.
+  const learnerLines = [...document.querySelectorAll(".agent-line--me")];
+  expect(learnerLines.map(line => line.querySelector(".agent-bubble")?.textContent?.trim()))
+    .toEqual(["Tôi muốn đi máy bay", "I want to fly."]);
+  expect(learnerLines[0]).not.toHaveTextContent("Pronunciation");
+  expect(learnerLines[1]).toHaveTextContent("Pronunciation 81");
+});
+
+it("closes the keyboard and resumes speaking from the microphone button without sending anything", async () => {
+  mount();
+  await waitFor(() => expect(Socket.last).not.toBeNull());
+  const socket = Socket.last!;
+  act(() => { socket.readyState = 1; socket.onopen?.(); });
+  act(() => socket.receive({ type: "ready", max_seconds: 60, language_code: "en", topic: "Travel" }));
+  await userEvent.click(await screen.findByRole("button", { name: "Type instead" }));
+  expect(screen.getByRole("button", { name: "Send" })).toBeDisabled();
+  await userEvent.click(screen.getByRole("button", { name: "Speak instead" }));
+  expect(screen.queryByRole("textbox", { name: "Type what you want to say" })).not.toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Pause microphone" })).toHaveAttribute("aria-pressed", "true");
+  expect(socket.sent.filter(item => typeof item === "string" && item.includes("typed"))).toEqual([]);
+});

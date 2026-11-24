@@ -558,7 +558,7 @@ def test_the_turn_route_takes_a_request_with_or_without_words(monkeypatch):
 # --- Prompt --------------------------------------------------------------------------------------------
 
 def test_both_prompts_carry_the_action_rules_and_the_versions_moved():
-    assert VOICE_PROMPT_VERSION == "agent-voice-v16" and AGENT_TEXT_PROMPT_VERSION == "agent-text-v10"
+    assert VOICE_PROMPT_VERSION == "agent-voice-v17" and AGENT_TEXT_PROMPT_VERSION == "agent-text-v10"
     text = build_agent_system_prompt(learning_language="en", support_language="vi", policy=level_policy("en"),
                                      topic="t", mode="topic", items=[], excerpt=None, region=False)
     voice = build_voice_instruction(mode="topic", learning_language="en", topic="t", items=[], excerpt=None)

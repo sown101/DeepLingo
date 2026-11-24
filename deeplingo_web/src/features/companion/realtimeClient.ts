@@ -112,7 +112,7 @@ export type OfferKind = keyof typeof OFFER_PATHS;
 export type RealtimeEvent =
   | { type: "ready"; max_seconds: number; topic: string; language_code: string; session_id?: string }
   | { type: "audio_format"; sample_rate: number }
-  | { type: "transcript"; role: "learner" | "companion"; text: string }
+  | { type: "transcript"; role: "learner" | "companion"; text: string; typed?: boolean }
   | { type: "turn_complete" }
   | { type: "choices"; items: OpeningChoice[] }
   | { type: "pronunciation"; score: TurnPronunciation }
@@ -160,7 +160,8 @@ export function parseRealtimeEvent(raw: string): RealtimeEvent | null {
         ? { type: "audio_format", sample_rate: message.sample_rate } : null;
     case "transcript":
       return (message.role === "learner" || message.role === "companion") && typeof message.text === "string"
-        ? { type: "transcript", role: message.role, text: message.text } : null;
+        ? { type: "transcript", role: message.role, text: message.text, ...(message.typed === true ? { typed: true } : {}) }
+        : null;
     case "turn_complete":
     case "interrupted":
       return { type: message.type };
@@ -327,6 +328,7 @@ export interface RealtimeHandlers {
 }
 
 const MAX_FRAME_SAMPLES = 16_000; // the server accepts at most one second per frame
+export const MAX_TYPED_CHARS = 300; // the server ignores a longer typed turn
 // A dropped socket is replaced within the server's grace period (8 s): these waits, then the conversation ends.
 const REATTACH_DELAYS_MS = [300, 1000, 2000];
 
@@ -420,6 +422,14 @@ export class RealtimeSession {
   /** The learner asked for ideas of what to say. */
   suggest(): void {
     this.sendControl("suggest");
+  }
+
+  /** The learner typed what they could not say (PRD 8.3); the server answers with a typed transcript line. */
+  type(text: string): boolean {
+    const said = text.trim();
+    if (!said || said.length > MAX_TYPED_CHARS || this.socket?.readyState !== WebSocket.OPEN) return false;
+    this.socket.send(JSON.stringify({ type: "typed", text: said }));
+    return true;
   }
 
   /** The learner tapped one of the opening choices. */
