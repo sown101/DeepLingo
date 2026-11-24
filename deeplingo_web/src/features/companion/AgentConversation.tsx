@@ -29,10 +29,10 @@ export function AgentConversation({ entry, item, watching, onPractice, onLeave, 
       preferText={typedChat === "text"} onLeave={onLeave} onPhaseChange={onPhaseChange} watching={watching} topicId={topicId} />
   </Suspense>;
   return <>
-    {phase === "idle" ? readyActions : null}
+    {phase === "idle" && readyActions ? <div className="ag-idle-bar">{readyActions}</div> : null}
     <Suspense fallback={<p role="status"><T>Loading your conversation…</T></p>}>
       <RealtimeScreen compact context={{ entry, item, topicId }} watching={watching} onPhaseChange={notify} onMicError={onMicError} onTopicChange={onTopicChange}
-        onFallback={() => setTypedChat("fallback")} onTextChat={() => setTypedChat("text")} />
+        onFallback={() => setTypedChat("fallback")} />
     </Suspense>
   </>;
 }

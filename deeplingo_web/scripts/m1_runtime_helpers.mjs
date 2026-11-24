@@ -186,7 +186,8 @@ export async function workspace(page, videoUrl, { tool = process.env.E2E_PRACTIC
       // Same requests the product client sends (companionApi.ts): open the conversation, then one real
       // learner turn. Opening alone records nothing, so the summary below must see a turn.
       await page.getByRole("button", { name: "Open agent", exact: true }).click();
-      await page.getByRole("button", { name: "Text chat", exact: true }).click();
+      await page.getByRole("button", { name: "Start talking", exact: true }).click();
+      await page.getByRole("button", { name: "Type instead", exact: true }).click();
       const opened = page.waitForResponse((r) => r.request().method() === "POST" &&
         new URL(r.url()).pathname.endsWith("/learner/me/companion/sessions"));
       await page.getByRole("button", { name: "Start text chat", exact: true }).click();

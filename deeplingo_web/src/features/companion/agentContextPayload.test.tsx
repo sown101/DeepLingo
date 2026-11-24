@@ -14,7 +14,7 @@ const VIDEO = "33333333-3333-4333-8333-333333333333";
 const SEGMENT = "44444444-4444-4444-8444-444444444444";
 const BOOK = "11111111-1111-4111-8111-111111111111";
 const OTHER = "22222222-2222-4222-8222-222222222222";
-vi.mock("../../lib/audio/pcmRecorder", () => ({ startPcmRecorder: vi.fn(async () => ({ takeChunk: vi.fn(), dispose: vi.fn() })) }));
+vi.mock("../../lib/audio/pcmRecorder", () => ({ MicrophoneError: class MicrophoneError extends Error {}, startPcmRecorder: vi.fn(async () => ({ takeChunk: vi.fn(), dispose: vi.fn() })) }));
 vi.mock("../../lib/audio/pcmPlayer", () => ({ createPcmPlayer: () => ({ enqueue: vi.fn(), flush: vi.fn(), close: vi.fn() }) }));
 
 class Socket {
@@ -86,7 +86,8 @@ it("keeps a newly selected notebook when switching the panel to a typed chat", a
     <MemoryRouter><Panel /></MemoryRouter>
   </ContainerProvider></QueryClientProvider>);
   await userEvent.selectOptions(await screen.findByRole("combobox", { name: "Topic" }), OTHER);
-  await userEvent.click(await screen.findByRole("button", { name: "Text chat" }));
-  await userEvent.click(await screen.findByRole("button", { name: "Start text chat" }));
-  await waitFor(() => expect(start).toHaveBeenCalledWith("home", null, { topic_id: OTHER, text_only: true }));
+  await userEvent.click(await screen.findByRole("button", { name: "Start talking" }));
+  await userEvent.click(await screen.findByRole("button", { name: "Type instead" }));
+  await userEvent.click(await screen.findByRole("button", { name: "Type with Tata" }));
+  await waitFor(() => expect(start).toHaveBeenCalledWith("home", null, { topic_id: OTHER }));
 });

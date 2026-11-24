@@ -1,5 +1,5 @@
 /* Nav.dc.html geometry with the existing fifth notebook destination. */
-.dl-app > .topbar { position:absolute; z-index:10; top:var(--space-2); left:var(--space-4); right:var(--space-4); display:grid; grid-template-columns:256px 1fr 256px; border:0; box-shadow:inset 0 0 0 1px var(--glass-edge),var(--shadow-float); height:var(--topbar-h); margin:0; padding:0 var(--space-2); gap:0; }
+.dl-app > .topbar { position:fixed; z-index:10; top:var(--space-2); left:var(--space-4); right:var(--space-4); display:grid; grid-template-columns:256px 1fr 256px; border:0; box-shadow:inset 0 0 0 1px var(--glass-edge),var(--shadow-float); height:var(--topbar-h); margin:0; padding:0 var(--space-2); gap:0; }
 .dl-app .topbar .brand { position:relative; width:max-content; padding-left:var(--space-5); font:700 17px/22px var(--font-display); }
 .dl-app .topbar .brand::before { content:""; position:absolute; left:0; width:var(--space-4); height:var(--space-4); border-radius:var(--radius-pill); background:var(--card) url("../design/assets/otter-idle.png") center -3px / 54px 54px no-repeat; }
 .dl-app .topbar .dl-brand-mascot { display:none; }
@@ -33,9 +33,21 @@
 .dl-app .ag-heading { flex:1; min-width:0; display:flex; flex-direction:column; gap:var(--space-half); }
 .dl-app .ag-heading strong { font:600 17px/22px var(--font-sans); }
 .dl-app .ag-heading > span { font:400 13px/18px var(--font-sans); color:var(--label-3); }
+.dl-app .ag-dock-status { display:inline-flex; align-items:center; gap:6px; }
 .dl-app .ag-head .dl-icon-btn { flex:none; color:var(--label); text-decoration:none; }
 .dl-app .ag-choices { display:flex; flex-wrap:wrap; gap:var(--space-1); }
 .dl-app .ag-choices .dl-chip { text-decoration:none; cursor:pointer; }
+.dl-app .agent-panel .ag-idle-bar { display:flex; align-items:center; justify-content:space-between; gap:var(--space-1); flex-wrap:wrap; }
+.dl-app .agent-panel .ag-idle-bar .dl-chip { flex:none; width:fit-content; text-decoration:none; }
+.dl-app .agent-panel .realtime-screen { width:100%; max-width:none; margin:0; flex:1; display:flex; flex-direction:column; gap:var(--space-2); }
+.dl-app .agent-panel .realtime-screen > label { width:100%; }
+.dl-app .agent-panel .realtime-screen > .row { justify-content:flex-start; flex-wrap:wrap; gap:var(--space-1); }
+.dl-app .agent-panel .realtime-screen[data-phase="idle"] > .row:last-of-type,
+.dl-app .agent-panel .realtime-screen[data-phase="ended"] > .row:last-of-type,
+.dl-app .agent-panel .realtime-screen[data-phase="failed"] > .row:last-of-type { margin-top:auto; }
+.dl-app .agent-panel .realtime-screen[data-phase="idle"] > .row .dl-btn--primary,
+.dl-app .agent-panel .realtime-screen[data-phase="ended"] > .row .dl-btn--primary,
+.dl-app .agent-panel .realtime-screen[data-phase="failed"] > .row .dl-btn--primary { width:100%; }
 .dl-app .agent-panel .companion-layout { display:flex; flex-direction:column; min-height:0; gap:var(--space-2); }
 .dl-app .agent-panel .companion-thread { flex:0 1 auto; padding:0; margin:0; border:0; background:transparent; }
 .dl-app .agent-panel .companion-log:empty { display:none; }

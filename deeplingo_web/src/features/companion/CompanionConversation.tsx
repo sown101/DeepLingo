@@ -327,7 +327,7 @@ export function CompanionConversation({ entry, item, embedded = false, onPractic
   return (
     <div className={embedded ? "companion-conversation embedded" : "companion-conversation"} data-phase={phase}>
       {!textOnly && consent.isPending ? <p role="status"><T>Loading agent settings…</T></p> : null}
-      {!textOnly && consent.isError ? <div role="alert"><T>Your agent settings could not be loaded.</T><button className="dl-btn dl-btn--plain" onClick={() => void consent.refetch()}><T>Retry agent settings</T></button></div> : null}
+      {!textOnly && consent.isError ? <div role="alert"><T>Your agent settings could not be loaded.</T><button className="dl-btn dl-btn--secondary dl-btn--sm" onClick={() => void consent.refetch()}><T>Retry agent settings</T></button></div> : null}
       {!textOnly && consent.isSuccess && !granted ? <div className="dl-card stack">
         <p><T>Voice conversations need your permission once. The agent processes your speech briefly, including sending audio to a speech service to score pronunciation, and does not store audio. You can switch this off any time in Profile.</T></p>
         <button className="dl-btn dl-btn--primary" disabled={allow.isPending} onClick={() => allow.mutate()}><T>Allow voice processing</T></button>

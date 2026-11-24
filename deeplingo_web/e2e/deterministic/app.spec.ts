@@ -1075,6 +1075,7 @@ test.describe("live harness Companion helper (typed turn)", () => {
     await seedSession(page);
     await mockBackend(page);
     await mockStudyParts(page);
+    await page.routeWebSocket("**/realtime*", (ws) => ws.close({ code: 1006, reason: "unavailable" }));
   });
   test.afterEach(async () => { await browser.close(); });
 
