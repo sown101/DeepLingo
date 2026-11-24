@@ -108,6 +108,8 @@
 .agent-live-tools .dl-btn { display:inline-flex; align-items:center; gap:6px; }
 .agent-mic { width:52px; height:52px; box-shadow:0 4px 16px rgba(43, 184, 172, 0.32); transition:transform 150ms ease, box-shadow 150ms ease; }
 .agent-mic:active { transform:scale(0.95); }
+.agent-keyboard-btn[aria-pressed="true"] { background:var(--blue-tint, var(--fill)); color:var(--blue-strong); }
+.agent-bottom-bar .agent-type { width:100%; max-width:var(--content-max); margin:0 auto var(--space-2); }
 .agent-end-btn { border-radius:999px; background:var(--danger-tint); color:var(--danger-text); }
 .agent-voice .agent-stage > .agent-live-help, .agent-voice .agent-stage > .agent-actions { width:100%; max-width:var(--content-max); margin-inline:auto; text-align:left; }
 

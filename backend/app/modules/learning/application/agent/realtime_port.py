@@ -69,6 +69,10 @@ class RealtimeConnection(Protocol):
         """A server-written cue for the model (never learner text)."""
         ...
 
+    async def send_learner_text(self, text: str) -> None:
+        """A turn the learner typed instead of speaking, already framed by the server as their words (PRD 8.3)."""
+        ...
+
     async def send_context(self, text: str) -> None:
         """A server-written note the model keeps in mind; unlike a cue it does not start a reply."""
         ...

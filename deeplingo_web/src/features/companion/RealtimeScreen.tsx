@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useSearchParams } from "react-router-dom";
 import { ChatMessage, ChatMessageBubble } from "@astryxdesign/core/Chat";
@@ -26,6 +26,7 @@ import { OFFER_PATHS, type OfferKind,
   type OpeningChoice,
   type TurnPronunciation,
   speechOnly,
+  MAX_TYPED_CHARS,
 } from "./realtimeClient";
 import { ActionCard, GrammarCard, HintCard, OpeningChoices, OptionsCard, PronunciationNote } from "./AgentLiveParts";
 import type { AgentAction } from "./companionModels";
@@ -39,6 +40,8 @@ import { TranscriptConsentPrompt } from "./TranscriptConsentPrompt";
 interface Line {
   role: "learner" | "companion";
   text: string;
+  /** PRD 8.3: typed instead of spoken; it is never scored. */
+  typed?: boolean;
 }
 
 type Card =
@@ -92,13 +95,24 @@ const END_REASON: Record<string, string> = {
 };
 
 
-// Transcription arrives in pieces; consecutive pieces from the same speaker form one line.
-function appendLine(lines: Line[], role: Line["role"], text: string): Line[] {
+// Transcription arrives in pieces; consecutive pieces from the same speaker form one line. A typed line is whole.
+function appendLine(lines: Line[], role: Line["role"], text: string, typed = false): Line[] {
   const last = lines[lines.length - 1];
+  if (typed) {
+    const closed = last && !last.text.endsWith("\n") ? [...lines.slice(0, -1), { ...last, text: `${last.text}\n` }] : lines;
+    return [...closed, { role, text: `${text.trim()}\n`, typed: true }];
+  }
   if (last && last.role === role && !last.text.endsWith("\n")) {
     return [...lines.slice(0, -1), { role, text: last.text + text }];
   }
   return [...lines, { role, text: text.trimStart() }];
+}
+
+/** The server's number of the spoken learner turn on this line (typed lines are not counted); 0 when not one. */
+function spokenTurn(lines: Line[], index: number): number {
+  const line = lines[index];
+  return line.role === "learner" && !line.typed
+    ? lines.slice(0, index + 1).filter(item => item.role === "learner" && !item.typed).length : 0;
 }
 
 /** The lines a learner may read: speech only, so a marker or a silence never shows as a line. */
@@ -210,7 +224,7 @@ export function RealtimeScreen({ watching, fullPage = false, topicPicker = false
           setChoices([]);
           watching?.onTalk(); // the video waits while the learner speaks, even if it was started again
         }
-        setLines((current) => appendLine(current, event.role, event.text));
+        setLines((current) => appendLine(current, event.role, event.text, event.typed === true));
         break;
       case "turn_complete":
         setLines((current) => current.map((line, index) =>
@@ -430,7 +444,7 @@ export function RealtimeScreen({ watching, fullPage = false, topicPicker = false
       {shownLines.length > 0 ? (
         <section className="stack agent-transcript" aria-label={t("Transcript")} aria-live="polite">
           {shownLines.map((line, index) => {
-            const turn = line.role === "learner" ? shownLines.slice(0, index + 1).filter(item => item.role === "learner").length : 0;
+            const turn = spokenTurn(shownLines, index);
             const score = pronunciation.find(item => item.turn === turn);
             return <div key={index} className={`agent-line agent-line--${line.role === "learner" ? "me" : "tata"}`}>
               <span className="agent-line__who">{line.role === "learner" ? <T>You</T> : "Tata"}</span>
@@ -464,7 +478,7 @@ export function RealtimeScreen({ watching, fullPage = false, topicPicker = false
     const liveTranscript = shownLines.length > 0 ? (
       <section className="stack agent-transcript" aria-label={t("Transcript")} aria-live="polite">
         {shownLines.map((line, index) => {
-          const turn = line.role === "learner" ? shownLines.slice(0, index + 1).filter(item => item.role === "learner").length : 0;
+          const turn = spokenTurn(shownLines, index);
           const score = pronunciation.find(item => item.turn === turn);
           const isLearner = line.role === "learner";
           return (
@@ -507,6 +521,7 @@ export function RealtimeScreen({ watching, fullPage = false, topicPicker = false
       onStart={() => void start()} onPause={() => { muted.current = !muted.current; setPaused(muted.current); }}
       onEnd={() => { stopMedia(); session.current?.end(); }} onHelp={() => session.current?.help()}
       onRetryWords={() => void previewWords.refetch()}
+      onType={(text) => session.current?.type(text) ?? false}
       tools={<>
         <button type="button" className="dl-btn dl-btn--secondary dl-btn--sm" onClick={() => session.current?.suggest()}><T>Ideas</T></button>
         <button type="button" className="dl-btn dl-btn--secondary dl-btn--sm" onClick={() => session.current?.explain()}><T>Explain</T></button>
@@ -554,10 +569,28 @@ export function RealtimeScreen({ watching, fullPage = false, topicPicker = false
         )}
       </div>
 
+      {live ? <TypedTurnForm onType={(text) => session.current?.type(text) ?? false} /> : null}
       {live && choices.length > 0 ? <OpeningChoices choices={choices} onChoose={choice => { setChoices([]); session.current?.choose(choice.id); }} /> : null}
       {feedback(true)}
     </div>
   );
+}
+
+/** PRD 8.3, compact panel: type what you cannot say; Tata shows how to say it and invites you to try aloud. */
+function TypedTurnForm({ onType }: { onType: (text: string) => boolean }) {
+  const t = useT();
+  const [draft, setDraft] = useState("");
+  function send(event: FormEvent) {
+    event.preventDefault();
+    if (onType(draft)) setDraft("");
+  }
+  return <form className="row companion-type" onSubmit={send}>
+    <input type="text" value={draft} maxLength={MAX_TYPED_CHARS}
+      aria-label={t("Type what you want to say")} placeholder={t("Type what you want to say")}
+      onChange={(event) => setDraft(event.target.value)}
+      onKeyDown={(event) => { if (event.key === "Enter" && event.nativeEvent.isComposing) event.preventDefault(); }} />
+    <button type="submit" className="dl-btn dl-btn--secondary dl-btn--sm" disabled={!draft.trim()}><T>Send</T></button>
+  </form>;
 }
 
 function SummaryCard({ summary }: { summary: SessionSummary }) {

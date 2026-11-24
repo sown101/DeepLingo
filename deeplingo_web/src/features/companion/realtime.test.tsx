@@ -66,6 +66,13 @@ afterEach(() => {
 });
 
 describe("realtime event parsing", () => {
+  it("keeps the typed flag of a transcript line only when it is true", () => {
+    expect(parseRealtimeEvent(JSON.stringify({ type: "transcript", role: "learner", text: "hi", typed: true })))
+      .toEqual({ type: "transcript", role: "learner", text: "hi", typed: true });
+    expect(parseRealtimeEvent(JSON.stringify({ type: "transcript", role: "learner", text: "hi", typed: "yes" })))
+      .toEqual({ type: "transcript", role: "learner", text: "hi" });
+  });
+
   it("accepts the backend events", () => {
     expect(parseRealtimeEvent(JSON.stringify({ type: "ready", max_seconds: 600, input_sample_rate: 16000,
       language_code: "en", topic: "Summer jobs" })))
@@ -448,6 +455,22 @@ describe("RealtimeScreen", () => {
     expect(screen.getByText("I like tea.", { exact: false })).toBeInTheDocument();
     expect(screen.getByText("Pronunciation 78")).toBeInTheDocument();
     expect(screen.getByText("Say again: tea")).toBeInTheDocument();
+  });
+
+  it("lets the learner type a turn in the compact panel and shows it as one whole line", async () => {
+    const socket = await startLive();
+    await userEvent.type(screen.getByRole("textbox", { name: "Type what you want to say" }), "how do I say sân bay?{Enter}");
+    expect(socket.json().filter((message) => (message as { type?: string }).type === "typed"))
+      .toEqual([{ type: "typed", text: "how do I say sân bay?" }]);
+    expect(screen.getByRole("textbox", { name: "Type what you want to say" })).toHaveValue("");
+    act(() => {
+      socket.receive({ type: "transcript", role: "learner", text: "I want" });
+      socket.receive({ type: "transcript", role: "learner", text: "how do I say sân bay?", typed: true });
+      socket.receive({ type: "transcript", role: "learner", text: "airport" });
+    });
+    expect(screen.getByText("I want")).toBeInTheDocument();
+    expect(screen.getByText("how do I say sân bay?")).toBeInTheDocument();
+    expect(screen.getByText("airport")).toBeInTheDocument();
   });
 
   it("offers the opening choices, sends the tapped one and removes them", async () => {
