@@ -1,6 +1,5 @@
 import { useCallback } from "react";
-import type { CompanionPhase } from "../companion/CompanionConversation";
-import type { WatchingVideo } from "../companion/RealtimeScreen";
+import type { CompanionPhase, WatchingVideo } from "../companion/RealtimeScreen";
 import { AgentConversation } from "../companion/AgentConversation";
 import type { PracticeSuggestion } from "../companion/companionModels";
 

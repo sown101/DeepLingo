@@ -185,22 +185,32 @@ export async function workspace(page, videoUrl, { tool = process.env.E2E_PRACTIC
     if (activeTool === "companion") {
       // Same requests the product client sends (companionApi.ts): open the conversation, then one real
       // learner turn. Opening alone records nothing, so the summary below must see a turn.
+      // The learner never picks a chat kind (PRD FR-3.2, 2026-11-24): the Tata screen types through the text channel
+      // when live voice is unavailable, so the harness refuses the live socket in this browser (as a server refusal) to take that path.
+      await page.routeWebSocket("**/learner/me/companion/realtime", (socket) => {
+        socket.onMessage(() => {
+          socket.send(JSON.stringify({ type: "error", code: "realtime_unavailable", message: "harness: typed path" }));
+          void socket.close({ code: 1011 });
+        });
+      });
+      // A socket route applies to pages loaded after it: reload the watch page (its part is kept on the server).
+      await page.reload();
       await page.getByRole("button", { name: "Open agent", exact: true }).click();
-      await page.getByRole("button", { name: "Text chat", exact: true }).click();
+      const panel = page.getByRole("dialog", { name: "Agent conversation", exact: true });
       const opened = page.waitForResponse((r) => r.request().method() === "POST" &&
         new URL(r.url()).pathname.endsWith("/learner/me/companion/sessions"));
-      await page.getByRole("button", { name: "Start text chat", exact: true }).click();
+      await panel.getByRole("button", { name: "Type instead", exact: true }).click();
       const openResponse = await opened;
       if (!openResponse.ok()) throw new Error("Companion session did not open");
       const opening = await openResponse.json();
       if (typeof opening.session_ticket !== "string" || opening.finished !== false)
         throw new Error("Companion opening has no running session");
-      const answer = page.getByRole("textbox", { name: "Type your answer", exact: true });
+      const answer = panel.getByRole("textbox", { name: "Type what you want to say", exact: true });
       await answer.waitFor();
       const turned = page.waitForResponse((r) => r.request().method() === "POST" &&
         /\/learner\/me\/companion\/turns(\/stream)?$/.test(new URL(r.url()).pathname));
       await answer.fill("I like to watch videos about animals.");
-      await page.getByRole("button", { name: "Send", exact: true }).click();
+      await panel.getByRole("button", { name: "Send", exact: true }).click();
       const turnResponse = await turned;
       if (!turnResponse.ok()) throw new Error("Companion turn failed");
       // /turns/stream answers in NDJSON: the turn is the first line.
@@ -212,7 +222,7 @@ export async function workspace(page, videoUrl, { tool = process.env.E2E_PRACTIC
       await page.locator(".bubble.learner").first().waitFor();
       const finished = page.waitForResponse((r) => r.request().method() === "POST" &&
         new URL(r.url()).pathname.endsWith("/learner/me/companion/finish"));
-      await page.getByRole("button", { name: "End conversation", exact: true }).click();
+      await panel.getByRole("button", { name: "End", exact: true }).click();
       if (!(await finished).ok()) throw new Error("Companion finish did not complete");
       await page.getByRole("button", { name: "Close agent", exact: true }).click();
     } else if (activeTool === "shadowing") {

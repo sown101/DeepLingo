@@ -1,38 +1,27 @@
 import { lazy, Suspense, useCallback, useState, type ReactNode } from "react";
-import type { CompanionPhase } from "./CompanionConversation";
 import type { CompanionEntry, PracticeSuggestion } from "./companionModels";
-import type { WatchingVideo } from "./RealtimeScreen";
-import type { AgentVoicePhase } from "./AgentVoiceStage";
+import type { CompanionPhase, WatchingVideo } from "./RealtimeScreen";
 import { T } from "../../i18n/i18n";
 
 const RealtimeScreen = lazy(() => import("./RealtimeScreen").then(module => ({ default: module.RealtimeScreen })));
-const CompanionConversation = lazy(() => import("./CompanionConversation").then(module => ({ default: module.CompanionConversation })));
 
-// One entry for embedded Tata: live first, a typed chat after a live error (spoken turns are live only).
-export function AgentConversation({ entry, item, watching, onPractice, onLeave, onPhaseChange, onMicError, readyActions, topicId, onTopicChange }: {
+// Embedded Tata (the panel and the video page): the same Tata screen as the Agent page, in its narrow form.
+export function AgentConversation({ entry, item, watching, onPractice, onPhaseChange, onMicError, readyActions, topicId, onTopicChange }: {
   entry: CompanionEntry; item: string | null; watching?: WatchingVideo;
-  onPractice?: (suggestion: PracticeSuggestion) => void; onLeave?: () => void;
+  onPractice?: (suggestion: PracticeSuggestion) => void;
   onPhaseChange?: (phase: CompanionPhase) => void; onMicError?: (blocked: boolean) => void; readyActions?: ReactNode;
   topicId?: string; onTopicChange?: (topicId: string) => void;
 }) {
-  // "fallback": Live failed, the same consented conversation goes on typed (as on the Agent screen);
-  // "text": the learner chose a text-only chat (PRD FR-3.2, 2026-11-23).
-  const [typedChat, setTypedChat] = useState<"fallback" | "text" | null>(null);
-  const [phase, setPhase] = useState<AgentVoicePhase>("idle");
-  const notify = useCallback((next: AgentVoicePhase) => {
+  const [phase, setPhase] = useState<CompanionPhase>("ready");
+  const notify = useCallback((next: CompanionPhase) => {
     setPhase(next);
-    onPhaseChange?.(next === "idle" ? "ready" : next === "connecting" ? "starting"
-      : next === "live" ? "recording" : next === "ended" ? "finished" : "failed");
+    onPhaseChange?.(next);
   }, [onPhaseChange]);
-  if (typedChat) return <Suspense fallback={<p role="status"><T>Loading your conversation…</T></p>}>
-    <CompanionConversation embedded entry={entry} item={item} onPractice={onPractice}
-      preferText={typedChat === "text"} onLeave={onLeave} onPhaseChange={onPhaseChange} watching={watching} topicId={topicId} />
-  </Suspense>;
   return <>
-    {phase === "idle" ? readyActions : null}
+    {phase === "ready" ? readyActions : null}
     <Suspense fallback={<p role="status"><T>Loading your conversation…</T></p>}>
-      <RealtimeScreen compact context={{ entry, item, topicId }} watching={watching} onPhaseChange={notify} onMicError={onMicError} onTopicChange={onTopicChange}
-        onFallback={() => setTypedChat("fallback")} onTextChat={() => setTypedChat("text")} />
+      <RealtimeScreen compact context={{ entry, item, topicId }} watching={watching} onPhaseChange={notify} onMicError={onMicError}
+        onTopicChange={onTopicChange} onPractice={onPractice} />
     </Suspense>
   </>;
 }

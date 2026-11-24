@@ -126,8 +126,10 @@ for (const screen of screens) for (const width of [390, 1180, 1440, 2000]) for (
       await expect(image).toBeVisible();
       await expect.poll(() => image.evaluate((img: HTMLImageElement) => img.complete && img.naturalWidth > 0)).toBe(true);
     }
-    // Only reads and the opening of a conversation happen on arrival.
-    expect(writes.filter(path => (path.includes("/companion/") || path.includes("/agent/")) && !(screen.name === "agent" && path === `${API}/companion/sessions`))).toEqual([]);
+    // Only reads and the opening of a conversation happen on arrival (the Agent screen opens a typed one when the
+    // microphone is unavailable, as in this browser).
+    expect(writes.filter(path => (path.includes("/companion/") || path.includes("/agent/"))
+      && !((screen.name === "agent" || screen.name === "voice") && path === `${API}/companion/sessions`))).toEqual([]);
     await page.screenshot({ path: info.outputPath(`${screen.name}-${width}-${colorScheme}.png`), fullPage: true, animations: "disabled" });
   });
 }

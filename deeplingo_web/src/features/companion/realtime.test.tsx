@@ -5,6 +5,7 @@ import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ContainerProvider, type AppContainer } from "../../app/container";
 import { parseRealtimeEvent, realtimeUrl, RealtimeSession, speechOnly } from "./realtimeClient";
+import { parseCompanionTurn } from "./companionModels";
 import { RealtimeScreen } from "./RealtimeScreen";
 
 const recorder = { takeChunk: vi.fn(() => new Int16Array(1600)), stop: vi.fn(), dispose: vi.fn() };
@@ -188,6 +189,22 @@ describe("realtime session reattach", () => {
 const GRANTED = { status: "granted", decided_at: "2026-10-29T10:00:00Z" };
 
 const saveWord = vi.fn().mockResolvedValue({});
+
+/** A text-channel turn, as the server sends it when the conversation goes on typed. */
+function textTurn(overrides: Record<string, unknown> = {}) {
+  return parseCompanionTurn({ session_ticket: "t1", expires_at: "2026-10-12T10:00:00Z", turn: 0, max_turns: 20, finished: false,
+    language_code: "en", support_language_code: "vi", entry: "home", library_item_id: null, topic: "Summer",
+    learner_transcript: null, reply: "Hello! What shall we talk about?", reply_support: "Xin chào!",
+    hints: { question: null, items: [], frame: null, model_sentence: null }, correction: null, used_items: [],
+    next: "continue", audio: null, audio_status: "unavailable", ...overrides });
+}
+
+function typedCompanion(consent: unknown = GRANTED) {
+  return { getAgentConsent: vi.fn().mockResolvedValue(consent), start: vi.fn().mockResolvedValue(textTurn()),
+    turnText: vi.fn().mockResolvedValue(textTurn({ turn: 1, learner_transcript: "I like tea", reply: "Nice! Why tea?",
+      session_ticket: "t2" })),
+    finish: vi.fn().mockResolvedValue({ weak_words: [] }) };
+}
 const undoEdit = vi.fn().mockResolvedValue({});
 
 function renderAt(path: string, companion: unknown = { getAgentConsent: vi.fn().mockResolvedValue(GRANTED) },
@@ -236,7 +253,7 @@ describe("RealtimeScreen", () => {
 
   it("runs a conversation: transcripts, audio, hint, correction, interruption and the end", async () => {
     renderAt("/companion/realtime?entry=home");
-    await userEvent.click(await screen.findByRole("button", { name: "Start" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Start talking" }));
     const socket = FakeSocket.last!;
     act(() => socket.open());
     act(() => socket.receive({ type: "ready", max_seconds: 600, language_code: "en", topic: "Summer jobs" }));
@@ -257,6 +274,7 @@ describe("RealtimeScreen", () => {
     expect(screen.getByText("Hi! Do you like summer?")).toBeInTheDocument();
     expect(screen.getByText("I went", { exact: false })).toBeInTheDocument();
 
+    await userEvent.click(screen.getByRole("button", { name: "Help" }));
     await userEvent.click(screen.getByRole("button", { name: "Hint" }));
     expect(socket.json()).toContainEqual({ type: "help" });
     act(() => socket.receive({ type: "hint", question: "Bạn làm gì?", frame: "I worked at ___.",
@@ -274,23 +292,65 @@ describe("RealtimeScreen", () => {
     expect(screen.getByRole("button", { name: "Start again" })).toBeInTheDocument();
   });
 
-  it("explains a refusal for an account without access", async () => {
-    renderAt("/companion/realtime?entry=home");
-    await userEvent.click(await screen.findByRole("button", { name: "Start" }));
+  it("goes on typed on the same stage when Live is refused: microphone disabled with its reason, typing uses the text channel", async () => {
+    const companion = typedCompanion();
+    renderAt("/companion/realtime?entry=home", companion);
+    await userEvent.click(await screen.findByRole("button", { name: "Start talking" }));
     const socket = FakeSocket.last!;
     act(() => {
       socket.open();
       socket.receive({ type: "error", code: "realtime_not_available", message: "x" });
       socket.close(4403);
     });
-    expect(screen.getByRole("alert")).toHaveTextContent("not open for this account");
+    expect(await screen.findByText("Speaking is not open for this account yet. You can still type.")).toBeVisible();
+    expect(screen.getByRole("button", { name: "Microphone unavailable" })).toBeDisabled();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    // The voice consent is granted: a consented typed session (reply audio and memory), no choice asked of the learner.
+    await waitFor(() => expect(companion.start).toHaveBeenCalledWith("home", null));
+    expect(await screen.findByText("Hello! What shall we talk about?")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /text chat/i })).not.toBeInTheDocument();
+    await userEvent.type(screen.getByRole("textbox", { name: "Type what you want to say" }), "I like tea{Enter}");
+    expect(companion.turnText).toHaveBeenCalledWith("t1", "I like tea", expect.any(Function));
+    expect(await screen.findByText("Nice! Why tea?")).toBeInTheDocument();
+    expect(screen.getByRole("textbox", { name: "Type what you want to say" })).toHaveValue("");
+    expect(FakeSocket.last).toBe(socket);  // Live is not tried again during this conversation
   });
 
-  it("reports a dropped connection without blaming the learner", async () => {
-    renderAt("/companion/realtime?entry=home");
-    await userEvent.click(await screen.findByRole("button", { name: "Start" }));
-    act(() => FakeSocket.last!.close(1006));
-    expect(screen.getByRole("alert")).toHaveTextContent("unavailable right now");
+  it("goes on typed without blaming the learner when the connection drops, keeping what was said", async () => {
+    const companion = typedCompanion();
+    renderAt("/companion/realtime?entry=home", companion);
+    await userEvent.click(await screen.findByRole("button", { name: "Start talking" }));
+    const socket = FakeSocket.last!;
+    act(() => {
+      socket.open();
+      socket.receive({ type: "ready", max_seconds: 600, language_code: "en", topic: "Summer" });
+      socket.receive({ type: "transcript", role: "companion", text: "Do you like summer?" });
+      socket.receive({ type: "turn_complete" });
+    });
+    act(() => socket.close(1006));
+    expect(await screen.findByText("Speaking is not available right now. You can still type.")).toBeVisible();
+    expect(screen.getByText("Do you like summer?")).toBeInTheDocument();
+    expect(recorder.dispose).toHaveBeenCalled();
+    // A new text-channel conversation with the same context.
+    await waitFor(() => expect(companion.start).toHaveBeenCalledWith("home", null));
+    expect(screen.getByRole("textbox", { name: "Type what you want to say" })).toBeInTheDocument();
+  });
+
+  it("starts a text-only conversation with one tap on the keyboard when voice is not allowed, sending nothing to voice", async () => {
+    const pcm = await import("../../lib/audio/pcmRecorder");
+    const companion = typedCompanion({ status: "ask", decided_at: null });
+    renderAt("/companion/realtime?entry=home", companion);
+    expect(await screen.findByRole("button", { name: "Start talking" })).toBeDisabled();
+    expect(screen.getByText("Allow voice processing to speak. You can still type.")).toBeVisible();
+    expect(screen.getByText(/AI processes what you type/)).toBeVisible();
+    await userEvent.click(screen.getByRole("button", { name: "Type instead" }));
+    expect(companion.start).toHaveBeenCalledWith("home", null, { text_only: true });
+    await screen.findByText("Hello! What shall we talk about?");
+    expect(screen.getByRole("button", { name: "Microphone unavailable" })).toBeDisabled();
+    await userEvent.type(screen.getByRole("textbox", { name: "Type what you want to say" }), "I like tea{Enter}");
+    expect(companion.turnText).toHaveBeenCalledWith("t1", "I like tea", undefined);
+    expect(FakeSocket.last).toBeNull();
+    expect(pcm.startPcmRecorder).not.toHaveBeenCalled();
   });
 
   it("rejects an invalid link", () => {
@@ -299,7 +359,7 @@ describe("RealtimeScreen", () => {
   });
 
   async function startButton() {
-    return screen.findByRole("button", { name: "Start" });
+    return screen.findByRole("button", { name: "Start talking" });
   }
 
   it.each([
@@ -341,7 +401,7 @@ describe("RealtimeScreen", () => {
   it("does not open the microphone or a connection while the consent is missing", async () => {
     renderAt("/companion/realtime?entry=home", { getAgentConsent: vi.fn().mockResolvedValue({ status: "ask", decided_at: null }) });
     await screen.findByRole("button", { name: "Allow voice processing" });
-    expect(screen.queryByRole("button", { name: "Start" })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Start talking" })).toBeDisabled();
     expect(FakeSocket.last).toBeNull();
   });
 
@@ -350,20 +410,22 @@ describe("RealtimeScreen", () => {
     renderAt("/companion/realtime?entry=home", { getAgentConsent });
     expect(await screen.findByText("Your voice settings could not be loaded.")).toBeInTheDocument();
     expect(screen.queryByText("private detail")).not.toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Start" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Start talking" })).not.toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "Retry voice settings" }));
     expect(await startButton()).toBeInTheDocument();
   });
 
-  it("explains a refusal because the consent was revoked", async () => {
-    renderAt("/companion/realtime?entry=home");
+  it("goes on text only when the server says the consent was revoked", async () => {
+    const companion = typedCompanion();
+    renderAt("/companion/realtime?entry=home", companion);
     await userEvent.click(await startButton());
     act(() => {
       FakeSocket.last!.open();
       FakeSocket.last!.receive({ type: "error", code: "voice_consent_required", message: "x" });
       FakeSocket.last!.close(4403);
     });
-    expect(screen.getByRole("alert")).toHaveTextContent("Allow voice processing in Profile");
+    expect(await screen.findByText("Allow voice processing to speak. You can still type.")).toBeVisible();
+    await waitFor(() => expect(companion.start).toHaveBeenCalledWith("home", null, { text_only: true }));
   });
 
   it("sends no per-session consent flag and no chosen words: the server holds the consent and picks the words", async () => {
@@ -395,9 +457,10 @@ describe("RealtimeScreen", () => {
 
   async function startLive() {
     renderAt("/companion/realtime?entry=home");
-    await userEvent.click(await screen.findByRole("button", { name: "Start" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Start talking" }));
     const socket = FakeSocket.last!;
     act(() => { socket.open(); socket.receive({ type: "ready", max_seconds: 600, language_code: "en", topic: "Summer" }); });
+    await userEvent.click(screen.getByRole("button", { name: "Help" }));
     return socket;
   }
 
@@ -457,12 +520,13 @@ describe("RealtimeScreen", () => {
     expect(screen.getByText("Say again: tea")).toBeInTheDocument();
   });
 
-  it("lets the learner type a turn in the compact panel and shows it as one whole line", async () => {
+  it("lets the learner type a turn from the keyboard and shows it as one whole line", async () => {
     const socket = await startLive();
+    await userEvent.click(screen.getByRole("button", { name: "Type instead" }));
     await userEvent.type(screen.getByRole("textbox", { name: "Type what you want to say" }), "how do I say sân bay?{Enter}");
     expect(socket.json().filter((message) => (message as { type?: string }).type === "typed"))
       .toEqual([{ type: "typed", text: "how do I say sân bay?" }]);
-    expect(screen.getByRole("textbox", { name: "Type what you want to say" })).toHaveValue("");
+    expect(screen.queryByRole("textbox", { name: "Type what you want to say" })).not.toBeInTheDocument();
     act(() => {
       socket.receive({ type: "transcript", role: "learner", text: "I want" });
       socket.receive({ type: "transcript", role: "learner", text: "how do I say sân bay?", typed: true });
@@ -509,7 +573,7 @@ describe("RealtimeScreen", () => {
     act(() => socket.receive({ type: "action", action: "open_review", language_code: "en", concept_ids: [word] }));
     expect(screen.getByText("Words to review: 1")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Start review" })).toHaveAttribute("href", expect.stringContaining(`/review/en?types=choice&concepts=${word}`));
-    expect(screen.getByText("Talk with your agent")).toBeInTheDocument();  // still on the agent screen
+    expect(screen.getByRole("button", { name: "End" })).toBeInTheDocument();  // still in the conversation
   });
 
   it("drops a malformed action event and undoes a change to today's tasks", async () => {
@@ -593,9 +657,10 @@ describe("help ladder and summary parsing", () => {
 describe("grammar teaching in the conversation (FR-8.1)", () => {
   async function live() {
     renderAt("/companion/realtime?entry=home");
-    await userEvent.click(await screen.findByRole("button", { name: "Start" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Start talking" }));
     const socket = FakeSocket.last!;
     act(() => { socket.open(); socket.receive({ type: "ready", max_seconds: 600, language_code: "en", topic: "Summer" }); });
+    await userEvent.click(screen.getByRole("button", { name: "Help" }));
     return socket;
   }
 
@@ -686,7 +751,7 @@ describe("grammar notes in the summary (FR-8.1)", () => {
 
   it("shows what to watch for with its example and says it is not yet reviewed", async () => {
     renderAt("/companion/realtime?entry=home");
-    await userEvent.click(await screen.findByRole("button", { name: "Start" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Start talking" }));
     const socket = FakeSocket.last!;
     act(() => {
       socket.open();
@@ -709,16 +774,19 @@ describe("RealtimeScreen microphone signal", () => {
     const container = {
       config: { apiBaseUrl: "https://api.example.com" },
       gateway: { currentSession: vi.fn().mockResolvedValue({ userId: "u1", accessToken: "a.b.c" }) },
-      plan: {}, companion: { getAgentConsent: vi.fn().mockResolvedValue(GRANTED) }, lists: { list: vi.fn().mockResolvedValue([]) },
+      plan: {}, companion: typedCompanion(), lists: { list: vi.fn().mockResolvedValue([]) },
     } as unknown as AppContainer;
     render(<QueryClientProvider client={new QueryClient()}><ContainerProvider container={container}>
       <MemoryRouter initialEntries={["/companion/realtime?entry=home"]}>
         <Routes><Route path="/companion/realtime" element={<RealtimeScreen onMicError={onMicError} />} /></Routes>
       </MemoryRouter></ContainerProvider></QueryClientProvider>);
-    await userEvent.click(await screen.findByRole("button", { name: "Start" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Start talking" }));
     await vi.waitFor(() => expect(onMicError).toHaveBeenLastCalledWith(true));
-    expect(await screen.findByText(/Allow microphone access/)).toBeVisible();
+    expect(await screen.findByText("Allow microphone access to speak. You can still type.")).toBeVisible();
+    // The conversation goes on typed; the next conversation tries the microphone again.
+    await screen.findByText("Hello! What shall we talk about?");
+    await userEvent.click(screen.getByRole("button", { name: "End" }));
     await userEvent.click(await screen.findByRole("button", { name: "Start again" }));
-    await vi.waitFor(() => expect(onMicError).toHaveBeenCalledWith(false));
+    await vi.waitFor(() => expect(onMicError).toHaveBeenLastCalledWith(false));
   });
 });
