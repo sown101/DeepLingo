@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import FileText from "lucide-react/icons/file-text";
 import { useContainer } from "../../app/container";
@@ -64,6 +65,7 @@ export function TranscriptBox() {
 /** The kept turns behind one row: each can be deleted, or all of them, and older ones load on request. */
 export function TranscriptsRow() {
   const t = useT();
+  const [confirming, setConfirming] = useState(false);
   const { list, removeOne, removeAll, turns, busy } = useTranscripts();
   const when = new Intl.DateTimeFormat(t("en-US"), { dateStyle: "medium", timeStyle: "short" });
   const summary = !list.isSuccess ? "" : turns.length ? t("{n} turns kept", { n: turns.length }) : t("No transcripts are kept.");
@@ -76,7 +78,10 @@ export function TranscriptsRow() {
       <div className="pf-row__actions">
         {list.hasNextPage ? <button type="button" className="pf-link-btn" disabled={list.isFetchingNextPage}
           onClick={() => void list.fetchNextPage()}><T>Show older transcripts</T></button> : null}
-        <button type="button" className="pf-link-btn danger" disabled={busy} onClick={() => removeAll.mutate()}><T>Delete all transcripts</T></button>
+        {confirming ? <span role="alertdialog" aria-label={t("Delete all transcripts")} className="row">
+          <button type="button" className="pf-link-btn danger" disabled={busy} onClick={() => { setConfirming(false); removeAll.mutate(); }}><T>Yes, delete all</T></button>
+          <button type="button" className="pf-link-btn" disabled={busy} onClick={() => setConfirming(false)}><T>Cancel</T></button>
+        </span> : <button type="button" className="pf-link-btn danger" disabled={busy} onClick={() => setConfirming(true)}><T>Delete all transcripts</T></button>}
       </div>
     </>}
   </ProfileRow>;

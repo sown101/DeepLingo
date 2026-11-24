@@ -80,7 +80,7 @@ export function AuthScreen() {
           id="password"
           type="password"
           required
-          minLength={8}
+          minLength={mode === "signup" ? 8 : undefined}
           autoComplete={mode === "signin" ? "current-password" : "new-password"}
           value={password}
           onChange={(e) => setPassword(e.target.value)}

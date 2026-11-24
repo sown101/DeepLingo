@@ -131,6 +131,10 @@ function FlashcardDeck({ scope, cards, patch, onRestart }: {
 
   useEffect(() => {
     if (!autoplay || dialog || index >= cards.length) return;
+    if (!flipped) {
+      const card = cards[index];
+      if (card) void audio.play(card.languageCode, card.text, speed, card.conceptId);
+    }
     const timer = window.setTimeout(() => {
       if (flipped) goTo(index + 1); else setFlipped(true);
     }, AUTOPLAY_MS);

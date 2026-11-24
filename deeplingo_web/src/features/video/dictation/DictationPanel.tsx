@@ -1,4 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { ProgressBar } from "@astryxdesign/core/ProgressBar";
+import "@astryxdesign/core/astryx.css";
 import type { TranscriptSegmentView } from "../../../lib/api/dto";
 import {
   correctCount,
@@ -200,6 +202,7 @@ export function DictationPanel({
 
   return (
     <div className="stack dictation-panel">
+      <ProgressBar value={index + 1} max={segments.length} label={t("Sentence")} isLabelHidden />
       <div className="row between">
         <span className="muted small"><T>Sentence</T> {index + 1} <T>of</T> {segments.length}</span>
         <div className="row">

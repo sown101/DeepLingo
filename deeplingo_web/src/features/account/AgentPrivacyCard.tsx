@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import Sparkles from "lucide-react/icons/sparkles";
 import { useContainer } from "../../app/container";
@@ -75,6 +76,7 @@ export function VoiceBox() {
 /** What the agent has noted, behind one row; each label can be deleted, or all of them. */
 export function SignalsRow() {
   const t = useT();
+  const [confirming, setConfirming] = useState(false);
   const { query, removeOne, removeAll, busy } = useAgentPrivacy();
   const signals = query.data?.signals;
   const summary = !signals ? "" : signals.length ? t("{n} notes", { n: signals.length }) : t("Tata has not noted anything yet");
@@ -90,7 +92,10 @@ export function SignalsRow() {
           </button>
         </li>)}
       </ul>
-      <div><button type="button" className="pf-link-btn danger" disabled={busy} onClick={() => removeAll.mutate()}><T>Delete all signals</T></button></div>
+      {confirming ? <div role="alertdialog" aria-label={t("Delete all signals")} className="row">
+        <button type="button" className="pf-link-btn danger" disabled={busy} onClick={() => { setConfirming(false); removeAll.mutate(); }}><T>Yes, delete all</T></button>
+        <button type="button" className="pf-link-btn" disabled={busy} onClick={() => setConfirming(false)}><T>Cancel</T></button>
+      </div> : <div><button type="button" className="pf-link-btn danger" disabled={busy} onClick={() => setConfirming(true)}><T>Delete all signals</T></button></div>}
     </> : null}
   </ProfileRow>;
 }

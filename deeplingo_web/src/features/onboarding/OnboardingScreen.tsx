@@ -104,9 +104,9 @@ export function OnboardingScreen() {
           </select>
           <span className="muted small"><T>Your own estimate, not a test score. You can change it in Profile.</T></span>
         </div> : null}
-        {error ? (
+        {error || (learning && support && learning === support) ? (
           <p className="error" role="alert">
-            {error}
+            {error ?? <T>Choose two different languages.</T>}
           </p>
         ) : null}
         <button className="dl-btn dl-btn--primary" type="submit" disabled={busy || learning === support}>
