@@ -7,7 +7,6 @@ import { T, useT } from "../i18n/i18n";
 import { Mascot } from "../design/Mascot";
 import { PrimaryNavigation } from "./PrimaryNavigation";
 import { Icon } from "../design/Icon";
-import { useSmoothScroll } from "../design/motion";
 import "./navigation.css";
 import { AgentPanelContext, type AgentLauncherContext } from "./AgentPanelContext";
 import type { CompanionPhase } from "../features/companion/RealtimeScreen";
@@ -21,7 +20,6 @@ export function AppShell() {
   const location = useLocation();
   const navigate = useNavigate();
   const launcherRef = useRef<HTMLButtonElement>(null);
-  const contentRef = useRef<HTMLElement>(null);
   const wasOpen = useRef(false);
   const [agentOpen, setAgentOpen] = useState(false);
   const [agentCompact, setAgentCompact] = useState(false);
@@ -36,7 +34,6 @@ export function AppShell() {
     host: agentHost, onPhaseChange: setVideoPhase, onSegmentChange: setAgentSegmentId, onLauncherChange: setLauncher,
   }), [agentHost]);
   const onAgentPage = location.pathname === "/agent";
-  useSmoothScroll(contentRef, !onAgentPage);
   // Study screens stand alone, as in the approved design; the bar would cover their controls.
   const showAgentLauncher = !onAgentPage && !location.pathname.startsWith("/notebook/")
     && !location.pathname.startsWith("/review/");
@@ -128,7 +125,7 @@ export function AppShell() {
         </div>
       </header>
       <AgentPanelContext.Provider value={panelContext}><div className="agent-layout">
-        <main className="content" ref={contentRef}>
+        <main className="content">
           {/* Lazy screens suspend here, so the shell and nav stay mounted. */}
           <Suspense fallback={<RouteContentLoading />}>
             <Outlet />

@@ -81,7 +81,8 @@
 .shelf-page .shelf-sec.shelf-group { gap: 12px; }
 .shelf-sec-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .shelf-page h2.shelf-title, .shelf-page .shelf-group h2.shelf-title { margin: 0; font: 500 18px/1.3 var(--font-sans); }
-.shelf-more { color: var(--label-2); font-weight: 500; }
+.shelf-more { display: inline-flex; align-items: center; gap: 6px; min-height: 34px; padding: 0 12px; border-radius: var(--radius-pill); background: var(--fill); color: var(--blue-text); font-weight: 500; font-size: 14px; }
+.shelf-more:hover { background: var(--blue-tint); }
 .shelf-tiles { display: grid; grid-auto-flow: column; grid-auto-columns: 240px; gap: 8px; overflow-x: auto; padding-bottom: 4px; scrollbar-width: none; }
 .shelf-tiles--two { grid-template-rows: repeat(2, auto); }
 .shelf-tiles > li { position: relative; min-width: 0; }
