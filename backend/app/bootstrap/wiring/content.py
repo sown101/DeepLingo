@@ -148,6 +148,8 @@ def get_video_playback_service():
         library=LearnerVideoRepository(supabase_service), videos=VideoRepository(supabase_service),
         transcripts=VideoTranscriptRepository(supabase_service), aggregate=PlaybackTranscriptRepository(supabase_service),
         preferences=UserLanguagePreferenceRepository(supabase_service),
+        romanization_provider=LocalRomanizationProvider(),
+        romanization_systems=RomanizationSystemRepository(supabase_service),
     )
 
 
