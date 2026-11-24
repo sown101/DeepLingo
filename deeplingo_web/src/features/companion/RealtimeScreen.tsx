@@ -5,6 +5,11 @@ import { Badge } from "@astryxdesign/core/Badge";
 import { Card } from "@astryxdesign/core/Card";
 import { ChatMessage, ChatMessageBubble } from "@astryxdesign/core/Chat";
 import "@astryxdesign/core/astryx.css";
+import Mic from "lucide-react/icons/mic";
+import MicOff from "lucide-react/icons/mic-off";
+import PhoneOff from "lucide-react/icons/phone-off";
+import Send from "lucide-react/icons/send";
+import Sparkles from "lucide-react/icons/sparkles";
 import { useContainer } from "../../app/container";
 import { MicrophoneError, startPcmRecorder, type PcmRecorder } from "../../lib/audio/pcmRecorder";
 import { createPcmPlayer, type PcmPlayer } from "../../lib/audio/pcmPlayer";
@@ -561,16 +566,17 @@ export function RealtimeScreen({ watching, fullPage = false, topicPicker = false
   return (
     <div className="stack realtime-screen" data-phase={phase}>
       {!compact ? <div className="realtime-mascot"><Mascot state={ended ? "happy" : live ? "listen" : "idle"} /></div> : null}
-      <div className="row between">
+      <div className={compact && live ? "agent-compact-head" : "row between"}>
         {!compact ? watching ? <h2><T>Talk about this part</T></h2>
-          : <h1><T>Talk with your agent</T></h1> : null}
+          : <h1><T>Talk with your agent</T></h1>
+          : topic ? <span className="agent-compact-topic"><T topic={topic}>{"Topic: {topic}"}</T></span> : null}
         {live && remaining !== null ? (
-          <span className="muted small" aria-label={t("Time left")}>
+          <span className="agent-timer agent-timer--inline" aria-label={t("Time left")}>
             {Math.floor(remaining / 60)}:{String(remaining % 60).padStart(2, "0")}
           </span>
         ) : null}
       </div>
-      {topic ? <p className="muted"><T topic={topic}>{"Topic: {topic}"}</T></p> : null}
+      {!compact && topic ? <p className="muted"><T topic={topic}>{"Topic: {topic}"}</T></p> : null}
       {!compact ? <p className="muted small">
         <T>Speak freely and the agent answers right away. Saved words you use correctly can update your word progress; nothing else here changes your scores. Use headphones so the agent does not hear itself.</T>
       </p> : null}
@@ -580,28 +586,48 @@ export function RealtimeScreen({ watching, fullPage = false, topicPicker = false
 
       {permissions}
 
-      <div className="row">
-        {live ? (
-          <>
-            <button type="button" className="dl-btn dl-btn--secondary" onClick={() => session.current?.help()}>
-              {helpStep === 0 ? <T>Hint</T> : helpStep === 1 ? <T>More help</T> : <T>Show a full example</T>}</button>
-            <button type="button" className="dl-btn dl-btn--secondary" onClick={() => session.current?.suggest()}><T>Ideas</T></button>
-            <button type="button" className="dl-btn dl-btn--secondary" onClick={() => session.current?.explain()}><T>Explain</T></button>
-            <button type="button" className="dl-btn dl-btn--secondary" onClick={() => session.current?.natural()}><T>Sound natural</T></button>
-            <button type="button" className="dl-btn dl-btn--primary" onClick={() => { stopMedia(); session.current?.end(); }}><T>End</T></button>
-          </>
-        ) : (
-          granted ? (
-            <button type="button" className="dl-btn dl-btn--primary" disabled={phase === "connecting"} onClick={() => void start()}>
-              {phase === "connecting" ? <T>Connecting…</T> : compact ? <T>Start talking</T> : watching ? <T>Talk about this part</T> : phase === "idle" ? <T>Start</T> : <T>Start again</T>}
-            </button>
-          ) : null
-        )}
-      </div>
-
-      {live ? <TypedTurnForm onType={(text) => session.current?.type(text) ?? false} /> : null}
-      {live && choices.length > 0 ? <OpeningChoices choices={choices} onChoose={choice => { setChoices([]); session.current?.choose(choice.id); }} /> : null}
-      {feedback(true)}
+      {live ? (
+        <>
+          <div className="agent-compact-feed">
+            {choices.length > 0 ? <OpeningChoices choices={choices} onChoose={choice => { setChoices([]); session.current?.choose(choice.id); }} /> : null}
+            {feedback(true)}
+          </div>
+          <div className="agent-compact-dock">
+            <div className="agent-compact-tools">
+              <button type="button" className="dl-btn dl-btn--secondary dl-btn--sm" onClick={() => session.current?.help()}>
+                <Sparkles size={14} aria-hidden="true" />
+                <span>{helpStep === 0 ? <T>Hint</T> : helpStep === 1 ? <T>More help</T> : <T>Show a full example</T>}</span>
+              </button>
+              <button type="button" className="dl-btn dl-btn--secondary dl-btn--sm" onClick={() => session.current?.suggest()}><T>Ideas</T></button>
+              <button type="button" className="dl-btn dl-btn--secondary dl-btn--sm" onClick={() => session.current?.explain()}><T>Explain</T></button>
+              <button type="button" className="dl-btn dl-btn--secondary dl-btn--sm" onClick={() => session.current?.natural()}><T>Sound natural</T></button>
+            </div>
+            <div className="companion-composer-row">
+              <TypedTurnForm onType={(text) => session.current?.type(text) ?? false} />
+              <button type="button" className="dl-icon-btn" aria-label={paused ? t("Resume microphone") : t("Pause microphone")}
+                title={paused ? t("Resume microphone") : t("Pause microphone")}
+                aria-pressed={!paused} onClick={() => { muted.current = !muted.current; setPaused(muted.current); }}>
+                {paused ? <MicOff size={18} aria-hidden="true" /> : <Mic size={18} aria-hidden="true" />}
+              </button>
+              <button type="button" className="dl-icon-btn agent-end-btn" aria-label={t("End")} title={t("End")}
+                onClick={() => { stopMedia(); session.current?.end(); }}>
+                <PhoneOff size={18} aria-hidden="true" />
+              </button>
+            </div>
+          </div>
+        </>
+      ) : (
+        <>
+          {feedback(true)}
+          {granted ? (
+            <div className="row">
+              <button type="button" className="dl-btn dl-btn--primary" disabled={phase === "connecting"} onClick={() => void start()}>
+                {phase === "connecting" ? <T>Connecting…</T> : compact ? <T>Start talking</T> : watching ? <T>Talk about this part</T> : phase === "idle" ? <T>Start</T> : <T>Start again</T>}
+              </button>
+            </div>
+          ) : null}
+        </>
+      )}
     </div>
   );
 }
@@ -619,7 +645,9 @@ function TypedTurnForm({ onType }: { onType: (text: string) => boolean }) {
       aria-label={t("Type what you want to say")} placeholder={t("Type what you want to say")}
       onChange={(event) => setDraft(event.target.value)}
       onKeyDown={(event) => { if (event.key === "Enter" && event.nativeEvent.isComposing) event.preventDefault(); }} />
-    <button type="submit" className="dl-btn dl-btn--secondary dl-btn--sm" disabled={!draft.trim()}><T>Send</T></button>
+    <button type="submit" aria-label={t("Send")} title={t("Send")} className="dl-btn dl-btn--primary companion-send-btn" disabled={!draft.trim()}>
+      <Send size={15} aria-hidden="true" />
+    </button>
   </form>;
 }
 
@@ -628,8 +656,24 @@ function SummaryCard({ summary }: { summary: SessionSummary }) {
   return (
     <section aria-label={t("Session summary")}>
       <Card variant="muted" className="stack agent-summary-card">
-        <strong><T>Session summary</T></strong>
-        <p>{summary.spoken_turns === 1 ? <T n={1}>{"You spoke {n} time."}</T> : <T n={summary.spoken_turns}>{"You spoke {n} times."}</T>}</p>
+        <div className="agent-results-head">
+          <h2><T>Session results</T></h2>
+          <Badge variant="neutral" label={summary.spoken_turns === 1 ? <T n={1}>{"You spoke {n} time."}</T> : <T n={summary.spoken_turns}>{"You spoke {n} times."}</T>} />
+        </div>
+        <div className="agent-summary-stats">
+          <div className="agent-summary-stat">
+            <strong>{summary.spoken_turns}</strong>
+            <span><T>Spoken turns</T></span>
+          </div>
+          <div className="agent-summary-stat">
+            <strong>{summary.corrections}</strong>
+            <span><T>Corrections</T></span>
+          </div>
+          <div className="agent-summary-stat">
+            <strong>{summary.hints + summary.suggestions}</strong>
+            <span><T>Hints & ideas</T></span>
+          </div>
+        </div>
         <div className="row wrap">
           <Badge variant="info" label={summary.corrections === 1 ? <T n={1}>{"{n} correction"}</T> : <T n={summary.corrections}>{"{n} corrections"}</T>} />
           <Badge variant="neutral" label={summary.hints === 1 ? <T n={1}>{"{n} hint"}</T> : <T n={summary.hints}>{"{n} hints"}</T>} />

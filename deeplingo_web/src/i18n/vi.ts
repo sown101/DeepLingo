@@ -856,4 +856,8 @@ export const VI: Record<string, string> = {
   "Undo": "Hoàn tác",
   "Undone": "Đã hoàn tác",
   "That could not be undone. Please try again.": "Không hoàn tác được. Bạn thử lại nhé.",
+  "Session results": "Kết quả buổi luyện nói",
+  "Spoken turns": "Lượt nói",
+  "Corrections": "Sửa lỗi",
+  "Hints & ideas": "Gợi ý & ý tưởng",
 };
