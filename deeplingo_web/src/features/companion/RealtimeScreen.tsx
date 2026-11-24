@@ -5,6 +5,7 @@ import { Badge } from "@astryxdesign/core/Badge";
 import { Card } from "@astryxdesign/core/Card";
 import { ChatMessage, ChatMessageBubble } from "@astryxdesign/core/Chat";
 import "@astryxdesign/core/astryx.css";
+import "./agent.css";
 import Mic from "lucide-react/icons/mic";
 import MicOff from "lucide-react/icons/mic-off";
 import PhoneOff from "lucide-react/icons/phone-off";
@@ -502,7 +503,7 @@ export function RealtimeScreen({ watching, fullPage = false, topicPicker = false
       ) : historyBlock}
     </>;
   };
-  if (fullPage) {
+  if (fullPage || compact) {
     const saved = previewWords.data?.words.filter(word => word.saved && word.status === "active").slice(0, 5) ?? [];
     const hasLearnerTurn = shownLines.some(line => line.role === "learner");
     // The latest help card; a notebook notice keeps the correction it came from in view.
@@ -534,7 +535,7 @@ export function RealtimeScreen({ watching, fullPage = false, topicPicker = false
         })}
       </section>
     ) : null;
-    return <AgentVoiceStage phase={phase} paused={paused} remaining={remaining} words={saved}
+    return <AgentVoiceStage compact={compact} phase={phase} paused={paused} remaining={remaining} words={saved}
       wordsLoading={previewWords.isPending} wordsFailed={previewWords.isError}
       permissions={permissions} actions={!ended && (tasks.length || offer) ? <div className="agent-actions">
         <FollowUpList items={tasks} />

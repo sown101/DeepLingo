@@ -14,11 +14,11 @@ import { useHelpTrayAnimation, useSmoothChatScroll } from "./useChatMotion";
 
 export type AgentVoicePhase = "idle" | "connecting" | "live" | "ended" | "failed";
 
-export function AgentVoiceStage({ phase, paused, remaining, words, wordsLoading, wordsFailed,
+export function AgentVoiceStage({ phase, paused, remaining, words, wordsLoading, wordsFailed, compact = false,
   permissions, actions, feedback, error, canStart, helpLabel, onStart, onPause, onEnd, onHelp, onRetryWords,
   tools, utterance, hintWord, helping, helpCard, errorActions, choices, pronunciation, transcript, onType }: {
   phase: AgentVoicePhase; paused: boolean; remaining: number | null;
-  words: MyWord[]; wordsLoading: boolean; wordsFailed: boolean;
+  words: MyWord[]; wordsLoading: boolean; wordsFailed: boolean; compact?: boolean;
   permissions: ReactNode; actions?: ReactNode; feedback: ReactNode; error: string | null; canStart: boolean;
   helpLabel: string; tools: ReactNode;
   utterance: string | null;
@@ -59,7 +59,7 @@ export function AgentVoiceStage({ phase, paused, remaining, words, wordsLoading,
     const feed = feedRef.current;
     if (live && feed) feed.scrollTop = feed.scrollHeight;
   }, [live, utterance, helpCard, actions, choices, transcript]);
-  const wordsBlock = !connecting && !error && phase !== "ended" ? <div className="agent-words">
+  const wordsBlock = !compact && !connecting && !error && phase !== "ended" ? <div className="agent-words">
     {wordsLoading ? <div className="agent-chips" aria-label={t("Loading words…")}><span className="dl-skel" /><span className="dl-skel" /><span className="dl-skel" /></div>
       : wordsFailed ? <div className="agent-words-failure"><span><T>Your words could not be loaded.</T></span><button className="dl-btn dl-btn--secondary dl-btn--sm" onClick={onRetryWords}><T>Retry</T></button></div>
       : words.length ? <div className="agent-chips">{words.map(word => <span key={word.conceptId} lang={word.languageCode}
@@ -138,7 +138,7 @@ export function AgentVoiceStage({ phase, paused, remaining, words, wordsLoading,
         </div>
       </div>
     </> : <div className="agent-stage">
-      {!error ? <Mascot state={phase === "ended" ? "happy" : "idle"} className={connecting ? "agent-stage-mascot session" : "agent-stage-mascot"} /> : null}
+      {!compact && !error ? <Mascot state={phase === "ended" ? "happy" : "idle"} className={connecting ? "agent-stage-mascot session" : "agent-stage-mascot"} /> : null}
       {connecting ? <p className="agent-status" role="status"><T>Connecting to Tata…</T></p> : null}
       {error ? <section className="dl-card dl-state agent-stage-error" role="alert">
         <div className="dl-state__icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path fillRule="evenodd" d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm-1 5h2v7h-2zm0 9h2v2h-2z" /></svg></div>

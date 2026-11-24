@@ -40,23 +40,13 @@
 .dl-app .agent-panel .ag-idle-bar { display:flex; align-items:center; justify-content:space-between; gap:var(--space-1); flex-wrap:wrap; }
 .dl-app .agent-panel .ag-idle-bar .dl-chip { flex:none; width:fit-content; text-decoration:none; }
 .dl-app .agent-panel .realtime-screen { width:100%; max-width:none; margin:0; flex:1; min-height:0; display:flex; flex-direction:column; gap:var(--space-2); }
-.dl-app .agent-panel .realtime-screen > label { width:100%; padding:var(--space-2); border-radius:var(--radius-lg); background:var(--fill); }
-.dl-app .agent-panel .realtime-screen > label select { margin-top:4px; }
-.dl-app .agent-panel .realtime-screen > .row { justify-content:flex-start; flex-wrap:wrap; gap:var(--space-1); }
-.dl-app .agent-panel .realtime-screen[data-phase="idle"] > .row:last-of-type,
-.dl-app .agent-panel .realtime-screen[data-phase="ended"] > .row:last-of-type,
-.dl-app .agent-panel .realtime-screen[data-phase="failed"] > .row:last-of-type { margin-top:auto; }
-.dl-app .agent-panel .realtime-screen[data-phase="idle"] > .row .dl-btn--primary,
-.dl-app .agent-panel .realtime-screen[data-phase="ended"] > .row .dl-btn--primary,
-.dl-app .agent-panel .realtime-screen[data-phase="failed"] > .row .dl-btn--primary { width:100%; min-height:var(--button-lg); }
-.dl-app .agent-panel .agent-compact-head { display:flex; align-items:center; justify-content:space-between; gap:var(--space-1); flex-wrap:wrap; }
-.dl-app .agent-panel .agent-compact-topic { display:inline-flex; align-items:center; padding:4px 10px; border-radius:var(--radius-pill); background:var(--fill); color:var(--label-2); font:500 12px/16px var(--font-sans); }
-.dl-app .agent-panel .agent-compact-feed { flex:1; min-height:0; overflow-y:auto; display:flex; flex-direction:column; gap:var(--space-2); padding-right:2px; }
-.dl-app .agent-panel .agent-compact-dock { display:flex; flex-direction:column; gap:var(--space-1); padding-top:var(--space-1); border-top:1px solid var(--separator); }
-.dl-app .agent-panel .agent-compact-tools { display:flex; flex-wrap:wrap; gap:6px; }
-.dl-app .agent-panel .companion-type { display:flex; align-items:center; gap:6px; width:100%; padding:4px 6px; border-radius:999px; background:var(--fill); }
-.dl-app .agent-panel .companion-type input { flex:1; min-width:0; min-height:36px; border:0; background:transparent; padding:4px 10px; }
-.dl-app .agent-panel .companion-type input:focus-visible { box-shadow:none; }
+.dl-app .agent-panel .agent-voice .agent-stage { justify-content:flex-start; text-align:left; gap:var(--space-2); }
+.dl-app .agent-panel .agent-voice .agent-stage > label { width:100%; padding:var(--space-2); border-radius:var(--radius-lg); background:var(--fill); }
+.dl-app .agent-panel .agent-voice .agent-stage > label select { margin-top:4px; }
+.dl-app .agent-panel .agent-voice .agent-start { margin-top:auto; }
+.dl-app .agent-panel .agent-live-header { padding:6px 10px; border-radius:16px; }
+.dl-app .agent-panel .agent-chat-feed { padding-inline:0; }
+.dl-app .agent-panel .agent-bottom-dock { gap:var(--space-1); padding:6px 10px; }
 .dl-app .agent-panel .companion-layout { display:flex; flex-direction:column; min-height:0; gap:var(--space-2); }
 .dl-app .agent-panel .companion-thread { flex:0 1 auto; padding:0; margin:0; border:0; background:transparent; }
 .dl-app .agent-panel .companion-log:empty { display:none; }
