@@ -34,15 +34,7 @@
 .dl-app .ag-heading strong { font:600 17px/22px var(--font-sans); }
 .dl-app .ag-heading > span { font:400 13px/18px var(--font-sans); color:var(--label-3); }
 .dl-app .ag-head .dl-icon-btn { flex:none; color:var(--label); text-decoration:none; }
-.dl-app .ag-choices { display:flex; flex-wrap:wrap; gap:var(--space-1); }
-.dl-app .ag-choices .dl-chip { text-decoration:none; cursor:pointer; }
-.dl-app .agent-panel .companion-layout { display:flex; flex-direction:column; min-height:0; gap:var(--space-2); }
-.dl-app .agent-panel .companion-thread { flex:0 1 auto; padding:0; margin:0; border:0; background:transparent; }
 .dl-app .agent-panel .companion-log:empty { display:none; }
-.dl-app .agent-panel .companion-stage { flex:none; padding:0; margin:0; border:0; box-shadow:none; background:transparent; }
-.dl-app .agent-panel .conversation-mascot { display:none; }
-.dl-app .agent-panel .companion-controls { gap:var(--space-1); }
-.dl-app .agent-panel .companion-conversation[data-phase="ready"] .companion-layout { display:none; }
 @keyframes agent-in { from { transform:translateX(var(--space-6)); opacity:0; } to { transform:none; opacity:1; } }
 @media (max-width:1199px) {
  .dl-app .content { padding:100px var(--space-3) 136px; }

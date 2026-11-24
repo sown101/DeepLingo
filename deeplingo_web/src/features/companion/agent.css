@@ -16,19 +16,9 @@
 .agent-requests__list a { flex:none; color:var(--blue-text); }
 .agent-focus .agent-privacy { display:flex; align-items:center; justify-content:center; gap:var(--space-half); margin:0; color:var(--label-3); font:400 13px/18px var(--font-sans); }
 .agent-focus .agent-privacy svg { width:16px; height:16px; fill:currentColor; flex:none; }
-/* Recorded turns share the focused page; old wrapping flex bases belong to the side panel. */
-.agent-focus .companion-screen { display:flex; flex:1; min-height:0; width:100%; }
-.agent-focus .companion-conversation:not(.embedded) { display:flex; flex:1; flex-direction:column; min-height:0; min-width:0; width:100%; gap:var(--space-1); }
-.agent-focus .companion-conversation > p { flex:none; margin:0; }
-.agent-focus .companion-layout { display:grid; grid-template-columns:minmax(0,1fr); grid-template-rows:minmax(120px,1fr) auto; flex:1; min-height:0; width:100%; margin:0; align-items:stretch; }
-.agent-focus .companion-thread { order:0; width:100%; min-width:0; overflow:auto; overscroll-behavior:contain; padding:var(--space-1); overflow-wrap:anywhere; background:transparent; box-shadow:none; }
-.agent-focus .companion-stage { order:1; display:flex; flex-direction:column; align-items:stretch; min-height:0; gap:var(--space-1); margin-top:var(--space-1); padding:var(--space-2); border-radius:22px; background:var(--card-raised); border:1px solid var(--glass-edge); box-shadow:var(--shadow-float); }
-.agent-focus .conversation-mascot { display:none; }
-.agent-focus .companion-hints { padding:var(--space-1); border-radius:var(--radius-md); background:var(--fill); }
-.agent-focus .companion-type { display:flex; align-items:center; gap:var(--space-1); width:100%; }
-.agent-focus .companion-type input { flex:1; min-width:0; }
-.agent-focus .companion-stage .agent-live-tools { justify-content:flex-start; }
-.agent-focus .companion-controls { margin:0; padding-top:var(--space-half); justify-content:space-between; flex-wrap:wrap; gap:var(--space-1); }
+.agent-voice .companion-hints { padding:var(--space-1); border-radius:var(--radius-md); background:var(--fill); }
+.agent-voice .companion-type { display:flex; align-items:center; gap:var(--space-1); width:100%; }
+.agent-voice .companion-type input { flex:1; min-width:0; }
 .agent-focus .agent-voice { display:flex; flex-direction:column; flex:1; width:100%; max-width:none; min-height:0; gap:var(--space-2); margin:0; }
 /* The stage scrolls when its content is taller than the room left; it never paints over the buttons below it. */
 .agent-voice .agent-stage { display:flex; flex-direction:column; align-items:center; justify-content:safe center; flex:1; min-height:0; gap:var(--space-3); overflow-y:auto; overscroll-behavior:contain; text-align:center; }
@@ -114,23 +104,11 @@
 .agent-end-btn { border-radius:999px; background:var(--danger-tint); color:var(--danger-text); }
 .agent-voice .agent-stage > .agent-live-help, .agent-voice .agent-stage > .agent-actions { width:100%; max-width:var(--content-max); margin-inline:auto; text-align:left; }
 
-/* Recorded conversation polish */
-.companion-meta-bar { display:flex; flex:none; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:var(--space-1); }
-.companion-meta-pills { display:flex; flex-wrap:wrap; align-items:center; gap:6px; min-width:0; }
-.companion-meta-pill { display:inline-flex; align-items:center; padding:4px 10px; border-radius:999px; background:var(--card-raised); border:1px solid var(--glass-edge); color:var(--label); font:500 12px/16px var(--font-sans); }
-.companion-meta-pill--muted { color:var(--label-3); }
-.companion-meta-link { color:var(--blue-text); font:500 12px/16px var(--font-sans); text-decoration:none; }
-.companion-meta-link:hover { text-decoration:underline; }
 .companion-log .bubble.companion { background:var(--card-raised); border:1px solid var(--glass-edge); border-radius:18px 18px 18px 4px; padding:12px 16px; }
 .companion-log .bubble.learner { background:linear-gradient(135deg, var(--blue-strong), var(--blue)); color:var(--on-blue); border-radius:18px 18px 4px 18px; padding:12px 16px; }
 .bubble-action-btn { width:30px; height:30px; min-width:30px; min-height:30px; padding:0; border-radius:999px; color:var(--label-3); background:transparent; }
 .bubble-action-btn:hover { color:var(--label); background:var(--fill); }
-.companion-composer-row { display:flex; align-items:center; gap:var(--space-1); width:100%; }
-.companion-composer-row .companion-type { flex:1; min-width:0; }
-.companion-icon-btn, .companion-send-btn { width:40px; height:40px; min-width:40px; min-height:40px; padding:0; border-radius:999px; flex:none; display:grid; place-items:center; }
-.companion-footer-actions { justify-content:flex-end; gap:var(--space-1); padding-top:2px; }
-.companion-quiet-btn { display:inline-flex; align-items:center; gap:5px; color:var(--label-3); font-size:12px; min-height:32px; padding:4px 10px; background:transparent; }
-.companion-quiet-btn:hover { color:var(--label); background:var(--fill); }
+.companion-send-btn { width:40px; height:40px; min-width:40px; min-height:40px; padding:0; border-radius:999px; flex:none; display:grid; place-items:center; }
 /* After the conversation: a small mascot, then the summary and next steps. */
 .agent-voice[data-phase="ended"] .agent-stage-mascot { width:calc(var(--space-8) * 2); height:calc(var(--space-8) * 2); }
 .agent-feedback { width:100%; max-width:var(--content-max); text-align:left; }
@@ -139,3 +117,19 @@
 .agent-ended-transcript[open] summary { margin-bottom:var(--space-2); }
 .agent-feedback .plan-item { align-items:center; }
 .agent-feedback .plan-item-body { text-align:left; }
+/* One Tata screen (PRD FR-3.2, 2026-11-24): the Agent page, Tata's panel and the video panel show the same stage. */
+.agent-start-row { display:flex; align-items:center; gap:var(--space-1); width:100%; }
+.agent-start-row .agent-start { flex:1; width:auto; min-width:0; }
+.agent-voice-note { margin:0; max-width:var(--content-max); color:var(--label-3); font:400 13px/18px var(--font-sans); text-align:center; overflow-wrap:anywhere; }
+.agent-live-text { display:flex; flex-direction:column; min-width:0; }
+.agent-live-text .agent-status { justify-content:flex-start; }
+.agent-live-topic { color:var(--label-3); font:400 13px/18px var(--font-sans); overflow-wrap:anywhere; }
+.agent-mic:disabled { background:var(--fill); color:var(--label-3); box-shadow:none; cursor:not-allowed; }
+.agent-end-btn:disabled { opacity:0.5; }
+/* In a narrow panel the stage fills the panel: the feed scrolls and the controls stay at the bottom. */
+.agent-panel > .agent-voice, .agent-panel > .agent-video-host, .agent-video-host > .video-agent-conversation { display:flex; flex-direction:column; flex:1 1 auto; min-height:0; }
+.agent-voice.agent-voice--compact { display:flex; flex-direction:column; flex:1 1 auto; width:100%; max-width:none; min-height:0; gap:var(--space-2); margin:0; }
+.agent-voice--compact .agent-stage { gap:var(--space-2); }
+.agent-voice--compact .agent-stage-mascot, .agent-voice--compact .agent-stage-mascot.session { width:var(--mascot-empty); height:var(--mascot-empty); }
+.agent-voice--compact .agent-live-header { padding:6px 10px; }
+.agent-voice--compact .agent-bottom-dock { gap:var(--space-1); padding:6px 10px; }

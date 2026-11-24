@@ -1,11 +1,19 @@
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { MemoryRouter } from "react-router-dom";
+import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { describe, expect, it, vi } from "vitest";
 import { ContainerProvider, type AppContainer } from "../../app/container";
-import { CompanionConversation } from "./CompanionConversation";
+import { MicrophoneError } from "../../lib/audio/pcmRecorder";
+import { RealtimeScreen } from "./RealtimeScreen";
 import type { CompanionTurn } from "./companionModels";
+
+// No microphone: the Agent screen goes on typed through the text channel.
+vi.mock("../../lib/audio/pcmRecorder", async original => ({
+  ...await original<typeof import("../../lib/audio/pcmRecorder")>(),
+  startPcmRecorder: vi.fn(async () => { throw new MicrophoneError("unavailable"); }),
+}));
+vi.mock("../../lib/audio/pcmPlayer", () => ({ createPcmPlayer: () => ({ enqueue: vi.fn(), flush: vi.fn(), close: vi.fn() }) }));
 
 function turn(ticket: string, index: number): CompanionTurn {
   return { session_ticket: ticket, turn: index, max_turns: 30, finished: false,
@@ -24,18 +32,24 @@ describe("ending a typed conversation", () => {
       start: vi.fn().mockResolvedValue(turn("opening", 0)),
       turnText: vi.fn().mockResolvedValue(turn("after-turn", 1)),
       finish: vi.fn().mockResolvedValue({ weak_words: [] }) };
+    const container = { companion, config: { apiBaseUrl: "https://api.example.com" },
+      gateway: { currentSession: vi.fn(async () => ({ userId: "u1", accessToken: "dummy" })) },
+      lists: { list: vi.fn(async () => []) }, words: { list: vi.fn(async () => ({ words: [] })) } } as unknown as AppContainer;
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-    render(<QueryClientProvider client={client}><ContainerProvider container={{ companion } as unknown as AppContainer}>
-      <MemoryRouter><CompanionConversation embedded entry="home" item={null} /></MemoryRouter>
+    render(<QueryClientProvider client={client}><ContainerProvider container={container}>
+      <MemoryRouter initialEntries={["/agent?entry=home"]}><Routes>
+        <Route path="/agent" element={<RealtimeScreen fullPage />} />
+      </Routes></MemoryRouter>
     </ContainerProvider></QueryClientProvider>);
-    await waitFor(() => expect(screen.getByRole("button", { name: "Type with Tata" })).toBeEnabled());
-    await userEvent.click(screen.getByRole("button", { name: "Type with Tata" }));
-    await userEvent.type(await screen.findByRole("textbox", { name: "Type your answer" }), "I travel every summer");
+    await userEvent.type(await screen.findByRole("textbox", { name: "Type what you want to say" }), "I travel every summer");
+    await waitFor(() => expect(screen.getByRole("button", { name: "Send" })).toBeEnabled());
     await userEvent.click(screen.getByRole("button", { name: "Send" }));
     await waitFor(() => expect(screen.getAllByText("Tell me more.")).toHaveLength(2));  // the opening and the answer
-    await userEvent.click(screen.getByRole("button", { name: "End conversation" }));
+    await userEvent.click(screen.getByRole("button", { name: "End" }));
     await waitFor(() => expect(companion.finish).toHaveBeenCalledTimes(1));
+    expect(companion.start).toHaveBeenCalledWith("home", null);
     expect(companion.turnText).toHaveBeenCalledWith("opening", "I travel every summer", expect.any(Function));
     expect(companion.finish).toHaveBeenCalledWith("after-turn");
+    expect(await screen.findByText("The conversation has ended.")).toBeInTheDocument();
   });
 });

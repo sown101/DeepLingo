@@ -132,7 +132,7 @@ describe("agent on the watch screen", () => {
     frame.send({ event: "infoDelivery", info: { currentTime: 9, playerState: 1 } });  // inside sentence 3
     await userEvent.click(await screen.findByRole("button", { name: "Start talking" }));
     expect(frame.commands().map((command) => command.func)).toContain("pauseVideo");
-    await screen.findByRole("button", { name: "Connecting…" });
+    await screen.findByText("Connecting to Tata…");
     await vi.waitFor(() => expect(FakeSocket.last).not.toBeNull());
     act(() => FakeSocket.last!.open());
     const start = FakeSocket.last!.json().find((message) => message.type === "start")!;

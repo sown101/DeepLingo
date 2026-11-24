@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Link, useLocation } from "react-router-dom";
-import type { CompanionPhase } from "./CompanionConversation";
+import type { CompanionPhase } from "./RealtimeScreen";
 import { AgentConversation } from "./AgentConversation";
 import { T, useT } from "../../i18n/i18n";
 import { Icon } from "../../design/Icon";
@@ -33,7 +33,7 @@ export function AgentDock({ onClose, onVideoHost, videoPhase, segmentId }: { onC
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg>
       </button>
     </header>
-    {watching ? <div className="agent-video-host" ref={onVideoHost} /> : <AgentConversation entry={entry} item={item} topicId={topicId} onTopicChange={setTopicId} onLeave={onClose} onPhaseChange={setPhase} onMicError={setMicBlocked} readyActions={<>
+    {watching ? <div className="agent-video-host" ref={onVideoHost} /> : <AgentConversation entry={entry} item={item} topicId={topicId} onTopicChange={setTopicId} onPhaseChange={setPhase} onMicError={setMicBlocked} readyActions={<>
       <Link className="dl-chip dl-chip--neutral" to="/review/quick"><Icon name="review" /><T>Review due words</T></Link>
     </>} />}
   </aside>;

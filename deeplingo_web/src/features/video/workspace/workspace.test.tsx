@@ -9,11 +9,8 @@ import type { TranscriptSegmentView } from "../../../lib/api/dto";
 import { WatchScreen } from "../WatchScreen";
 import { AppShell } from "../../../app/AppShell";
 
-beforeAll(async () => { await import("../../companion/CompanionConversation"); });
+beforeAll(async () => { await import("../../companion/RealtimeScreen"); });
 vi.mock("../../../app/AuthProvider", () => ({ useAuth: () => ({ signOut: vi.fn() }) }));
-// These cases exercise the typed chat the agent falls back to after Live is unavailable.
-vi.mock("../../companion/RealtimeScreen", () => ({ RealtimeScreen: (props: { onFallback?: () => void }) =>
-  <button type="button" onClick={props.onFallback}>Type instead</button> }));
 beforeEach(() => vi.stubGlobal("scrollTo", vi.fn()));
 afterEach(() => vi.unstubAllGlobals());
 import { parseCompanionTurn } from "../../companion/companionModels";
@@ -321,6 +318,8 @@ describe("video workspace (M1 S1)", () => {
   });
 });
 
+const REVOKED = { status: "revoked", decided_at: "2026-10-29T10:00:00Z" };
+
 // Mirrors backend CompanionTurnView with an M1 S3 practice suggestion on sentence 12.
 function companionOpening() {
   return parseCompanionTurn({
@@ -361,12 +360,12 @@ describe("practice log (M1 S4)", () => {
 describe("companion in the workspace (M1 S3)", () => {
   it("starts only when asked and its suggestion opens Dictation at that sentence", async () => {
     const server = fakeServer();
-    const companion = { start: vi.fn().mockResolvedValue(companionOpening()),
+    // Without the voice consent, the keyboard starts a text-only conversation in one tap.
+    const companion = { start: vi.fn().mockResolvedValue(companionOpening()), getAgentConsent: vi.fn().mockResolvedValue(REVOKED),
                         finish: vi.fn().mockResolvedValue({}), setMemoryEnabled: vi.fn() };
     renderWorkspace(server.playback, undefined, companion);
     fireEvent.click(screen.getByRole("button", { name: "Open agent" }));
-    fireEvent.click(await screen.findByRole("button", { name: "Type instead" }));
-    fireEvent.click(await screen.findByRole("button", { name: "Start text chat" }));
+    fireEvent.click(await screen.findByLabelText("Type instead", { selector: "button" }));
     await screen.findByText("What happens in this part?");
     expect(companion.start).toHaveBeenCalledWith("video", LIB, { segment_id: segments[0].segment_id, text_only: true });
 
@@ -391,7 +390,7 @@ describe("companion in the workspace (M1 S3)", () => {
     renderWorkspace(server.playback, undefined, companion);
     expect(screen.queryByRole("button", { name: "Start talking" })).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Open agent" }));
-    await screen.findByRole("button", { name: "Type instead" });
+    await screen.findByLabelText("Type instead", { selector: "button" });
     expect(companion.start).not.toHaveBeenCalled();
   });
 });
@@ -543,18 +542,17 @@ describe("part result", () => {
 describe("pilot fixes (M1 S7b)", () => {
   it("a new study part ends the conversation about the old one and starts fresh", async () => {
     const server = fakeServer();
-    const companion = { start: vi.fn().mockResolvedValue(companionOpening()),
+    const companion = { start: vi.fn().mockResolvedValue(companionOpening()), getAgentConsent: vi.fn().mockResolvedValue(REVOKED),
                         finish: vi.fn().mockResolvedValue({}), setMemoryEnabled: vi.fn() };
     await seedPart(server);
     renderWorkspace({ ...server.playback, getParts: vi.fn(async () => parseVideoParts(STUDY_PARTS)) }, undefined, companion);
     await screen.findByRole("group", { name: "Change part" });  // saved: the companion is about this part
     fireEvent.click(screen.getByRole("button", { name: "Open agent" }));
-    fireEvent.click(await screen.findByRole("button", { name: "Type instead" }));
-    fireEvent.click(await screen.findByRole("button", { name: "Start text chat" }));
+    fireEvent.click(await screen.findByLabelText("Type instead", { selector: "button" }));
     await screen.findByText("What happens in this part?");
     fireEvent.click(partButton(2));
     await waitFor(() => expect(screen.queryByText("What happens in this part?")).toBeNull());
-    expect(await screen.findByRole("button", { name: "Type instead" })).toBeInTheDocument();
+    expect(await screen.findByLabelText("Type instead", { selector: "button" })).toBeInTheDocument();
     expect(companion.start).toHaveBeenCalledTimes(1);
   });
 

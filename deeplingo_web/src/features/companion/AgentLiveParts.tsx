@@ -71,11 +71,13 @@ export function OptionsCard({ kind, items }: { kind: "natural" | "suggestions"; 
 }
 
 /** The four help buttons the learner can press at any time; each is an explicit request sent to the agent. */
-export function HelpRequestButtons({ onRequest, disabled = false }: { onRequest: (request: CompanionRequest) => void; disabled?: boolean }) {
+export function HelpRequestButtons({ onRequest, disabled = false, hintLabel }: { onRequest: (request: CompanionRequest) => void; disabled?: boolean;
+  /** The Hint button's words when the help has steps (live voice: Hint, More help, Show a full example). */
+  hintLabel?: string }) {
   const t = useT();
   return <div className="agent-live-tools" role="group" aria-label={t("Ask Tata for help")}>
     <button type="button" className="dl-btn dl-btn--primary dl-btn--sm" disabled={disabled} onClick={() => onRequest("hint")}>
-      <Sparkles size={14} aria-hidden="true" /><span><T>Hint</T></span>
+      <Sparkles size={14} aria-hidden="true" /><span>{hintLabel ?? t("Hint")}</span>
     </button>
     <button type="button" className="dl-btn dl-btn--secondary dl-btn--sm" disabled={disabled} onClick={() => onRequest("suggest")}>
       <Lightbulb size={14} aria-hidden="true" /><span><T>Ideas</T></span>

@@ -7,7 +7,8 @@ import { ContainerProvider, type AppContainer } from "../../app/container";
 import { ApiError } from "../../lib/api/errors";
 import { regionFromParam } from "../video/workspace/workspaceModels";
 import { ActionCard, actionHref, HelpRequestButtons } from "./AgentLiveParts";
-import { CompanionConversation } from "./CompanionConversation";
+import { RealtimeScreen } from "./RealtimeScreen";
+import { MicrophoneError } from "../../lib/audio/pcmRecorder";
 import { parseAgentAction, parseCompanionTurn, type AgentAction } from "./companionModels";
 import { parseRealtimeEvent } from "./realtimeClient";
 import { CompanionApi } from "./companionApi";
@@ -20,6 +21,13 @@ const SEG_A = "44444444-4444-4444-8444-444444444444";
 const SEG_B = "55555555-5555-4555-8555-555555555555";
 const ITEM = "66666666-6666-4666-8666-666666666666";
 const REGION = `${SEG_A}_${SEG_B}`;
+
+// No microphone here: the Agent screen goes on typed through the text channel.
+vi.mock("../../lib/audio/pcmRecorder", async original => ({
+  ...await original<typeof import("../../lib/audio/pcmRecorder")>(),
+  startPcmRecorder: vi.fn(async () => { throw new MicrophoneError("unavailable"); }),
+}));
+vi.mock("../../lib/audio/pcmPlayer", () => ({ createPcmPlayer: () => ({ enqueue: vi.fn(), flush: vi.fn(), close: vi.fn() }) }));
 
 const review = { action: "open_review", language_code: "en", concept_ids: [WORD_A, WORD_B] };
 const part = { action: "open_video_region", library_item_id: VIDEO, region_id: REGION, title: "Airport talk", start_ms: 1200 };
@@ -158,8 +166,10 @@ function turnFixture(overrides: Record<string, unknown> = {}) {
 }
 
 function renderConversation(companion: object, container: object = {}) {
-  renderWithApp(<CompanionConversation entry="home" item={null} onLeave={() => undefined} />, {
-    companion: { getAgentConsent: vi.fn().mockResolvedValue({ status: "granted" }), ...companion }, ...container });
+  renderWithApp(<RealtimeScreen fullPage context={{ entry: "home", item: null }} />, {
+    companion: { getAgentConsent: vi.fn().mockResolvedValue({ status: "granted" }), ...companion },
+    config: { apiBaseUrl: "https://api.example.com" }, gateway: { currentSession: vi.fn(async () => ({ userId: "u1", accessToken: "dummy" })) },
+    lists: { list: vi.fn(async () => []) }, words: { list: vi.fn(async () => ({ words: [] })) }, ...container });
 }
 
 describe("the text conversation", () => {
@@ -186,10 +196,10 @@ describe("the text conversation", () => {
     await user.click(screen.getByRole("button", { name: "Hint" }));
     expect(turnRequest).toHaveBeenLastCalledWith("signed.ticket.value", "hint", undefined, expect.any(Function));
     expect(await screen.findByText("Here is a hint.")).toBeInTheDocument();
-    await user.type(screen.getByRole("textbox", { name: "Type your answer" }), "I like fly");
+    await user.type(screen.getByRole("textbox", { name: "Type what you want to say" }), "I like fly");
     await user.click(screen.getByRole("button", { name: "Sound natural" }));
     expect(turnRequest).toHaveBeenLastCalledWith("next.ticket", "natural", "I like fly", expect.any(Function));
-    await waitFor(() => expect(screen.getByRole("textbox", { name: "Type your answer" })).toHaveValue(""));
+    await waitFor(() => expect(screen.getByRole("textbox", { name: "Type what you want to say" })).toHaveValue(""));
     await user.click(screen.getByRole("button", { name: "Ideas" }));
     expect(turnRequest).toHaveBeenLastCalledWith("next.ticket", "suggest", undefined, expect.any(Function));
     await user.click(screen.getByRole("button", { name: "Explain" }));

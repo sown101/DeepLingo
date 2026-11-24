@@ -57,25 +57,29 @@ it("sends the expanded video sentence in the full-page Live start message", asyn
   expect(message).toMatchObject({ entry: "video", library_item_id: VIDEO, segment_id: SEGMENT });
 });
 
-it("continues the same video conversation as typed turns when live voice fails", async () => {
+it("continues the same video conversation as typed turns when live voice fails, without another tap", async () => {
   const start = mount(`/agent?entry=video&item=${VIDEO}&segment=${SEGMENT}`);
   await userEvent.click(await screen.findByRole("button", { name: "Start talking" }));
   act(() => { Socket.last.onclose?.({ code: 1011 }); });
-  await userEvent.click(await screen.findByRole("button", { name: "Type instead" }));
   await waitFor(() => expect(start).toHaveBeenCalledWith("video", VIDEO, { segment_id: SEGMENT }));
+  expect(screen.getByText("Speaking is not available right now. You can still type.")).toBeVisible();
 });
 
 it("has no separate conversation mode: an old mode=conversation link opens the voice screen", async () => {
   const start = mount(`/agent?mode=conversation&entry=video&item=${VIDEO}`);
   await waitFor(() => expect(document.body.textContent).toMatch(/Start talking|Connecting to Tata|Listening/));
   expect(start).not.toHaveBeenCalled();
-  expect(screen.queryByRole("textbox", { name: "Type your answer" })).toBeNull();
+  expect(screen.queryByRole("textbox", { name: "Type what you want to say" })).toBeNull();
 });
 
-it("keeps a newly selected notebook when switching the panel to a typed chat", async () => {
+it("keeps a newly selected notebook when the panel goes on typed", async () => {
   // Use a small parent like AgentDock, which owns the selection through both transports.
+  vi.stubGlobal("WebSocket", Socket);
+  Socket.last = undefined as unknown as Socket;
   const start = vi.fn(() => new Promise(() => {}));
-  const container = { companion: { getAgentConsent: vi.fn(async () => ({ status: "granted" })), start },
+  const container = { config: { apiBaseUrl: "https://api.example.com" },
+    gateway: { currentSession: vi.fn(async () => ({ userId: "synthetic", accessToken: "dummy" })) },
+    companion: { getAgentConsent: vi.fn(async () => ({ status: "granted" })), start },
     lists: { list: vi.fn(async () => [BOOK, OTHER].map((id, index) => ({ id, name: `Book ${index}`, languageCode: "en" }))) },
   } as unknown as AppContainer;
   function Panel() {
@@ -86,7 +90,8 @@ it("keeps a newly selected notebook when switching the panel to a typed chat", a
     <MemoryRouter><Panel /></MemoryRouter>
   </ContainerProvider></QueryClientProvider>);
   await userEvent.selectOptions(await screen.findByRole("combobox", { name: "Topic" }), OTHER);
-  await userEvent.click(await screen.findByRole("button", { name: "Text chat" }));
-  await userEvent.click(await screen.findByRole("button", { name: "Start text chat" }));
-  await waitFor(() => expect(start).toHaveBeenCalledWith("home", null, { topic_id: OTHER, text_only: true }));
+  await userEvent.click(await screen.findByRole("button", { name: "Start talking" }));
+  await waitFor(() => expect(Socket.last).toBeDefined());
+  act(() => { Socket.last.onclose?.({ code: 1011 }); });
+  await waitFor(() => expect(start).toHaveBeenCalledWith("home", null, { topic_id: OTHER }));
 });

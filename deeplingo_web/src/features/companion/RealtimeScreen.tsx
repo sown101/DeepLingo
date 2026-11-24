@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useSearchParams } from "react-router-dom";
 import { ChatMessage, ChatMessageBubble } from "@astryxdesign/core/Chat";
@@ -26,16 +26,15 @@ import { OFFER_PATHS, type OfferKind,
   type OpeningChoice,
   type TurnPronunciation,
   speechOnly,
-  MAX_TYPED_CHARS,
 } from "./realtimeClient";
 import { ActionCard, GrammarCard, HintCard, OpeningChoices, OptionsCard, PronunciationNote } from "./AgentLiveParts";
-import type { AgentAction } from "./companionModels";
+import type { AgentAction, CompanionRequest, PracticeSuggestion } from "./companionModels";
 import { T, useT, tr } from "../../i18n/i18n";
-import { Mascot } from "../../design/Mascot";
 import { AgentVoiceStage, type AgentVoicePhase } from "./AgentVoiceStage";
 import { entryFrom } from "./agentConversationParams";
 import { StudyRequestCard } from "./StudyRequestCard";
 import { TranscriptConsentPrompt } from "./TranscriptConsentPrompt";
+import { TextHints, TextTurns, useTextChannel, type TextContext, type TextPhase } from "./textChannel";
 
 interface Line {
   role: "learner" | "companion";
@@ -54,24 +53,27 @@ type Card =
   | { kind: "save_word"; offer: SaveWordOffer }
   | { kind: "action"; card: AgentAction };
 
+/** What Tata is doing, for the panel header and the video page. */
+export type CompanionPhase = "ready" | "starting" | "idle" | "recording" | "thinking" | "finished" | "failed";
+
+const TEXT_PHASE: Record<TextPhase, CompanionPhase> = {
+  off: "ready", starting: "starting", idle: "idle", thinking: "thinking", finished: "finished", failed: "failed",
+};
+
 const OFFER_LABEL: Record<OfferKind, string> = { review: "Review", grammar: "Grammar", notebook: "Notebook" };
 
 const SEND_INTERVAL_MS = 100;
 
+// Refusals that stop the conversation itself; any other refusal or failure only stops speaking, and typing goes on.
+const CONVERSATION_ERRORS = new Set(["authentication_required", "companion_no_items", "companion_topic_not_found",
+  "companion_video_not_found", "companion_video_not_ready", "language_profile_required"]);
+
 export function realtimeErrorMessage(code: string): string {
   switch (code) {
-    case "realtime_not_available":
-      return tr("Reflex practice is not open for this account yet.");
-    case "realtime_limit":
-      return tr("You have reached today's reflex practice time. Try the regular conversation.");
-    case "realtime_unavailable":
-      return tr("Reflex practice is unavailable right now. Try the regular conversation.");
     case "authentication_required":
       return tr("Sign in again to start.");
     case "companion_no_items":
       return tr("Watch and prepare a video first, then come back to practise.");
-    case "voice_consent_required":
-      return tr("Allow voice processing in Profile to talk with the agent.");
     case "companion_topic_not_found":
       return tr("That topic is no longer in your notebooks. Choose another.");
     case "companion_video_not_found":
@@ -81,7 +83,25 @@ export function realtimeErrorMessage(code: string): string {
     case "language_profile_required":
       return tr("Choose your learning language first.");
     default:
-      return tr("Reflex practice could not start. Please try again.");
+      return tr("The conversation could not start. Please try again.");
+  }
+}
+
+/** The one line shown beside the disabled microphone: why speaking is not possible now. */
+export function voiceUnavailableReason(code: string): string {
+  switch (code) {
+    case "realtime_not_available":
+      return tr("Speaking is not open for this account yet. You can still type.");
+    case "realtime_limit":
+      return tr("You have used today's speaking time. You can still type.");
+    case "voice_consent_required":
+      return tr("Allow voice processing to speak. You can still type.");
+    case "microphone_denied":
+      return tr("Allow microphone access to speak. You can still type.");
+    case "microphone_unavailable":
+      return tr("No microphone is available. You can still type.");
+    default:
+      return tr("Speaking is not available right now. You can still type.");
   }
 }
 
@@ -132,7 +152,16 @@ export interface WatchingVideo {
   onTalk: () => void;
 }
 
-export function RealtimeScreen({ watching, fullPage = false, topicPicker = false, compact = false, onPhaseChange, onMicError, context, onFallback, onTextChat, onTopicChange }: { watching?: WatchingVideo; fullPage?: boolean; topicPicker?: boolean; compact?: boolean; onPhaseChange?: (phase: AgentVoicePhase) => void; onMicError?: (blocked: boolean) => void; context?: { entry: "video" | "home" | "review"; item: string | null; topicId?: string }; onFallback?: () => void; onTextChat?: () => void; onTopicChange?: (topicId: string) => void }) {
+/** The one Tata screen (PRD FR-3.2, 2026-11-24). Live voice when it can start; otherwise, or when it stops, the same
+ * screen goes on with typed turns through the text channel, chosen here and never by the learner. */
+export function RealtimeScreen({ watching, fullPage = false, topicPicker = false, compact = false, onPhaseChange, onMicError, context, onTopicChange, onPractice }: {
+  watching?: WatchingVideo; fullPage?: boolean; topicPicker?: boolean; compact?: boolean;
+  onPhaseChange?: (phase: CompanionPhase) => void; onMicError?: (blocked: boolean) => void;
+  context?: { entry: "video" | "home" | "review"; item: string | null; topicId?: string };
+  onTopicChange?: (topicId: string) => void;
+  /** Inside the video workspace: a practice suggestion opens that tool instead of leaving the page. */
+  onPractice?: (suggestion: PracticeSuggestion) => void;
+}) {
   const t = useT();
   const [params] = useSearchParams();
   const selected = watching ? { entry: "video" as const, item: watching.item } : context ?? entryFrom(params);
@@ -159,7 +188,10 @@ export function RealtimeScreen({ watching, fullPage = false, topicPicker = false
   const wantsTopic = !watching && selected?.entry === "home";
   const notebooks = useQuery({ queryKey: ["agent-topics"], queryFn: () => lists.list(), retry: false, enabled: wantsTopic });
   const [phase, setPhase] = useState<AgentVoicePhase>("idle");
-  useEffect(() => { onPhaseChange?.(phase); }, [phase, onPhaseChange]);
+  // "text": this conversation goes on through the text channel; `voiceBlocked` says why speaking stopped.
+  const [channel, setChannel] = useState<"live" | "text">("live");
+  const [voiceBlocked, setVoiceBlocked] = useState<string | null>(null);
+  const text = useTextChannel(selected?.entry ?? "home", selected?.item ?? null);
   const [paused, setPaused] = useState(false);
   const muted = useRef(false);
   const serverEnded = useRef(false);
@@ -182,6 +214,14 @@ export function RealtimeScreen({ watching, fullPage = false, topicPicker = false
   const timers = useRef<number[]>([]);
   const deadline = useRef(0);
   const attempt = useRef(0);
+  // Read when the socket closes, to tell a dropped conversation from one that already ended or failed.
+  const phaseRef = useRef(phase);
+  useEffect(() => { phaseRef.current = phase; }, [phase]);
+
+  const reported: CompanionPhase = channel === "text" ? TEXT_PHASE[text.phase]
+    : phase === "idle" ? "ready" : phase === "connecting" ? "starting" : phase === "live" ? (paused ? "idle" : "recording")
+    : phase === "ended" ? "finished" : "failed";
+  useEffect(() => { onPhaseChange?.(reported); }, [reported, onPhaseChange]);
 
   function stopMedia() {
     timers.current.forEach((id) => window.clearInterval(id));
@@ -198,6 +238,32 @@ export function RealtimeScreen({ watching, fullPage = false, topicPicker = false
     session.current = null;
     stopMedia();
   }, []);
+
+  /** The selectors the server checks, the same for both channels. */
+  function selectors(): TextContext {
+    const segmentId = watching?.segmentId() ?? (selected?.entry === "video" ? params.get("segment") : null);
+    return { ...(topicId && wantsTopic ? { topic_id: topicId } : {}), ...(segmentId ? { segment_id: segmentId } : {}),
+      ...(topicPicker ? { scenario_id: scenarioId, swap_roles: swapRoles } : {}) };
+  }
+
+  /** Live voice is unavailable or stopped: the same screen goes on typed, through the text channel. */
+  function continueTyped(code: string, consented: boolean) {
+    attempt.current += 1; // late events of the live attempt are ignored
+    session.current?.close();
+    session.current = null;
+    stopMedia();
+    setHint(null);
+    setChoices([]);
+    setHelpStep(0);
+    muted.current = false;
+    setPaused(false);
+    setError(null);
+    setVoiceBlocked(voiceUnavailableReason(code));
+    setChannel("text");
+    if (code === "voice_consent_required") void queryClient.invalidateQueries({ queryKey: ["agent-consent"] });
+    // A consented session reads replies aloud and keeps notes; without the consent it is text only.
+    void text.start(selectors(), !consented || code === "voice_consent_required");
+  }
 
   function onEvent(event: RealtimeEvent) {
     switch (event.type) {
@@ -286,22 +352,30 @@ export function RealtimeScreen({ watching, fullPage = false, topicPicker = false
         stopMedia();
         break;
       case "error":
-        setError(realtimeErrorMessage(event.code));
-        setPhase("failed");
-        stopMedia();
+        if (CONVERSATION_ERRORS.has(event.code)) {
+          attempt.current += 1;
+          session.current?.close();
+          session.current = null;
+          setError(realtimeErrorMessage(event.code));
+          setPhase("failed");
+          stopMedia();
+        } else continueTyped(event.code, granted);
         break;
     }
   }
 
-  async function start() {
+  /** Starts a conversation by speaking or by typing; typing starts live voice with the microphone paused. */
+  async function start(typing = false) {
     if (!selected || !scenarioReady) return;
     const currentAttempt = ++attempt.current;
     const isCurrent = () => attempt.current === currentAttempt;
-    const segmentId = watching?.segmentId() ?? (selected?.entry === "video" ? params.get("segment") : null);
     watching?.onTalk();
     session.current?.close();
     session.current = null;
     stopMedia();
+    text.reset();
+    setChannel("live");
+    setVoiceBlocked(null);
     setError(null);
     onMicError?.(false);
     setLines([]);
@@ -313,10 +387,18 @@ export function RealtimeScreen({ watching, fullPage = false, topicPicker = false
     setTasks([]);
     setOffer(null);
     setEnded(null);
-    setPhase("connecting");
+    setTopic(null);
+    setRemaining(null);
     serverEnded.current = false;
-    muted.current = false;
-    setPaused(false);
+    muted.current = typing;
+    setPaused(typing);
+    // Without the voice consent nothing is sent to a voice service: the conversation is typed, text only.
+    if (!granted) {
+      setPhase("idle");
+      continueTyped("voice_consent_required", false);
+      return;
+    }
+    setPhase("connecting");
     try {
       const auth = await gateway.currentSession();
       if (!isCurrent()) return;
@@ -345,29 +427,17 @@ export function RealtimeScreen({ watching, fullPage = false, topicPicker = false
             setPhase("ended");
             return;
           }
-          setPhase((current) => {
-            if (current === "connecting" || current === "live") {
-              setError((existing) => existing ?? realtimeErrorMessage("realtime_unavailable"));
-              return "failed";
-            }
-            return current;
-          });
+          if (phaseRef.current === "connecting" || phaseRef.current === "live") continueTyped("realtime_unavailable", true);
         },
       });
       session.current = live;
-      live.open(auth.accessToken, { entry: selected.entry, library_item_id: selected.item, day: localDay(),
-        ...(topicId && wantsTopic ? { topic_id: topicId } : {}), ...(segmentId ? { segment_id: segmentId } : {}),
-        ...(topicPicker ? { scenario_id: scenarioId, swap_roles: swapRoles } : {}) });
+      live.open(auth.accessToken, { entry: selected.entry, library_item_id: selected.item, day: localDay(), ...selectors() });
     } catch (cause) {
       if (!isCurrent()) return;
-      stopMedia();
       if (cause instanceof MicrophoneError) onMicError?.(true);
-      setError(cause instanceof MicrophoneError
-        ? cause.kind === "denied"
-          ? "Allow microphone access to practise speaking."
-          : "No microphone is available in this browser."
-        : realtimeErrorMessage("realtime_unavailable"));
-      setPhase("failed");
+      continueTyped(cause instanceof MicrophoneError
+        ? cause.kind === "denied" ? "microphone_denied" : "microphone_unavailable"
+        : "realtime_unavailable", true);
     }
   }
 
@@ -384,14 +454,19 @@ export function RealtimeScreen({ watching, fullPage = false, topicPicker = false
   if (!selected) {
     return (
       <div className="stack">
-        <h1><T>Reflex practice</T></h1>
         <p className="error" role="alert"><T>This conversation link is not valid.</T></p>
         <Link to="/home" className="dl-btn dl-btn--secondary"><T>Back home</T></Link>
       </div>
     );
   }
 
-  const live = phase === "live";
+  const typed = channel === "text";
+  const stagePhase: AgentVoicePhase = typed
+    ? text.phase === "finished" ? "ended" : text.phase === "failed" ? "failed" : text.phase === "off" ? "connecting" : "live"
+    : phase;
+  const live = stagePhase === "live";
+  const conversationOver = stagePhase === "idle" || stagePhase === "ended" || stagePhase === "failed";
+  const noConsent = consentQuery.isSuccess && !granted;
   const shownLines = visibleLines(lines);
   const permissions = <>
       {topicPicker && !live ? <>
@@ -405,19 +480,19 @@ export function RealtimeScreen({ watching, fullPage = false, topicPicker = false
           <button type="button" className="dl-btn dl-btn--secondary dl-btn--sm" onClick={() => void consentQuery.refetch()}><T>Retry voice settings</T></button>
         </div>
       ) : null}
-      {!live && !granted && consentQuery.data ? (
+      {!live && noConsent ? (
         <div className="card stack">
           <p>
             <T>Voice conversations need your permission once. The agent processes your speech briefly, including sending audio to a speech service to score pronunciation, and does not store audio. You can switch this off any time in Profile.</T>
           </p>
           <button type="button" className="dl-btn dl-btn--primary" disabled={allow.isPending} onClick={() => allow.mutate()}><T>Allow voice processing</T></button>
           {allow.isError ? <p className="error small" role="alert"><T>That could not be saved. Please try again.</T></p> : null}
+          {/* PRD FR-3.2 (2026-11-23): a text-only conversation says what happens to what is typed before it starts. */}
+          <p className="muted small"><T>The AI processes what you type to respond. DeepLingo keeps the messages temporarily for this conversation.</T></p>
         </div>
       ) : null}
-      {!live && onTextChat ? <button type="button" className="dl-btn dl-btn--secondary"
-        onClick={() => { stopMedia(); session.current?.close(); onTextChat(); }}><T>Text chat</T></button> : null}
-      {phase === "idle" && granted ? <TranscriptConsentPrompt /> : null}
-      {wantsTopic && (!fullPage || topicPicker) && !live && granted && notebooks.data && notebooks.data.length > 0 ? (
+      {stagePhase === "idle" && granted ? <TranscriptConsentPrompt /> : null}
+      {wantsTopic && (!fullPage || topicPicker) && conversationOver && notebooks.data && notebooks.data.length > 0 ? (
         <label className="stack tight"><T>Topic</T>
           <select value={topicId} onChange={(event) => { setTopicId(event.target.value); onTopicChange?.(event.target.value); }}>
             <option value="">{t("Chosen for you")}</option>
@@ -427,17 +502,15 @@ export function RealtimeScreen({ watching, fullPage = false, topicPicker = false
       ) : null}
 
   </>;
-  // The hint card and latest help card are shown once on the stage in the full page, so its details list leaves them out.
-  const feedback = (withHint: boolean, omitStageCards = false) => {
-    const stageCardCount = omitStageCards && cards.length > 0
-      ? (cards.at(-1)?.kind === "study_request" && cards.length > 1 ? 2 : 1)
-      : 0;
-    const detailCards = stageCardCount > 0 ? cards.slice(0, -stageCardCount) : cards;
+  // The finished conversation: why it ended, the summary and next steps; the details list keeps the transcript.
+  const textEnded = typed && text.phase === "finished";
+  const endedView = textEnded ? { reason: "", followUps: text.latest?.follow_ups ?? [], analysis: text.feedback?.analysis,
+    summary: undefined } : ended;
+  const feedback = () => {
     const historyBlock = <>
-      {(withHint && hint) || detailCards.length > 0 ? (
+      {cards.length > 0 ? (
         <section className="stack" aria-label={t("Help from the companion")}>
-          {withHint && hint ? <HintCard hint={hint} /> : null}
-          {detailCards.map((card, index) => <HelpCard key={index} card={card} />)}
+          {cards.map((card, index) => <HelpCard key={index} card={card} />)}
         </section>
       ) : null}
 
@@ -454,153 +527,101 @@ export function RealtimeScreen({ watching, fullPage = false, topicPicker = false
           })}
         </section>
       ) : null}
+      {typed ? <TextTurns channel={text} onPractice={onPractice} /> : null}
     </>;
-    return <>
-      {ended ? (
-        <section className="stack agent-ended-summary">
-          <div className="card stack">
-            <p className="agent-status">{END_REASON[ended.reason] ? t(END_REASON[ended.reason]) : <T>The conversation has ended.</T>}</p>
-            {ended.summary ? <SummaryCard summary={ended.summary} /> : null}
-            <FollowUpList items={ended.followUps} />
-            {ended.analysis ? <SessionAnalysis analysis={ended.analysis} /> : null}
-            {selected.entry === "video" && params.get("scope") === "video" ?
-              <Link className="dl-btn dl-btn--secondary" to={`/library/videos/${selected.item}/watch`}
-                    ><T>Watch this video</T></Link> : null}
-          </div>
-          {(withHint && hint) || detailCards.length > 0 || shownLines.length > 0 ? (
-            <details className="card agent-ended-transcript">
-              <summary><T>Conversation details</T></summary>
-              <div className="stack">{historyBlock}</div>
-            </details>
-          ) : null}
-        </section>
-      ) : historyBlock}
-    </>;
+    if (!endedView) return null;
+    return <section className="stack agent-ended-summary">
+      <div className="card stack">
+        <p className="agent-status">{END_REASON[endedView.reason] ? t(END_REASON[endedView.reason]) : <T>The conversation has ended.</T>}</p>
+        {endedView.summary ? <SummaryCard summary={endedView.summary} /> : null}
+        <FollowUpList items={endedView.followUps} />
+        {endedView.analysis ? <SessionAnalysis analysis={endedView.analysis} /> : null}
+        {selected.entry === "video" && params.get("scope") === "video" ?
+          <Link className="dl-btn dl-btn--secondary" to={`/library/videos/${selected.item}/watch`}
+                ><T>Watch this video</T></Link> : null}
+      </div>
+      {cards.length > 0 || shownLines.length > 0 || (typed && text.turns.length > 0) ? (
+        <details className="card agent-ended-transcript">
+          <summary><T>Conversation details</T></summary>
+          <div className="stack">{historyBlock}</div>
+        </details>
+      ) : null}
+    </section>;
   };
-  if (fullPage) {
-    const saved = previewWords.data?.words.filter(word => word.saved && word.status === "active").slice(0, 5) ?? [];
-    const hasLearnerTurn = shownLines.some(line => line.role === "learner");
-    // The latest help card; a notebook notice keeps the correction it came from in view.
-    const [previousCard, latestCard] = [cards.at(-2), cards.at(-1)];
-    const activeHint = helpStep > 0 ? hint : null;
-    const hintWord = activeHint?.items[0]?.text ?? null;
-    const latestScore = pronunciation.at(-1);
-    const liveTranscript = shownLines.length > 0 ? (
-      <section className="stack agent-transcript" aria-label={t("Transcript")} aria-live="polite">
-        {shownLines.map((line, index) => {
-          const turn = spokenTurn(shownLines, index);
-          const score = pronunciation.find(item => item.turn === turn);
-          const isLearner = line.role === "learner";
-          return (
-            <ChatMessage
-              key={index}
-              sender={isLearner ? "user" : "assistant"}
-              className={`agent-line agent-line--${isLearner ? "me" : "tata"}`}
+  const saved = previewWords.data?.words.filter(word => word.saved && word.status === "active").slice(0, 5) ?? [];
+  const hasLearnerTurn = shownLines.some(line => line.role === "learner");
+  // The latest help card; a notebook notice keeps the correction it came from in view.
+  const [previousCard, latestCard] = [cards.at(-2), cards.at(-1)];
+  const activeHint = !typed && helpStep > 0 ? hint : null;
+  const hintWord = activeHint?.items[0]?.text ?? null;
+  const latestScore = pronunciation.at(-1);
+  const liveTranscript = shownLines.length > 0 ? (
+    <section className="stack agent-transcript" aria-label={t("Transcript")} aria-live="polite">
+      {shownLines.map((line, index) => {
+        const turn = spokenTurn(shownLines, index);
+        const score = pronunciation.find(item => item.turn === turn);
+        const isLearner = line.role === "learner";
+        return (
+          <ChatMessage
+            key={index}
+            sender={isLearner ? "user" : "assistant"}
+            className={`agent-line agent-line--${isLearner ? "me" : "tata"}`}
+          >
+            <ChatMessageBubble
+              className="agent-bubble"
+              name={<span className="agent-line__who">{isLearner ? <T>You</T> : "Tata"}</span>}
+              metadata={score ? <PronunciationNote score={score} /> : undefined}
             >
-              <ChatMessageBubble
-                className="agent-bubble"
-                name={<span className="agent-line__who">{isLearner ? <T>You</T> : "Tata"}</span>}
-                metadata={score ? <PronunciationNote score={score} /> : undefined}
-              >
-                {line.text.trim()}
-              </ChatMessageBubble>
-            </ChatMessage>
-          );
-        })}
-      </section>
-    ) : null;
-    return <AgentVoiceStage phase={phase} paused={paused} remaining={remaining} words={saved}
-      wordsLoading={previewWords.isPending} wordsFailed={previewWords.isError}
-      permissions={permissions} actions={!ended && (tasks.length || offer) ? <div className="agent-actions">
-        <FollowUpList items={tasks} />
-        {offer ? <Link className="dl-btn dl-btn--primary" to={OFFER_PATHS[offer]}><T>{OFFER_LABEL[offer]}</T></Link> : null}
-      </div> : null} error={error} canStart={granted && !consentQuery.isError && scenarioReady}
-      utterance={shownLines.at(-1)?.text.trim() ?? null}
-      transcript={liveTranscript}
-      choices={choices.length > 0 && !hasLearnerTurn ? <OpeningChoices choices={choices} onChoose={choice => { setChoices([]); session.current?.choose(choice.id); }} /> : null}
-      pronunciation={latestScore && !hasLearnerTurn ? <PronunciationNote score={latestScore} /> : null}
-      hintWord={hintWord} helping={activeHint !== null}
-      helpCard={activeHint || latestCard ? <>
-        {activeHint ? <HintCard hint={activeHint} /> : null}
-        {latestCard?.kind === "study_request" && previousCard ? <HelpCard card={previousCard} /> : null}
-        {latestCard ? <HelpCard card={latestCard} /> : null}
-      </> : null}
-      errorActions={onFallback ? <button type="button" className="dl-btn dl-btn--secondary dl-btn--sm" onClick={() => { stopMedia(); session.current?.close(); onFallback(); }}><T>Type instead</T></button> : null}
-      feedback={ended ? <div className="agent-feedback">{feedback(false)}</div> : null}
-      helpLabel={t(helpStep === 0 ? "Hint" : helpStep === 1 ? "More help" : "Show a full example")}
-      onStart={() => void start()} onPause={() => { muted.current = !muted.current; setPaused(muted.current); }}
-      onEnd={() => { stopMedia(); session.current?.end(); }} onHelp={() => session.current?.help()}
-      onRetryWords={() => void previewWords.refetch()}
-      onType={(text) => session.current?.type(text) ?? false}
-      tools={<>
-        <button type="button" className="dl-btn dl-btn--secondary dl-btn--sm" onClick={() => session.current?.suggest()}><T>Ideas</T></button>
-        <button type="button" className="dl-btn dl-btn--secondary dl-btn--sm" onClick={() => session.current?.explain()}><T>Explain</T></button>
-        <button type="button" className="dl-btn dl-btn--secondary dl-btn--sm" onClick={() => session.current?.natural()}><T>Sound natural</T></button>
-      </>} />;
+              {line.text.trim()}
+            </ChatMessageBubble>
+          </ChatMessage>
+        );
+      })}
+    </section>
+  ) : null;
+  const liveCards = !typed && (activeHint || latestCard) ? <>
+    {activeHint ? <HintCard hint={activeHint} /> : null}
+    {latestCard?.kind === "study_request" && previousCard ? <HelpCard card={previousCard} /> : null}
+    {latestCard ? <HelpCard card={latestCard} /> : null}
+  </> : null;
+  const textHints = typed && text.latest ? <TextHints channel={text} /> : null;
+  function request(kind: CompanionRequest, words: string): boolean | Promise<boolean> {
+    if (typed) return text.request(kind, words);
+    const current = session.current;
+    if (kind === "hint") current?.help();
+    else if (kind === "suggest") current?.suggest();
+    else if (kind === "explain") current?.explain();
+    else current?.natural();
+    return false; // live help does not take the typed words
   }
-  return (
-    <div className="stack realtime-screen" data-phase={phase}>
-      {!compact ? <div className="realtime-mascot"><Mascot state={ended ? "happy" : live ? "listen" : "idle"} /></div> : null}
-      <div className="row between">
-        {!compact ? watching ? <h2><T>Talk about this part</T></h2>
-          : <h1><T>Talk with your agent</T></h1> : null}
-        {live && remaining !== null ? (
-          <span className="muted small" aria-label={t("Time left")}>
-            {Math.floor(remaining / 60)}:{String(remaining % 60).padStart(2, "0")}
-          </span>
-        ) : null}
-      </div>
-      {topic ? <p className="muted"><T topic={topic}>{"Topic: {topic}"}</T></p> : null}
-      {!compact ? <p className="muted small">
-        <T>Speak freely and the agent answers right away. Saved words you use correctly can update your word progress; nothing else here changes your scores. Use headphones so the agent does not hear itself.</T>
-      </p> : null}
-
-      {error ? <p className="error" role="alert">{t(error)}</p> : null}
-      {error && onFallback ? <button type="button" className="dl-btn dl-btn--secondary" onClick={onFallback}><T>Type instead</T></button> : null}
-
-      {permissions}
-
-      <div className="row">
-        {live ? (
-          <>
-            <button type="button" className="dl-btn dl-btn--secondary" onClick={() => session.current?.help()}>
-              {helpStep === 0 ? <T>Hint</T> : helpStep === 1 ? <T>More help</T> : <T>Show a full example</T>}</button>
-            <button type="button" className="dl-btn dl-btn--secondary" onClick={() => session.current?.suggest()}><T>Ideas</T></button>
-            <button type="button" className="dl-btn dl-btn--secondary" onClick={() => session.current?.explain()}><T>Explain</T></button>
-            <button type="button" className="dl-btn dl-btn--secondary" onClick={() => session.current?.natural()}><T>Sound natural</T></button>
-            <button type="button" className="dl-btn dl-btn--primary" onClick={() => { stopMedia(); session.current?.end(); }}><T>End</T></button>
-          </>
-        ) : (
-          granted ? (
-            <button type="button" className="dl-btn dl-btn--primary" disabled={phase === "connecting"} onClick={() => void start()}>
-              {phase === "connecting" ? <T>Connecting…</T> : compact ? <T>Start talking</T> : watching ? <T>Talk about this part</T> : phase === "idle" ? <T>Start</T> : <T>Start again</T>}
-            </button>
-          ) : null
-        )}
-      </div>
-
-      {live ? <TypedTurnForm onType={(text) => session.current?.type(text) ?? false} /> : null}
-      {live && choices.length > 0 ? <OpeningChoices choices={choices} onChoose={choice => { setChoices([]); session.current?.choose(choice.id); }} /> : null}
-      {feedback(true)}
-    </div>
-  );
-}
-
-/** PRD 8.3, compact panel: type what you cannot say; Tata shows how to say it and invites you to try aloud. */
-function TypedTurnForm({ onType }: { onType: (text: string) => boolean }) {
-  const t = useT();
-  const [draft, setDraft] = useState("");
-  function send(event: FormEvent) {
-    event.preventDefault();
-    if (onType(draft)) setDraft("");
-  }
-  return <form className="row companion-type" onSubmit={send}>
-    <input type="text" value={draft} maxLength={MAX_TYPED_CHARS}
-      aria-label={t("Type what you want to say")} placeholder={t("Type what you want to say")}
-      onChange={(event) => setDraft(event.target.value)}
-      onKeyDown={(event) => { if (event.key === "Enter" && event.nativeEvent.isComposing) event.preventDefault(); }} />
-    <button type="submit" className="dl-btn dl-btn--secondary dl-btn--sm" disabled={!draft.trim()}><T>Send</T></button>
-  </form>;
+  return <AgentVoiceStage phase={stagePhase} compact={compact} paused={paused} remaining={typed ? null : remaining}
+    topic={typed ? text.latest?.topic ?? topic : topic}
+    status={typed ? text.phase === "thinking" ? t("Tata is thinking…") : text.phase === "starting" || text.phase === "off"
+      ? t("Starting the conversation…") : null : null}
+    busy={typed && text.phase !== "idle"}
+    words={fullPage ? saved : null} wordsLoading={previewWords.isPending} wordsFailed={previewWords.isError}
+    permissions={permissions} actions={!endedView && (tasks.length || offer) ? <div className="agent-actions">
+      <FollowUpList items={tasks} />
+      {offer ? <Link className="dl-btn dl-btn--primary" to={OFFER_PATHS[offer]}><T>{OFFER_LABEL[offer]}</T></Link> : null}
+    </div> : null} error={typed ? text.error : error} canStart={consentQuery.isSuccess && scenarioReady}
+    voiceBlocked={typed && !conversationOver ? voiceBlocked ?? voiceUnavailableReason("realtime_unavailable")
+      : noConsent ? voiceUnavailableReason("voice_consent_required") : null}
+    utterance={shownLines.at(-1)?.text.trim() ?? null}
+    transcript={liveTranscript || (typed && text.turns.length > 0) ? <>
+      {liveTranscript}
+      {typed ? <TextTurns channel={text} onPractice={onPractice} /> : null}
+    </> : null}
+    choices={!typed && choices.length > 0 && !hasLearnerTurn ? <OpeningChoices choices={choices} onChoose={choice => { setChoices([]); session.current?.choose(choice.id); }} /> : null}
+    pronunciation={!typed && latestScore && !hasLearnerTurn ? <PronunciationNote score={latestScore} /> : null}
+    hintWord={hintWord} helping={activeHint !== null}
+    helpCard={liveCards ?? textHints}
+    feedback={endedView ? <div className="agent-feedback">{feedback()}</div> : null}
+    helpLabel={t(typed || helpStep === 0 ? "Hint" : helpStep === 1 ? "More help" : "Show a full example")}
+    onStart={(typing) => void start(typing)} onPause={() => { muted.current = !muted.current; setPaused(muted.current); }}
+    onEnd={() => { if (typed) void text.finish(); else { stopMedia(); session.current?.end(); } }}
+    onRequest={request}
+    onRetryWords={() => void previewWords.refetch()}
+    onType={(said) => (typed ? text.send(said) : session.current?.type(said) ?? false)} />;
 }
 
 function SummaryCard({ summary }: { summary: SessionSummary }) {

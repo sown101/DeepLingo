@@ -739,7 +739,7 @@ test.describe("deterministic browser gate — signed in", () => {
         expect(transcript!.y).toBeGreaterThanOrEqual(tabs!.y + tabs!.height);
       } else expect(transcript!.y).toBeGreaterThanOrEqual(player!.y + player!.height);
       await expect(page.getByRole("tab", { name: "Companion" })).toHaveCount(0);
-      await expect(page.locator(".watch-layout .companion-conversation, .watch-layout .realtime-screen")).toHaveCount(0);
+      await expect(page.locator(".watch-layout .realtime-screen")).toHaveCount(0);
       await expect(page.locator(".agent-launcher")).toHaveCount(1);
       await page.screenshot({ path: info.outputPath("watch-reference-layout.png"), fullPage: true });
       await page.getByRole("button", { name: "Open agent", exact: true }).click();
@@ -747,7 +747,7 @@ test.describe("deterministic browser gate — signed in", () => {
       await expect(panel.getByRole("button", { name: "Start talking", exact: true })).toBeVisible();
       await expect(page.locator(".realtime-screen")).toHaveCount(1);
       await page.getByRole("button", { name: "Close agent", exact: true }).click();
-      await expect(page.locator(".companion-conversation, .realtime-screen")).toHaveCount(0);
+      await expect(page.locator(".realtime-screen")).toHaveCount(0);
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
     });
   }
@@ -848,6 +848,93 @@ test.describe("deterministic browser gate — signed in", () => {
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
       await page.screenshot({ path: info.outputPath("agent-panel.png"), fullPage: true });
       await page.keyboard.press("Escape"); await expect(panel).toHaveCount(0);
+    });
+  }
+
+  // One Tata screen (PRD FR-3.2, 2026-11-24): the panel is the Agent stage in its narrow form; typing and speaking
+  // never run together, and a refused Live goes on typed in the same panel.
+  for (const [width, height] of [[320, 700], [390, 844], [1440, 900]] as const) {
+    test(`Tata panel at ${width}px: the keyboard pauses the microphone, a refused Live goes on typed, controls stay reachable`, async () => {
+      const info = test.info();
+      // A fake microphone, as in the live harness (launch options cannot be scoped to one test).
+      const browser = await chromium.launch(browserLaunchOptions());
+      const page = await (await browser.newContext({ baseURL: "http://localhost:5173", permissions: ["microphone"],
+        viewport: { width, height }, storageState: { cookies: [],
+          origins: [{ origin: "http://localhost:5173", localStorage: [{ name: "deeplingo.ui_language", value: "en" }] }] } })).newPage();
+      try {
+      await seedSession(page);
+      await mockBackend(page);
+      await page.emulateMedia({ reducedMotion: "reduce" });
+      let audioFrames = 0, refuse = false;
+      const typed: string[] = [];
+      await page.routeWebSocket("**/learner/me/companion/realtime", socket => socket.onMessage(raw => {
+        if (typeof raw !== "string") { audioFrames++; return; }
+        const message = JSON.parse(raw) as { type: string; text?: string };
+        if (message.type === "start" && refuse) {
+          socket.send(JSON.stringify({ type: "error", code: "realtime_not_available", message: "x" }));
+          void socket.close({ code: 4403 });
+        } else if (message.type === "start") {
+          socket.send(JSON.stringify({ type: "ready", max_seconds: 600, topic: "Travel", language_code: "en" }));
+          socket.send(JSON.stringify({ type: "transcript", role: "companion", text: "Where did you go last summer?" }));
+          socket.send(JSON.stringify({ type: "turn_complete" }));
+        } else if (message.type === "typed") typed.push(message.text ?? "");
+      }));
+      const opening = { session_ticket: "signed.ticket", expires_at: "2099-01-01T00:00:00Z", turn: 0, max_turns: 30,
+        finished: false, language_code: "en", support_language_code: "vi", entry: "home", library_item_id: null, topic: "Travel",
+        learner_transcript: null, reply: "Let's type. Where did you go last summer?", reply_support: "Mình gõ nhé.",
+        hints: { question: null, items: [], frame: null, model_sentence: null }, correction: null, used_items: [],
+        next: "continue", audio: null, audio_status: "unavailable" };
+      await page.route("**" + API + "/learner/me/companion/sessions", route => json(route, opening));
+      await page.route("**" + API + "/learner/me/companion/finish", route => json(route, {}));
+      await page.goto("/home");
+      await page.getByRole("button", { name: "Open agent", exact: true }).click();
+      const panel = page.getByRole("dialog", { name: "Agent conversation" });
+      await expect(panel.locator(".agent-voice.agent-voice--compact")).toHaveCount(1);
+      async function reachable() {
+        expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+        for (const button of await panel.locator(".agent-bottom-bar button:visible").all()) {
+          expect(await button.evaluate(element => {
+            const box = element.getBoundingClientRect();
+            return box.top >= 0 && box.bottom <= innerHeight && box.left >= 0 && box.right <= innerWidth
+              && element.contains(document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2));
+          })).toBe(true);
+        }
+        const feed = await panel.locator(".agent-chat-feed").boundingBox(), bar = await panel.locator(".agent-bottom-bar").boundingBox();
+        expect(feed!.y + feed!.height).toBeLessThanOrEqual(bar!.y + 1);
+      }
+      // Speaking: the microphone sends audio until the keyboard opens.
+      await panel.getByRole("button", { name: "Start talking", exact: true }).click();
+      await expect(panel.getByText("Where did you go last summer?")).toBeVisible();
+      await expect.poll(() => audioFrames).toBeGreaterThan(0);
+      await reachable();
+      await panel.getByRole("button", { name: "Type instead", exact: true }).click();
+      const box = panel.getByRole("textbox", { name: "Type what you want to say" });
+      await expect(box).toBeVisible();
+      await expect(panel.getByRole("button", { name: "Speak instead" })).toBeVisible();
+      await page.waitForTimeout(300);
+      const paused = audioFrames;
+      await box.pressSequentially("I went to Hue");
+      await page.waitForTimeout(500);
+      expect(audioFrames).toBe(paused);  // keystrokes are never sent as audio
+      await reachable();
+      await page.screenshot({ path: info.outputPath("panel-typing.png") });
+      await box.press("Enter");
+      expect(typed).toEqual(["I went to Hue"]);
+      await expect(box).toBeHidden();  // sending goes back to speaking
+      await expect(panel.getByRole("button", { name: "Pause microphone" })).toBeVisible();
+      // A refused Live: the same panel goes on typed, the microphone disabled with its reason.
+      await panel.getByRole("button", { name: "End", exact: true }).click();
+      refuse = true;
+      await page.getByRole("button", { name: "Close agent", exact: true }).click();
+      await page.getByRole("button", { name: "Open agent", exact: true }).click();
+      await panel.getByRole("button", { name: "Start talking", exact: true }).click();
+      await expect(panel.getByText("Speaking is not open for this account yet. You can still type.")).toBeVisible();
+      await expect(panel.getByRole("button", { name: "Microphone unavailable" })).toBeDisabled();
+      await expect(panel.getByText("Let's type. Where did you go last summer?")).toBeVisible();
+      await expect(panel.getByRole("textbox", { name: "Type what you want to say" })).toBeVisible();
+      await reachable();
+      await page.screenshot({ path: info.outputPath("panel-typed.png") });
+      } finally { await browser.close(); }
     });
   }
 
@@ -1036,8 +1123,9 @@ test.describe("live harness Companion helper (typed turn)", () => {
         gloss: "con voi", list: "saved", saved: true, save_source: "occurrence" }));
     await page.route("**" + API + "/learner/me/companion/sessions", (route) => {
       expect(route.request().method()).toBe("POST");
-      // The embed has not started: the selected study region supplies context on the server. The harness types.
-      expect(route.request().postDataJSON()).toEqual({ entry: "video", library_item_id: LIB_ID, text_only: true });
+      // The embed has not started: the selected study region supplies context on the server. The harness types;
+      // the voice consent is granted, so the typed conversation is the consented one (reply audio, memory).
+      expect(route.request().postDataJSON()).toEqual({ entry: "video", library_item_id: LIB_ID });
       log.push("sessions");
       return json(route, turnBody(0, null));
     });

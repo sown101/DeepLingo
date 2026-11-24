@@ -1,12 +1,20 @@
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { MemoryRouter, Route, Routes, useNavigate, useSearchParams } from "react-router-dom";
+import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { describe, expect, it, vi } from "vitest";
 import { ContainerProvider, type AppContainer } from "../../app/container";
 import { ApiError } from "../../lib/api/errors";
-import { CompanionConversation } from "./CompanionConversation";
-import { parseCompanionTurn, type CompanionEntry } from "./companionModels";
+import { MicrophoneError } from "../../lib/audio/pcmRecorder";
+import { RealtimeScreen } from "./RealtimeScreen";
+import { parseCompanionTurn } from "./companionModels";
+
+// No microphone here: the Agent screen goes on typed through the text channel (PRD FR-3.2, 2026-11-24).
+vi.mock("../../lib/audio/pcmRecorder", async original => ({
+  ...await original<typeof import("../../lib/audio/pcmRecorder")>(),
+  startPcmRecorder: vi.fn(async () => { throw new MicrophoneError("unavailable"); }),
+}));
+vi.mock("../../lib/audio/pcmPlayer", () => ({ createPcmPlayer: () => ({ enqueue: vi.fn(), flush: vi.fn(), close: vi.fn() }) }));
 
 const ITEM = "11111111-1111-1111-1111-111111111111";
 
@@ -109,22 +117,17 @@ describe("companion turn parsing", () => {
 });
 
 // The text channel as the agent screen shows it when live voice or the microphone is unavailable.
-function Conversation() {
-  const [params] = useSearchParams();
-  const navigate = useNavigate();
-  return <CompanionConversation entry={(params.get("entry") ?? "home") as CompanionEntry} item={params.get("item")}
-    onLeave={() => navigate("/home")} />;
-}
-
 function renderAt(path: string, companion: object, client: object = {}) {
-  const container = { client, companion: { getAgentConsent: vi.fn().mockResolvedValue({ status: "granted" }), ...companion } } as unknown as AppContainer;
+  const container = { client, companion: { getAgentConsent: vi.fn().mockResolvedValue({ status: "granted" }), ...companion },
+    config: { apiBaseUrl: "https://api.example.com" }, gateway: { currentSession: vi.fn(async () => ({ userId: "u1", accessToken: "dummy" })) },
+    lists: { list: vi.fn(async () => []) }, words: { list: vi.fn(async () => ({ words: [] })) } } as unknown as AppContainer;
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  render(
+  return render(
     <QueryClientProvider client={queryClient}>
       <ContainerProvider container={container}>
         <MemoryRouter initialEntries={[path]}>
           <Routes>
-            <Route path="/companion" element={<Conversation />} />
+            <Route path="/companion" element={<RealtimeScreen fullPage />} />
             <Route path="/home" element={<p>Home screen</p>} />
           </Routes>
         </MemoryRouter>
@@ -139,13 +142,11 @@ describe("the text conversation", () => {
     renderAt(`/companion?entry=video&item=${ITEM}`, { start });
     expect(await screen.findByText("Have you ever had a difficult job?")).toBeInTheDocument();
     expect(start).toHaveBeenCalledWith("video", ITEM);
-    expect(screen.getByText("Turn 0 of 20")).toBeInTheDocument();
-    expect(screen.getByText(/Saved words you use correctly can update/)).toBeInTheDocument();
-    expect(screen.getByRole("textbox", { name: "Type your answer" })).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Tap to speak" })).not.toBeInTheDocument();  // spoken turns are live only
-    // The voice link goes to the agent screen (there is no /companion/realtime route) in voice mode.
-    expect(screen.getByRole("link", { name: "Reflex practice (trial)" }))
-      .toHaveAttribute("href", `/agent?mode=voice&entry=video&item=${ITEM}`);
+    expect(screen.getByText("Topic: Neil's difficult summer job")).toBeInTheDocument();
+    expect(screen.getByRole("textbox", { name: "Type what you want to say" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Microphone unavailable" })).toBeDisabled();  // spoken turns are live only
+    expect(screen.getByText("No microphone is available. You can still type.")).toBeVisible();
+    expect(screen.queryByRole("link", { name: /Reflex practice/ })).not.toBeInTheDocument();
   });
 
   it("shows a looked-up word with its dictionary source", async () => {
@@ -194,14 +195,14 @@ describe("the text conversation", () => {
     expect(screen.queryByRole("button", { name: "Chat about a topic I choose" })).toBeNull();
   });
 
-  it("explains why a conversation cannot start and offers a new one", async () => {
+  it("explains why a conversation cannot start and offers to try again", async () => {
     const start = vi.fn().mockRejectedValue(new ApiError("conflict", 409, { code: "companion_no_items" }));
     renderAt("/companion?entry=review", { start });
     expect(await screen.findByRole("alert")).toHaveTextContent("Watch and prepare a video first");
-    expect(screen.getByRole("button", { name: "Start a new conversation" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Retry" })).toBeInTheDocument();
   });
 
-  it("offers text chat without voice consent and sends only typed replies", async () => {
+  it("types without voice consent in one tap: a text-only session that sends only typed replies", async () => {
     const user = userEvent.setup();
     const start = vi.fn().mockResolvedValue(parseCompanionTurn(companionTurn));
     const setAgentConsent = vi.fn();
@@ -213,12 +214,13 @@ describe("the text conversation", () => {
       finish: vi.fn().mockResolvedValue(undefined),
     });
 
-    const button = await screen.findByRole("button", { name: "Start text chat" });
+    expect(await screen.findByRole("button", { name: "Start talking" })).toBeDisabled();
     expect(screen.getByText(/AI processes what you type/)).toBeInTheDocument();
     expect(start).not.toHaveBeenCalled();
-    await user.click(button);
+    await user.click(screen.getByRole("button", { name: "Type instead" }));
     expect(start).toHaveBeenCalledWith("home", null, { text_only: true });
-    const input = await screen.findByRole("textbox", { name: "Type your answer" });
+    await screen.findByText("Have you ever had a difficult job?");
+    const input = screen.getByRole("textbox", { name: "Type what you want to say" });
     await user.type(input, "Hello Tata");
     await user.click(screen.getByRole("button", { name: "Send" }));
     expect(await screen.findByText("Nice to meet you.")).toBeInTheDocument();
@@ -234,11 +236,11 @@ describe("the text conversation", () => {
     renderAt("/companion?entry=home", { start: vi.fn().mockResolvedValue(parseCompanionTurn(companionTurn)),
       turnText, finish: vi.fn().mockResolvedValue(undefined) });
     await screen.findByText("Have you ever had a difficult job?");
-    await user.type(screen.getByRole("textbox", { name: "Type your answer" }), "I had a job at a farm");
+    await user.type(screen.getByRole("textbox", { name: "Type what you want to say" }), "I had a job at a farm");
     await user.click(screen.getByRole("button", { name: "Send" }));
     expect(turnText).toHaveBeenCalledWith("signed.ticket.value", "I had a job at a farm", expect.any(Function));
     expect(await screen.findByText("A farm! Was it hard?")).toBeInTheDocument();
-    expect(screen.getByRole("textbox", { name: "Type your answer" })).toHaveValue("");
+    expect(screen.getByRole("textbox", { name: "Type what you want to say" })).toHaveValue("");
   });
 
   it("opens the hints without a tap when the learner hesitated, and shows practice added to the notebook", async () => {
@@ -249,7 +251,7 @@ describe("the text conversation", () => {
     renderAt("/companion?entry=home", { start: vi.fn().mockResolvedValue(parseCompanionTurn(companionTurn)),
       turnText: vi.fn().mockResolvedValue(hesitated), finish: vi.fn().mockResolvedValue(undefined) });
     await screen.findByText("Have you ever had a difficult job?");
-    await user.type(screen.getByRole("textbox", { name: "Type your answer" }), "um... uh");
+    await user.type(screen.getByRole("textbox", { name: "Type what you want to say" }), "um... uh");
     await user.click(screen.getByRole("button", { name: "Send" }));
     // Step 1 of the server's ladder: the guiding question and the words, without pressing "Need a hint?".
     expect(await screen.findByText("Bạn có thể kể về một công việc khó.")).toBeInTheDocument();
@@ -360,7 +362,7 @@ describe("help the agent gives without a tap: the text conversation", () => {
     await screen.findByText("Have you ever had a difficult job?");
     await user.click(screen.getByRole("button", { name: "Need a hint?" }));
     expect(screen.getByText("Bạn có thể kể về một công việc khó.")).toBeInTheDocument();
-    await user.type(screen.getByRole("textbox", { name: "Type your answer" }), "I had one");
+    await user.type(screen.getByRole("textbox", { name: "Type what you want to say" }), "I had one");
     await user.click(screen.getByRole("button", { name: "Send" }));
     await screen.findByText("Tell me more.");
     expect(screen.queryByText("Bạn có thể kể về một công việc khó.")).toBeNull();
@@ -370,14 +372,12 @@ describe("help the agent gives without a tap: the text conversation", () => {
 
 describe("leaving a conversation", () => {
   it("leaving before speaking does not finish a session on the server", async () => {
-    const user = userEvent.setup();
     const finish = vi.fn().mockResolvedValue(undefined);
-    renderAt("/companion?entry=home", {
+    const view = renderAt("/companion?entry=home", {
       start: vi.fn().mockResolvedValue(parseCompanionTurn(companionTurn)), finish,
     });
     await screen.findByText("Have you ever had a difficult job?");
-    await user.click(screen.getByRole("button", { name: "Leave" }));
-    expect(await screen.findByText("Home screen")).toBeInTheDocument();
+    view.unmount();
     expect(finish).not.toHaveBeenCalled();
   });
 });

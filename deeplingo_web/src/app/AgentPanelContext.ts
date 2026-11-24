@@ -1,5 +1,5 @@
 import { createContext } from "react";
-import type { CompanionPhase } from "../features/companion/CompanionConversation";
+import type { CompanionPhase } from "../features/companion/RealtimeScreen";
 
 // What the persistent Tata launcher offers on a screen with context (the watch page's study part):
 // its label and the sentence the conversation opens on.

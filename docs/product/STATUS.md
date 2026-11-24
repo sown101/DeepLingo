@@ -24,7 +24,11 @@ Kiểm tra chỉ đọc ngày 2026-11-24: ledger đã có cả sáu migration ng
 `atomic_primary_language_profile`, `learner_profile_metrics`); `main` không có migration nào chưa áp. Các mã ledger trong
 mốc lịch sử bên dưới là mã dùng tại thời điểm áp migration.
 
-## Bỏ hội thoại ghi âm từng lượt 2026-11-24 (nhánh `refactor/drop-recorded-turns`, chưa gộp, chưa deploy)
+## Một màn Tata cho nói và gõ 2026-11-25 (nhánh `refactor/one-tata-screen`, chưa gộp, chưa deploy)
+
+PRD FR-3.2 (quyết định 2026-11-24). Màn Agent, thẻ Tata và khung Tata ở trang video dùng chung `AgentVoiceStage`; nói hoặc gõ, không đồng thời (mở bàn phím thì micro tạm dừng). Live không dùng được thì vẫn màn đó, micro mờ kèm lý do, câu gõ tự đi kênh chữ (có đồng ý giọng nói: phiên ghi bộ nhớ và đọc to; chưa: phiên chỉ chữ). Bỏ `CompanionConversation`, màn chờ hai nút, nút "Chat bằng chữ" và chữ "Luyện phản xạ". **Code written, tested locally:** web `typecheck`, `lint`, `npm test` 628/629 (chỉ test xoá tài khoản chập chờn có sẵn), `build`, `check:bundle` (137,4 KiB), E2E tất định 265/265. Chưa thử Gemini Live thật, micro bị chặn hay tài khoản chưa mở Live trên development. Live rớt giữa chừng thì mở phiên chữ mới cùng ngữ cảnh; trong cuộc nói đó không thử Live lại.
+
+## Bỏ hội thoại ghi âm từng lượt 2026-11-24 (PR #158, đã gộp; đã deploy development)
 
 PRD FR-3.2 (quyết định 2026-11-24). Kênh chữ `/learner/me/companion/*` chỉ nhận chữ (và nút trợ giúp): bỏ tải âm thanh, nhận dạng giọng, chấm phát âm, phút nói và phân tích cuối phiên của kênh này; Tata vẫn đọc to câu trả lời. Web bỏ "Nói và gửi từng lượt" và phần ghi âm; Live lỗi thì cùng cuộc nói chuyển sang gõ chữ (màn Agent và khung Tata thu gọn như nhau). Live không đổi. Gỡ luôn phần chỉ phục vụ kênh này: `SpeechTranscriber` và prompt chép lời, cổng `StructuredAudioModel`, `generate_structured_with_audio` của provider và cấu hình `SPEAKING_TRANSCRIPTION_MODEL` (cấu hình bỏ qua biến lạ nên biến cũ trên VM không gây lỗi). **Code written, tested locally:** backend `python -m pytest -q` 2261 đạt, 1 bỏ qua (bỏ 6 test chỉ về phần đã gỡ: chấm phát âm và phân tích của kênh ghi âm, chép lời, gửi âm thanh tới model, một tham số kiểm tra cấu hình); web `typecheck`, `lint`, `npm test` 624, `build`, `check:bundle` (137,4 KiB), E2E tất định 262/262 (chạy trước bước dọn câu chữ cuối; một lần chạy có 1 bài trượt ở harness Companion, chạy riêng và chạy lại cả bộ đều đạt). Không có migration.
 

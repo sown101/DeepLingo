@@ -10,7 +10,7 @@ import { Icon } from "../design/Icon";
 import { useSmoothScroll } from "../design/motion";
 import "./navigation.css";
 import { AgentPanelContext, type AgentLauncherContext } from "./AgentPanelContext";
-import type { CompanionPhase } from "../features/companion/CompanionConversation";
+import type { CompanionPhase } from "../features/companion/RealtimeScreen";
 import { agentConversationParams } from "../features/companion/agentConversationParams";
 
 const AgentDock = lazy(() => import("../features/companion/AgentDock").then(module => ({ default: module.AgentDock })));

@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ContainerProvider, type AppContainer } from "../../app/container";
 import type { PcmRecorder } from "../../lib/audio/pcmRecorder";
 import { RealtimeScreen } from "./RealtimeScreen";
+import { parseCompanionTurn } from "./companionModels";
 
 const audio = vi.hoisted(() => ({ start: vi.fn(), player: vi.fn() }));
 vi.mock("../../lib/audio/pcmRecorder", async (original) => ({
@@ -42,6 +43,12 @@ function player() { return { enqueue: vi.fn(), flush: vi.fn(), close: vi.fn() };
 const ITEM = "11111111-1111-4111-8111-111111111111";
 const CONCEPT = "22222222-2222-4222-8222-222222222222";
 const AUTH = { userId: "synthetic-user", accessToken: "dummy.test.token" };
+// The text channel's opening, for when speaking fails and the conversation goes on typed.
+const TEXT_TURN = parseCompanionTurn({ session_ticket: "t1", expires_at: "2026-10-12T10:00:00Z", turn: 0, max_turns: 20,
+  finished: false, language_code: "en", support_language_code: "vi", entry: "video", library_item_id: ITEM, topic: "Video",
+  learner_transcript: null, reply: "What happens in this part?", reply_support: "Chuyện gì xảy ra?",
+  hints: { question: null, items: [], frame: null, model_sentence: null }, correction: null, used_items: [],
+  next: "continue", audio: null, audio_status: "unavailable" });
 const clients: QueryClient[] = [];
 function Move() {
   const navigate = useNavigate();
@@ -56,7 +63,8 @@ function mount(currentSession = vi.fn(async () => AUTH)) {
   const query = new QueryClient({ defaultOptions: { queries: { retry: false } } }); clients.push(query);
   const container = { config: { apiBaseUrl: "/api/v1/v3" }, gateway: { currentSession },
     onboarding: { loadProfile: async () => ({ learning_language: "en", support_language: "vi" }) },
-    companion: { getAgentConsent: async () => ({ status: "granted", decided_at: "2026-10-29T10:00:00Z" }) },
+    companion: { getAgentConsent: async () => ({ status: "granted", decided_at: "2026-10-29T10:00:00Z" }),
+      start: vi.fn(async () => TEXT_TURN), finish: vi.fn(async () => ({ weak_words: [] })) },
     lists: { list: async () => [] },
   } as unknown as AppContainer;
   return render(<StrictMode><MemoryRouter initialEntries={[`/agent?mode=voice&entry=video&scope=video&item=${ITEM}`]}>
@@ -72,7 +80,7 @@ describe("speaking startup cancellation", () => {
   it("does not ask for the microphone or connect when authentication resolves after leaving", async () => {
     const pending = deferred<typeof AUTH>();
     const view = mount(vi.fn(() => pending.promise));
-    await userEvent.click(await screen.findByRole("button", { name: "Start" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Start talking" }));
     view.unmount();
     await act(async () => { pending.resolve(AUTH); });
     expect(audio.start).not.toHaveBeenCalled();
@@ -84,7 +92,7 @@ describe("speaking startup cancellation", () => {
     const pending = deferred<PcmRecorder>(), capture = recorder(), playback = player();
     audio.start.mockReturnValue(pending.promise); audio.player.mockReturnValue(playback);
     const view = mount();
-    await userEvent.click(await screen.findByRole("button", { name: "Start" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Start talking" }));
     expect(audio.start).toHaveBeenCalledTimes(1);
     view.unmount();
     await act(async () => { pending.resolve(capture); });
@@ -97,19 +105,19 @@ describe("speaking startup cancellation", () => {
     const pending = deferred<PcmRecorder>(), capture = recorder();
     audio.start.mockReturnValue(pending.promise);
     mount();
-    await userEvent.click(await screen.findByRole("button", { name: "Start" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Start talking" }));
     await userEvent.click(screen.getByRole("button", { name: "Another video" }));
     await act(async () => { pending.resolve(capture); });
     expect(capture.dispose).toHaveBeenCalledTimes(1);
     expect(Socket.instances).toHaveLength(0);
-    expect(await screen.findByRole("button", { name: "Start" })).toBeEnabled();
+    expect(await screen.findByRole("button", { name: "Start talking" })).toBeEnabled();
   });
 
   it("ignores a pending capture rejection after leaving", async () => {
     const pending = deferred<PcmRecorder>(), playback = player();
     audio.start.mockReturnValue(pending.promise); audio.player.mockReturnValue(playback);
     const view = mount();
-    await userEvent.click(await screen.findByRole("button", { name: "Start" })); view.unmount();
+    await userEvent.click(await screen.findByRole("button", { name: "Start talking" })); view.unmount();
     await act(async () => { pending.reject(new Error("synthetic capture failure")); });
     expect(playback.close).toHaveBeenCalledTimes(1);
     expect(Socket.instances).toHaveLength(0);
@@ -120,7 +128,7 @@ describe("speaking startup cancellation", () => {
     audio.start.mockResolvedValueOnce(first).mockResolvedValueOnce(second);
     audio.player.mockReturnValueOnce(firstPlayer).mockReturnValueOnce(secondPlayer);
     mount();
-    await userEvent.click(await screen.findByRole("button", { name: "Start" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Start talking" }));
     const previous = Socket.instances[0];
     act(() => { previous.open(); previous.receive({ type: "ended", reason: "learner_ended", follow_ups: [] }); });
     await userEvent.click(screen.getByRole("button", { name: "Start again" }));
@@ -135,12 +143,14 @@ describe("speaking startup cancellation", () => {
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
 
-  it("can retry a microphone failure in the current screen", async () => {
+  it("goes on typed after a microphone failure, and tries the microphone again in the next conversation", async () => {
     audio.start.mockRejectedValueOnce(new Error("synthetic microphone failure")).mockResolvedValueOnce(recorder());
     mount();
-    await userEvent.click(await screen.findByRole("button", { name: "Start" }));
-    expect(screen.getByRole("alert")).toBeVisible();
-    await userEvent.click(screen.getByRole("button", { name: "Start again" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Start talking" }));
+    expect(await screen.findByText("Speaking is not available right now. You can still type.")).toBeVisible();
+    expect(await screen.findByText("What happens in this part?")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "End" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Start again" }));
     expect(Socket.instances).toHaveLength(1);
     act(() => { Socket.instances[0].open(); Socket.instances[0].receive({ type: "ready", max_seconds: 60, language_code: "en", topic: "Retry" }); });
     expect(screen.getByRole("button", { name: "End" })).toBeVisible();
