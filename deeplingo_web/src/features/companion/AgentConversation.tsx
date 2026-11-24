@@ -28,14 +28,16 @@ export function AgentConversation({ entry, item, watching, onPractice, onLeave, 
       preferText={fallback === "text"} onLeave={onLeave} onPhaseChange={onPhaseChange} watching={watching} topicId={topicId} />
   </Suspense>;
   return <>
-    {phase === "idle" ? readyActions : null}
-    {phase === "idle" ? <details className="video-agent-tools">
-      <summary className="dl-icon-btn" aria-label={t("More conversation tools")} title={t("More conversation tools")}>⋯</summary>
-      <button type="button" className="dl-btn dl-btn--secondary dl-btn--sm" onClick={() => setFallback("turns")}><T>Use recorded turns</T></button>
-    </details> : null}
+    {phase === "idle" ? <div className="ag-idle-bar">
+      {readyActions}
+      <details className="video-agent-tools">
+        <summary className="dl-icon-btn" aria-label={t("More conversation tools")} title={t("More conversation tools")}>⋯</summary>
+        <button type="button" className="dl-btn dl-btn--secondary dl-btn--sm" onClick={() => setFallback("turns")}><T>Use recorded turns</T></button>
+      </details>
+    </div> : null}
     <Suspense fallback={<p role="status"><T>Loading your conversation…</T></p>}>
       <RealtimeScreen compact context={{ entry, item, topicId }} watching={watching} onPhaseChange={notify} onMicError={onMicError} onTopicChange={onTopicChange}
-        onFallback={() => setFallback("turns")} onTextChat={() => setFallback("text")} />
+        onFallback={() => setFallback("turns")} />
     </Suspense>
   </>;
 }

@@ -40,8 +40,7 @@ export function AgentScreen() {
           preferText={fallback.textOnly}
           onLeave={() => navigate(back)} />
       </div> : <RealtimeScreen key={params.toString()} fullPage topicPicker={topicPicker}
-        onFallback={() => setFallback({ params: params.toString(), textOnly: false })}
-        onTextChat={() => setFallback({ params: params.toString(), textOnly: true })} />}
+        onFallback={() => setFallback({ params: params.toString(), textOnly: false })} />}
     </Suspense>
   </section>;
 }

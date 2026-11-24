@@ -36,6 +36,20 @@
 .dl-app .ag-head .dl-icon-btn { flex:none; color:var(--label); text-decoration:none; }
 .dl-app .ag-choices { display:flex; flex-wrap:wrap; gap:var(--space-1); }
 .dl-app .ag-choices .dl-chip { text-decoration:none; cursor:pointer; }
+.dl-app .agent-panel .ag-idle-bar { display:flex; align-items:center; justify-content:space-between; gap:var(--space-1); flex-wrap:wrap; }
+.dl-app .agent-panel .ag-idle-bar .dl-chip { flex:none; width:fit-content; text-decoration:none; }
+.dl-app .agent-panel .video-agent-tools { display:flex; align-items:center; gap:var(--space-1); flex:none; }
+.dl-app .agent-panel .video-agent-tools > summary { list-style:none; cursor:pointer; }
+.dl-app .agent-panel .video-agent-tools > summary::-webkit-details-marker { display:none; }
+.dl-app .agent-panel .realtime-screen { width:100%; max-width:none; margin:0; flex:1; display:flex; flex-direction:column; gap:var(--space-2); }
+.dl-app .agent-panel .realtime-screen > label { width:100%; }
+.dl-app .agent-panel .realtime-screen > .row { justify-content:flex-start; flex-wrap:wrap; gap:var(--space-1); }
+.dl-app .agent-panel .realtime-screen[data-phase="idle"] > .row:last-of-type,
+.dl-app .agent-panel .realtime-screen[data-phase="ended"] > .row:last-of-type,
+.dl-app .agent-panel .realtime-screen[data-phase="failed"] > .row:last-of-type { margin-top:auto; }
+.dl-app .agent-panel .realtime-screen[data-phase="idle"] > .row .dl-btn--primary,
+.dl-app .agent-panel .realtime-screen[data-phase="ended"] > .row .dl-btn--primary,
+.dl-app .agent-panel .realtime-screen[data-phase="failed"] > .row .dl-btn--primary { width:100%; }
 .dl-app .agent-panel .companion-layout { display:flex; flex-direction:column; min-height:0; gap:var(--space-2); }
 .dl-app .agent-panel .companion-thread { flex:0 1 auto; padding:0; margin:0; border:0; background:transparent; }
 .dl-app .agent-panel .companion-log:empty { display:none; }
