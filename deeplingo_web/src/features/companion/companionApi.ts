@@ -1,6 +1,5 @@
 import type { ApiClient } from "../../lib/api/apiClient";
 import { ApiError } from "../../lib/api/errors";
-import { encodeWav } from "../../lib/audio/wav";
 import {
   parseAgentConsent,
   parseAgentSignals,
@@ -25,12 +24,12 @@ import {
 } from "./companionModels";
 import { localDay } from "../plan/planModels";
 
-// Transcription, the model turn and speech synthesis run in one request (on /turns/stream the speech follows the
+// The model turn and speech synthesis run in one request (on /turns/stream the speech follows the
 // turn sentence by sentence, so the reply is shown and starts playing sooner).
 const TURN_TIMEOUT_MS = 45_000;
 
-// Learners send only an entry point, selectors, the signed session ticket and raw
-// audio; the backend builds the conversation context.
+// Learners send only an entry point, selectors, the signed session ticket and typed text; the backend builds the
+// conversation context. Spoken turns go through the live voice channel, not this one.
 /** One part of a reply's speech, in order, as it is synthesised. */
 export type OnReplyAudio = (audio: { mime_type: string; base64: string }, index: number) => void;
 
@@ -75,20 +74,12 @@ export class CompanionApi {
     );
   }
 
-  async turn(sessionTicket: string, samples: Int16Array, onAudio?: OnReplyAudio): Promise<CompanionTurn> {
-    const form = new FormData();
-    form.append("session_ticket", sessionTicket);
-    form.append("audio", encodeWav(samples), "turn.wav");
-    // Names today's plan, so a closing turn can add next steps to it.
-    form.append("day", localDay());
-    return this.send(form, onAudio);
-  }
-
   /** Send a typed turn in either conversation mode. */
   async turnText(sessionTicket: string, text: string, onAudio?: OnReplyAudio): Promise<CompanionTurn> {
     const form = new FormData();
     form.append("session_ticket", sessionTicket);
     form.append("text", text);
+    // Names today's plan, so a closing turn can add next steps to it.
     form.append("day", localDay());
     return this.send(form, onAudio);
   }

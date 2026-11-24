@@ -14,7 +14,7 @@ export function parseCompanionFeedback(value: unknown): CompanionFeedback {
   return { analysis, weak_words: weak as string[] };
 }
 
-// Voice companion turn. Practice only: the backend builds the context,
+// Companion turn (typed; spoken turns are live voice). Practice only: the backend builds the context,
 // validates the model turn and returns text, hints and reply audio. Nothing here
 // is learner state, and the client never decides correctness.
 

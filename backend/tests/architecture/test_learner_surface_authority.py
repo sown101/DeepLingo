@@ -51,7 +51,7 @@ LEARNER_ROUTE_ALLOWLIST = {
     ("GET", "/learner/me/library/videos/{library_item_id}/learning-objects/{learning_object_id}/concept"),
     # Non-evidential speaking practice (raw audio + selectors only).
     ("POST", "/learner/me/library/videos/{library_item_id}/shadowing/assessments"),
-    # Non-evidential voice companion (raw audio + signed session ticket only).
+    # Non-evidential companion (typed text + signed session ticket only; spoken turns are Live).
     ("GET", "/learner/me/speaking-sessions/{session_id}"),
     ("POST", "/learner/me/companion/sessions"),
     ("GET", "/learner/me/companion/scenarios"),

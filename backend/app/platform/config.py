@@ -121,7 +121,6 @@ class Settings(BaseSettings):
     # Speaking practice. Speech credentials stay server-side.
     AZURE_SPEECH_KEY: str = ""
     AZURE_SPEECH_REGION: str = ""
-    SPEAKING_TRANSCRIPTION_MODEL: str = ""
     SPEAKING_COACH_MODEL: str = ""
     SPEAKING_TICKET_SECRET: str = ""
 
@@ -200,7 +199,6 @@ class Settings(BaseSettings):
                 self.AI_EXTRACTION_MODEL,
                 self.AI_ACTIVITY_GENERATION_MODEL,
                 self.AI_SEMANTIC_ASSESSMENT_MODEL,
-                self.SPEAKING_TRANSCRIPTION_MODEL,
                 self.SPEAKING_COACH_MODEL,
             ) if model.strip()
         )

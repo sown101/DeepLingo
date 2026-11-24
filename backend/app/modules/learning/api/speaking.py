@@ -1,6 +1,6 @@
 """Learner speaking practice: shadowing; the agent's turn-based text channel.
 
-Learners submit only selectors and raw audio. The backend chooses references,
+Learners submit only selectors, raw audio (shadowing, words) and typed text (companion). The backend chooses references,
 calls speech providers and returns non-evidential practice feedback.
 """
 import json
@@ -39,7 +39,6 @@ NEWLINE = "\n"  # ends each line of an NDJSON stream
 MAX_UPLOAD_BYTES = 2_600_000
 SHADOWING_MAX_MS = 60_000
 WORD_MAX_MS = 8_000
-COMPANION_TURN_MAX_MS = 15_000
 _STATUS = {"not_found": 404, "conflict": 409, "unsupported": 422, "invalid_input": 422, "unavailable": 503}
 
 
@@ -154,11 +153,10 @@ def list_companion_scenarios(
 @router.post("/learner/me/companion/turns", response_model=CompanionTurnView)
 def take_companion_turn(
     session_ticket: str = Form(..., min_length=1, max_length=MAX_COMPANION_TICKET_CHARS),
-    audio: UploadFile | None = File(None, description="The spoken turn (WAV); or send `text` instead"),
-    text: str | None = Form(None, max_length=300, description="A typed turn, when the microphone is unavailable"),
+    text: str | None = Form(None, max_length=300, description="The typed turn; spoken turns go through the live voice channel"),
     day: date | None = Form(None, description="The learner's local date; names the plan for follow-ups and edits"),
     request: str | None = Form(None, max_length=16, description="A help button pressed: hint, explain, natural or "
-                               "suggest. Words or audio may come with it, or nothing else."),
+                               "suggest. Typed words may come with it, or nothing else."),
     user: CurrentUser = Depends(require_authenticated_user),
     service: TextChannel = Depends(get_companion_service),
     limiter: SlidingWindowLimiter = Depends(get_speaking_rate_limiter),
@@ -166,12 +164,9 @@ def take_companion_turn(
     _limit(limiter, user, "companion_turn")
     if request is not None and request not in HELP_REQUESTS:
         raise HTTPException(422, {"code": "companion_request_invalid", "message": "Choose one of the help buttons."})
-    if (audio is None) == (text is None) and not (request is not None and audio is None and text is None):
-        raise HTTPException(422, {"code": "companion_turn_input_invalid", "message": "Send either audio or text."})
-    if audio is None:
-        return _call(lambda: service.turn(user, session_ticket, text=text, day=day, request=request))
-    parsed = _read_audio(audio, max_duration_ms=COMPANION_TURN_MAX_MS, min_duration_ms=300)
-    return _call(lambda: service.turn(user, session_ticket, parsed, day=day, request=request))
+    if text is None and request is None:
+        raise HTTPException(422, {"code": "companion_turn_input_invalid", "message": "Send text or a help request."})
+    return _call(lambda: service.turn(user, session_ticket, text=text, day=day, request=request))
 
 
 @router.post("/learner/me/companion/turns/stream", response_class=StreamingResponse,
@@ -181,7 +176,6 @@ def take_companion_turn(
                                              "{type: done}."}})
 def stream_companion_turn(
     session_ticket: str = Form(..., min_length=1, max_length=MAX_COMPANION_TICKET_CHARS),
-    audio: UploadFile | None = File(None, description="The spoken turn (WAV); or send `text` instead"),
     text: str | None = Form(None, max_length=300),
     day: date | None = Form(None),
     request: str | None = Form(None, max_length=16),
@@ -194,13 +188,9 @@ def stream_companion_turn(
     _limit(limiter, user, "companion_turn")
     if request is not None and request not in HELP_REQUESTS:
         raise HTTPException(422, {"code": "companion_request_invalid", "message": "Choose one of the help buttons."})
-    if (audio is None) == (text is None) and not (request is not None and audio is None and text is None):
-        raise HTTPException(422, {"code": "companion_turn_input_invalid", "message": "Send either audio or text."})
-    if audio is None:
-        view = _call(lambda: service.turn(user, session_ticket, text=text, day=day, request=request, speak=False))
-    else:
-        parsed = _read_audio(audio, max_duration_ms=COMPANION_TURN_MAX_MS, min_duration_ms=300)
-        view = _call(lambda: service.turn(user, session_ticket, parsed, day=day, request=request, speak=False))
+    if text is None and request is None:
+        raise HTTPException(422, {"code": "companion_turn_input_invalid", "message": "Send text or a help request."})
+    view = _call(lambda: service.turn(user, session_ticket, text=text, day=day, request=request, speak=False))
 
     def lines():
         yield json.dumps({"type": "turn", "turn": view.model_dump(mode="json")}, ensure_ascii=False) + NEWLINE

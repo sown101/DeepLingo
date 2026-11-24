@@ -7,12 +7,6 @@ import { ContainerProvider, type AppContainer } from "../../app/container";
 import { CompanionConversation } from "./CompanionConversation";
 import type { CompanionTurn } from "./companionModels";
 
-const recorder = vi.hoisted(() => ({ stop: vi.fn(() => new Int16Array(16_000)), dispose: vi.fn() }));
-vi.mock("../../lib/audio/pcmRecorder", async original => ({
-  ...(await original<typeof import("../../lib/audio/pcmRecorder")>()),
-  startPcmRecorder: vi.fn(async () => recorder),
-}));
-
 function turn(ticket: string, index: number): CompanionTurn {
   return { session_ticket: ticket, turn: index, max_turns: 30, finished: false,
     language_code: "en", support_language_code: "vi", entry: "home", library_item_id: null,
@@ -24,25 +18,24 @@ function turn(ticket: string, index: number): CompanionTurn {
     grammar: null, natural: [], suggestions: [], actions: [] };
 }
 
-describe("ending recorded voice", () => {
-  it("sends the current utterance before finishing with the newest ticket, then shows pronunciation", async () => {
+describe("ending a typed conversation", () => {
+  it("finishes with the newest ticket after a typed turn", async () => {
     const companion = { getAgentConsent: vi.fn().mockResolvedValue({ status: "granted" }),
       start: vi.fn().mockResolvedValue(turn("opening", 0)),
-      turn: vi.fn().mockResolvedValue(turn("after-turn", 1)),
-      finish: vi.fn().mockResolvedValue({ weak_words: ["travel"] }) };
+      turnText: vi.fn().mockResolvedValue(turn("after-turn", 1)),
+      finish: vi.fn().mockResolvedValue({ weak_words: [] }) };
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     render(<QueryClientProvider client={client}><ContainerProvider container={{ companion } as unknown as AppContainer}>
       <MemoryRouter><CompanionConversation embedded entry="home" item={null} /></MemoryRouter>
     </ContainerProvider></QueryClientProvider>);
-    await waitFor(() => expect(screen.getByRole("button", { name: "Start talking" })).toBeEnabled());
-    await userEvent.click(screen.getByRole("button", { name: "Start talking" }));
-    await userEvent.click(await screen.findByRole("button", { name: "Tap to speak" }));
-    await screen.findByRole("button", { name: /^Tap to send/ });
+    await waitFor(() => expect(screen.getByRole("button", { name: "Type with Tata" })).toBeEnabled());
+    await userEvent.click(screen.getByRole("button", { name: "Type with Tata" }));
+    await userEvent.type(await screen.findByRole("textbox", { name: "Type your answer" }), "I travel every summer");
+    await userEvent.click(screen.getByRole("button", { name: "Send" }));
+    await waitFor(() => expect(screen.getAllByText("Tell me more.")).toHaveLength(2));  // the opening and the answer
     await userEvent.click(screen.getByRole("button", { name: "End conversation" }));
-    expect(await screen.findByText("Words to practise saying: travel")).toBeVisible();
-    expect(companion.turn).toHaveBeenCalledWith("opening", expect.any(Int16Array), expect.any(Function));
-    expect(companion.finish).toHaveBeenCalledTimes(1);
+    await waitFor(() => expect(companion.finish).toHaveBeenCalledTimes(1));
+    expect(companion.turnText).toHaveBeenCalledWith("opening", "I travel every summer", expect.any(Function));
     expect(companion.finish).toHaveBeenCalledWith("after-turn");
-    expect(recorder.dispose).toHaveBeenCalled();
   });
 });

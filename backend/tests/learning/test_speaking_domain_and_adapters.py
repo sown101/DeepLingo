@@ -4,13 +4,11 @@ import logging
 
 import httpx
 import pytest
-from pydantic import BaseModel, ConfigDict
 
 from app.modules.learning.application.speaking_ports import (
     NoSpeechDetected,
     SpeechProviderFailure,
 )
-from app.modules.learning.application.speech_transcription import SpeechTranscriber
 from app.modules.learning.domain.speaking import (
     FeedbackBand,
     HintMatcher,
@@ -22,9 +20,6 @@ from app.modules.learning.domain.speaking import (
     used_hint_ids,
 )
 from app.modules.learning.domain.speech_audio import SpeechAudio, SpeechAudioError, parse_wav, voice_activity
-from app.platform.llm import openai_compatible as providers_module
-from app.platform.llm.port import LLMProviderError
-from app.platform.llm.openai_compatible import OpenAICompatibleLLMProvider
 from app.modules.learning.infrastructure.speech.azure_pronunciation import (
     AzurePronunciationAssessor,
 )
@@ -200,60 +195,3 @@ def test_azure_transport_errors_and_language_support():
     assert raised.value.category == "transport"
     assert assessor_with(fail).supports("ja") and not assessor_with(fail).supports("xx")
     assert not assessor_with(fail, key="").supports("en")
-
-
-# --- Transcription and audio provider contract -----------------------------------
-
-class FakeAudioModel:
-    provider_name = "fake"
-    model_name = "fake-audio"
-
-    def __init__(self, result=None, error=None):
-        self.result, self.error, self.calls = result, error, []
-
-    def generate_structured_with_audio(self, prompt, wav_audio, response_model, **kwargs):
-        self.calls.append((prompt, wav_audio, kwargs))
-        if self.error:
-            raise self.error
-        return response_model.model_validate(self.result)
-
-
-def test_transcriber_normalizes_and_fails_closed():
-    audio = SpeechAudio(pcm_tone(1000))
-    model = FakeAudioModel({"transcript": "  they   turns into ", "contains_speech": True})
-    assert SpeechTranscriber(model).transcribe(audio, language_code="en").text == "they turns into"
-    assert "verbatim" in model.calls[0][2]["system_prompt"].casefold()
-    with pytest.raises(NoSpeechDetected):
-        SpeechTranscriber(FakeAudioModel({"transcript": "", "contains_speech": False})).transcribe(
-            audio, language_code="en")
-    with pytest.raises(SpeechProviderFailure):
-        SpeechTranscriber(FakeAudioModel(error=LLMProviderError("down"))).transcribe(audio, language_code="en")
-
-
-class _Echo(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-    word: str
-
-
-def test_provider_sends_audio_as_input_audio_part(monkeypatch):
-    calls = []
-
-    class Completions:
-        def parse(self, **kwargs):
-            calls.append(kwargs)
-            message = type("M", (), {"parsed": _Echo(word="pong"), "refusal": None})()
-            return type("R", (), {"choices": [type("C", (), {"message": message})()]})()
-
-    provider = OpenAICompatibleLLMProvider(api_key="k", base_url="https://provider.invalid/v1", model_name="m")
-    provider.client = type("Client", (), {"beta": type("B", (), {"chat": type("Ch", (), {
-        "completions": Completions()})()})()})()
-
-    result = provider.generate_structured_with_audio("Transcribe", b"RIFFwav", _Echo, system_prompt="sys")
-
-    assert result.word == "pong"
-    content = calls[0]["messages"][1]["content"]
-    assert content[0] == {"type": "text", "text": "Transcribe"}
-    assert content[1]["input_audio"] == {"data": base64.b64encode(b"RIFFwav").decode(), "format": "wav"}
-    with pytest.raises(LLMProviderError):
-        provider.generate_structured_with_audio("x", b"", _Echo, system_prompt="sys")
-    assert providers_module.LLMProviderFailureCategory

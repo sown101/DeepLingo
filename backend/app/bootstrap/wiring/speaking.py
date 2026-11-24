@@ -33,7 +33,6 @@ from app.modules.learning.application.study_plan import ConversationFollowUpServ
 from app.modules.learning.infrastructure.study_plans import StudyPlanRepository
 from app.modules.learning.application.learned_items import LearnedItemCatalog
 from app.modules.learning.application.shadowing import ShadowingPracticeService
-from app.modules.learning.application.speech_transcription import SpeechTranscriber
 from app.modules.content.infrastructure.repositories.concepts import ConceptRepository
 from app.modules.content.infrastructure.repositories.learner_videos import LearnerVideoRepository
 from app.modules.content.infrastructure.repositories.learning_objects import (
@@ -364,7 +363,6 @@ class _VideoTopics:
 
 def get_companion_service() -> TextChannel:
     from app.bootstrap.wiring.learner import get_agent_signals_service
-    from app.bootstrap.wiring.session_events import get_session_events_service
     from app.modules.learning.application.selected_targets import SelectedTargetCatalog
     from app.modules.content.application.library_occurrences import LibraryOccurrenceService
     from app.modules.content.infrastructure.repositories.saved_concepts import SavedConceptRepository
@@ -372,7 +370,6 @@ def get_companion_service() -> TextChannel:
     from app.modules.learner.infrastructure.word_groups import WordGroupItemRepository, WordGroupRepository
     from app.modules.learning.application.focus_words import FocusWordChooser
     client = _require_database()
-    audio_model = _language_model(settings.SPEAKING_TRANSCRIPTION_MODEL)
     target_catalog = SelectedTargetCatalog(
         targets=SavedConceptRepository(client),
         concepts=ConceptRepository(client), meanings=SenseTranslationRepository(client),
@@ -387,8 +384,7 @@ def get_companion_service() -> TextChannel:
         lazy_plan_editor, lazy_text_turn_tracing, lazy_video_regions,
     )
     return TextChannel(
-        consent=get_agent_signals_service(), session_events=get_session_events_service(),
-        pronunciation=_pronunciation_assessor(),
+        consent=get_agent_signals_service(),
         preferences=UserLanguagePreferenceRepository(client),
         target_catalog=target_catalog,
         focus=FocusWordChooser(
@@ -410,7 +406,6 @@ def get_companion_service() -> TextChannel:
         segments=TranscriptSegmentRepository(client),
         due=_DueConcepts(ReviewStateRepository(client)),
         model=_language_model(settings.COMPANION_MODEL or settings.SPEAKING_COACH_MODEL),
-        transcriber=SpeechTranscriber(audio_model) if audio_model is not None else None,
         synthesizer=_speech_synthesizer(),
         tickets=_companion_ticket_codec(), sessions=companion_sessions(),
         word_lookup=_DictionaryLookup(get_word_concept_service()),

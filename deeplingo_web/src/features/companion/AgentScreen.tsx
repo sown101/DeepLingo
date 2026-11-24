@@ -10,7 +10,7 @@ const RealtimeScreen = lazy(() => import("./RealtimeScreen").then(module => ({ d
 const CompanionConversation = lazy(() => import("./CompanionConversation").then(module => ({ default: module.CompanionConversation })));
 
 // One agent screen: live voice first; when the microphone or live voice is unavailable, the same conversation
-// continues here as typed or recorded turns (the text channel), with the same context.
+// continues here as typed turns (the text channel), with the same context. Spoken turns are live only.
 export function AgentScreen() {
   const t = useT();
   const navigate = useNavigate();

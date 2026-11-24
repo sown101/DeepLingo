@@ -23,8 +23,8 @@ EXPIRED = ("invalid_input", "companion_session_invalid")  # what the web turns i
 UNAVAILABLE = ("unavailable", "companion_unavailable")
 
 
-def with_store(kind, *, outputs, texts=(), fake=None):
-    service = make_service(outputs=outputs, texts=texts)
+def with_store(kind, *, outputs, fake=None):
+    service = make_service(outputs=outputs)
     if kind == "redis":
         service.sessions = RedisSessionStore(fake or FakeRedis(clock=time.time))
     return service
