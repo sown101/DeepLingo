@@ -2,6 +2,7 @@ import { useCallback, useContext, useEffect, useMemo, useRef, useState } from "r
 import { Link, useParams, useSearchParams } from "react-router-dom";
 import { createPortal } from "react-dom";
 import { useQuery } from "@tanstack/react-query";
+import RotateCcw from "lucide-react/icons/rotate-ccw";
 import { AgentPanelContext } from "../../app/AgentPanelContext";
 import { useContainer } from "../../app/container";
 import { SegmentedControl } from "../../design/Controls";
@@ -310,7 +311,8 @@ function VideoWorkspace({ libraryItemId }: { libraryItemId: string }) {
             <div className="resume-note row between" role="status">
               <span><T v1={formatClock(resumedAt)}>{"Continuing from {v1}"}</T></span>
               <button type="button" className="dl-btn dl-btn--secondary dl-btn--sm" onClick={() => { clearResumed(); seek(0); }}>
-                <T>Start over</T>
+                <RotateCcw size={14} aria-hidden="true" />
+                <span><T>Start over</T></span>
               </button>
             </div>
           ) : null}
