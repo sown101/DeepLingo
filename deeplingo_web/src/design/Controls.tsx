@@ -1,4 +1,4 @@
-import type { ReactNode, SelectHTMLAttributes } from "react";
+import type { KeyboardEvent, ReactNode, SelectHTMLAttributes } from "react";
 
 export function SelectField({ id, label, inset = false, className = "", children, ...props }: SelectHTMLAttributes<HTMLSelectElement> & {
   id: string;
@@ -18,9 +18,24 @@ export function SegmentedControl<Value extends string>({ label, items, value, on
   idPrefix: string;
   panelId: (value: Value) => string;
 }) {
-  return <div className="mode-tabs dl-segmented" role="tablist" aria-label={label}>
+  function onKeyDown(event: KeyboardEvent<HTMLDivElement>) {
+    const current = items.findIndex(item => item.value === value);
+    if (current < 0) return;
+    let next = -1;
+    if (event.key === "ArrowRight") next = (current + 1) % items.length;
+    else if (event.key === "ArrowLeft") next = (current - 1 + items.length) % items.length;
+    else if (event.key === "Home") next = 0;
+    else if (event.key === "End") next = items.length - 1;
+    if (next < 0) return;
+    event.preventDefault();
+    onChange(items[next].value);
+    event.currentTarget.querySelectorAll<HTMLButtonElement>('[role="tab"]')[next]?.focus();
+  }
+
+  return <div className="mode-tabs dl-segmented" role="tablist" aria-label={label} onKeyDown={onKeyDown}>
     {items.map(item => <button key={item.value} type="button" role="tab" id={`${idPrefix}-${item.value}`}
       aria-selected={value === item.value} aria-controls={panelId(item.value)}
+      tabIndex={value === item.value ? 0 : -1}
       className={value === item.value ? "mode-tab active" : "mode-tab"} onClick={() => onChange(item.value)}>
       {item.icon}<span>{item.label}</span>
     </button>)}

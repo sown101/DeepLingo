@@ -1,4 +1,5 @@
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import FileText from "lucide-react/icons/file-text";
 import { useContainer } from "../../app/container";
 import type { KeptTranscript } from "../companion/companionModels";
 import { TRANSCRIPT_CONSENT_KEY } from "../companion/TranscriptConsentPrompt";
@@ -66,7 +67,7 @@ export function TranscriptsRow() {
   const { list, removeOne, removeAll, turns, busy } = useTranscripts();
   const when = new Intl.DateTimeFormat(t("en-US"), { dateStyle: "medium", timeStyle: "short" });
   const summary = !list.isSuccess ? "" : turns.length ? t("{n} turns kept", { n: turns.length }) : t("No transcripts are kept.");
-  return <ProfileRow icon="🗒" title={t("Kept transcripts")} subtitle={summary} disabled={!list.isSuccess}>
+  return <ProfileRow icon={<FileText size={18} aria-hidden="true" />} title={t("Kept transcripts")} subtitle={summary} disabled={!list.isSuccess}>
     {turns.length === 0 ? <p className="pf-hint"><T>No transcripts are kept.</T></p> : <>
       <ul className="transcript-list">
         {turns.map((turn: KeptTranscript) => <TranscriptItem key={turn.id} turn={turn} when={when.format(new Date(turn.occurred_at))}

@@ -8,7 +8,7 @@ export function ProfileSwitch({ label, on, disabled = false, onChange }: { label
 
 /** The head of a row: icon, title as its name, a short state as its description. */
 function RowHead({ icon, title, subtitle, chevron = true, ...button }: {
-  icon: string; title: string; subtitle?: string; chevron?: boolean;
+  icon: ReactNode; title: string; subtitle?: string; chevron?: boolean;
 } & React.ButtonHTMLAttributes<HTMLButtonElement>) {
   const titleId = useId();
   const subtitleId = useId();
@@ -21,7 +21,7 @@ function RowHead({ icon, title, subtitle, chevron = true, ...button }: {
 
 /** A row that opens its content in place. */
 export function ProfileRow({ icon, title, subtitle, tone, disabled = false, open: controlled, onToggle, children }: {
-  icon: string; title: string; subtitle?: string; tone?: "danger"; disabled?: boolean; open?: boolean; onToggle?: (open: boolean) => void; children: ReactNode;
+  icon: ReactNode; title: string; subtitle?: string; tone?: "danger"; disabled?: boolean; open?: boolean; onToggle?: (open: boolean) => void; children: ReactNode;
 }) {
   const [own, setOwn] = useState(false);
   const open = controlled ?? own;
@@ -35,7 +35,7 @@ export function ProfileRow({ icon, title, subtitle, tone, disabled = false, open
 
 /** A row that runs one action, such as a download. */
 export function ProfileActionRow({ icon, title, subtitle, disabled = false, onClick }: {
-  icon: string; title: string; subtitle?: string; disabled?: boolean; onClick: () => void;
+  icon: ReactNode; title: string; subtitle?: string; disabled?: boolean; onClick: () => void;
 }) {
   return <div className="pf-row"><RowHead icon={icon} title={title} subtitle={subtitle} disabled={disabled} onClick={onClick} /></div>;
 }

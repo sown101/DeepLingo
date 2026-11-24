@@ -176,7 +176,8 @@ export function VideoLibrary() {
             onRetry={() => retryMutation.mutate(video.library_item_id)}
             onRetryLearning={() => retryLearningMutation.mutate(video.library_item_id)}
             busy={
-              retryMutation.isPending && retryMutation.variables === video.library_item_id
+              (retryMutation.isPending && retryMutation.variables === video.library_item_id)
+              || (retryLearningMutation.isPending && retryLearningMutation.variables === video.library_item_id)
             }
           />
         ))}

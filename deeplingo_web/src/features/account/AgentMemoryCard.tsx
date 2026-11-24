@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import Brain from "lucide-react/icons/brain";
 import { useContainer } from "../../app/container";
 import type { AgentMemoryItem, AgentMemoryKind } from "../companion/companionModels";
 import { T, useT } from "../../i18n/i18n";
@@ -26,7 +27,7 @@ export function AgentMemoryRow() {
   const busy = removeOne.isPending || removeAll.isPending;
   const notes = list.data;
   const summary = !notes ? "" : notes.length ? t("{n} notes", { n: notes.length }) : t("Tata has not noted anything yet");
-  return <ProfileRow icon="🧠" title={t("What Tata remembers about you")} subtitle={summary}>
+  return <ProfileRow icon={<Brain size={18} aria-hidden="true" />} title={t("What Tata remembers about you")} subtitle={summary}>
     <p className="pf-hint"><T>These are short notes from your conversations. Delete one and Tata forgets it.</T></p>
     {list.isPending ? <p className="pf-hint" role="status"><T>Loading what Tata remembers…</T></p> : null}
     {list.isError ? <div role="alert" className="pf-alert"><p><T>What Tata remembers could not be loaded.</T></p>

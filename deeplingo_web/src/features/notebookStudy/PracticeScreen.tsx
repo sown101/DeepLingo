@@ -1,6 +1,8 @@
 import { useMemo, useRef, useState, type FormEvent } from "react";
 import { Link, useParams, useSearchParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
+import { ProgressBar } from "@astryxdesign/core/ProgressBar";
+import "@astryxdesign/core/astryx.css";
 import { useContainer } from "../../app/container";
 import { Icon } from "../../design/notebookIcons";
 import { Mascot } from "../../design/Mascot";
@@ -156,9 +158,8 @@ function PracticeRun({ language, setup, onAgain }: { language: string; setup: Se
     ) : null;
   };
 
-  const progress = `${Math.round((index / items.length) * 100)}%`;
   const header = <div className="st-progress">
-    <span><i style={{ width: progress }} /></span>
+    <ProgressBar value={index + 1} max={items.length} label={t("Progress")} isLabelHidden />
     <span>{index + 1}/{items.length}</span>
   </div>;
 

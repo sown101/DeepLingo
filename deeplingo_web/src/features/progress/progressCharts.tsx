@@ -114,7 +114,7 @@ const METRICS: { key: Metric; label: string; empty: string }[] = [
   { key: "accuracy", label: "Accuracy", empty: "No score yet." },
   { key: "fluency", label: "Fluency", empty: "No score yet." },
   { key: "completeness", label: "Completeness", empty: "Shown from your next speaking practice." },
-  { key: "prosody", label: "Prosody", empty: "Azure scores prosody only for English." },
+  { key: "prosody", label: "Prosody", empty: "Prosody scoring is only available for English." },
 ];
 
 const scored = (days: PronunciationDay[], key: Metric) =>
