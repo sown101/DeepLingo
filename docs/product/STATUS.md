@@ -8,23 +8,29 @@ Thuật ngữ: **code written** (đã viết code), **tested locally** (đã ch�
 
 ## Đang chạy trên development (không phải production)
 
-Mốc mới nhất (2026-11-19, chủ dự án duyệt): `main` `afecfac2`. Mã đang chạy là backend `6c683240` và web `049246b9`; các commit sau chỉ sửa file migration và tài liệu, không đổi mã chạy.
-- Backend: ảnh `e0ec7de56a08` cho API, worker và Beat. `rollout.py verify` đạt (nguồn khớp từng byte, health 200, worker ping, một Beat, giữ `AGENT_CHANNELS=text,voice`). Redis đang đếm trần chi tiêu AI (2 USD mỗi ngày).
-- Web Firebase Hosting `project-c9cce631-2bba-4b32-a76`: phiên bản `3da3c0854b7eac62` (bản trước `8b087b6aeed894fd` để quay lại); `verify_public.py` đạt. Đã mở Home, Tiến bộ, Hồ sơ và màn Tata bằng Chrome đã đăng nhập: tải đúng, không có lỗi tải.
-- Chưa kiểm: nút "Cần luyện lại" với dữ liệu thật (chưa có yêu cầu học), nói thật với Tata (thời gian nói theo cách đo mới và bộ đếm trần với một phiên Live thật), điện thoại thật.
+Mốc mới nhất (2026-11-24, chủ dự án duyệt deploy web và backend): `main` `801c0940` (PR #153 gõ chữ trong phiên nói, PR #154 sửa giao diện web), không có migration.
+- Backend (deploy lại cùng ngày, chỉ backend): `main` `c5c835bc` (PR #155 và #156, sửa lỗi trang xem video và nút "Phân tích câu"), ảnh `c07bfc786f15` cho API, worker và Beat (thư mục release `/home/Lenovo/release-c5c835bc-deploy/`; ảnh trước `6f96fd1ea6cd` của `63281c9b` để quay lại). `rollout.py verify` đạt (357 tệp nguồn khớp từng byte, health 200, worker ping, một Beat, giữ `AGENT_CHANNELS=text,voice`). Redis đang đếm trần chi tiêu AI (2 USD mỗi ngày).
+- Sửa lỗi video 2026-11-24 (**verified in a real environment**, Chrome đã đăng nhập): `/playback` và `/transcript` trả 200 trở lại (trước đó 500 vì `VideoPlaybackService` thiếu tham số romanization, lỗi từ `e58b5e52`); "Phân tích câu" trả 200 và hiện giải thích. Đường giải thích từ giáo trình có nghĩa tiếng Việt đã chuẩn bị (dòng sửa của PR #156) mới chỉ tested locally.
+- Web Firebase Hosting `project-c9cce631-2bba-4b32-a76`: phiên bản `e1f4d16d7b355cc5` (bản trước `03dfe48ac4e8fc89` để quay lại). `build:release`, `audit:release`, `check:bundle` (137,7 KiB) và `verify_public.py` đạt (109 tệp khớp, 9 route, header và CORS giữ nguyên).
+- Chưa kiểm: chưa đăng nhập dùng thử bản 2026-11-24 (gõ chữ trong phiên Live, các sửa giao diện của PR #154); nút "Cần luyện lại" với dữ liệu thật (chưa có yêu cầu học); nói thật với Tata (thời gian nói theo cách đo mới và bộ đếm trần với một phiên Live thật); điện thoại thật. `curl localhost:8000/health` từ trong VM trả 000 trong khi đường công khai trả 200, chưa tìm hiểu.
 - API `https://34-143-205-183.sslip.io/api/v1/v3` (VM `deeplingo-vm`, `asia-southeast1-c`, vào qua `gcloud compute start-iap-tunnel` và OpenSSH). Chỉ IP tester của chủ dự án vào được API, IP khác nhận 403; danh sách là dòng `@tester remote_ip` trong Caddyfile của VM. Khi IP đổi thì web tải được nhưng API bị chặn.
 - Giọng nói (Live): `Cần kiểm lại`. Một đoạn ghi Live tắt và danh sách người dùng cho phép rỗng; đoạn khác ghi Live bật cho tài khoản của chủ dự án từ 2026-11-09 và API chạy với `AGENT_CHANNELS=text,voice`. Chưa thử bằng giọng người thật.
 - Flutter (`deeplingo_app`): đã bỏ khỏi kho (xem "Đợt thu gọn" bên dưới).
 
 **Supabase development, 2026-11-23 (chủ dự án duyệt).** Ledger khớp 123 phiên bản trong nhánh
 `codex/backend-audit-followup` và hai ràng buộc FSRS đã được xác thực (**verified in a real environment**).
-Bốn migration `record_personalization_signal`, `review_usage_evidence`, `atomic_primary_language_profile`
-và `learner_profile_metrics` còn chờ áp. Các mã ledger trong
+Kiểm tra chỉ đọc ngày 2026-11-24: ledger đã có cả sáu migration ngày 2026-11-22 (`agent_memory_evidence`,
+`reconcile_review_constraints`, `record_personalization_signal`, `review_usage_evidence`,
+`atomic_primary_language_profile`, `learner_profile_metrics`); `main` không có migration nào chưa áp. Các mã ledger trong
 mốc lịch sử bên dưới là mã dùng tại thời điểm áp migration.
 
-## Gõ chữ trong phiên nói 2026-11-24 (nhánh `feat/agent-typed-in-live`, chưa commit, chưa gộp)
+## Gõ chữ trong phiên nói 2026-11-24 (PR #153, đã gộp; đã deploy development)
 
-PRD FR-3.2 (quyết định 2026-11-24). **Code written, tested locally:** backend `python -m pytest -q` 2253 đạt, 1 bỏ qua; web `typecheck`, `lint`, `npm test` 625, `build`, `check:bundle` (137,6 KiB), E2E tất định có mock cho phần gõ chữ 3/3 (320, 390, 1440 px). Chưa chạy với Gemini Live thật, chưa deploy, không có migration.
+PRD FR-3.2 (quyết định 2026-11-24). **Code written, tested locally:** backend `python -m pytest -q` 2253 đạt, 1 bỏ qua; web `typecheck`, `lint`, `npm test` 625, `build`, `check:bundle`, E2E tất định 262/262; CI xanh. Đã deploy development trong mốc `801c0940` nhưng chưa chạy với Gemini Live thật. Không có migration.
+
+## Sửa giao diện web 2026-11-24 (PR #154, đã gộp; đã deploy development)
+
+Trạng thái bận ở danh sách video, làm mới quyền giọng nói sau khi đổi, Astryx ProgressBar và biểu tượng Lucide, phát âm và nghĩa ở Tập viết, trục ngày đúng ở biểu đồ Tiến bộ, tốc độ 0,75× ở Shadowing, và các sửa nhỏ khác. **Tested locally:** `npm test` 625 (một lần trượt ở `account.test.tsx`, chạy lại đạt), E2E tất định 262/262; CI web xanh. Chưa dùng thử trên môi trường thật.
 
 ## Đợt thu gọn 2026-11-15 (đã gộp vào `main`; deploy development 2026-11-16)
 
