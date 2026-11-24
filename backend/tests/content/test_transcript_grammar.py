@@ -76,6 +76,17 @@ def test_prepared_grammar_is_used_without_ai_cache_or_learner_writes(source):
     assert f.cache.reads == [] and f.cache.writes == []
 
 
+def test_prepared_meaning_of_a_referenced_word_is_listed_with_the_curriculum(source):
+    f = source
+    item = f.rows[0]["learning_objects"][0]
+    item["raw_ai_diagnostics"] = {"enrichment": {
+        "concept_id": item["concept_id"], "concept_sense_key": "en.be_present", "source_language_code": "en",
+        "target_language_code": "vi", "contextual_meaning": "là (với I)"}}
+    view = f.service.explain(f.user, f.item, request(f))
+    assert view.source == "curriculum_draft"
+    assert view.explanation.important_words.text == "am: là (với I)"
+
+
 def test_whole_sentence_is_built_from_adjacent_trusted_segments(source):
     f = source
     view = f.service.explain(f.user, f.item, request(f, scope="sentence"))

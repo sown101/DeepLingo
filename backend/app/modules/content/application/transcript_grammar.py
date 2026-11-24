@@ -232,7 +232,7 @@ class TranscriptGrammarService:
         for item, concept, surface in references:
             prepared = prepared_context(item.get("raw_ai_diagnostics"), concept_id=str(item.get("concept_id")),
                 sense_key=concept.get("sense_key"), source_language_code=language, support_language_code=support)
-            meaning = prepared.contextual_meaning if prepared else titles.get(concept.get("sense_key"))
+            meaning = prepared["contextual_meaning"] if prepared else titles.get(concept.get("sense_key"))
             if meaning:
                 words.append(f"{surface}: {meaning}")
         words = list(dict.fromkeys(words))[:6]
