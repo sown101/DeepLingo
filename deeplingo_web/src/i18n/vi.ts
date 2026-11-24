@@ -639,6 +639,7 @@ export const VI: Record<string, string> = {
   "Delete all notes?": "Xóa mọi ghi chú?",
   "Tata will forget all of these notes. This cannot be undone.": "Tata sẽ quên toàn bộ các ghi chú này. Không thể hoàn tác.",
   "Yes, delete all": "Có, xóa tất cả",
+  "Choose two different languages.": "Hãy chọn hai ngôn ngữ khác nhau.",
   "Delete all": "Xóa tất cả",
   "Interest": "Sở thích",
   "Goal": "Mục tiêu",

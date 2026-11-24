@@ -183,6 +183,7 @@ describe("Profile agent consent and personalization signals", () => {
     expect(api.companion.deleteAgentSignal).toHaveBeenCalledWith(TRAVEL.id);
     expect(screen.queryByRole("button", { name: "Delete everything the agent knows" })).not.toBeInTheDocument(); // it removes the labels only
     await userEvent.click(screen.getByRole("button", { name: "Delete all signals" }));
+    await userEvent.click(within(screen.getByRole("alertdialog")).getByRole("button", { name: "Yes, delete all" }));
     expect(await screen.findByText("The agent has not noted anything about you yet.")).toBeInTheDocument();
     expect(api.companion.deleteAllAgentSignals).toHaveBeenCalledTimes(1);
   });
@@ -237,6 +238,7 @@ describe("Profile kept transcripts (FR-3.11)", () => {
     await waitFor(() => expect(screen.queryByText("I go to the market yesterday.")).not.toBeInTheDocument());
     expect(companion.deleteTranscript).toHaveBeenCalledWith(KEPT.id);
     await userEvent.click(screen.getByRole("button", { name: "Delete all transcripts" }));
+    await userEvent.click(within(screen.getByRole("alertdialog")).getByRole("button", { name: "Yes, delete all" }));
     await waitFor(() => expect(screen.getByRole("button", { name: "Kept transcripts" })).toHaveAccessibleDescription("No transcripts are kept."));
     expect(companion.deleteAllTranscripts).toHaveBeenCalledTimes(1);
   });

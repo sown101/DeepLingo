@@ -1,8 +1,9 @@
 /* Agent.dc.html: a focused page, without the app's navigation or floating dock. */
 .dl-app.agent-page > .topbar { display:none; }
 .dl-app.agent-page .content { width:min(820px, 100%); max-width:100%; height:100dvh; margin:0 auto; padding:var(--space-2) var(--space-3) var(--space-3); overflow-y:auto; background:radial-gradient(ellipse 80% 40% at 50% 0%, rgba(43, 184, 172, 0.10), transparent 65%); }
+.dl-app.agent-page:has(.agent-voice[data-phase="live"]) .content { overflow:hidden; }
 .agent-page .agent-focus { position:relative; display:flex; flex-direction:column; width:100%; max-width:none; height:100%; min-height:0; gap:var(--space-2); margin:0; }
-.agent-focus .agent-focus-top { display:flex; flex-direction:column; flex:none; gap:var(--space-2); }
+.agent-focus .agent-focus-top { position:sticky; top:0; z-index:20; display:flex; flex-direction:column; flex:none; gap:var(--space-2); }
 .agent-focus .agent-focus-toolbar { display:flex; align-items:center; justify-content:space-between; min-height:var(--touch-min); }
 .agent-focus .agent-focus-toolbar .dl-icon-btn { text-decoration:none; color:var(--label); }
 /* What Tata asked to practise again: a chip in the toolbar that opens a short list under it. */
@@ -99,8 +100,8 @@
 .agent-live-avatar-wrap--active::after { content:""; position:absolute; inset:-3px; border-radius:999px; border:2px solid var(--blue); animation:agent-live-pulse 2s ease-in-out infinite; pointer-events:none; }
 .agent-live-avatar { width:36px; height:36px; object-fit:contain; flex:none; }
 .agent-timer--inline { position:static; height:auto; min-width:0; flex:none; padding:4px 10px; border-radius:var(--radius-pill); background:var(--fill); font-size:13px; font-weight:600; }
-.agent-chat-feed { display:flex; flex-direction:column; flex:1; min-height:0; gap:var(--space-2); padding:var(--space-1); overflow-y:auto; overscroll-behavior:contain; }
-.agent-bottom-bar { display:flex; flex:none; flex-direction:column; align-items:center; gap:var(--space-1); padding-top:var(--space-half); }
+.agent-chat-feed { display:flex; flex-direction:column; flex:1; min-height:0; gap:var(--space-2); padding:var(--space-1) var(--space-1) var(--space-3); overflow-y:auto; overscroll-behavior:contain; }
+.agent-bottom-bar { display:flex; flex:none; flex-direction:column; align-items:center; gap:var(--space-1); padding-top:var(--space-1); background:transparent; }
 .agent-bottom-dock { display:flex; align-items:center; justify-content:center; gap:var(--space-2); padding:8px 12px; border-radius:999px; background:var(--glass); backdrop-filter:blur(20px); -webkit-backdrop-filter:blur(20px); border:1px solid var(--glass-edge); box-shadow:var(--shadow-float); }
 .agent-tools-toggle { width:44px; height:44px; min-width:44px; min-height:44px; padding:0; border-radius:999px; display:grid; place-items:center; }
 .agent-live-tools { display:flex; flex:none; flex-wrap:wrap; align-items:center; justify-content:center; gap:var(--space-1); }
@@ -109,7 +110,7 @@
 .agent-mic { width:52px; height:52px; box-shadow:0 4px 16px rgba(43, 184, 172, 0.32); transition:transform 150ms ease, box-shadow 150ms ease; }
 .agent-mic:active { transform:scale(0.95); }
 .agent-keyboard-btn[aria-pressed="true"] { background:var(--blue-tint, var(--fill)); color:var(--blue-strong); }
-.agent-bottom-bar .agent-type { width:100%; max-width:var(--content-max); margin:0 auto var(--space-2); }
+.agent-bottom-bar .agent-type { width:100%; max-width:var(--content-max); margin:0 auto var(--space-1); padding:6px 8px; border-radius:999px; background:var(--card-raised); border:1px solid var(--glass-edge); box-shadow:var(--shadow-float); }
 .agent-end-btn { border-radius:999px; background:var(--danger-tint); color:var(--danger-text); }
 .agent-voice .agent-stage > .agent-live-help, .agent-voice .agent-stage > .agent-actions { width:100%; max-width:var(--content-max); margin-inline:auto; text-align:left; }
 
@@ -133,5 +134,8 @@
 /* After the conversation: a small mascot, then the summary and next steps. */
 .agent-voice[data-phase="ended"] .agent-stage-mascot { width:calc(var(--space-8) * 2); height:calc(var(--space-8) * 2); }
 .agent-feedback { width:100%; max-width:var(--content-max); text-align:left; }
+.agent-ended-summary { width:100%; max-width:var(--content-max); text-align:left; }
+.agent-ended-transcript summary { cursor:pointer; font-weight:600; color:var(--label-2); }
+.agent-ended-transcript[open] summary { margin-bottom:var(--space-2); }
 .agent-feedback .plan-item { align-items:center; }
 .agent-feedback .plan-item-body { text-align:left; }

@@ -423,7 +423,7 @@ Hướng đã chốt ngày 2026-10-29: từ người học lưu nằm trong **s�
 - Từ đã lưu mà người học gõ ra được ghi vào nhật ký học tập là **"dùng khi viết"** (`speaking_turn`, `typed: true`, `use: "written"`, một dòng mỗi từ mỗi phiên, tối đa 12), tách khỏi bằng chứng nói/phát âm và không đổi bậc từ hay lịch ôn. Mỗi lượt gõ cũng ghi một dòng `typed: true`.
 - Giới hạn: tối đa 300 ký tự mỗi lượt và 40 lượt gõ mỗi phiên.
 - Giao diện: màn Agent có nút bàn phím cạnh micro; bấm thì micro tạm dừng và hiện ô gõ; gửi xong hoặc bấm micro thì quay lại nói. Khung Tata thu gọn có ô gõ khi đang nói (micro vẫn mở). Câu gõ hiện thành một dòng riêng của người học.
-- **Trạng thái:** code written, tested locally (test backend và web dùng model giả). Chưa chạy với Gemini Live thật, chưa deploy. Kênh theo lượt (dự phòng) chưa ghi "dùng khi viết" cho câu gõ.
+- **Trạng thái:** code written, tested locally (test backend và web dùng model giả). Đã deploy development (2026-11-24) nhưng chưa chạy với Gemini Live thật. Kênh theo lượt (dự phòng) chưa ghi "dùng khi viết" cho câu gõ.
 
 **Đã chốt (2026-11-23).** Người học có thể chọn chat bằng chữ từ màn Agent và khi học. Trước khi bắt đầu, giao diện báo nội dung gõ được AI xử lý để trả lời và DeepLingo giữ tạm trong phiên. Phiên chỉ dùng chữ không yêu cầu đồng ý giọng nói và chỉ nhận văn bản.
 

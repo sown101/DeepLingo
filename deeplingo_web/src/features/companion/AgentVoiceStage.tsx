@@ -1,4 +1,4 @@
-import { useRef, useState, type FormEvent, type ReactNode } from "react";
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import ChevronDown from "lucide-react/icons/chevron-down";
 import Keyboard from "lucide-react/icons/keyboard";
 import Mic from "lucide-react/icons/mic";
@@ -55,6 +55,10 @@ export function AgentVoiceStage({ phase, paused, remaining, words, wordsLoading,
   }
   useSmoothChatScroll(feedRef, live);
   useHelpTrayAnimation(trayRef, toolsOpen && live);
+  useEffect(() => {
+    const feed = feedRef.current;
+    if (live && feed) feed.scrollTop = feed.scrollHeight;
+  }, [live, utterance, helpCard, actions, choices, transcript]);
   const wordsBlock = !connecting && !error && phase !== "ended" ? <div className="agent-words">
     {wordsLoading ? <div className="agent-chips" aria-label={t("Loading words…")}><span className="dl-skel" /><span className="dl-skel" /><span className="dl-skel" /></div>
       : wordsFailed ? <div className="agent-words-failure"><span><T>Your words could not be loaded.</T></span><button className="dl-btn dl-btn--secondary dl-btn--sm" onClick={onRetryWords}><T>Retry</T></button></div>

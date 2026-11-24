@@ -10,15 +10,20 @@ export function prefersReducedMotion(): boolean {
     && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 }
 
-/** Attaches Lenis smooth wheel scrolling to a scrollable container. */
+/** Attaches Lenis smooth wheel scrolling when a container has a single distinct inner content wrapper; falls back to native smooth scrolling for multi-child flex feeds. */
 export function useSmoothScroll(containerRef: RefObject<HTMLElement | null>, enabled = true) {
   useEffect(() => {
     const el = containerRef.current;
     if (!enabled || !el || prefersReducedMotion()) return;
+    const content = el.children.length === 1 ? (el.firstElementChild as HTMLElement | null) : null;
+    if (!content || content === el) {
+      el.style.scrollBehavior = "smooth";
+      return;
+    }
     let lenis: Lenis | null = null;
     let rafId = 0;
     try {
-      lenis = new Lenis({ wrapper: el, content: el, duration: 0.9, smoothWheel: true });
+      lenis = new Lenis({ wrapper: el, content, duration: 0.9, smoothWheel: true, autoResize: true });
       const raf = (time: number) => {
         lenis?.raf(time);
         rafId = requestAnimationFrame(raf);
