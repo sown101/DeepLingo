@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type PointerEvent } from "react";
 import { useParams } from "react-router-dom";
 import type HanziWriterClass from "hanzi-writer";
+import Volume2 from "lucide-react/icons/volume-2";
 import { useContainer } from "../../app/container";
 import { Icon } from "../../design/notebookIcons";
 import { T, useT } from "../../i18n/i18n";
@@ -8,6 +9,7 @@ import { ScopeState, StudyHeader, StudyMessage, StudySwitch } from "./StudyParts
 import { newEventId, type Answer, type AnswerResult } from "../review/reviewModels";
 import { hanziOf, isHanWord } from "./studySession";
 import { useScopeWords, type ScopeWord } from "./useScopeWords";
+import { useWordAudio } from "../words/useWordAudio";
 
 const GRID_SIZE = 280;
 const CANVAS_SCALE = 2;
@@ -30,7 +32,7 @@ function useWritingResult() {
 }
 const token = (name: string) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
 
-interface CharUnit { char: string; reading: string | null }
+interface CharUnit { char: string; reading: string | null; word: ScopeWord }
 
 /** One unit per distinct character of the words; a character's reading is its syllable of the word's reading. */
 function charUnits(words: ScopeWord[]): CharUnit[] {
@@ -41,7 +43,7 @@ function charUnits(words: ScopeWord[]): CharUnit[] {
     characters.forEach((char, index) => {
       const reading = characters.length === 1 ? word.reading : syllables.length === characters.length ? syllables[index] : null;
       const known = units.get(char);
-      if (!known) units.set(char, { char, reading });
+      if (!known) units.set(char, { char, reading, word });
       else if (!known.reading && reading) known.reading = reading;
     });
   }
@@ -85,6 +87,7 @@ function WritingDesk({ words, showReading }: { words: ScopeWord[]; showReading: 
 
   const unit = units[Math.min(current, units.length - 1)];
   const character = unit.char;
+  const audio = useWordAudio();
 
   const result = useWritingResult();
   // Per word: which of its characters were written correctly in this visit and with how many mistakes.
@@ -193,8 +196,13 @@ function WritingDesk({ words, showReading }: { words: ScopeWord[]; showReading: 
     <div className="st-wr">
       <section className="st-wr-main">
         <div className="st-wr-head">
-          <span className="st-wr-char" lang="zh">{character}</span>
+          <span className="st-wr-char" lang={unit.word.languageCode}>{character}</span>
           {showReading && unit.reading ? <span className="st-wr-reading">{unit.reading}</span> : null}
+          {unit.word.gloss ? <span className="small muted">{unit.word.gloss}</span> : null}
+          <button type="button" className="nb-btn" aria-label={t("Listen")}
+            onClick={() => void audio.play(unit.word.languageCode, unit.word.text, 1, unit.word.conceptId)}>
+            <Volume2 size={16} aria-hidden="true" /><span><T>Listen</T></span>
+          </button>
           <StudySwitch label={t("Free writing")} on={free} onToggle={() => setFree(!free)} />
         </div>
         <div className="st-wr-grid">

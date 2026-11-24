@@ -38,6 +38,7 @@ function PracticeRun({ language, setup, onAgain }: { language: string; setup: Se
   const [speed, setSpeed] = useState(1);
   const [index, setIndex] = useState(0);
   const [outcomes, setOutcomes] = useState<Outcome[]>([]);
+  const audioUrlRef = useRef<string | null>(null);
   const [result, setResult] = useState<AnswerResult | null>(null);
   const [ready, setReady] = useState<Answer | null>(null);
   const [boardDone, setBoardDone] = useState<{ firstTry: boolean; missed: ReviewCard[] } | null>(null);
@@ -112,6 +113,8 @@ function PracticeRun({ language, setup, onAgain }: { language: string; setup: Se
     setAudioFailed(false);
     try {
       const url = await review.audioUrl(conceptId);
+      if (audioUrlRef.current && audioUrlRef.current.startsWith("blob:")) URL.revokeObjectURL(audioUrlRef.current);
+      audioUrlRef.current = url;
       player.current?.pause();
       player.current = new Audio(url);
       player.current.playbackRate = speed;
