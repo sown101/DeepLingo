@@ -1,3 +1,5 @@
+from datetime import UTC, datetime, timedelta
+from unittest.mock import Mock
 from uuid import UUID, uuid4
 
 
@@ -18,6 +20,9 @@ from app.modules.content.domain.catalog import (
 )
 from app.modules.content.application.ingestion import ContentIngestionError, ContentIngestionService
 from app.modules.content.domain.normalizer import TranscriptNormalizer
+from app.modules.content.domain.work_claims import ContentClaim
+from app.modules.content.worker import tasks
+from app.modules.content.worker.failure_classification import classify_content_failure
 
 
 USER_A = UUID("11111111-1111-1111-1111-111111111111")
@@ -50,16 +55,6 @@ class FakeProvider:
                 SourceTranscriptSegment(sequence_number=2, start_seconds=1.5, duration_seconds=0.5, text="  第二句\n"),
                 SourceTranscriptSegment(sequence_number=1, start_seconds=0, duration_seconds=1.0, text="第一句"),
                 SourceTranscriptSegment(sequence_number=3, start_seconds=2, duration_seconds=0.5, text=" "),
-            ],
-        )
-
-    def get_translated_transcript(self, external_video_id: str, target_language_code: str):
-        return SourceTranscriptTrack(
-            language_code=target_language_code,
-            is_original=False,
-            segments=[
-                SourceTranscriptSegment(sequence_number=1, start_seconds=0, duration_seconds=1.0, text="Sentence one"),
-                SourceTranscriptSegment(sequence_number=2, start_seconds=1.5, duration_seconds=0.5, text="Sentence two"),
             ],
         )
 
@@ -245,18 +240,42 @@ def make_service():
         videos=parts["videos"],
         transcripts=parts["transcripts"],
         segments=parts["segments"],
-        translations=parts["translations"],
         romanization_systems=FakeRomanizationSystems(),
         romanizations=parts["romanizations"],
     )
     return service, parts
 
 
-def test_ingest_video_metadata_is_idempotent_and_preserves_channel():
+class FakeTranscriptClaims:
+    def __init__(self, videos):
+        self.videos = videos
+
+    def complete_transcript(self, claim):
+        return self.videos.update_status(claim.video_id, "transcript_ready", expected_status="processing"), None
+
+    def record_failure(self, claim, *, failure_code, failure_class, explicit_retry):
+        self.videos.update_status(claim.video_id, "failed", failure_code=failure_code, retryable=explicit_retry,
+                                  expected_status="processing")
+        return "failed"  # The worker's final attempt has already used its retry budget.
+
+
+def process_claimed(service, url):
+    video, _ = service.prepare_video(url)
+    claim = ContentClaim(uuid4(), video.id, "transcript", 1, uuid4(), 1, datetime.now(UTC) + timedelta(minutes=1))
+    service.work_intents = FakeTranscriptClaims(service.videos)
+    service.videos.update_status(video.id, "processing")
+    try:
+        return service.process_video(claim)
+    except ContentIngestionError as error:
+        tasks._failure(service.work_intents, claim, failure=classify_content_failure(error))
+        raise
+
+
+def test_prepare_video_metadata_is_idempotent_and_preserves_channel():
     service, parts = make_service()
 
-    first = service.ingest_video("https://youtube.com/watch?v=yt-123", target_language="en")
-    second = service.ingest_video("https://youtube.com/watch?v=yt-123", target_language="en")
+    first = process_claimed(service, "https://youtube.com/watch?v=yt-123")
+    second = process_claimed(service, "https://youtube.com/watch?v=yt-123")
 
     assert first.video.id == second.video.id
     assert len(parts["videos"].rows) == 1
@@ -272,7 +291,7 @@ def test_ingest_video_metadata_is_idempotent_and_preserves_channel():
 def test_transcript_segments_are_rows_in_milliseconds_with_deterministic_order():
     service, parts = make_service()
 
-    result = service.ingest_video("https://youtube.com/watch?v=yt-123")
+    result = process_claimed(service, "https://youtube.com/watch?v=yt-123")
 
     assert len(parts["transcripts"].rows) == 1
     assert len(parts["segments"].rows) == 2
@@ -286,7 +305,7 @@ def test_transcript_segments_are_rows_in_milliseconds_with_deterministic_order()
 
 def test_multiple_transcript_tracks_can_coexist():
     service, parts = make_service()
-    result = service.ingest_video("https://youtube.com/watch?v=yt-123")
+    result = process_claimed(service, "https://youtube.com/watch?v=yt-123")
 
     parts["transcripts"].upsert_track(
         {
@@ -304,12 +323,24 @@ def test_multiple_transcript_tracks_can_coexist():
 def test_translations_and_romanizations_are_idempotent_and_linked():
     service, parts = make_service()
 
-    first = service.ingest_video("https://youtube.com/watch?v=yt-123", target_language="en")
-    second = service.ingest_video("https://youtube.com/watch?v=yt-123", target_language="en")
+    first = process_claimed(service, "https://youtube.com/watch?v=yt-123")
+    second = process_claimed(service, "https://youtube.com/watch?v=yt-123")
 
-    assert first.translation_count == 2
-    assert second.translation_count == 2
-    assert len(parts["translations"].rows) == 2
+    from app.modules.content.application.segment_translation import SegmentTranslationService
+
+    model = Mock()
+    model.generate_structured.return_value = {"translations": [{"n": 1, "text": "Sentence one"},
+                                                               {"n": 2, "text": "Sentence two"}]}
+    translations = parts["translations"]
+    translator = SegmentTranslationService(library=None, videos=None, transcripts=None, segments=None,
+                                           preferences=None, translations=translations, provider=model)
+    written = translator._translate_missing(first.transcript, first.segments, set(), "en")
+    stored_ids = {UUID(segment_id) for segment_id, _ in translations.rows}
+    reused = translator._translate_missing(second.transcript, second.segments, stored_ids, "en")
+    assert written.status == reused.status == "ready"
+    assert written.translated == 2 and reused.translated == 0
+    model.generate_structured.assert_called_once()
+    assert len(translations.rows) == 2
     assert len(parts["romanizations"].rows) == 2
     for (_, language_code), row in parts["translations"].rows.items():
         assert language_code == "en"
@@ -341,7 +372,7 @@ def test_transcript_failure_persists_only_safe_non_retryable_code():
     service.transcript_provider.get_original_transcript = fail_transcript
 
     try:
-        service.ingest_video("https://youtube.com/watch?v=yt-123")
+        process_claimed(service, "https://youtube.com/watch?v=yt-123")
     except ContentIngestionError as exc:
         assert exc.code == ContentProcessingFailureCode.TRANSCRIPT_UNAVAILABLE
         assert exc.retryable is False
@@ -351,7 +382,7 @@ def test_transcript_failure_persists_only_safe_non_retryable_code():
     video = next(iter(parts["videos"].rows.values()))
     assert video["processing_status"] == "failed"
     assert video["processing_error"] is None
-    assert video["processing_error_code"] == "transcript_unavailable"
+    assert video["processing_error_code"] == "content_unavailable"
     assert video["processing_retryable"] is False
 
 
@@ -364,7 +395,7 @@ def test_unexpected_processing_failure_is_safe_and_retryable():
     service.transcript_provider.get_original_transcript = fail_transcript
 
     try:
-        service.ingest_video("https://youtube.com/watch?v=yt-123")
+        process_claimed(service, "https://youtube.com/watch?v=yt-123")
     except ContentIngestionError as exc:
         assert exc.code == ContentProcessingFailureCode.PROCESSING_FAILED
         assert exc.retryable is True
@@ -373,15 +404,13 @@ def test_unexpected_processing_failure_is_safe_and_retryable():
 
     video = next(iter(parts["videos"].rows.values()))
     assert video["processing_error"] is None
-    assert video["processing_error_code"] == "processing_failed"
+    assert video["processing_error_code"] == "unknown_failure"
     assert "provider secret" not in str(video)
 
 
 def test_ingestion_reads_each_romanization_system_once_for_all_segments():
-    from unittest.mock import Mock
-
     service, _ = make_service()
     lookup = service.romanization_systems.get_by_language_and_code
     service.romanization_systems.get_by_language_and_code = Mock(wraps=lookup)
-    service.ingest_video("https://youtube.com/watch?v=yt-123")
+    process_claimed(service, "https://youtube.com/watch?v=yt-123")
     service.romanization_systems.get_by_language_and_code.assert_called_once_with("zh", "pinyin")

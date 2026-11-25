@@ -120,6 +120,7 @@ class ShadowingPracticeService:
         except SpeechProviderFailure as exc:
             raise provider_failure_error(exc) from exc
 
+        require_voice_consent(self.consent, user.id)
         band = feedback_band(result.scores.pronunciation)
         # Every assessment is a new attempt: nothing the client sends identifies a retry of one.
         log_activity(
@@ -130,7 +131,8 @@ class ShadowingPracticeService:
             score=result.scores.pronunciation,
             detail={"accuracy": result.scores.accuracy, "fluency": result.scores.fluency,
                     "seconds": audio.duration_ms // 1000})
-        record_pronunciation(self.scores, user.id, language_code=track.language_code, source="shadowing", results=[result])
+        record_pronunciation(self.scores, user.id, language_code=track.language_code, source="shadowing",
+                             results=[result], reference_text=reference)
         return ShadowingAssessmentView(
             library_item_id=library_item_id,
             segment_id=segment_id,

@@ -106,18 +106,14 @@ class DictionaryEntryRepository(V3Repository):
 
     def list_rows_by_headwords(self, *, language_code: str, normalized_headwords: list[str]) -> list[dict]:
         """Full rows for re-upserting enriched metadata (word-level imports)."""
-        if not normalized_headwords:
-            return []
-        result = (
-            self.table()
-            .select("*")
-            .eq("language_code", language_code)
-            .eq("part_of_speech", "")
-            .in_("normalized_headword", normalized_headwords)
-            .limit(len(normalized_headwords))
-            .execute()
-        )
-        return list(result.data or [])
+        headwords = list(dict.fromkeys(normalized_headwords))
+        rows = []
+        for start in range(0, len(headwords), IN_CHUNK):
+            chunk = headwords[start:start + IN_CHUNK]
+            result = (self.table().select("*").eq("language_code", language_code).eq("part_of_speech", "")
+                      .in_("normalized_headword", chunk).limit(len(chunk)).execute())
+            rows.extend(result.data or [])
+        return rows
 
     def upsert_many(self, rows: list[dict]) -> int:
         """Bulk upsert on the reference key; used by dictionary imports."""

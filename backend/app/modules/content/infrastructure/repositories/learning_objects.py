@@ -1,7 +1,7 @@
 from uuid import UUID
 
 from app.modules.content.domain.knowledge import LearningObject
-from app.platform.persistence import V3Repository, cached_read
+from app.platform.persistence import IN_CHUNK, MAX_SELECT_ROWS, SelectTooLarge, V3Repository, cached_read, fetch_pages
 
 
 class LearningObjectRepository(V3Repository):
@@ -12,6 +12,19 @@ class LearningObjectRepository(V3Repository):
         result = self.table().select("*").eq("video_id", str(video_id)).execute()
         return [LearningObject(**row) for row in (result.data or [])]
 
+    def in_segments(self, video_id: UUID, segment_ids: set[UUID]) -> list[LearningObject]:
+        if not segment_ids:
+            return []
+        ids = sorted(map(str, segment_ids))
+        rows = []
+        for offset in range(0, len(ids), IN_CHUNK):
+            query = (self.table().select("*").eq("video_id", str(video_id))
+                     .in_("transcript_segment_id", ids[offset:offset + IN_CHUNK]).order("id"))
+            rows.extend(fetch_pages(query, MAX_SELECT_ROWS + 1 - len(rows)))
+            if len(rows) > MAX_SELECT_ROWS:
+                raise SelectTooLarge(self.table_name)
+        return [LearningObject(**row) for row in rows]
+
     def list_for_videos(self, video_ids: list[UUID]) -> list[LearningObject]:
         """All occurrences of several videos in one round trip."""
         if not video_ids:
@@ -20,16 +33,31 @@ class LearningObjectRepository(V3Repository):
         return [LearningObject(**row) for row in (result.data or [])]
 
     def list_for_videos_concepts(self, video_ids: list[UUID], concept_ids: list[UUID]) -> list[LearningObject]:
-        """Occurrences of these Concepts in these videos only, in one round trip."""
-        if not video_ids or not concept_ids:
-            return []
-        result = (
-            self.table().select("*")
-            .in_("video_id", [str(video_id) for video_id in video_ids])
-            .in_("concept_id", [str(concept_id) for concept_id in concept_ids])
-            .execute()
-        )
-        return [LearningObject(**row) for row in (result.data or [])]
+        """Occurrences for the supplied videos and words, without exceeding URL or page limits."""
+        videos = list(dict.fromkeys(map(str, video_ids)))
+        concepts = list(dict.fromkeys(map(str, concept_ids)))
+        chunk_size = 50  # Both UUID filters travel in the same URL.
+        rows: list[dict] = []
+        for start in range(0, len(videos), chunk_size):
+            for offset in range(0, len(concepts), chunk_size):
+                query = (self.table().select("*").in_("video_id", videos[start:start + chunk_size])
+                         .in_("concept_id", concepts[offset:offset + chunk_size]).order("id"))
+                rows.extend(fetch_pages(query, MAX_SELECT_ROWS + 1 - len(rows)))
+                if len(rows) > MAX_SELECT_ROWS:
+                    raise SelectTooLarge(self.table_name)
+        return [LearningObject(**row) for row in rows]
+
+    def for_lookup(self, video_id: UUID, transcript_id: UUID, language_code: str,
+                   normalized_text: str) -> list[LearningObject]:
+        query = (self.table().select("*,concepts!inner(language_code,normalized_text),"
+                                     "transcript_segments!inner(transcript_id)")
+                 .eq("video_id", str(video_id)).eq("transcript_segments.transcript_id", str(transcript_id))
+                 .eq("concepts.language_code", language_code).eq("concepts.normalized_text", normalized_text)
+                 .order("id"))
+        rows = fetch_pages(query, MAX_SELECT_ROWS + 1)
+        if len(rows) > MAX_SELECT_ROWS:
+            raise SelectTooLarge(self.table_name)
+        return [LearningObject(**row) for row in rows]
 
     @cached_read
     def get_by_id(self, learning_object_id: UUID) -> LearningObject | None:

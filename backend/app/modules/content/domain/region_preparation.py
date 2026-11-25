@@ -43,6 +43,7 @@ class RegionPreparation(BaseModel):
     failure_code: str | None = None
     retryable: bool = False
     questions_status: str | None = None  # M1 S6
+    questions_retry_at: datetime | None = None
     updated_at: datetime | None = None
 
     def covers(self, sequence_number: int) -> bool:

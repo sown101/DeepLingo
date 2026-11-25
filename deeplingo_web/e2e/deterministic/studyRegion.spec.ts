@@ -58,6 +58,7 @@ for (const scenario of SCENARIOS) {
       if (path === `${API}/words/${CONCEPT}/examples`) return json({ examples: [] });
       if (own === "/playback") return json({ library_item_id: ITEM, video_id: ITEM, provider: "youtube", external_video_id: "jNQXAC9IVRw",
         title: "Study region video", language_code: scenario.language, duration_ms: 12000 });
+      if (own === "/learning-preparation" && method === "POST") return json({ status: "ready" });
       if (own === "/transcript") return json({ library_item_id: ITEM, language_code: scenario.language, translation_language_code: "vi", segments: rows() });
       if (own === "/translations") { seen.translations += 1; translated = true; return json({ status: "ready", language_code: "vi", translated: 3 }); }
       if (own === "/parts") return json({ transcript_id: TRACK, source: "ai", parts: [{ start_segment_id: region.start, end_segment_id: region.end,

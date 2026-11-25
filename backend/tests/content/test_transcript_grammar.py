@@ -274,3 +274,18 @@ def test_route_rate_limit_precedes_content_cache_and_ai(api):
     assert a.client.post(a.url, json=a.payload, headers=a.headers).status_code == 429
     a.source.aggregate.list_aggregate.assert_not_called()
     a.source.provider.generate_structured.assert_not_called()
+
+
+def test_grammar_reads_its_window_and_survives_a_failed_cache_write(source):
+    f = source
+    f.points.for_keys.return_value = []
+    f.service.read_window = Mock(return_value=f.rows)
+    f.aggregate.list_aggregate.side_effect = AssertionError("must not read the whole transcript")
+    f.cache.save = Mock(side_effect=ConnectionError("fixture cache write failure"))
+
+    view = f.service.explain(f.user, f.item, request(f, scope="sentence"))
+
+    assert view.source_text == "I am happy."
+    f.service.read_window.assert_called_once()
+    f.provider.generate_structured.assert_called_once()
+    f.cache.save.assert_called_once()

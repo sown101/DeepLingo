@@ -26,21 +26,34 @@ class SpeakingSessionRepository(V3Repository):
         rows = query.limit(1).execute().data or []
         return rows[0] if rows else None
 
-    def claim(self, session_id: UUID) -> bool:
-        return bool(self.table().update({"status": "processing"}).eq("id", str(session_id))
-                    .eq("status", "queued").execute().data)
+    def claim(self, session_id: UUID) -> UUID | None:
+        result = self.client.rpc("claim_speaking_event_analysis", {"p_session_id": str(session_id)}).execute().data
+        return UUID(result) if result else None
 
-    def fail(self, session_id: UUID, code: str) -> None:
-        self.table().update({"status": "expired" if code == "expired" else "failed", "error_code": code}) \
-            .eq("id", str(session_id)).in_("status", ["queued", "processing", "projecting"]).execute()
+    def fail(self, session_id: UUID, code: str, *, claim: UUID | None = None) -> None:
+        query = (self.table().update({"status": "expired" if code == "expired" else "failed", "error_code": code})
+                 .eq("id", str(session_id)).in_("status", ["queued", "processing"]))
+        if claim is not None:
+            query = query.eq("analysis_claim", str(claim))
+        query.execute()
 
-    def projected(self, session_id: UUID) -> None:
-        self.table().update({"status": "completed"}).eq("id", str(session_id)).eq("status", "projecting").execute()
+    def claim_projection(self, session_id: UUID) -> UUID | None:
+        token = self.client.rpc("claim_speaking_projection", {"p_session_id": str(session_id)}).execute().data
+        return UUID(token) if token else None
 
-    def complete(self, session_id: UUID, uses: list[dict], model: str) -> list[dict]:
-        return self.client.rpc("complete_speaking_session", {
-            "p_session_id": str(session_id), "p_uses": uses, "p_model": model,
+    def finish_projection(self, session_id: UUID, token: UUID, *, success: bool) -> str | None:
+        return self.client.rpc("finish_speaking_projection", {
+            "p_session_id": str(session_id), "p_token": str(token), "p_success": success,
+        }).execute().data
+
+    def complete(self, session_id: UUID, uses: list[dict], model: str, *, claim: UUID) -> list[dict]:
+        return self.client.rpc("complete_claimed_speaking_session", {
+            "p_session_id": str(session_id), "p_claim": str(claim), "p_uses": uses, "p_model": model,
         }).execute().data or []
+
+    def recoverable(self) -> list[UUID]:
+        rows = self.client.rpc("recoverable_speaking_sessions", {}).execute().data or []
+        return [UUID(row["id"]) for row in rows]
 
 
 def require_transient_redis(client) -> None:

@@ -13,7 +13,7 @@ import { LatestPronunciationNote } from "../../notebookStudy/PronunciationResult
 
 type Tab = "vocabulary" | "characters" | "examples" | "compounds";
 
-const STATUS_LABEL: Record<WordStatus, string> = { active: "Learning", backlog: "Learning", suspended: "Paused" };
+const STATUS_LABEL: Record<WordStatus, string> = { active: "Learning", suspended: "Paused" };
 
 // One word in full. Read-only reference data comes from the server; every section without data is left out.
 export function WordSheet({ word, inNotebook, image, playing, audioFailed, onPlay, onImage, onChanged, onPronounce, onNote, onRemove, onClose }: {

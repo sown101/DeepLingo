@@ -95,6 +95,7 @@ export const VI_STUDY: Record<string, string> = {
   "You finished this review.": "Bạn đã ôn xong.",
   "Pronunciation and writing are practice: they do not change your review schedule.": "Phát âm và luyện viết chỉ để luyện: không làm thay đổi lịch ôn.",
   "The answer was not received. Try again.": "Chưa nhận được câu trả lời. Hãy thử lại.",
+  "This exercise changed. Reload the review.": "Đề đã thay đổi. Hãy tải lại lượt ôn.",
   "Pronunciation result": "Kết quả phát âm",
   "Sounds": "Các âm",
   "No detail for each sound this time.": "Lần này không có chi tiết từng âm.",

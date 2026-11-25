@@ -17,11 +17,10 @@ from app.main import app
 from app.modules.identity.contracts import CurrentUser
 from app.modules.learning.application.agent import voice as voice_module
 from app.modules.learning.application.agent.context import ContextBuilder, practice_lines, progress_summary
-from app.modules.learning.application.agent.evals import AIRPORT_ID, LEARNER, PAST_SIMPLE, EvalFacts
+from scripts.agent.evals import AIRPORT_ID, LEARNER, PAST_SIMPLE, EvalFacts
 from app.modules.learning.application.agent.ports import DictionarySense, DictionaryWord
 from app.modules.learning.application.agent.prompts import hesitation_event, language_policy
 from app.modules.learning.application.agent.scaffolding import SILENCE_SECONDS, Scaffolding, asks_question
-from app.modules.learning.application.agent.voice import MAX_LANGUAGE_SLIPS
 from app.modules.learning.application.agent.session import AgentSession, Phase, mode_of
 from app.modules.learning.application.agent.tools import ToolRegistry
 from app.modules.learning.domain.companion import CompanionEntry, level_policy
@@ -290,22 +289,30 @@ def test_the_voice_instruction_states_the_text_loops_language_policy():
 def test_below_b1_a_vietnamese_explanation_is_not_a_slip():
     voice, channel = language_session(["Neighbour nghĩa là hàng xóm. Do you have a neighbour?"])
     assert channel.json[-1]["reason"] == "learner_ended"
-    assert not any("Say it again" in text for text in voice.connection.texts)
+    assert not any("broke the language policy" in text for text in voice.connection.contexts)
 
 
 def test_from_b1_a_wrong_language_turn_is_sent_back_to_the_agent_not_the_end_of_the_session():
     voice, channel = language_session(["Neighbour nghĩa là hàng xóm.", "A neighbour lives next to you.",
                                        "Hàng xóm.", "Do you know your neighbours?"], level="B1")
-    notes = [text for text in voice.connection.texts if "Say it again" in text]
-    assert len(notes) == 2 and "only in the learning language" in notes[0]
+    notes = [text for text in voice.connection.contexts if "broke the language policy" in text]
+    assert len(notes) == 2 and "continue in English" in notes[0]
     assert channel.json[-1]["reason"] == "learner_ended"
 
 
-def test_three_slips_in_a_row_end_the_session():
+def test_repeated_language_slips_are_reported_without_ending_the_session():
     voice, channel = language_session(["你好！", "你好！", "你好！", "Hello again."])
-    assert MAX_LANGUAGE_SLIPS == 3
-    assert len([text for text in voice.connection.texts if "Say it again" in text]) == 2
-    assert channel.json[-1]["reason"] == "policy" and voice.connection.closed
+    assert len([text for text in voice.connection.contexts if "broke the language policy" in text]) == 3
+    assert channel.json[-1]["reason"] == "learner_ended" and voice.connection.closed
+
+
+def test_chinese_for_vietnamese_beginners_flags_an_english_reply():
+    from app.modules.learning.domain.realtime import language_slip
+
+    policy = {"support_language_code": "vi", "explains_in_support": True, "check_vietnamese_script": True}
+    assert language_slip("Do you know where the station is?", "zh", **policy) == "wrong_language"
+    assert language_slip("Bạn có biết nhà ga ở đâu không?", "zh", **policy) is None
+    assert language_slip("你知道车站在哪里吗？", "zh", **policy) is None
 
 
 # --- Grammar correction -> study request -----------------------------------------------------------

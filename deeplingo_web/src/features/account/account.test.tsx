@@ -11,6 +11,14 @@ import { AccountScreen } from "./AccountScreen";
 const signOut = vi.fn(async () => undefined);
 vi.mock("../../app/AuthProvider", () => ({ useAuth: () => ({ signOut }) }));
 
+// The profile's entrance animation ends with GSAP measuring each card by moving it out of the page when it has no
+// offsetParent, which jsdom never sets. A late profile load then drops focus from a field mid-typing, so these
+// tests run with reduced motion, which skips the animation.
+Object.defineProperty(window, "matchMedia", {
+  configurable: true,
+  value: (query: string) => ({ matches: query === "(prefers-reduced-motion: reduce)", media: query, addEventListener: () => {}, removeEventListener: () => {} }),
+});
+
 function agentApi(consent: AgentConsent["status"] = "ask", signals: AgentSignal[] = []) {
   const state = { consent, signals: [...signals] };
   const view = () => ({ status: state.consent, decided_at: state.consent === "ask" ? null : "2026-10-29T10:00:00Z" });

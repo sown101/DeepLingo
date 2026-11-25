@@ -12,6 +12,14 @@ celery_app.conf.update(
             "task": "deeplingo.reconcile_content_work_intents",
             "schedule": 60.0,
         },
+        "retry-region-questions": {
+            "task": "deeplingo.retry_region_questions",
+            "schedule": 30.0,
+        },
+        "recover-speaking-event-analysis": {
+            "task": "deeplingo.recover_speaking_event_analysis",
+            "schedule": 60.0,
+        },
         # 12-month retention of kept speech transcripts and pronunciation scores, for every learner.
         "purge-expired-learner-data": {
             "task": "deeplingo.purge_expired_learner_data",

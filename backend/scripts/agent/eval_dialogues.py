@@ -3,7 +3,7 @@
 Usage (from backend/, with the backend settings file of the environment to use):
     python scripts/agent/eval_dialogues.py [--cap-usd 3] [--turns 4] [--only id,id] [--scripted-learner]
 
-Each persona (app/modules/learning/application/agent/dialogues.py) talks with the real text channel with in-memory
+Each persona (scripts/agent/dialogues.py) talks with the real text channel with in-memory
 learner data (no database, no learner data). A model plays the learner from the persona's description (or, with
 --scripted-learner, the persona's fixed lines), and one more call judges the whole conversation 1-5 on level fit,
 naturalness and helpfulness. The pass mark is the rules (score_dialogue), not the judge. Tokens are counted from the
@@ -27,7 +27,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from eval_live import Meter  # noqa: E402
 
-from app.modules.learning.application.agent.dialogues import PERSONAS, Persona, run_dialogue, scripted  # noqa: E402
+from scripts.agent.dialogues import PERSONAS, Persona, run_dialogue, scripted  # noqa: E402
 from app.platform.config import settings  # noqa: E402
 from app.platform.llm import openai_compatible  # noqa: E402
 

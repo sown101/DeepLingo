@@ -8,7 +8,7 @@ begin
   insert into auth.users(id) values (first_user), (other_user);
   insert into v3.profiles(id) values (first_user), (other_user) on conflict do nothing;
 
-  perform v3.upsert_language_profile(first_user, 'en', 'vi', '{"declared_level":"A1","daily_new_limit":24}');
+  perform v3.upsert_language_profile(first_user, 'en', 'vi', '{"declared_level":"A1"}');
   perform v3.upsert_language_profile(other_user, 'en', 'vi', '{}');
   begin
     perform v3.upsert_language_profile(first_user, 'zh', 'unknown', '{}');
@@ -24,7 +24,7 @@ begin
   perform v3.upsert_language_profile(first_user, 'en', 'vi', '{}');
   if (select count(*) from v3.user_language_preferences where user_id = first_user and is_primary) <> 1
       or not exists (select from v3.user_language_preferences where user_id = first_user and language_code = 'en'
-                     and is_primary and declared_level = 'A1' and daily_new_limit = 24)
+                     and is_primary and declared_level = 'A1')
       or not exists (select from v3.user_language_preferences where user_id = other_user and language_code = 'en' and is_primary) then
     raise exception 'Profile switches must preserve other users and omitted fields';
   end if;

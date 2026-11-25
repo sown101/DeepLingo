@@ -166,6 +166,6 @@ export function SpeakQuestion({ card, exercise, languageCode, reading, passId, i
     </div>
     {reading && exercise.reading ? <div className="st-reading">{exercise.reading}</div> : null}
     {exercise.meaning ? <div>{exercise.meaning}</div> : null}
-    <AttemptControls attempt={attempt} word={{ conceptId: card.conceptId, languageCode, text: exercise.text }} />
+    <AttemptControls attempt={attempt} word={{ conceptId: card.conceptId, languageCode, text: exercise.text, revision: card.revision }} />
   </>;
 }

@@ -99,14 +99,14 @@ def test_profile_repository_preserves_the_source_hash_across_writes_and_reads():
     service, _, _ = make([(0, 40_000, "Cats sleep.")], word("cats"), word("sleep"))
     profile = service.build(TRANSCRIPT, "en")
     client = Mock()
-    table = client.schema.return_value.table.return_value
-    row = {"transcript_id":str(TRANSCRIPT), "language_code":"en", "profile_version":profile.profile.version,
-        "token_count":2, "proper_noun_count":0, "speech_ms":40_000, "source_hash":profile.profile.source_hash}
-    table.select.return_value.eq.return_value.limit.return_value.execute.return_value.data = [row]
+    rpc = client.schema.return_value.rpc
     repo = LexicalProfileRepository(client)
     repo.replace(profile.profile, profile.lexemes)
-    assert table.upsert.call_args.args[0]["source_hash"] == profile.profile.source_hash
-    assert repo.get(TRANSCRIPT).source_hash == profile.profile.source_hash
+    name, payload = rpc.call_args.args
+    assert name == "publish_lexical_profile"
+    assert payload["p_profile"]["source_hash"] == profile.profile.source_hash
+    rpc.return_value.execute.return_value.data = [{"profile": payload["p_profile"], "lexemes": payload["p_lexemes"]}]
+    assert repo.snapshots([TRANSCRIPT])[TRANSCRIPT] == profile
 
 
 def test_recommendations_respect_a_track_language_change_even_with_the_same_text():

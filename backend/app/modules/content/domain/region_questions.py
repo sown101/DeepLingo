@@ -57,6 +57,19 @@ class LLMRegionQuestionSet(BaseModel):
     questions: list[LLMRegionQuestion] = Field(max_length=MAX_REGION_QUESTIONS)
 
 
+class LLMRegionQuestionAnswer(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    question_index: int = Field(ge=0, lt=MAX_REGION_QUESTIONS)
+    answer_index: int | None = Field(ge=0, lt=OPTION_COUNT)
+
+
+class LLMRegionQuestionChecks(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    answers: list[LLMRegionQuestionAnswer] = Field(max_length=MAX_REGION_QUESTIONS)
+
+
 @dataclass(frozen=True)
 class RegionSentence:
     """A region sentence as the model sees it: `s1`..`sN` in region order."""

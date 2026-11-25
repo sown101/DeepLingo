@@ -1,4 +1,4 @@
-"""Level labels, the out-of-level warning and compatibility settings (L1a)."""
+"""Level labels, the out-of-level warning and the usage ladder timezone."""
 from datetime import UTC, datetime
 
 import pytest
@@ -10,11 +10,7 @@ from app.modules.learner.domain.levels import (
     normalize_level,
     scale_for_language,
 )
-from app.modules.learner.domain.word_targets import (
-    local_day_start,
-    resolve_timezone,
-    validate_daily_new_limit,
-)
+from app.modules.learner.domain.word_targets import TargetStatus, resolve_timezone
 
 
 def test_each_language_has_its_own_scale_and_never_the_other():
@@ -51,16 +47,12 @@ def test_out_of_level_warns_only_for_a_known_word_more_than_one_band_above(langu
     assert is_above_level(language, word, declared) is expected
 
 
-def test_the_daily_limit_is_between_one_and_fifty():
-    assert validate_daily_new_limit(10) == 10
-    for bad in (0, 51, -3):
-        with pytest.raises(ValueError):
-            validate_daily_new_limit(bad)
+def test_paused_and_active_are_the_only_target_statuses():
+    assert {status.value for status in TargetStatus} == {"active", "suspended"}
 
 
-def test_the_local_day_starts_at_local_midnight_in_the_learners_timezone():
-    now = datetime(2026, 10, 25, 20, 30, tzinfo=UTC)  # 03:30 on 26 Oct in Ho Chi Minh City
-    assert local_day_start(now, "Asia/Ho_Chi_Minh") == datetime(2026, 10, 25, 17, 0, tzinfo=UTC)
-    assert local_day_start(now, "UTC") == datetime(2026, 10, 25, 0, 0, tzinfo=UTC)
-    assert local_day_start(now, "Not/AZone") == datetime(2026, 10, 25, 0, 0, tzinfo=UTC)
-    assert resolve_timezone(None).key == "UTC"
+def test_the_usage_ladder_uses_the_learners_timezone():
+    now = datetime(2026, 10, 25, 20, 30, tzinfo=UTC)
+    assert now.astimezone(resolve_timezone("Asia/Ho_Chi_Minh")).day == 26
+    assert now.astimezone(resolve_timezone("UTC")).day == 25
+    assert resolve_timezone("Not/AZone").key == resolve_timezone(None).key == "UTC"

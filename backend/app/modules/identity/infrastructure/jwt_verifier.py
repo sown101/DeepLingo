@@ -97,7 +97,7 @@ class SupabaseJWTVerifier:
 
     def _verify_with_auth_server(self, token: str) -> dict[str, Any]:
         if not self.config.SUPABASE_URL or not self.config.SUPABASE_KEY:
-            raise AuthenticationError("Supabase Auth server verification is not configured")
+            raise AuthenticationUnavailable("Authentication service unavailable")
         try:
             logger.info("Calling Supabase Auth /user for JWT verification")
             response = httpx.get(
@@ -109,14 +109,18 @@ class SupabaseJWTVerifier:
                 timeout=5,
             )
         except httpx.HTTPError as exc:
-            raise AuthenticationError("Auth server verification failed") from exc
-        logger.info("Supabase Auth /user returned status=%s", response.status_code)
-        if response.status_code != 200:
+            logger.warning("Supabase Auth unavailable error=%s", type(exc).__name__)
+            raise AuthenticationUnavailable("Authentication service unavailable") from exc
+        if response.status_code in {400, 401, 403, 422}:
             raise AuthenticationError("Invalid token")
-        data = response.json()
-        user_id = data.get("id")
-        if not user_id:
-            raise AuthenticationError("Auth server response did not include a user id")
+        if response.status_code != 200:
+            logger.warning("Supabase Auth unavailable status=%s", response.status_code)
+            raise AuthenticationUnavailable("Authentication service unavailable")
+        try:
+            data = response.json()
+            user_id = UUID(data["id"])
+        except (ValueError, TypeError, KeyError, AttributeError) as exc:
+            raise AuthenticationUnavailable("Authentication service unavailable") from exc
         return {
             "sub": user_id,
             "role": "authenticated",

@@ -1,4 +1,6 @@
 """Learner module object graph and FastAPI dependency providers."""
+from functools import lru_cache
+
 from app.bootstrap.wiring.activity import build_activity_service
 from app.bootstrap.wiring.clients import service_client
 from app.modules.learner.application.learner_model import LearnerModelService
@@ -32,10 +34,22 @@ def get_agent_signals_service():
         PersonalizationSignalRepository,
     )
     supabase_service = service_client()
+    signals = PersonalizationSignalRepository(supabase_service)
+    notifications = get_voice_consent_revocations()
     return AgentSignalsService(
-        consents=AgentConsentRepository(supabase_service),
-        signals=PersonalizationSignalRepository(supabase_service),
+        consents=AgentConsentRepository(supabase_service), signals=signals, record_consented=signals.record_consented,
+        notify_revoked=notifications.publish if notifications is not None else None,
     )
+
+
+@lru_cache(maxsize=1)
+def get_voice_consent_revocations():
+    from app.bootstrap.wiring.clients import redis_client
+    from app.modules.learner.infrastructure.consent_revocations import RedisConsentRevocations
+    from app.platform.config import settings
+
+    if settings.REDIS_URL:
+        return RedisConsentRevocations(redis_client(settings.REDIS_URL), settings.REDIS_URL)
 
 
 def get_speech_transcripts_service():
@@ -50,7 +64,7 @@ def get_speech_transcripts_service():
 
 def get_word_targets_service():
     """L1a: the learner's targets, level warnings and the usage ladder."""
-    from app.modules.content.infrastructure.repositories.saved_concepts import SavedConceptRepository
+    from app.modules.learner.infrastructure.saved_concepts import SavedConceptRepository
     from app.modules.learner.application.word_targets import WordTargetsService
     from app.modules.learner.infrastructure.target_events import TargetEventRepository
     client = service_client()
@@ -58,56 +72,6 @@ def get_word_targets_service():
         targets=SavedConceptRepository(client), events=TargetEventRepository(client),
         preferences=UserLanguagePreferenceRepository(client), profiles=ProfileRepository(client),
     )
-
-
-class _DictionaryHeadwords:
-    """L1b: the dictionary meanings of typed words, found in a few batched reads. An inflected form
-    ("went") that has no meaning of its own offers its base form's meanings ("go")."""
-
-    def __init__(self, dictionary):
-        self.dictionary = dictionary
-
-    def candidates_for(self, language_code, words):
-        from app.modules.content.application.knowledge_resolution import normalize_reference_text
-        from app.modules.content.application.word_lookup import real_senses
-        from app.modules.learner.domain.word_lists import SenseCandidate
-
-        keys = {word: normalize_reference_text(word, language_code=language_code) for word in words}
-        wanted = sorted({key for key in keys.values() if key})
-        found = {}
-        for start in range(0, len(wanted), 100):
-            for entry in self.dictionary.list_by_headwords(
-                    language_code=language_code, normalized_headwords=wanted[start:start + 100]):
-                found[entry.normalized_headword] = entry
-
-        def senses_of(entry):
-            return [SenseCandidate(entry_id=entry.id, sense_id=sense["sense_id"], headword=entry.headword,
-                                   text=str(sense["text"]), part_of_speech=sense.get("pos"))
-                    for sense in real_senses(entry) if entry.id is not None]
-
-        bases = {}
-        base_keys = sorted({normalize_reference_text(base, language_code=language_code)
-                            for entry in found.values() if not real_senses(entry)
-                            for sense in entry.definitions if isinstance(sense, dict)
-                            for base in (sense.get("form_of") or []) if isinstance(base, str)} - set(found))
-        for start in range(0, len(base_keys), 100):
-            for entry in self.dictionary.list_by_headwords(
-                    language_code=language_code, normalized_headwords=base_keys[start:start + 100]):
-                bases[entry.normalized_headword] = entry
-
-        result = {}
-        for word, key in keys.items():
-            entry = found.get(key)
-            candidates = senses_of(entry) if entry is not None else []
-            if entry is not None and not candidates:
-                for sense in entry.definitions:
-                    for base in (sense.get("form_of") or []) if isinstance(sense, dict) else []:
-                        base_entry = bases.get(normalize_reference_text(base, language_code=language_code)) \
-                            or found.get(normalize_reference_text(base, language_code=language_code))
-                        if base_entry is not None:
-                            candidates.extend(item for item in senses_of(base_entry) if item not in candidates)
-            result[word] = candidates
-        return result
 
 
 class _LibraryVideoProfiles:
@@ -161,7 +125,7 @@ class _RecognisedLexemes:
 def get_video_coverage_service():
     """L1c: personal lexical coverage of the learner's own Library videos."""
     from app.bootstrap.wiring.content import get_library_lexical_profiles
-    from app.modules.content.infrastructure.repositories.saved_concepts import SavedConceptRepository
+    from app.modules.learner.infrastructure.saved_concepts import SavedConceptRepository
     from app.modules.learner.application.video_coverage import VideoCoverageService
     client = service_client()
     return VideoCoverageService(
@@ -175,18 +139,20 @@ def get_word_list_service():
     """L1b: named word lists, bulk import and the choice of a meaning for an ambiguous line."""
     from app.bootstrap.wiring.content import get_word_concept_service
     from app.modules.content.infrastructure.repositories.dictionary_entries import DictionaryEntryRepository
-    from app.modules.content.infrastructure.repositories.saved_concepts import SavedConceptRepository
-    from app.modules.learner.application.word_lists import WordListService
+    from app.modules.learner.infrastructure.saved_concepts import SavedConceptRepository
+    from app.modules.learner.application.word_lists import DictionaryHeadwords, WordListService
     from app.modules.learner.infrastructure.word_groups import (
         ImportRowRepository,
         WordGroupItemRepository,
         WordGroupRepository,
     )
     client = service_client()
+    rows = ImportRowRepository(client)
     return WordListService(
-        groups=WordGroupRepository(client), items=WordGroupItemRepository(client), rows=ImportRowRepository(client),
+        groups=WordGroupRepository(client), items=WordGroupItemRepository(client), rows=rows,
+        resolve_import_row=rows.choose_meaning,
         targets_store=SavedConceptRepository(client), targets=get_word_targets_service(),
-        resolver=_DictionaryHeadwords(DictionaryEntryRepository(client)), senses=get_word_concept_service(),
+        resolver=DictionaryHeadwords(DictionaryEntryRepository(client)), senses=get_word_concept_service(),
         concepts=ConceptRepository(client), preferences=UserLanguagePreferenceRepository(client),
         dictionary=DictionaryEntryRepository(client),
     )
@@ -197,13 +163,14 @@ def get_my_words_service():
     from app.bootstrap.wiring.content import get_word_concept_service
     from app.modules.learner.application.my_words import MyWordsService
     from app.modules.content.infrastructure.repositories.dictionary_entries import DictionaryEntryRepository
-    from app.modules.content.infrastructure.repositories.saved_concepts import SavedConceptRepository
+    from app.modules.learner.infrastructure.saved_concepts import SavedConceptRepository
     from app.modules.review.infrastructure.review_states import ReviewStateRepository
     from app.modules.learner.infrastructure.video_words import VideoWordRepository
     client = service_client()
+    resolver = get_word_concept_service()
     return MyWordsService(
         saved=SavedConceptRepository(client),
-        resolver=get_word_concept_service(),
+        resolver=resolver, is_region_source=resolver.is_region_source,
         concepts=ConceptRepository(client),
         reviews=ReviewStateRepository(client), preferences=UserLanguagePreferenceRepository(client),
         targets=get_word_targets_service(), video_words=VideoWordRepository(client),
@@ -216,17 +183,16 @@ def get_learner_data_export_service():
     """The learner's own data from every module as one document (privacy: right to access)."""
     from app.modules.activity.infrastructure.data_export import ActivityDataSection
     from app.modules.content.infrastructure.data_export import ConceptLabels, LibraryDataSection
-    from app.modules.learner.application.data_export import LearnerDataExportService
-    from app.modules.learner.infrastructure.data_export import LearnerOwnDataSection
+    from app.modules.learner.infrastructure.data_export import ConsistentLearnerExport, LearnerOwnDataSection
     from app.modules.learning.infrastructure.data_export import LearningDataSection
     from app.modules.practice.infrastructure.data_export import PracticeDataSection
     from app.modules.review.infrastructure.data_export import ReviewDataSection
-    client = service_client()
-    return LearnerDataExportService(
-        sections=[LearnerOwnDataSection(client), LibraryDataSection(client), LearningDataSection(client),
-                  ReviewDataSection(client), ActivityDataSection(client),
-                  PracticeDataSection(client)],
-        concept_labels=ConceptLabels(client),
+
+    return ConsistentLearnerExport(
+        service_client(),
+        sections=(LearnerOwnDataSection, LibraryDataSection, LearningDataSection, ReviewDataSection,
+                  ActivityDataSection, PracticeDataSection),
+        concept_labels=ConceptLabels,
     )
 
 

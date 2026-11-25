@@ -10,6 +10,7 @@ from app.modules.content.application.enrichment import (
     LearningObjectEnrichmentError,
     LearningObjectEnrichmentService,
 )
+from app.modules.content.domain.catalog import select_original_track
 from app.modules.content.domain.occurrence_spans import (
     MAX_PREPARED_OCCURRENCES_PER_CONCEPT,
     first_occurrences_per_concept,
@@ -49,6 +50,7 @@ class LearningContentPreparationService:
         enrichment: LearningObjectEnrichmentService,
         support_language_code: str, max_segments: int,
         propagate_failures: bool = False,
+        read_segment_head=None, read_region_objects=None,
     ):
         if not support_language_code.strip() or max_segments < 1:
             raise ValueError("Learning preparation configuration is invalid")
@@ -61,35 +63,34 @@ class LearningContentPreparationService:
         self.support_language_code = support_language_code.strip().casefold()
         self.max_segments = max_segments
         self.propagate_failures = propagate_failures
+        self.read_segment_head, self.read_region_objects = read_segment_head, read_region_objects
 
     def prepare_claimed(self, video_id: UUID, *, persist_terminal: bool = True) -> LearningPreparationOutcome:
         """Call only after VideoStore's atomic global claim succeeds."""
         video = self.videos.get_by_id(video_id)
         if video is None or video.learning_status != "processing":
             raise ValueError("Video learning preparation is not claimed")
-        transcript = next(
-            (row for row in self.transcripts.list_for_video(video_id)
-             if row.is_original and row.language_code == video.original_language_code),
-            None,
-        )
+        transcript = select_original_track(self.transcripts.list_for_video(video_id), video.original_language_code)
         if transcript is None or transcript.id is None:
             raise ValueError("Original persisted transcript is unavailable")
-        segments = self.segments.list_for_transcript(transcript.id)[: self.max_segments]
+        ordered = (self.read_segment_head(transcript.id, limit=self.max_segments + 1)
+                   if self.read_segment_head is not None else self.segments.list_for_transcript(transcript.id))
+        segments = ordered[: self.max_segments]
+        selected_segments = {row.id: row for row in segments}
         if not segments:
             raise ValueError("Original transcript has no persisted segments")
 
         def trusted(row) -> bool:
             return is_trusted_occurrence(row, video_id=video_id, transcript_id=transcript.id,
-                                         segment_for=self.segments.get_by_id)
+                                         segment_for=selected_segments.get)
 
-        rows: dict[UUID, object] = {
-            row.id: row for row in self.learning_objects.list_for_video(video_id)
-            if trusted(row)
-        }
+        existing = (self.read_region_objects(video_id, set(selected_segments)) if self.read_region_objects is not None
+                    else self.learning_objects.list_for_video(video_id))
+        rows: dict[UUID, object] = {row.id: row for row in existing if trusted(row)}
         failures = 0
         for index, segment in enumerate(segments):
             previous = segments[index - 1].text if index > 0 else None
-            following = segments[index + 1].text if index + 1 < len(segments) else None
+            following = ordered[index + 1].text if index + 1 < len(ordered) else None
             result = self.resolution.extract_and_resolve_by_segment_id(
                 segment.id, previous_context=previous, next_context=following,
             )

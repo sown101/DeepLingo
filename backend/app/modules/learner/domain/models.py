@@ -20,7 +20,6 @@ class UserLanguagePreference(BaseModel):
     support_language_code: str | None = None
     target_level: str | None = None
     declared_level: str | None = None
-    daily_new_limit: int = 10
     learning_goal: str | None = None
     is_primary: bool = False
     preferences: dict[str, Any] = Field(default_factory=dict)

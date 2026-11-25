@@ -57,7 +57,6 @@ jobs:
       E2E_AI_API_KEY: ${{ secrets.E2E_AI_API_KEY }}
       E2E_AI_BASE_URL: ${{ secrets.E2E_AI_BASE_URL }}
       E2E_AI_MODEL_NAME: ${{ secrets.E2E_AI_MODEL_NAME }}
-      E2E_AI_ACTIVITY_GENERATION_MODEL: ${{ secrets.E2E_AI_ACTIVITY_GENERATION_MODEL }}
       # --- explicit API origin; no port guessing, no fallback probing ---
       E2E_API_ORIGIN: ${{ vars.E2E_API_ORIGIN || 'http://localhost:8000' }}
       # --- server-side aliases derived from the SAME E2E_* values ---
@@ -69,7 +68,6 @@ jobs:
       AI_BASE_URL: ${{ secrets.E2E_AI_BASE_URL }}
       AI_API_KEY: ${{ secrets.E2E_AI_API_KEY }}
       AI_MODEL_NAME: ${{ secrets.E2E_AI_MODEL_NAME }}
-      AI_ACTIVITY_GENERATION_MODEL: ${{ secrets.E2E_AI_ACTIVITY_GENERATION_MODEL }}
       ENVIRONMENT: development
       ALLOW_TEST_SEEDING: "true"
       DEEPLINGO_E2E_PYTHON: python
@@ -77,7 +75,7 @@ jobs:
       - name: Verify required secrets are configured
         run: |
           missing=0
-          for var in E2E_SUPABASE_URL E2E_SUPABASE_PUBLISHABLE_KEY E2E_SUPABASE_SERVICE_ROLE_KEY E2E_EXPECTED_PROJECT_REF E2E_AI_API_KEY E2E_AI_BASE_URL E2E_AI_MODEL_NAME E2E_AI_ACTIVITY_GENERATION_MODEL; do
+          for var in E2E_SUPABASE_URL E2E_SUPABASE_PUBLISHABLE_KEY E2E_SUPABASE_SERVICE_ROLE_KEY E2E_EXPECTED_PROJECT_REF E2E_AI_API_KEY E2E_AI_BASE_URL E2E_AI_MODEL_NAME; do
             if [ -z "${!var:-}" ]; then
               echo "::error::Missing repository secret: $var"
               missing=1

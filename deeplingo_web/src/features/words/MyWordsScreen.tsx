@@ -9,7 +9,7 @@ import { RUNG_LABELS, type MyWord } from "./wordsModels";
 function toNotebookWord(word: MyWord): NotebookWord {
   return {
     conceptId: word.conceptId, languageCode: word.languageCode, text: word.text, traditional: word.traditional, reading: word.reading,
-    gloss: word.gloss, note: word.note, favorite: word.favorite, status: word.status === "backlog" ? "active" : word.status, rung: word.rung,
+    gloss: word.gloss, note: word.note, favorite: word.favorite, status: word.status, rung: word.rung,
     levelLabel: word.levelLabel, aboveLevel: word.aboveLevel, saved: word.saved, nextReviewAt: word.nextReviewAt,
   };
 }

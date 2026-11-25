@@ -17,4 +17,4 @@ class PracticeDataSection:
         return {"grammar_progress": select_rows(
             self.client, "learner_grammar_progress",
             "language_code,grammar_key,lesson_learned_at,attempts,correct_count,last_attempt_at,last_correct_at,"
-            "updated_at", filters={"user_id": str(user_id)})}
+            "updated_at", filters={"user_id": str(user_id)}, order_by=("language_code", "grammar_key"))}

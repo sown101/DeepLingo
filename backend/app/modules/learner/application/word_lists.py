@@ -3,7 +3,7 @@
 A list groups the learner's targets ("Travel", "IELTS Part 2"). A learner pastes words, one per line;
 the server finds each word in the dictionary:
 
-- one meaning        -> it becomes a target at once (priority below an explicit save, in the backlog);
+- one meaning        -> it becomes a target at once;
 - several meanings   -> the line waits, with the meanings the server found, until the learner picks one;
 - no dictionary entry -> the line waits as unresolved and is never turned into a word on its own.
 
@@ -20,6 +20,7 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from app.modules.content.contracts import normalize_reference_text, real_senses
 from app.modules.identity.contracts import CurrentUser
 from app.modules.learner.application.ports import (
     ConceptListReader,
@@ -44,6 +45,52 @@ from app.modules.learner.domain.word_lists import (
 from app.modules.learner.domain.word_targets import PRIORITY_IMPORT
 
 logger = logging.getLogger(__name__)
+
+
+class DictionaryHeadwords:
+    """L1b: the dictionary meanings of typed words, found in a few batched reads. An inflected form
+    ("went") that has no meaning of its own offers its base form's meanings ("go")."""
+
+    def __init__(self, dictionary):
+        self.dictionary = dictionary
+
+    def candidates_for(self, language_code, words):
+        keys = {word: normalize_reference_text(word, language_code=language_code) for word in words}
+        wanted = sorted({key for key in keys.values() if key})
+        found = {}
+        for start in range(0, len(wanted), 100):
+            for entry in self.dictionary.list_by_headwords(
+                    language_code=language_code, normalized_headwords=wanted[start:start + 100]):
+                found[entry.normalized_headword] = entry
+
+        def senses_of(entry):
+            return [SenseCandidate(entry_id=entry.id, sense_id=sense["sense_id"], headword=entry.headword,
+                                   text=str(sense["text"]), part_of_speech=sense.get("pos"))
+                    for sense in real_senses(entry) if entry.id is not None]
+
+        bases = {}
+        base_keys = sorted({normalize_reference_text(base, language_code=language_code)
+                            for entry in found.values() if not real_senses(entry)
+                            for sense in entry.definitions if isinstance(sense, dict)
+                            for base in (sense.get("form_of") or []) if isinstance(base, str)} - set(found))
+        for start in range(0, len(base_keys), 100):
+            for entry in self.dictionary.list_by_headwords(
+                    language_code=language_code, normalized_headwords=base_keys[start:start + 100]):
+                bases[entry.normalized_headword] = entry
+
+        result = {}
+        for word, key in keys.items():
+            entry = found.get(key)
+            candidates = senses_of(entry) if entry is not None else []
+            if entry is not None and not candidates:
+                for sense in entry.definitions:
+                    for base in (sense.get("form_of") or []) if isinstance(sense, dict) else []:
+                        base_entry = bases.get(normalize_reference_text(base, language_code=language_code)) \
+                            or found.get(normalize_reference_text(base, language_code=language_code))
+                        if base_entry is not None:
+                            candidates.extend(item for item in senses_of(base_entry) if item not in candidates)
+            result[word] = candidates
+        return result
 
 
 class WordListError(ValueError):
@@ -123,8 +170,10 @@ class ImportReport(BaseModel):
 class WordListService:
     def __init__(self, *, groups: GroupStore, items: GroupItemStore, rows: ImportRowStore, targets_store: TargetStore,
                  targets: WordTargetsService, resolver: HeadwordResolver, senses: SenseConceptResolver,
-                 concepts: ConceptListReader, preferences: LanguagePreferenceStore, dictionary=None):
+                 concepts: ConceptListReader, preferences: LanguagePreferenceStore, dictionary=None,
+                 resolve_import_row=None):
         self.dictionary = dictionary
+        self.resolve_import_row = resolve_import_row
         self.groups = groups
         self.items = items
         self.rows = rows
@@ -164,9 +213,8 @@ class WordListService:
 
     def detail(self, user: CurrentUser, group_id: UUID) -> ListDetailView:
         group = self._owned(user, group_id)
-        saved_ids = set(self.items.saved_ids(group_id))
-        targets = [row for row in self.targets_store.list_for_user(user.id, language_code=group["language_code"])
-                   if UUID(str(row["id"])) in saved_ids]
+        saved_ids = self.items.saved_ids(group_id)
+        targets = self.targets_store.list_by_saved_ids(user.id, saved_ids, language_code=group["language_code"])
         concept_ids = [UUID(str(row["concept_id"])) for row in targets]
         concepts = {item.id: item for item in (self.concepts.list_by_ids(concept_ids) if concept_ids else [])}
         declared = self.targets.settings(user.id, group["language_code"]).declared_level
@@ -246,16 +294,14 @@ class WordListService:
         candidates = self.resolver.candidates_for(language, [line.word for line in lines])
         declared = self.targets.settings(user.id, language).declared_level
         in_list = set(self.items.saved_ids(group_id))
-        position = self.rows.next_position(group_id)
         for line in lines:
             found = candidates.get(line.word, [])[:MAX_CANDIDATES]
             if len(found) == 1:
                 self._import_single(user, group_id, language, found[0], declared, in_list, report)
                 continue
             resolution = "ambiguous" if len(found) > 1 else "unresolved"
-            self.rows.add(group_id, user.id, position=position, raw_text=line.word, user_gloss=line.gloss,
+            self.rows.add(group_id, user.id, raw_text=line.word, user_gloss=line.gloss,
                           resolution=resolution, candidates=[item.as_json() for item in found])
-            position += 1
             if resolution == "ambiguous":
                 report.ambiguous += 1
             else:
@@ -276,15 +322,23 @@ class WordListService:
         except ValueError as exc:
             raise WordListError(str(exc), status_code=getattr(exc, "status_code", 422),
                                 code=getattr(exc, "code", "sense_not_offered")) from exc
-        saved = self.targets.register(user, concept, save_source="import", explicit=True, priority=PRIORITY_IMPORT,
-                                      acknowledge_above_level=True)
-        self.items.add(group_id, UUID(str(saved["id"])))
-        self.rows.delete(group_id, row_id)
+        if self.resolve_import_row is not None:
+            saved = self.resolve_import_row(
+                user_id=user.id, group_id=group_id, row_id=row_id, concept_id=concept.id, entry_id=entry_id,
+                sense_id=sense_id, level_label=self.targets.level_of(concept), priority=PRIORITY_IMPORT,
+            )
+            if saved is None:
+                raise WordListError("Line not found.", status_code=404, code="line_not_found")
+        else:
+            saved = self.targets.register(user, concept, save_source="import", explicit=True, priority=PRIORITY_IMPORT,
+                                          acknowledge_above_level=True)
+            self.items.add(group_id, UUID(str(saved["id"])))
+            self.rows.delete(group_id, row_id)
         declared = self.targets.settings(user.id, group["language_code"]).declared_level
         gloss = (concept.metadata or {}).get("sense_gloss")
         return ListWordView(
             concept_id=concept.id, text=concept.canonical_text, gloss=gloss if isinstance(gloss, str) else None,
-            status=saved.get("status") or "backlog", rung=int(saved.get("rung") or 0), level_label=saved.get("level_label"),
+            status=saved.get("status") or "active", rung=int(saved.get("rung") or 0), level_label=saved.get("level_label"),
             above_level=is_above_level(concept.language_code, saved.get("level_label"), declared))
 
     def dismiss_line(self, user: CurrentUser, group_id: UUID, row_id: UUID) -> None:

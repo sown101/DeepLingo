@@ -9,11 +9,6 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator, model_valida
 
 class ReviewMode(str, Enum):
     CONCEPT_TO_MEANING = "concept_to_meaning"
-    MEANING_TO_CONCEPT = "meaning_to_concept"
-    AUDIO_TO_TEXT = "audio_to_text"
-    TEXT_TO_MEANING = "text_to_meaning"
-    PRODUCTION_PROMPT = "production_prompt"
-    SHADOWING_PROMPT = "shadowing_prompt"
 
 
 class FSRSState(str, Enum):
@@ -50,6 +45,7 @@ class ReviewState(BaseModel):
     review_mode: ReviewMode = ReviewMode.CONCEPT_TO_MEANING
     state: FSRSState = Field(default=FSRSState.NEW, alias="fsrs_state")
     due_at: datetime
+    step: int | None = Field(default=None, ge=0)
     stability: float = Field(default=0, ge=0)
     difficulty: float = Field(default=0, ge=0, le=10)
     elapsed_days: int = Field(default=0, ge=0)
@@ -63,6 +59,8 @@ class ReviewState(BaseModel):
 
     @model_validator(mode="after")
     def validate_initial_state(self) -> "ReviewState":
+        if self.step is not None and self.state not in (FSRSState.LEARNING, FSRSState.RELEARNING):
+            raise ValueError("only learning and relearning states can have a step")
         if self.state == FSRSState.NEW:
             if self.reps != 0:
                 raise ValueError("new review state cannot have reps")
@@ -76,7 +74,6 @@ class ReviewState(BaseModel):
 class ReviewEvent(BaseModel):
     id: UUID | None = None
     review_state_id: UUID
-    attempt_id: UUID | None = None
     review_mode: ReviewMode
     rating: ReviewRating
     previous_scheduling_state: dict[str, Any]
@@ -147,7 +144,6 @@ def serialize_review_event_for_insert(event: ReviewEvent) -> dict[str, Any]:
     payload.pop("id", None)
     payload.pop("created_at", None)
     payload["review_state_id"] = str(event.review_state_id)
-    payload["attempt_id"] = str(event.attempt_id) if event.attempt_id else None
     payload["review_mode"] = event.review_mode.value
     payload["rating"] = REVIEW_RATING_TO_FSRS_VALUE[event.rating]
     payload["reviewed_at"] = event.reviewed_at.isoformat()
@@ -162,6 +158,7 @@ def scheduling_snapshot(review_state: ReviewState) -> dict[str, Any]:
         "concept_id": str(review_state.concept_id),
         "review_mode": review_state.review_mode.value,
         "fsrs_state": review_state.state.value,
+        "step": review_state.step,
         "stability": review_state.stability,
         "difficulty": review_state.difficulty,
         "elapsed_days": review_state.elapsed_days,

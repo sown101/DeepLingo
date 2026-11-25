@@ -45,6 +45,7 @@ class FakeImages:
 
     def save(self, row):
         self.saved.append(row)
+        self.rows = [item for item in self.rows if item["concept_id"] != row["concept_id"]] + [row]
 
 
 class FakeSearch:
@@ -93,12 +94,11 @@ def test_a_picture_is_searched_once_by_the_english_meaning_then_reused():
     views = service.images_for([concept.id])
     assert search.calls == [("bank", 0)]
     assert views[0].image_url == "https://img/0"
-    images.rows = images.saved
-    service.images_for([concept.id])
+    assert service.images_for([concept.id])[0].image_url == "https://img/0"
     assert len(search.calls) == 1
 
 
-def test_refresh_asks_for_the_next_picture():
+def test_refresh_updates_the_shared_picture():
     concept = SimpleNamespace(id=uuid4(), language_code="en", canonical_text="harbour")
     images = FakeImages([{"concept_id": concept.id, "image_url": "old", "search_term": "harbour", "result_index": 1}])
     search = FakeSearch()
@@ -106,6 +106,8 @@ def test_refresh_asks_for_the_next_picture():
     views = service.images_for([concept.id], refresh=concept.id)
     assert search.calls == [("harbour", 2)]
     assert views[0].image_url == "https://img/2"
+    assert service.images_for([concept.id])[0].image_url == "https://img/2"
+    assert [row["image_url"] for row in images.saved] == ["https://img/2"]
 
 
 class FakeSynth:

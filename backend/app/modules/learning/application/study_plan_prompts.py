@@ -34,7 +34,7 @@ points, levels or mastery, never promise results, never include links. Return JS
 
 _KIND_LABEL = {
     PlanItemKind.REVIEW: "review the items that are due",
-    PlanItemKind.CONVERSATION: "talk with the companion about a video",
+    PlanItemKind.CONVERSATION: "talk with the companion",
     PlanItemKind.VIDEO_PRACTICE: "short exercises on the words of a video",
     PlanItemKind.MY_WORDS: "practise the learner's saved words",
     PlanItemKind.ADD_VIDEO: "add a first video to the Library",

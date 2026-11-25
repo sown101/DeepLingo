@@ -31,6 +31,7 @@ from app.modules.learning.application.agent.text import TextChannel
 from app.modules.learning.application.agent.tools import TOOL_SPECS, ToolRegistry
 from app.modules.learning.application.speaking_ports import SpeakingPracticeError
 from app.modules.learning.domain.companion import CompanionEntry, level_policy
+from app.modules.learning.application.agent.ports import AgentMemoryUnavailable
 from app.modules.learning.infrastructure.agent_memory import MAX_ROWS, AgentMemoryRepository
 from app.modules.learning.infrastructure.data_export import LearningDataSection
 from app.modules.learning.infrastructure.speech.gemini_live import TOOLS as LIVE_TOOLS
@@ -133,7 +134,7 @@ class FakeClient:
 
 def row(user=USER, kind="goal", text="Wants a hotel job.", language_code=None, at="2026-11-16T09:0000"):
     return {"id": str(uuid4()), "user_id": str(user), "kind": kind, "text": text, "language_code": language_code,
-            "created_at": at}
+            "created_at": at, "evidence": [], "source": "agent"}
 
 
 # --- Repository ----------------------------------------------------------------------------------
@@ -177,11 +178,14 @@ def test_delete_one_removes_only_the_learners_own_row_and_delete_all_only_theirs
     assert [item["user_id"] for item in client.rows] == [str(OTHER)]
 
 
-def test_where_the_table_does_not_exist_reads_are_empty_and_writes_report_failure(caplog):
+def test_a_failed_memory_store_is_distinct_from_missing_rows(caplog):
     memory = AgentMemoryRepository(FakeClient(broken=True))
-    assert memory.list_for_learner(USER) == []
+    with pytest.raises(AgentMemoryUnavailable):
+        memory.list_for_learner(USER)
     assert memory.add(USER, kind="goal", text="Secret goal text", language_code=None) is False
-    assert memory.delete_one(USER, uuid4()) is False and memory.delete_all(USER) is False
+    with pytest.raises(AgentMemoryUnavailable):
+        memory.delete_one(USER, uuid4())
+    assert memory.delete_all(USER) is False
     assert "Secret goal text" not in caplog.text  # rows are never logged
 
 
@@ -284,7 +288,8 @@ def test_both_channels_declare_the_two_tools_from_the_same_specs():
     declared = {item["name"] for item in LIVE_TOOLS[0]["functionDeclarations"]}
     assert {"remember", "forget"} <= declared  # Gemini Live
     channel = TextChannel.__new__(TextChannel)
-    channel.word_lookup, channel._facts = object(), object()
+    channel.setup = SimpleNamespace(word_lookup=object())
+    channel._facts = object()
     channel.memory = Memory()
     assert {"remember", "forget"} <= {spec.name for spec in channel._specs()}  # the text loop
     channel.memory = None
@@ -464,6 +469,15 @@ def test_every_memory_route_needs_a_signed_in_learner():
     client = TestClient(app)
     assert [client.get(URL).status_code, client.delete(URL).status_code,
             client.delete(f"{URL}/{uuid4()}").status_code] == [401] * 3
+
+
+def test_memory_outage_returns_503_for_reads_and_deletes(api):
+    app.dependency_overrides[get_agent_memory] = lambda: AgentMemoryRepository(FakeClient(broken=True))
+    for response in (api.client.get(URL, headers=api.headers),
+                     api.client.delete(f"{URL}/{uuid4()}", headers=api.headers)):
+        assert response.status_code == 503
+        assert response.headers["cache-control"] == "no-store"
+        assert response.json()["detail"]["code"] == "agent_memory_unavailable"
 
 
 def test_the_learner_lists_their_memory(api):

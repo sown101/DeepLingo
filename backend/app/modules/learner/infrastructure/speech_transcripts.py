@@ -15,15 +15,22 @@ class SpeechTranscriptRepository(V3Repository):
     def add_many(self, user_id: UUID, turns: list[TranscriptTurn]) -> int:
         if not turns:
             return 0
-        rows = [{**turn.model_dump(mode="json"), "user_id": str(user_id)} for turn in turns]
-        result = self.table().upsert(rows, on_conflict="user_id,session_id,turn_index").execute()
-        return len(result.data or [])
+        rows = [turn.model_dump(mode="json") for turn in turns]
+        result = self.client.schema(self.schema).rpc("keep_consented_speech_transcripts", {
+            "p_user_id": str(user_id), "p_turns": rows,
+        }).execute()
+        return int(result.data or 0)
 
-    def list_page(self, user_id: UUID, *, since: datetime, before: datetime | None, limit: int) -> list[StoredTranscript]:
-        query = (self.table().select("*").eq("user_id", str(user_id)).gt("occurred_at", since.isoformat()))
+    def list_page(self, user_id: UUID, *, since: datetime, before: datetime | None, limit: int,
+                  before_id: UUID | None = None) -> list[StoredTranscript]:
+        query = self.table().select("*").eq("user_id", str(user_id)).gt("occurred_at", since.isoformat())
         if before is not None:
-            query = query.lt("occurred_at", before.isoformat())
-        result = query.order("occurred_at", desc=True).order("turn_index", desc=True).limit(limit).execute()
+            moment = before.isoformat()
+            if before_id is None:
+                query = query.lt("occurred_at", moment)
+            else:
+                query = query.or_(f"occurred_at.lt.{moment},and(occurred_at.eq.{moment},id.lt.{before_id})")
+        result = query.order("occurred_at", desc=True).order("id", desc=True).limit(limit).execute()
         return [StoredTranscript(**row) for row in (result.data or [])]
 
     def list_recent(self, user_id: UUID, *, language_code: str, since: datetime, limit: int) -> list[StoredTranscript]:

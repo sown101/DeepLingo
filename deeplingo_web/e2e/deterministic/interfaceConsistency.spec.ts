@@ -18,6 +18,10 @@ async function fixture(page: Page) {
     const url = new URL(route.request().url()), path = url.pathname;
     const json = (body: unknown) => route.fulfill({ contentType: "application/json", body: JSON.stringify(body) });
     if (path.startsWith("/api/")) {
+      if (path.endsWith("/learning-preparation") && route.request().method() === "POST") {
+        expect(route.request().postDataJSON()).toEqual({});
+        return json({ status: "ready" });
+      }
       if (route.request().method() !== "GET" && !path.endsWith("/translations")) writes.push({ path, body: route.request().postDataJSON() });
       if (path === `${API}/language-profile`) return json({ learning_language: "en", support_language: "vi", declared_level: null, is_complete: true });
       if (path === `${API}/words`) return json({ words: [{ concept_id: WORD, language_code: "en", text: "reservation", gloss: "a booking", kind: "word",

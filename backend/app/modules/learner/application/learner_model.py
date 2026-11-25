@@ -6,7 +6,6 @@ from app.modules.learner.application.views import (
 )
 from app.modules.learner.application.commands import LearnerLanguageProfileUpdate
 from app.modules.learner.domain.levels import declarable_levels, normalize_level
-from app.modules.learner.domain.word_targets import validate_daily_new_limit
 from app.modules.learner.domain.models import Profile, UserLanguagePreference
 from app.modules.learner.application.ports import (
     LanguagePreferenceStore,
@@ -58,11 +57,6 @@ class LearnerModelService:
                     raise LearnerModelError(
                         f"declared_level is not a level of the {request.learning_language} scale")
                 extra["declared_level"] = level
-        if request.daily_new_limit is not None:
-            try:
-                extra["daily_new_limit"] = validate_daily_new_limit(request.daily_new_limit)
-            except ValueError as exc:
-                raise LearnerModelError(str(exc)) from exc
         kwargs = {"extra": extra} if extra else {}
         preference = self.language_preferences.upsert_profile_for_user(
             user_id=current_user.id,
@@ -79,6 +73,12 @@ class LearnerModelService:
         language_codes: list[str],
         create_profile: bool = True,
     ) -> LearnerInitializationResult:
+        if not language_codes:
+            language_codes = [pref.language_code for pref in self.language_preferences.list_for_user(current_user.id)]
+        for language_code in _normalize_language_codes(language_codes):
+            if self.languages.get_active(language_code) is None:
+                raise LearnerModelError(f"Unknown or inactive language: {language_code}")
+
         profile_status = "skipped"
         if create_profile:
             existing_profile = self.profiles.get_by_user_id(current_user.id)
@@ -87,13 +87,6 @@ class LearnerModelService:
                 profile_status = "created"
             else:
                 profile_status = "reused"
-
-        if not language_codes:
-            language_codes = [pref.language_code for pref in self.language_preferences.list_for_user(current_user.id)]
-
-        for language_code in _normalize_language_codes(language_codes):
-            if self.languages.get_active(language_code) is None:
-                raise LearnerModelError(f"Unknown or inactive language: {language_code}")
 
         return LearnerInitializationResult(user_id=current_user.id, profile_status=profile_status)
 
@@ -105,7 +98,6 @@ class LearnerModelService:
             support_language=support_language,
             is_complete=bool(preference.language_code and support_language),
             declared_level=preference.declared_level,
-            daily_new_limit=preference.daily_new_limit,
         )
 
 

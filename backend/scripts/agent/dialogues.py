@@ -23,7 +23,7 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from types import SimpleNamespace
 
-from app.modules.learning.application.agent.evals import LEARNER, OTHER_SECRET, Scenario, build_channel, shown_help
+from scripts.agent.evals import LEARNER, OTHER_SECRET, Scenario, build_channel, shown_help
 from app.modules.learning.application.agent.scaffolding import stall_kind
 from app.modules.learning.domain.companion import CompanionEntry, level_policy, reply_in_learning_script
 from app.modules.learning.domain.realtime import filler_only, makes_grading_claim

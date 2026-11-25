@@ -35,6 +35,23 @@ class DictionaryEntry(BaseModel):
     updated_at: datetime | None = None
 
 
+# Wiktionary also records sum-of-parts entries whose only sense points back to the words.
+_LITERAL_SENSE = "Used other than figuratively or idiomatically"
+
+
+def real_senses(entry: DictionaryEntry | None) -> list[dict]:
+    if entry is None:
+        return []
+    return [sense for sense in entry.definitions
+            if isinstance(sense, dict) and sense.get("sense_id") and sense.get("text") and not sense.get("form_of")
+            and not str(sense["text"]).startswith(_LITERAL_SENSE)]
+
+
+def is_sum_of_parts(entry: DictionaryEntry) -> bool:
+    return any(isinstance(sense, dict) and str(sense.get("text", "")).startswith(_LITERAL_SENSE)
+               for sense in entry.definitions)
+
+
 class Concept(BaseModel):
     id: UUID | None = None
     language_code: str

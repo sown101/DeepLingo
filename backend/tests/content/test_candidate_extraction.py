@@ -307,13 +307,11 @@ def test_same_expression_in_different_segments_is_not_globally_deduplicated():
     provider = FakeProvider(responses=[valid_response(), valid_response()])
     service = CandidateExtractionService(provider=provider, max_retries=0)
 
-    results = service.extract_segments(
-        segments=[
-            make_segment(SEGMENT_ID, "I kept putting it off for weeks."),
-            make_segment(OTHER_SEGMENT_ID, "She was putting it off again."),
-        ],
-        source_language="en",
-    )
+    segments = [
+        make_segment(SEGMENT_ID, "I kept putting it off for weeks."),
+        make_segment(OTHER_SEGMENT_ID, "She was putting it off again."),
+    ]
+    results = [service.extract_segment(segment=segment, source_language="en") for segment in segments]
 
     assert [item.source_segment_id for item in results] == [SEGMENT_ID, OTHER_SEGMENT_ID]
     assert sum(len(item.candidates) for item in results) == 2

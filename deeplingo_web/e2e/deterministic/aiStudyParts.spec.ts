@@ -23,6 +23,7 @@ test("opening a video starts on the AI part holding the saved position", async (
         app_metadata: {}, user_metadata: {}, created_at: "2026-01-01T00:00:00Z" } }));
   });
   const regions: unknown[] = [];
+  let preparationRequests = 0;
   let region: unknown = null;
   const unexpected: string[] = [];
   await page.route("**/*", route => {
@@ -33,6 +34,10 @@ test("opening a video starts on the AI part holding the saved position", async (
     if (path === `${API}/agent/consent`) return json({ status: "granted", decided_at: "2026-10-29T10:00:00Z" });
     if (path.endsWith("/playback")) return json({ library_item_id: ITEM, video_id: ITEM, provider: "youtube",
       external_video_id: "jNQXAC9IVRw", title: "Parts video", language_code: "en", duration_ms: 60000 });
+    if (path.endsWith("/learning-preparation") && request.method() === "POST") {
+      preparationRequests += 1;
+      return json({ status: "ready" });
+    }
     if (path.endsWith("/transcript")) return json({ library_item_id: ITEM, language_code: "en", translation_language_code: null, segments });
     if (path.endsWith("/parts")) return json({ transcript_id: TRACK, source: "ai",
       parts: [part(1, 4, "Chào hỏi"), part(5, 8, "Gọi món"), part(9, 12, "Thanh toán")] });
@@ -49,6 +54,7 @@ test("opening a video starts on the AI part holding the saved position", async (
   });
   await page.goto(`/library/videos/${ITEM}/watch`);
   await expect(page.getByText("Gọi món", { exact: true })).toBeVisible();
+  expect(preparationRequests).toBe(1);
   expect(regions).toEqual([{ start_segment_id: seg(5), end_segment_id: seg(8) }]);
   await expect(page.getByRole("group", { name: "Change part" })).toBeVisible();
   await page.screenshot({ path: info.outputPath("study-parts.png"), fullPage: true });

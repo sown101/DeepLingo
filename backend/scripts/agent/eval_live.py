@@ -3,8 +3,7 @@
 Usage (from backend/, with the backend settings file of the environment to use):
     python scripts/agent/eval_live.py [--cap-usd 2] [--input-price 0.5] [--output-price 3.0] [--only id,id]
 
-Each scenario goes through the real text channel with in-memory learner data (app/modules/learning/application/
-agent/evals.py): no database, no learner data. Tokens are counted from the provider's usage of every call and
+Each scenario goes through the real text channel with in-memory learner data (scripts/agent/evals.py): no database, no learner data. Tokens are counted from the provider's usage of every call and
 priced with the given USD per million tokens (defaults are deliberately high, so the estimate is an upper
 bound); the run stops before the next scenario once the estimate reaches the cap. The AI cost ledger is switched
 off for this process. Keys are never printed.
@@ -20,7 +19,7 @@ from pathlib import Path
 os.environ["AI_USAGE_LEDGER_ENABLED"] = "false"
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
-from app.modules.learning.application.agent.evals import SCENARIOS, run_scenario  # noqa: E402
+from scripts.agent.evals import SCENARIOS, run_scenario  # noqa: E402
 from app.platform.config import settings  # noqa: E402
 from app.platform.llm import openai_compatible  # noqa: E402
 

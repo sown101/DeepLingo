@@ -47,5 +47,4 @@ class ContentIngestionResult(BaseModel):
     video: Video
     transcript: VideoTranscript
     segments: list[TranscriptSegment]
-    translation_count: int = 0
     romanization_count: int = 0

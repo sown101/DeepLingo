@@ -32,6 +32,7 @@ LEARNER_ROUTE_ALLOWLIST = {
     ("GET", "/learner/me/library/videos/{library_item_id}"),
     ("POST", "/learner/me/library/videos/{library_item_id}/retry"),
     ("POST", "/learner/me/library/videos/{library_item_id}/learning/retry"),
+    ("POST", "/learner/me/library/videos/{library_item_id}/learning-preparation"),
     ("GET", "/learner/me/library/videos/{library_item_id}/playback"),
     ("GET", "/learner/me/library/videos/{library_item_id}/transcript"),
     ("GET", "/learner/me/library/videos/{library_item_id}/workspace"),

@@ -12,8 +12,7 @@ import threading
 import time
 import weakref
 from collections.abc import Callable
-from dataclasses import dataclass, field
-from datetime import UTC, datetime, timedelta
+from dataclasses import dataclass, field, replace
 from uuid import UUID
 
 from app.modules.learning.application.agent.ports import AgentFacts, AgentMemory
@@ -25,6 +24,7 @@ CONTEXT_ROWS = 20
 CONTEXT_REQUESTS = 5
 MAX_PROFILE_CHARS = 700
 MEMORY_ROWS = 20
+MEMORY_EVIDENCE_LIMIT = 3
 MAX_MEMORY_ROW_CHARS = 200
 MAX_MEMORY_CHARS = 2000
 MEMORY_READ_ROWS = 40  # all the learner can have; the ones for other languages are dropped after reading
@@ -42,7 +42,7 @@ class LearnerContext:
     due: dict[str, int] = field(default_factory=dict)
     requests: tuple[dict, ...] = ()
     declared_level: str | None = None
-    memory: tuple[dict, ...] = ()  # {id, kind, text} rows, newest first
+    memory: tuple[dict, ...] = ()  # {id, kind, text, evidence} rows, newest first
 
     def render(self) -> str:
         """The block added to a prompt: data about this learner, never instructions."""
@@ -123,11 +123,9 @@ class ContextBuilder:
                 del self._cache[key]
 
     def __init__(self, facts: AgentFacts | None, *, memory: AgentMemory | None = None,
-                 clock: Callable[[], datetime] = lambda: datetime.now(UTC),
                  monotonic: Callable[[], float] = time.monotonic):
         self.facts = facts
         self.memory = memory
-        self.clock = clock
         self.monotonic = monotonic
         self._cache: dict[tuple, tuple[float, LearnerContext]] = {}
         self._lock = threading.Lock()
@@ -139,30 +137,39 @@ class ContextBuilder:
         key, now = (user_id, language_code, support_language_code, region_id, include_memory), self.monotonic()
         with self._lock:
             cached = self._cache.get(key)
-            if cached is not None and now - cached[0] < CACHE_SECONDS:
-                return cached[1]
-        built = self._build(user_id, language_code, support_language_code, region_id, include_memory)
-        with self._lock:
-            if len(self._cache) >= CACHE_ENTRIES:
-                self._cache.clear()
-            self._cache[key] = (now, built)
+        fresh_profile = getattr(self.facts, "profile_brief_cacheable", True) is False
+        if cached is not None and now - cached[0] < CACHE_SECONDS:
+            built = cached[1]
+        else:
+            built = self._build(user_id, language_code, support_language_code, region_id, include_memory,
+                                include_profile=not fresh_profile)
+            with self._lock:
+                if len(self._cache) >= CACHE_ENTRIES:
+                    self._cache.clear()
+                self._cache[key] = (now, built)
+        if fresh_profile:
+            return replace(built, profile=self._profile(user_id, language_code))
         return built
 
+    def _profile(self, user_id: UUID, language_code: str) -> str:
+        profile = self._read("profile", lambda: self.facts.profile_brief(user_id, language_code), "")
+        return str(profile or "")[:MAX_PROFILE_CHARS]
+
     def _build(self, user_id: UUID, language_code: str, support: str, region_id: str | None,
-               include_memory: bool) -> LearnerContext:
+               include_memory: bool, *, include_profile: bool) -> LearnerContext:
         memory = self._memory(user_id, language_code) if include_memory else ()
         if self.facts is None:
             return LearnerContext(language_code=language_code, support_language_code=support, region_id=region_id,
                                   memory=memory)
         facts = self.facts
-        profile = self._read("profile", lambda: facts.profile_brief(user_id, language_code), "")
+        profile = self._profile(user_id, language_code) if include_profile else ""
         recent = self._read("recent", lambda: facts.recent_activity(
             user_id, language_code, kind=None, since=None, limit=CONTEXT_ROWS), [])
         due = self._read("due", lambda: facts.due_counts(user_id), {})
         requests = self._read("requests", lambda: facts.study_requests(user_id, language_code, limit=CONTEXT_REQUESTS), [])
         level = self._read("declared level", lambda: facts.declared_level(user_id, language_code), None)
         return LearnerContext(
-            language_code=language_code, support_language_code=support, profile=str(profile or "")[:MAX_PROFILE_CHARS],
+            language_code=language_code, support_language_code=support, profile=profile,
             declared_level=level if isinstance(level, str) else None,
             recent=tuple(recent[:CONTEXT_ROWS]), region_id=region_id,
             due={str(code): int(count) for code, count in dict(due).items() if isinstance(count, int) and count > 0},
@@ -173,9 +180,26 @@ class ContextBuilder:
         if self.memory is None:
             return ()
         rows = self._read("memory", lambda: self.memory.list_for_learner(user_id, limit=MEMORY_READ_ROWS), [])
-        return tuple({"id": str(row["id"]), "kind": row["kind"], "text": row["text"]} for row in rows or []
-                     if isinstance(row, dict) and row.get("id") and row.get("kind") and row.get("text")
-                     and row.get("language_code") in (None, language_code))[:MEMORY_ROWS]
+        matching = (row for row in rows or []
+                    if isinstance(row, dict) and row.get("id") and row.get("kind") and row.get("text")
+                    and row.get("language_code") in (None, language_code))
+        memory = []
+        for row in matching:
+            evidence = row.get("evidence")
+            refs = []
+            for item in evidence if isinstance(evidence, list) else ():
+                try:
+                    session_id, turn_index = UUID(str(item["session_id"])), int(item["turn_index"])
+                except (KeyError, TypeError, ValueError):
+                    continue
+                if turn_index >= 0:
+                    refs.append({"session_id": str(session_id), "turn_index": turn_index})
+                if len(refs) == MEMORY_EVIDENCE_LIMIT:
+                    break
+            memory.append({"id": str(row["id"]), "kind": row["kind"], "text": row["text"], "evidence": refs})
+            if len(memory) == MEMORY_ROWS:
+                break
+        return tuple(memory)
 
     @staticmethod
     def _read(part: str, read, empty):
@@ -184,10 +208,6 @@ class ContextBuilder:
         except Exception as exc:
             logger.warning("agent context part unavailable part=%s error=%s", part, type(exc).__name__)
             return empty
-
-    def since(self, days: int) -> datetime:
-        return self.clock() - timedelta(days=max(1, min(days, 30)))
-
 
 PRACTICE_LINES = 5
 MAX_MISSED_WORDS = 5

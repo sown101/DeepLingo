@@ -1,3 +1,5 @@
+import hashlib
+import json
 import unicodedata
 from typing import Protocol
 from uuid import UUID
@@ -16,9 +18,11 @@ from app.modules.content.domain.knowledge import (
     DictionaryEntryDraft,
     LearningObject,
     ResolvedCandidate,
+    real_senses,
 )
 from app.modules.content.domain.catalog import TranscriptSegment, VideoTranscript
 from app.modules.content.domain.occurrence_spans import OccurrenceSpanError, resolve_occurrence_span
+from app.modules.content.domain.word_lookup import is_unspaced
 from app.modules.content.application.candidate_extraction import V3CandidateExtractionService
 from app.modules.content.application.store_ports import (
     ConceptDictionaryLinkStore,
@@ -37,12 +41,6 @@ class CandidateResolutionError(ValueError):
 class DictionaryProvider(Protocol):
     def lookup(self, *, language_code: str, candidate: Candidate) -> DictionaryEntryDraft | None:
         ...
-
-
-class NoopDictionaryProvider:
-    def lookup(self, *, language_code: str, candidate: Candidate) -> DictionaryEntryDraft | None:
-        _ = language_code, candidate
-        return None
 
 
 CANDIDATE_TYPE_TO_CONCEPT_TYPE = {
@@ -64,7 +62,7 @@ class DictionaryEntryResolver:
         provider: DictionaryProvider | None = None,
     ):
         self.entries = entries
-        self.provider = provider or NoopDictionaryProvider()
+        self.provider = provider
 
     def resolve(self, *, language_code: str, candidate: Candidate) -> tuple[DictionaryEntry | None, str]:
         if candidate.candidate_type == CandidateType.GRAMMAR_PATTERN:
@@ -79,6 +77,8 @@ class DictionaryEntryResolver:
             lemma = self._lemma_of(language_code, existing)
             return (lemma, "reused_lemma") if lemma else (existing, "reused")
 
+        if self.provider is None:
+            return None, "missing_authoritative_source"
         draft = self.provider.lookup(language_code=language_code, candidate=candidate)
         if draft is None:
             return None, "missing_authoritative_source"
@@ -108,21 +108,35 @@ class DictionaryEntryResolver:
 
 
 class ConceptResolver:
-    def __init__(self, *, concepts: ConceptStore):
+    def __init__(self, *, concepts: ConceptStore, find_verified_legacy=None):
         self.concepts = concepts
+        self.find_verified_legacy = find_verified_legacy
 
-    def resolve(self, *, language_code: str, candidate: Candidate) -> tuple[Concept, str]:
+    def resolve(self, *, language_code: str, candidate: Candidate,
+                entry: DictionaryEntry | None = None) -> tuple[Concept, str]:
         if candidate.grammar_key:
             return self._resolve_grammar(language_code=language_code, candidate=candidate)
         concept_type = concept_type_for_candidate(candidate)
         normalized_text = normalize_concept_text(candidate.normalized_form, language_code=language_code)
         sense_key = normalize_sense_key(candidate.sense_gloss)
+        if entry is not None and entry.id is not None and entry.language_code == language_code:
+            senses = real_senses(entry)
+            matches = [sense for sense in senses if _dictionary_gloss(sense) == sense_key]
+            if len(matches) == 1:
+                return self.dictionary_sense(entry, matches[0])
+            return self._unresolved_dictionary_entry(entry)
         existing = self.concepts.find_by_identity(
             language_code=language_code,
             concept_type=concept_type.value,
             normalized_text=normalized_text,
             sense_key=sense_key,
         )
+        if existing and existing.metadata.get("dictionary_sense_id"):
+            sense_key = "unresolved:" + hashlib.sha256(sense_key.encode()).hexdigest()
+            existing = self.concepts.find_by_identity(
+                language_code=language_code, concept_type=concept_type.value,
+                normalized_text=normalized_text, sense_key=sense_key,
+            )
         if existing:
             return existing, "reused"
 
@@ -141,6 +155,64 @@ class ConceptResolver:
                 },
             }
         )
+        return concept, "created"
+
+    def _unresolved_dictionary_entry(self, entry: DictionaryEntry) -> tuple[Concept, str]:
+        language = entry.language_code
+        canonical = normalize_display_text(entry.headword)
+        concept_type = ConceptType.EXPRESSION if not is_unspaced(language) and " " in canonical else ConceptType.VOCABULARY
+        normalized = normalize_concept_text(canonical, language_code=language)
+        key = f"unresolved:dictionary:{entry.id}"
+        existing = self.concepts.find_by_identity(
+            language_code=language, concept_type=concept_type.value, normalized_text=normalized, sense_key=key,
+        )
+        if existing is not None:
+            return existing, "reused"
+        return self.concepts.upsert_by_identity({
+            "language_code": language, "type": concept_type.value,
+            "canonical_text": canonical, "normalized_text": normalized, "sense_key": key,
+            "metadata": {"source": "dictionary_entry", "dictionary_entry_id": str(entry.id),
+                         "dictionary_sense_unresolved": True, "sense_identity_version": "sense-key-v1"},
+        }), "created"
+
+    def dictionary_sense(self, entry: DictionaryEntry, sense: dict) -> tuple[Concept, str]:
+        language = entry.language_code
+        canonical = normalize_display_text(entry.headword)
+        concept_type = ConceptType.EXPRESSION if not is_unspaced(language) and " " in canonical else ConceptType.VOCABULARY
+        normalized = normalize_concept_text(canonical, language_code=language)
+        identity = json.dumps([str(entry.id), sense["sense_id"]], separators=(",", ":"))
+        key = "dictionary:" + hashlib.sha256(identity.encode()).hexdigest()
+        existing = self.concepts.find_by_identity(
+            language_code=language, concept_type=concept_type.value, normalized_text=normalized, sense_key=key,
+        )
+        if existing is not None:
+            return existing, "reused"
+        if self.find_verified_legacy is not None:
+            verified = self.find_verified_legacy(language, normalized, entry.id, sense["sense_id"])
+            if verified is not None:
+                return verified, "reused"
+        legacy_key = _dictionary_gloss(sense)
+        if legacy_key is not None:
+            legacy = self.concepts.find_by_identity(
+                language_code=language, concept_type=concept_type.value, normalized_text=normalized, sense_key=legacy_key,
+            )
+            if (legacy is not None and str(legacy.metadata.get("dictionary_entry_id")) == str(entry.id)
+                    and legacy.metadata.get("dictionary_sense_id") == sense["sense_id"]):
+                return legacy, "reused"
+        concept = self.concepts.upsert_by_identity({
+            "language_code": language,
+            "type": concept_type.value,
+            "canonical_text": canonical,
+            "normalized_text": normalized,
+            "sense_key": key,
+            "metadata": {
+                "source": "dictionary_sense",
+                "sense_gloss": normalize_display_text(sense["text"]),
+                "dictionary_entry_id": str(entry.id),
+                "dictionary_sense_id": sense["sense_id"],
+                "sense_identity_version": "sense-key-v1",
+            },
+        })
         return concept, "created"
 
     def _resolve_grammar(self, *, language_code: str, candidate: Candidate) -> tuple[Concept, str]:
@@ -235,12 +307,15 @@ class CandidateResolutionService:
         learning_objects: LearningObjectStore,
         dictionary_provider: DictionaryProvider | None = None,
         learning_object_factory: LearningObjectFactory | None = None,
+        allocate_in_database: bool = False,
+        find_verified_legacy=None,
     ):
+        self.allocate_in_database = allocate_in_database
         self.dictionary_resolver = DictionaryEntryResolver(
             entries=dictionary_entries,
             provider=dictionary_provider,
         )
-        self.concept_resolver = ConceptResolver(concepts=concepts)
+        self.concept_resolver = ConceptResolver(concepts=concepts, find_verified_legacy=find_verified_legacy)
         self.concept_dictionary_links = concept_dictionary_links
         self.learning_objects = learning_objects
         self.learning_object_factory = learning_object_factory or LearningObjectFactory()
@@ -280,6 +355,7 @@ class CandidateResolutionService:
                 concept, concept_status = self.concept_resolver.resolve(
                     language_code=transcript.language_code,
                     candidate=candidate,
+                    entry=dictionary_entry,
                 )
                 link, link_status = self._link_concept_dictionary(concept, dictionary_entry)
                 learning_object, learning_object_status = self._upsert_learning_object(
@@ -329,6 +405,8 @@ class CandidateResolutionService:
         if concept.id is None or dictionary_entry.id is None:
             raise CandidateResolutionError("Cannot link unpersisted concept or dictionary entry")
         existing = self.concept_dictionary_links.get_by_ids(concept.id, dictionary_entry.id)
+        if existing is not None and existing.relation_type == "supports":
+            return existing, "reused"
         link = self.concept_dictionary_links.upsert_link(
             concept_id=concept.id,
             dictionary_entry_id=dictionary_entry.id,
@@ -356,10 +434,12 @@ class CandidateResolutionService:
         )
         if existing is not None:
             return existing, "reused"
-        rows = self.learning_objects.list_for_segment_concept(
-            concept_id=concept.id, transcript_segment_id=segment.id,
-        )
-        occurrence_index = max((row.occurrence_index for row in rows), default=0) + 1
+        occurrence_index = 1  # The claimed insert allocates the actual ordinal under its database lock.
+        if not self.allocate_in_database:
+            rows = self.learning_objects.list_for_segment_concept(
+                concept_id=concept.id, transcript_segment_id=segment.id,
+            )
+            occurrence_index = max((row.occurrence_index for row in rows), default=0) + 1
         data = self.learning_object_factory.build(
             candidate=candidate,
             concept=concept,
@@ -400,13 +480,9 @@ class V3CandidateResolutionService:
         transcript = self.transcripts.get_by_id(segment.transcript_id)
         if transcript is None:
             raise CandidateResolutionError("Transcript not found for segment")
-        extraction_result = self.extraction.extract_by_segment_id(
-            transcript_segment_id,
-            previous_context=previous_context,
-            next_context=next_context,
+        extraction_result = self.extraction.extract_for_segment(
+            segment, transcript.language_code, previous_context, next_context,
         )
-        if extraction_result is None:
-            return None
         return self.resolve_extraction_result(
             extraction_result=extraction_result,
             segment=segment,
@@ -482,3 +558,10 @@ def normalize_sense_key(value: str) -> str:
     if len(text) > 500:
         raise CandidateResolutionError("Sense gloss is too long")
     return text
+
+
+def _dictionary_gloss(sense: dict) -> str | None:
+    try:
+        return normalize_sense_key(str(sense["text"]))
+    except CandidateResolutionError:
+        return None

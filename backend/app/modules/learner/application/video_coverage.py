@@ -142,11 +142,13 @@ class VideoCoverageService:
         """Comfortable videos first (the nearest the 95% line first: some stretch), then challenging, then hard,
         then those without a profile yet."""
         views: list[RecommendationView] = []
-        for item_id, profile in self.profiles.for_library(user, build_budget=RECOMMENDATION_BUILD_BUDGET):
+        library = self.profiles.for_library(user, build_budget=RECOMMENDATION_BUILD_BUDGET)
+        knowledge = self._library_knowledge(user.id, library)
+        for item_id, profile in library:
             if profile is None or profile.token_count == 0:
                 views.append(RecommendationView(library_item_id=item_id))
                 continue
-            measure = self._measure(user.id, profile)
+            measure = self._measure_profile(profile, *knowledge[profile.language_code])
             if measure.declared_level is None:
                 # Without a level only proven words count, so nearly every video would read "hard, 0%":
                 # no estimate is shown until the learner sets a level (2026-11-06).
@@ -170,11 +172,13 @@ class VideoCoverageService:
         words: dict[str, set[str]] = {}
         known: dict[str, set[str]] = {}
         videos: dict[str, int] = {}
-        for _, profile in self.profiles.for_library(user, build_budget=0):
+        library = self.profiles.for_library(user, build_budget=0)
+        knowledge = self._library_knowledge(user.id, library)
+        for _, profile in library:
             if profile is None or profile.token_count == 0:
                 continue
             language = profile.language_code
-            measure = self._measure(user.id, profile)
+            measure = self._measure_profile(profile, *knowledge[language])
             matched = [item.lexeme for item in profile.lexemes if item.matched]
             words.setdefault(language, set()).update(matched)
             known.setdefault(language, set()).update(lexeme for lexeme in matched if measure.known[lexeme])
@@ -190,6 +194,27 @@ class VideoCoverageService:
         # The learner's own words only matter for words the declared level does not already cover.
         remaining = [item.lexeme for item in profile.lexemes if item.matched and not by_level[item.lexeme]]
         proven = self.known.known_among(user_id, language, remaining) if remaining else set()
-        known = {item.lexeme: by_level[item.lexeme] or item.lexeme in proven for item in profile.lexemes}
+        return self._measure_profile(profile, declared, proven)
+
+    def _library_knowledge(self, user_id: UUID, library) -> dict[str, tuple[str | None, set[str]]]:
+        levels: dict[str, str | None] = {}
+        unseen: dict[str, set[str]] = {}
+        for _, profile in library:
+            if profile is None or not profile.token_count:
+                continue
+            language = profile.language_code
+            if language not in levels:
+                levels[language] = self.targets.settings(user_id, language).declared_level
+            unseen.setdefault(language, set()).update(
+                item.lexeme for item in profile.lexemes
+                if item.matched and not known_by_level(language, item, levels[language]))
+        return {language: (declared, self.known.known_among(user_id, language, sorted(unseen[language]))
+                           if unseen[language] else set())
+                for language, declared in levels.items()}
+
+    @staticmethod
+    def _measure_profile(profile: VideoProfile, declared: str | None, proven: set[str]) -> _Measure:
+        known = {item.lexeme: known_by_level(profile.language_code, item, declared)
+                 or (item.matched and item.lexeme in proven) for item in profile.lexemes}
         known_tokens = sum(item.occurrences for item in profile.lexemes if known[item.lexeme])
         return _Measure(declared, known, known_tokens)

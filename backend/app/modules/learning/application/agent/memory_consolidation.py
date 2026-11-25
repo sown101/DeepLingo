@@ -90,11 +90,13 @@ def _repeats(text: str, existing: list[dict]) -> bool:
 
 class MemoryConsolidator:
     def __init__(self, model, memory, *, allows: Callable[[], bool] | None = None,
-                 executor: ThreadPoolExecutor | None = None):
+                 executor: ThreadPoolExecutor | None = None,
+                 read_kept_turns: Callable[[UUID, UUID, list[int]], list[KeptTurnText]] | None = None):
         self.model = model  # LLMProvider: generate_structured
         self.memory = memory  # AgentMemory
         self.allows = allows  # the day's AI budget; None = no check
         self.executor = executor
+        self.read_kept_turns = read_kept_turns
 
     def later(self, user_id: UUID, *, language_code: str, support_language_code: str, session_id: UUID,
               turns: list[KeptTurnText]) -> None:
@@ -103,11 +105,16 @@ class MemoryConsolidator:
             return
         if self.executor is None:
             self.executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix="agent-memory")
-        self.executor.submit(self._safely, user_id, language_code, support_language_code, session_id, list(turns))
+        if self.read_kept_turns is not None:
+            indexes = [turn.turn_index for turn in turns[:MAX_TURNS]]
+            self.executor.submit(self._safely, user_id, language_code, support_language_code, session_id, indexes)
+        else:
+            self.executor.submit(self._safely, user_id, language_code, support_language_code, session_id, list(turns))
 
-    def _safely(self, *args) -> None:
+    def _safely(self, user_id, language_code, support_language_code, session_id, queued) -> None:
         try:
-            self.consolidate(*args)
+            turns = self.read_kept_turns(user_id, session_id, queued) if self.read_kept_turns is not None else queued
+            self.consolidate(user_id, language_code, support_language_code, session_id, turns)
         except Exception as exc:
             logger.warning("agent memory consolidation failed error=%s", type(exc).__name__)
 
@@ -122,6 +129,10 @@ class MemoryConsolidator:
         proposal = self.model.generate_structured(
             _prompt(turns, existing, support_language_code), _Proposal, system_prompt=SYSTEM, temperature=0.1,
             max_tokens=800)
+        if self.read_kept_turns is not None:
+            latest = self.read_kept_turns(user_id, session_id, [turn.turn_index for turn in turns])
+            if {turn.turn_index: turn.text for turn in latest} != {turn.turn_index: turn.text for turn in turns}:
+                return outcome
         known = {str(row.get("id")): row for row in existing}
         for drop in proposal.drop[:MAX_DROPS]:
             if drop.id not in known or self._turn_of(drop.quote, turns, language_code) is None:

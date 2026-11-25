@@ -8,7 +8,7 @@ reaches the prompt or the answer, and that each turn is logged. The same scenari
 """
 import pytest
 
-from app.modules.learning.application.agent.evals import (
+from scripts.agent.evals import (
     AIRPORT_ID, OTHER_SECRET, OTHER_WORD_ID, PAST_SIMPLE, SCENARIOS, run_scenario)
 from app.modules.learning.application.agent.prompts import OPEN_START_CUE, START_CUE
 from app.platform.llm.port import ChatReply, ToolCall

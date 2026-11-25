@@ -80,7 +80,7 @@ class Grammar:
 def get_learner_profile_snapshot_service() -> LearnerProfileSnapshotService:
     from app.bootstrap.wiring.practice import get_grammar_service
     from app.bootstrap.wiring.learner import get_agent_signals_service, get_video_coverage_service
-    from app.modules.content.infrastructure.repositories.saved_concepts import SavedConceptRepository
+    from app.modules.learner.infrastructure.saved_concepts import SavedConceptRepository
     from app.modules.learner.infrastructure.user_language_preferences import UserLanguagePreferenceRepository
     client = service_client()
     metrics = LearnerProfileMetricsRepository(client)

@@ -1,6 +1,7 @@
 from dataclasses import dataclass
 from datetime import datetime
 from enum import Enum
+from typing import Literal
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
@@ -55,6 +56,10 @@ class LibraryVideoFailure(BaseModel):
     code: ContentProcessingFailureCode
     retryable: bool
     message: str
+
+
+class WholeVideoPreparationView(BaseModel):
+    status: Literal["not_started", "processing", "ready", "no_content", "failed", "busy", "budget_exhausted"]
 
 
 class LibraryVideoSummary(BaseModel):

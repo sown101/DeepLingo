@@ -9,10 +9,11 @@ from app.modules.content.domain.library import (
     LearnerVideoImportResponse,
     LibraryVideoDetail,
     LibraryVideoSummary,
+    WholeVideoPreparationView,
 )
 from app.modules.content.application.ingestion import ContentIngestionError
 from app.modules.content.application.library import LearnerLibraryError, LearnerLibraryService
-from app.bootstrap.wiring.content import get_learner_library_service, get_library_import_limiter
+from app.bootstrap.wiring.content import get_learner_library_service, get_library_import_limiter, get_video_workspace_limiter
 from app.platform.rate_limit import SlidingWindowLimiter
 
 
@@ -77,6 +78,22 @@ def get_library_video(
             status_code=exc.status_code,
             detail={"code": exc.code, "message": str(exc)},
         ) from exc
+
+
+@router.post("/learner/me/library/videos/{library_item_id}/learning-preparation",
+             response_model=WholeVideoPreparationView)
+def prepare_library_video(
+    library_item_id: UUID,
+    current_user: CurrentUser = Depends(require_authenticated_user),
+    service: LearnerLibraryService = Depends(get_learner_library_service),
+    limiter: SlidingWindowLimiter = Depends(get_video_workspace_limiter),
+) -> WholeVideoPreparationView:
+    if not limiter.allow(str(current_user.id), "whole_preparation"):
+        raise HTTPException(429, detail={"code": "preparation_rate_limited", "message": "Try again later."})
+    try:
+        return service.prepare_for_support_language(current_user, library_item_id)
+    except LearnerLibraryError as exc:
+        raise HTTPException(exc.status_code, {"code": exc.code, "message": str(exc)}) from exc
 
 
 @router.post(

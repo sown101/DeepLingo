@@ -15,6 +15,8 @@ begin
   insert into v3.concepts(id, language_code, type, canonical_text, normalized_text, sense_key)
     values (english_word, 'en', 'vocabulary', 'audit metrics fixture', 'audit metrics fixture', 'audit metrics fixture'),
            (chinese_word, 'zh', 'vocabulary', 'audit metrics fixture', 'audit metrics fixture', 'audit metrics fixture');
+  insert into v3.saved_concepts(user_id, concept_id, language_code, status, explicit, activated_at)
+    values (learner, english_word, 'en', 'active', true, current_time_at);
   insert into v3.review_states(user_id, concept_id, language_code, review_mode, fsrs_state, due_at, lapses)
     values (learner, english_word, 'en', 'concept_to_meaning', 'review', current_time_at, 2),
            (learner, chinese_word, 'zh', 'concept_to_meaning', 'review', current_time_at, 3),

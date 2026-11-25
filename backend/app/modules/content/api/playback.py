@@ -289,9 +289,11 @@ def read_word_images(
     request: WordImagesRequest,
     user: CurrentUser = Depends(require_authenticated_user),
     service: WordReferenceService = Depends(get_word_reference_service),
+    limiter: SlidingWindowLimiter = Depends(get_word_lookup_limiter),
 ):
     """A picture for each word; `refresh` asks for a different one for that word."""
-    return service.images_for(request.concept_ids, refresh=request.refresh)
+    return service.images_for(request.concept_ids, refresh=request.refresh,
+                              allow_search=lambda: limiter.allow(str(user.id), "image"))
 
 
 @router.get("/learner/me/words/{concept_id}/examples", response_model=ExampleSentencesView)

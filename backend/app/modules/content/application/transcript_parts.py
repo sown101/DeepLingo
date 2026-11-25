@@ -9,6 +9,7 @@ server cuts by sentence count instead and does not cache that, so the model is a
 """
 from __future__ import annotations
 
+import hashlib
 import json
 import logging
 from typing import Literal
@@ -25,7 +26,8 @@ from app.platform.llm.usage import usage_scope
 
 logger = logging.getLogger(__name__)
 
-VERSION = "transcript-parts-v1"
+VERSION = "transcript-parts-v2"
+DEFAULT_SUPPORT = "vi"
 # Sentences sent to the model at most; a longer transcript keeps the cut by sentence count after it.
 MAX_PROMPT_SEGMENTS = 600
 # A part the model left longer than this is split evenly into pieces of about two minutes.
@@ -91,18 +93,21 @@ def _prompt(rows: list[TranscriptSegment], language: str, support: str) -> str:
 
 
 def _within_limits(rows: list[TranscriptSegment]) -> bool:
-    return len(rows) <= MAX_REGION_SEGMENTS and rows[-1].end_ms - rows[0].start_ms <= MAX_REGION_MS \
-        and rows[-1].end_ms > rows[0].start_ms
+    return (len(rows) <= MAX_REGION_SEGMENTS
+            and 0 < rows[-1].end_ms - rows[0].start_ms <= MAX_REGION_MS
+            and rows[-1].sequence_number - rows[0].sequence_number + 1 == len(rows))
 
 
 def _split(rows: list[TranscriptSegment], size: int = FALLBACK_SEGMENTS, span_ms: int = FALLBACK_MS):
     """Consecutive runs of at most `size` sentences and about `span_ms`, never above the region limits."""
     runs, current = [], []
     for row in rows:
-        if current and (len(current) >= size or row.end_ms - current[0].start_ms > span_ms):
+        if current and (len(current) >= size or row.end_ms - current[0].start_ms > span_ms
+                        or row.sequence_number != current[-1].sequence_number + 1):
             runs.append(current)
             current = []
-        current.append(row)
+        if 0 < row.end_ms - row.start_ms <= MAX_REGION_MS:
+            current.append(row)
     if current:
         runs.append(current)
     return runs
@@ -155,51 +160,63 @@ class TranscriptPartsService:
         # Ownership precedes all content, cache and provider access; the cache key names no learner.
         video = owned_ready_video(self.library, self.videos, user, library_item_id)
         track = original_track(self.transcripts, video)
-        rows = sorted((row for row in self.segments.list_for_transcript(track.id) if row.text.strip()),
+        rows = sorted((row for row in self.segments.list_for_transcript(track.id)
+                       if row.text.strip() and 0 < row.end_ms - row.start_ms <= MAX_REGION_MS),
                       key=lambda row: row.sequence_number)
         if not rows:
             raise LearnerLibraryError("This video has no transcript to study.", status_code=409,
                                       code="transcript_unavailable")
-        cached = self._cached(track.id, rows)
+        profile = self.preferences.get_by_language_for_user(user_id=user.id, language_code=track.language_code)
+        support = profile.support_language_code if profile else DEFAULT_SUPPORT
+        version = VERSION if support == DEFAULT_SUPPORT else f"{VERSION}:{support}"
+        fingerprint = hashlib.sha256(json.dumps(
+            [(str(row.id), row.sequence_number, row.start_ms, row.end_ms, row.text) for row in rows],
+            separators=(",", ":")).encode()).hexdigest()
+        cached = self._cached(track.id, version, fingerprint, rows)
         if cached is not None:
             return TranscriptPartsView(transcript_id=track.id, source="ai", parts=cached)
-        parts = self._ask_model(user, track, rows)
+        parts = self._ask_model(track, support, rows)
         if parts is None:
             return TranscriptPartsView(transcript_id=track.id, source="fallback", parts=fallback_parts(rows))
         try:
-            self.cache.save(track.id, VERSION, [part.model_dump(mode="json") for part in parts])
+            payload = [part.model_dump(mode="json") for part in parts]
+            payload[0]["transcript_fingerprint"] = fingerprint
+            self.cache.save(track.id, version, payload)
         except Exception:
             logger.warning("Transcript parts not cached transcript_id=%s", track.id)
         return TranscriptPartsView(transcript_id=track.id, source="ai", parts=parts)
 
-    def _cached(self, transcript_id: UUID, rows: list[TranscriptSegment]) -> list[TranscriptPartView] | None:
+    def _cached(self, transcript_id: UUID, version: str, fingerprint: str,
+                rows: list[TranscriptSegment]) -> list[TranscriptPartView] | None:
         """A cached cut still has to match the transcript's sentences exactly, end to end."""
         try:
-            stored = self.cache.get(transcript_id, VERSION)
+            stored = self.cache.get(transcript_id, version)
         except Exception:
             logger.warning("Transcript parts cache unavailable transcript_id=%s", transcript_id)
             return None
-        if not stored:
+        if (not isinstance(stored, list) or not stored or not isinstance(stored[0], dict)
+                or stored[0].get("transcript_fingerprint") != fingerprint):
             return None
         try:
-            parts = [TranscriptPartView.model_validate(item) for item in stored]
+            first = {key: value for key, value in stored[0].items() if key != "transcript_fingerprint"}
+            parts = [TranscriptPartView.model_validate(item) for item in [first, *stored[1:]]]
         except ValidationError:
             return None
         position = {row.id: index for index, row in enumerate(rows)}
         expected = 0
         for part in parts:
             start, end = position.get(part.start_segment_id), position.get(part.end_segment_id)
-            if start != expected or end is None or end - start + 1 != part.segment_count:
+            if (start is None or start != expected or end is None or end - start + 1 != part.segment_count
+                    or not _within_limits(rows[start:end + 1])
+                    or rows[start].start_ms != part.start_ms or rows[end].end_ms != part.end_ms):
                 return None
             expected = end + 1
         return parts if expected == len(rows) else None
 
-    def _ask_model(self, user, track, rows: list[TranscriptSegment]) -> list[TranscriptPartView] | None:
+    def _ask_model(self, track, support: str, rows: list[TranscriptSegment]) -> list[TranscriptPartView] | None:
         if self.provider is None:
             return None
         asked = rows[:MAX_PROMPT_SEGMENTS]
-        profile = self.preferences.get_by_language_for_user(user_id=user.id, language_code=track.language_code)
-        support = profile.support_language_code if profile else "vi"
         try:
             with usage_scope("transcript_parts", track.id):
                 answer = self.provider.generate_structured(

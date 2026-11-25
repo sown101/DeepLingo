@@ -143,17 +143,6 @@ class CandidateExtractionService:
             errors=[*errors, *rejected],
         )
 
-    def extract_segments(
-        self,
-        *,
-        segments: list[TranscriptSegment],
-        source_language: str,
-    ) -> list[CandidateExtractionResult]:
-        return [
-            self.extract_segment(segment=segment, source_language=source_language)
-            for segment in segments
-        ]
-
     def _validate_and_normalize(
         self,
         *,
@@ -293,11 +282,14 @@ class V3CandidateExtractionService:
             return None
         transcript = self.transcripts.get_by_id(segment.transcript_id)
         source_language = transcript.language_code if transcript else "en"
+        return self.extract_for_segment(segment, source_language, previous_context, next_context)
+
+    def extract_for_segment(self, segment: TranscriptSegment, source_language: str,
+                            previous_context: str | None = None,
+                            next_context: str | None = None) -> CandidateExtractionResult:
         return self.extraction.extract_segment(
-            segment=segment,
-            source_language=source_language,
-            previous_context=previous_context,
-            next_context=next_context,
+            segment=segment, source_language=source_language,
+            previous_context=previous_context, next_context=next_context,
         )
 
 

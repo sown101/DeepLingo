@@ -74,7 +74,7 @@ class AgentSession:
     rejected_calls: int = 0
     tool_calls: int = 0  # every tool call of the conversation (AgentCore limits it)
     turn_tool_calls: int = 0  # the current agent turn's calls
-    language_slips: int = 0  # agent turns in a row outside the language policy (voice)
+    language_slips: int = 0  # voice turns outside the language policy
     # Delivery during the conversation (pace.py): the last one the agent was told, and the learner's turns in a row
     # said on their own (long ones counted apart).
     pace: str | None = None
@@ -93,6 +93,8 @@ class AgentSession:
     defer_memory: bool = False
     memory_ops: list[tuple] = field(default_factory=list)
     today_edits: int = 0  # changes the agent made to today's tasks in this conversation (at most three)
+    turn_write_started: bool = False  # transient, set before a tool starts a write outside the session store
+    turn_action_events: list[dict] = field(default_factory=list)
     redo_points: set[str] = field(default_factory=set)
     looked_up: dict[str, list] = field(default_factory=dict)  # word -> dictionary entries shown this session
     # Support delivered to the learner, for word-use evidence (FR-3.5).

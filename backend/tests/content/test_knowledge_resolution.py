@@ -251,11 +251,14 @@ def test_grammar_candidate_resolves_without_dictionary_entry():
 
 def test_one_dictionary_entry_can_support_multiple_distinct_concepts():
     service, dictionaries, _, links, _ = make_service()
-    entry = DictionaryEntry(id=uuid4(), language_code="en", headword="put", normalized_headword="put")
+    entry = DictionaryEntry(id=uuid4(), language_code="en", headword="put", normalized_headword="put",
+                            definitions=[{"sense_id": "fixture:place", "text": "To place."},
+                                         {"sense_id": "fixture:delay", "text": "To delay."}])
     dictionaries.rows[("en", "put", "")] = entry
 
-    first = make_candidate(surface_form="put up", normalized_form="put")
-    second = make_candidate(surface_form="put off", normalized_form="put", candidate_type=CandidateType.IDIOM)
+    first = make_candidate(surface_form="put up", normalized_form="put", sense_gloss="To place.")
+    second = make_candidate(surface_form="put off", normalized_form="put", sense_gloss="To delay.",
+                            candidate_type=CandidateType.IDIOM)
 
     source = make_segment(text="I put up a sign and put off the task.")
     service.resolve_candidates(candidates=[first], segment=source, transcript=make_transcript())

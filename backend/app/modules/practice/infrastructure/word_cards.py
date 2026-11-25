@@ -50,7 +50,8 @@ class WordCards:
         profile = self.profiles.get_profile_for_user(user_id)
         return (getattr(profile, "support_language_code", None) or DEFAULT_SUPPORT).strip()
 
-    def cards(self, user_id: UUID, language_code: str, concept_ids: list[UUID]) -> dict[UUID, WordCard]:
+    def cards(self, user_id: UUID, language_code: str, concept_ids: list[UUID], *,
+              include_examples: bool = True) -> dict[UUID, WordCard]:
         if not concept_ids:
             return {}
         support = self.support_language(user_id)
@@ -61,7 +62,8 @@ class WordCards:
         ids = [concept.id for concept in concepts]
         translated = self._translations(concepts, support)
         occurrences = self._occurrences(user_id, ids, support)
-        examples = self._examples([concept_id for concept_id in ids if concept_id not in occurrences])
+        examples = (self._examples([concept_id for concept_id in ids if concept_id not in occurrences])
+                    if include_examples else {})
         readings = self._readings(language_code, [concept.canonical_text for concept in concepts])
         cards: dict[UUID, WordCard] = {}
         for concept in concepts:

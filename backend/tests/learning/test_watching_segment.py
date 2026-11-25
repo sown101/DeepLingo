@@ -26,20 +26,20 @@ def segment(sequence, text, transcript_id, *, segment_id=None, start=0):
 
 def service_watching(*, same_transcript=True, found=True):
     service = make_service()
-    transcript_id = service.transcripts.list_for_video.return_value[0].id
+    transcript_id = service.setup.transcripts.list_for_video.return_value[0].id
     owner_transcript = transcript_id if same_transcript else uuid4()
     current = segment(5, "I am afraid of heights.", owner_transcript, segment_id=SEGMENT, start=65_000)
     before = segment(4, "Flying is fun.", transcript_id, start=62_000)
     after = segment(6, "But take-off is scary.", transcript_id, start=68_000)
-    service.segments.get_by_id.side_effect = lambda segment_id: current if found and segment_id == SEGMENT else None
-    service.segments.get_neighbor.side_effect = lambda *, transcript_id, sequence_number, offset: (
+    service.setup.segments.get_by_id.side_effect = lambda segment_id: current if found and segment_id == SEGMENT else None
+    service.setup.segments.get_neighbor.side_effect = lambda *, transcript_id, sequence_number, offset: (
         before if offset == -1 else after)
     return service, current, before, after
 
 
 def test_the_ticket_names_the_part_being_watched_with_its_neighbours():
     service, *_ = service_watching()
-    prepared = service.prepare(USER, CompanionEntry.VIDEO, ITEM_ID, SEGMENT)
+    prepared = service.setup.prepare(USER, CompanionEntry.VIDEO, ITEM_ID, SEGMENT)
     excerpt = prepared.ticket.excerpt
     assert "Playing now (01:05): I am afraid of heights." in excerpt
     assert "Flying is fun." in excerpt and "But take-off is scary." in excerpt
@@ -49,35 +49,35 @@ def test_the_ticket_names_the_part_being_watched_with_its_neighbours():
 
 def test_offered_words_prefer_the_watched_part_and_fall_back_to_the_video():
     service, current, before, after = service_watching()
-    service.prepare(USER, CompanionEntry.VIDEO, ITEM_ID, SEGMENT)
-    assert service.catalog.calls[0]["segment_ids"] == {current.id, before.id, after.id}
+    service.setup.prepare(USER, CompanionEntry.VIDEO, ITEM_ID, SEGMENT)
+    assert service.setup.catalog.calls[0]["segment_ids"] == {current.id, before.id, after.id}
 
 
 def test_without_a_segment_nothing_changes():
     service, *_ = service_watching()
-    prepared = service.prepare(USER, CompanionEntry.VIDEO, ITEM_ID)
+    prepared = service.setup.prepare(USER, CompanionEntry.VIDEO, ITEM_ID)
     assert "Playing now" not in (prepared.ticket.excerpt or "")
-    service.segments.get_by_id.assert_not_called()
+    service.setup.segments.get_by_id.assert_not_called()
 
 
 @pytest.mark.parametrize("kwargs", [{"same_transcript": False}, {"found": False}])
 def test_a_segment_outside_this_videos_transcript_is_refused(kwargs):
     service, *_ = service_watching(**kwargs)
-    assert error_of(lambda: service.prepare(USER, CompanionEntry.VIDEO, ITEM_ID, SEGMENT)) == (
+    assert error_of(lambda: service.setup.prepare(USER, CompanionEntry.VIDEO, ITEM_ID, SEGMENT)) == (
         "not_found", "companion_segment_not_found")
 
 
 def test_another_learners_library_item_is_refused_before_the_segment_is_read():
     service, *_ = service_watching()
     stranger = SimpleNamespace(id=OTHER)
-    assert error_of(lambda: service.prepare(stranger, CompanionEntry.VIDEO, ITEM_ID, SEGMENT)) == (
+    assert error_of(lambda: service.setup.prepare(stranger, CompanionEntry.VIDEO, ITEM_ID, SEGMENT)) == (
         "not_found", "companion_video_not_found")
-    service.segments.get_by_id.assert_not_called()
+    service.setup.segments.get_by_id.assert_not_called()
 
 
 def test_a_segment_only_makes_sense_for_a_video_conversation():
     service, *_ = service_watching()
-    assert error_of(lambda: service.prepare(USER, CompanionEntry.HOME, None, SEGMENT)) == (
+    assert error_of(lambda: service.setup.prepare(USER, CompanionEntry.HOME, None, SEGMENT)) == (
         "invalid_input", "companion_selector_unexpected")
 
 

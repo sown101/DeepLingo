@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from app.modules.content.domain.region_questions import LLMRegionQuestionSet
+from app.modules.content.domain.region_questions import LLMRegionQuestionChecks, LLMRegionQuestionSet
 from app.platform.config import settings
 from app.platform.llm.openai_compatible import OpenAICompatibleLLMProvider
 
@@ -15,6 +15,7 @@ class OpenAICompatibleRegionQuestionProvider:
             api_key=api_key,
             base_url=base_url,
             model_name=model_name or settings.AI_EXTRACTION_MODEL or settings.AI_MODEL_NAME,
+            timeout_seconds=min(settings.AI_PROVIDER_TIMEOUT_SECONDS, 25),
         )
         self.model_name = self.provider.model_name
 
@@ -25,4 +26,11 @@ class OpenAICompatibleRegionQuestionProvider:
             system_prompt="You write grounded comprehension questions about a video excerpt and return JSON only.",
             temperature=0.2,
             max_tokens=1600,
+        )
+
+    def check_answers(self, prompt: str) -> LLMRegionQuestionChecks:
+        return self.provider.generate_structured(
+            prompt, LLMRegionQuestionChecks,
+            system_prompt="Answer comprehension questions from the exact quoted evidence. Return JSON only.",
+            temperature=0, max_tokens=320,
         )

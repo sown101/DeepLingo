@@ -27,6 +27,7 @@ export interface AnswerRequest {
   answer: Answer;
   hintUsed: boolean;
   responseMs: number | null;
+  revision?: string;
 }
 
 /** The notebook's review decks and grammar. The client sends selectors and the learner's own input only. */
@@ -48,18 +49,19 @@ export class ReviewApi {
     const raw = await this.client.post<unknown>("/learner/me/review/answers", {
       client_event_id: request.clientEventId, pass_id: request.passId, concept_id: request.conceptId,
       language_code: request.languageCode, exercise_type: request.exerciseType, answer: request.answer,
-      hint_used: request.hintUsed, response_ms: request.responseMs,
+      hint_used: request.hintUsed, response_ms: request.responseMs, revision: request.revision,
     });
     return parseAnswer(raw, request.conceptId);
   }
 
   /** The word said aloud, assessed by Azure on the server; practice only, so the schedule never moves. */
-  async answerPronunciation(request: { clientEventId: string; passId: string | null; conceptId: string; languageCode: string }, wav: Blob): Promise<AnswerResult> {
+  async answerPronunciation(request: { clientEventId: string; passId: string | null; conceptId: string; languageCode: string; revision?: string }, wav: Blob): Promise<AnswerResult> {
     const form = new FormData();
     form.set("client_event_id", request.clientEventId);
     if (request.passId) form.set("pass_id", request.passId);
     form.set("concept_id", request.conceptId);
     form.set("language_code", request.languageCode);
+    if (request.revision) form.set("revision", request.revision);
     form.set("audio", wav, "word.wav");
     return parseAnswer(await this.client.postForm<unknown>("/learner/me/review/answers/pronunciation", form), request.conceptId);
   }

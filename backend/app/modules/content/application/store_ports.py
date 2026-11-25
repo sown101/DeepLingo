@@ -17,6 +17,7 @@ from app.modules.content.domain.catalog import (
 )
 from app.modules.content.domain.knowledge import Concept, ConceptDictionaryLink, DictionaryEntry, LearningObject
 from app.modules.content.domain.library import LearnerVideo
+from app.modules.content.domain.region_preparation import RegionAdmission, RegionPreparation
 from app.modules.content.domain.region_questions import RegionQuestion
 from app.modules.content.domain.workspace import LearnerVideoWorkspace
 from app.modules.content.domain.work_claims import ContentClaim
@@ -51,6 +52,8 @@ class ConceptDictionaryLinkStore(Protocol):
 
 class ConceptStore(Protocol):
     def get_by_id(self, concept_id) -> Concept | None: ...
+
+    def list_by_ids(self, concept_ids: list[UUID]) -> list[Concept]: ...
 
     def find_by_identity(
         self,
