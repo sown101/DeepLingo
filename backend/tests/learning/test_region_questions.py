@@ -66,7 +66,7 @@ def test_the_server_checks_the_answer_and_logs_a_practice_fact_only():
     assert right.correct and right.status == "created"
     row = next(entry for entry in log.of("region_question") if entry.client_event_id == f"region_question:{right.id}")
     assert (row.outcome, row.item_type, row.item_id, row.language_code) == ("correct", "segment", str(SEGMENT), "en")
-    assert row.detail == {"question_id": str(QUESTION.id)}
+    assert row.detail == {"question_id": str(QUESTION.id), "selected_option": 0}
 
 
 def test_a_retried_answer_is_logged_once():

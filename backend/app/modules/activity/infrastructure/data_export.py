@@ -16,8 +16,8 @@ class ActivityDataSection:
     def export(self, user_id: UUID) -> dict[str, list[dict]]:
         log = select_rows(self.client, "learner_activity_log",
                           "id,language_code,kind,item_type,item_id,source_type,source_id,outcome,score,detail,"
-                          "occurred_at", filters={"user_id": str(user_id)})
+                          "occurred_at", filters={"user_id": str(user_id)}, order_by=("id",))
         requests = select_rows(self.client, "learner_study_requests",
                                "id,language_code,kind,item_type,item_id,reason,status,created_by,created_at,closed_at",
-                               filters={"user_id": str(user_id)})
+                               filters={"user_id": str(user_id)}, order_by=("id",))
         return {"activity_log": log, "study_requests": requests}

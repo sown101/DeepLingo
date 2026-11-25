@@ -17,7 +17,6 @@ class FSRSAdapter:
 
     def apply(self, *, review_state: ReviewState, grade: ReviewGrade,
               reviewed_at: datetime | None = None) -> FSRSTransition:
-        previous = review_state.model_copy(deep=True)
         scheduled_card, review_log = self.scheduler.review_card(
             _card_from_review_state(review_state),
             _rating_from_grade(grade),
@@ -25,7 +24,6 @@ class FSRSAdapter:
         )
         reviewed_at = _ensure_utc(review_log.review_datetime)
         return FSRSTransition(
-            previous_state=previous,
             review_state=_review_state_from_card(
                 previous=review_state,
                 card=scheduled_card,
@@ -37,8 +35,12 @@ class FSRSAdapter:
 
 
 def _card_from_review_state(state: ReviewState) -> Card:
+    card_state = _fsrs_state(state.state)
+    # Rows written before step persistence have no ordinal to restore.
+    step = (state.step or 0) if card_state in (State.Learning, State.Relearning) else None
     return Card(
-        state=_fsrs_state(state.state),
+        state=card_state,
+        step=step,
         stability=state.stability if state.stability > 0 else None,
         difficulty=state.difficulty if state.difficulty > 0 else None,
         due=_ensure_utc(state.due_at),
@@ -81,6 +83,7 @@ def _review_state_from_card(
     return previous.model_copy(
         update={
             "state": _deep_lingo_state(card.state),
+            "step": card.step,
             "stability": round(float(card.stability or 0), 4),
             "difficulty": round(float(card.difficulty or 0), 4),
             "elapsed_days": elapsed_days,

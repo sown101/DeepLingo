@@ -23,7 +23,7 @@ const ASSET_EXTENSIONS = new Set([".js", ".html", ".css"]);
 
 const SECRET_PATTERNS = [
   ["service-role key", /SUPABASE_SERVICE_ROLE_KEY|service_role/i],
-  ["AI provider key", /AI_API_KEY|AI_SEMANTIC_ASSESSMENT_MODEL|AI_ACTIVITY_GENERATION_MODEL/],
+  ["AI provider key", /AI_API_KEY|GEMINI_API_KEY/],
   ["Redis connection", /REDIS_URL|redis:\/\//i],
   ["database connection", /postgres(ql)?:\/\/|postgresql:\/\//i],
   ["test seeding guard", /ALLOW_TEST_SEEDING|SMOKE_EXPECTED_SUPABASE/i],

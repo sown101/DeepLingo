@@ -79,10 +79,11 @@ class RegionQuestionAnswerView(_Strict):
 
 
 class RegionQuestionService:
-    def __init__(self, *, questions: RegionQuestionReader, transcripts=None, learning_log=None):
+    def __init__(self, *, questions: RegionQuestionReader, transcripts=None, learning_log=None, read_event=None):
         self.questions = questions
         self.transcripts = transcripts  # gives the language of the region's transcript for the learning log
         self.learning_log = learning_log
+        self.read_event = read_event
 
     def list(self, user, library_item_id: UUID) -> RegionQuestionsView:
         current = self.questions.current(user, library_item_id)
@@ -101,9 +102,25 @@ class RegionQuestionService:
             # Same answer for unknown questions and those of another region or video.
             raise PracticeLogError(404, "question_not_found", "Question not found.")
         created = self._log(user, library_item_id, current, item, request)
+        selected = request.selected_option
+        correct = selected == item.correct_index
+        if not created and self.read_event is not None:
+            stored = self.read_event(user.id, f"region_question:{request.id}")
+            if stored is None:
+                raise PracticeLogError(503, "practice_record_unavailable", "Your answer could not be recorded.")
+            if (stored.kind != "region_question" or stored.detail.get("question_id") != str(item.id)
+                    or stored.source_type != "video_region" or stored.source_id != (current.region_id or str(library_item_id))):
+                raise PracticeLogError(409, "practice_event_conflict", "This answer ID was already used.")
+            correct = stored.outcome == "correct"
+            stored_option = stored.detail.get("selected_option")
+            if stored_option is None and correct:
+                # Old correct events identify their selection through the question's unique correct option.
+                stored_option = item.correct_index
+            if stored_option != selected:
+                raise PracticeLogError(409, "practice_event_conflict", "This answer ID was already used.")
         return RegionQuestionAnswerView(
             id=request.id, question_id=item.id, status="created" if created else "reused",
-            selected_option=request.selected_option, correct=request.selected_option == item.correct_index,
+            selected_option=selected, correct=correct,
             correct_index=item.correct_index, evidence_segment_id=item.evidence_segment_id,
             evidence_quote=item.evidence_quote, explanation=item.explanation,
         )
@@ -120,4 +137,5 @@ class RegionQuestionService:
             self.learning_log, user_id=user.id, language_code=language, client_event_id=f"region_question:{request.id}",
             kind="region_question", outcome="correct" if request.selected_option == item.correct_index else "incorrect",
             item_type="segment", item_id=str(item.evidence_segment_id), source_type="video_region",
-            source_id=current.region_id or str(library_item_id), detail={"question_id": str(item.id)})
+            source_id=current.region_id or str(library_item_id),
+            detail={"question_id": str(item.id), "selected_option": request.selected_option})

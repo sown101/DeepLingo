@@ -54,13 +54,6 @@ class TranscriptSourceProvider(Protocol):
     def get_original_transcript(self, external_video_id: str, language_code: str) -> SourceTranscriptTrack:
         ...
 
-    def get_translated_transcript(
-        self,
-        external_video_id: str,
-        target_language_code: str,
-    ) -> SourceTranscriptTrack | None:
-        ...
-
 
 class RomanizationProvider(Protocol):
     def romanize(self, text: str, language_code: str) -> dict[str, str]:

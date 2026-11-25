@@ -4,7 +4,7 @@ import { ApiError } from "../../lib/api/errors";
 // the client only shows these views and sends selectors.
 export type WordList = "saved";
 // L1a: where a word is in the learner's plan.
-export type WordStatus = "backlog" | "active" | "suspended";
+export type WordStatus = "active" | "suspended";
 
 // Self-declared scales; English and Chinese are never converted into each other.
 export const DECLARED_LEVELS: Record<string, readonly string[]> = {
@@ -39,11 +39,8 @@ export interface MyWord {
 }
 
 export interface TargetSummary {
-  backlog: number;
   active: number;
   suspended: number;
-  activatedToday: number;
-  dailyNewLimit: number;
   declaredLevel: string | null;
 }
 
@@ -98,8 +95,8 @@ export function parseMyWord(raw: unknown): MyWord {
   const source = r.save_source;
   if (source !== null && source !== undefined && source !== "lookup" && source !== "manual" && source !== "occurrence" && source !== "import") fail();
   if (typeof r.saved !== "boolean") fail();
-  const status = r.status === undefined ? "active" : r.status;
-  if (status !== "backlog" && status !== "active" && status !== "suspended") fail();
+  const status = r.status === undefined || r.status === "backlog" ? "active" : r.status;
+  if (status !== "active" && status !== "suspended") fail();
   const rung = r.rung === undefined ? 0 : r.rung;
   if (typeof rung !== "number" || !Number.isInteger(rung) || rung < 0 || rung > 5) fail();
   const priority = r.priority === undefined ? 0 : r.priority;
@@ -145,11 +142,8 @@ export function parseTargetSummary(raw: unknown): TargetSummary | null {
   if (raw === null || raw === undefined) return null;
   const r = record(raw);
   return {
-    backlog: count(r.backlog),
     active: count(r.active),
     suspended: count(r.suspended),
-    activatedToday: count(r.activated_today),
-    dailyNewLimit: count(r.daily_new_limit),
     declaredLevel: optionalText(r.declared_level),
   };
 }

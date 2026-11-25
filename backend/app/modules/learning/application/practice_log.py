@@ -66,8 +66,9 @@ class PracticeEventView(_Strict):
 
 
 class PracticeLogService:
-    def __init__(self, *, library, videos, transcripts, segments, learning_log=None):
+    def __init__(self, *, library, videos, transcripts, segments, learning_log=None, read_event=None):
         self.learning_log = learning_log  # the learning log (activity module); None = not recording
+        self.read_event = read_event
         self.library = library
         self.videos = videos
         self.transcripts = transcripts
@@ -78,16 +79,26 @@ class PracticeLogService:
         summary = dictation_summary(segment.text, request.answer, unspaced=is_unspaced(track.language_code),
                                     level=request.level, hint_shown=request.hint_shown)
         total, correct = summary.get("total") or 0, summary.get("correct") or 0
+        source_id = region_source(self.segments, segment, library_item_id, request.region_id)
+        event_id = f"dictation:{request.id}"
         created = log_activity(
             self.learning_log, user_id=user.id, language_code=track.language_code,
-            client_event_id=f"dictation:{request.id}", kind="dictation",
+            client_event_id=event_id, kind="dictation",
             outcome="correct" if total and correct == total and not summary.get("extra")
             else "partial" if correct else "incorrect",
             item_type="segment", item_id=str(segment.id), source_type="video_region",
-            source_id=region_source(self.segments, segment, library_item_id, request.region_id),
+            source_id=source_id,
             score=round(100 * correct / total, 1) if total else None,
             detail={"total": total, "correct": correct, "missed": list(summary.get("missed", [])),
                     "level": summary.get("level")})
+        if not created and self.read_event is not None:
+            stored = self.read_event(user.id, event_id)
+            if stored is None:
+                raise PracticeLogError(503, "practice_record_unavailable", "Your practice could not be recorded.")
+            if (stored.kind != "dictation" or stored.item_id != str(segment.id)
+                    or stored.source_type != "video_region" or stored.source_id != source_id):
+                raise PracticeLogError(409, "practice_event_conflict", "This attempt ID was already used.")
+            summary = stored.detail
         return PracticeEventView(id=request.id, kind="dictation_checked", status="created" if created else "reused",
                                  total=summary.get("total"), correct=summary.get("correct"),
                                  missed=list(summary.get("missed", [])))

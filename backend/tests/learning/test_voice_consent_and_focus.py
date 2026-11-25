@@ -214,22 +214,22 @@ def test_loose_words_without_a_known_video_or_when_the_lookup_fails_are_practise
 def test_a_free_conversation_practises_the_chosen_focus_words_and_a_video_one_does_not():
     service = make_service()
     focus_items = [LearnedItem(str(uuid4()), "airport", "vocabulary", "sân bay", "selected", ("airport",))]
-    service.focus = Mock()
-    service.focus.choose.return_value = SimpleNamespace(title="Travel", topic_id=None, items=focus_items)
-    service.target_catalog = Mock()
-    service.target_catalog.select.return_value = focus_items
-    prepared = service.prepare(USER, CompanionEntry.HOME, None)
+    service.setup.focus = Mock()
+    service.setup.focus.choose.return_value = SimpleNamespace(title="Travel", topic_id=None, items=focus_items)
+    service.setup.target_catalog = Mock()
+    service.setup.target_catalog.select.return_value = focus_items
+    prepared = service.setup.prepare(USER, CompanionEntry.HOME, None)
     assert prepared.focused and prepared.ticket.topic == "Travel"
     assert [item.text for item in prepared.ticket.items] == ["airport"]
-    video = service.prepare(USER, CompanionEntry.VIDEO, ITEM_ID)
+    video = service.setup.prepare(USER, CompanionEntry.VIDEO, ITEM_ID)
     assert not video.focused
 
 
 def test_with_nothing_due_a_free_conversation_still_starts_from_the_videos():
     service = make_service()
-    service.focus = Mock()
-    service.focus.choose.return_value = None
-    prepared = service.prepare(USER, CompanionEntry.HOME, None)
+    service.setup.focus = Mock()
+    service.setup.focus.choose.return_value = None
+    prepared = service.setup.prepare(USER, CompanionEntry.HOME, None)
     assert not prepared.focused and prepared.ticket.items
 
 

@@ -139,7 +139,6 @@ export interface LearnerLanguageProfile {
   is_complete: boolean;
   // L1a: the learner's own level (CEFR for English, HSK for Chinese) and the daily new-word limit.
   declared_level?: string | null;
-  daily_new_limit?: number;
 }
 
 // POST /learner/me/library/videos/{id}/lookup — meaning of any selected span (read-only).

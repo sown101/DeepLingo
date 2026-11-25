@@ -24,6 +24,10 @@ Kiểm tra chỉ đọc ngày 2026-11-24: ledger đã có cả sáu migration ng
 `atomic_primary_language_profile`, `learner_profile_metrics`); `main` không có migration nào chưa áp. Các mã ledger trong
 mốc lịch sử bên dưới là mã dùng tại thời điểm áp migration.
 
+## Rà soát backend trên nhánh `codex/backend-audit-remediation-rebased`
+
+**code written** trên nền `59cd40c5` sau PR #159 (rebase 2026-11-25 từ `2454da0c`). Đã cập nhật bậc từ, quyền sở hữu và vị trí nhập sổ, giữ lịch sử, chuẩn bị toàn video theo ngôn ngữ hỗ trợ, ảnh dùng chung và quy tắc Live. **tested locally** sau rebase: 2.370 pytest (1 bỏ qua), 101 ca kiến trúc, import-linter 23/23, unit test web 630/630, Playwright tất định 265/265, `build` và `check:bundle` (137,4 KiB). Test xóa tài khoản chập chờn là do GSAP chuyển thẻ khỏi trang khi đo trong jsdom làm mất focus; `account.test.tsx` nay chạy với giảm chuyển động. PostgreSQL 17.6 trong container dùng một lần (dữ liệu giả) sau rebase: 167 migration, A15 chạy lại lần hai, 3 kịch bản nâng cấp và 24 tệp SQL đều đạt. Development dùng để đọc số liệu tiền kiểm. Phần E10 còn vòng đời riêng của hai kênh. Bản sửa chưa phát hành. E17 cần phát hành web và backend cùng đợt.
+
 ## Một màn Tata cho nói và gõ 2026-11-25 (nhánh `refactor/one-tata-screen`, chưa gộp, chưa deploy)
 
 PRD FR-3.2 (quyết định 2026-11-24). Màn Agent, thẻ Tata và khung Tata ở trang video dùng chung `AgentVoiceStage`; nói hoặc gõ, không đồng thời (mở bàn phím thì micro tạm dừng). Live không dùng được thì vẫn màn đó, micro mờ kèm lý do, câu gõ tự đi kênh chữ (có đồng ý giọng nói: phiên ghi bộ nhớ và đọc to; chưa: phiên chỉ chữ). Bỏ `CompanionConversation`, màn chờ hai nút, nút "Chat bằng chữ" và chữ "Luyện phản xạ". **Code written, tested locally:** web `typecheck`, `lint`, `npm test` 628/629 (chỉ test xoá tài khoản chập chờn có sẵn), `build`, `check:bundle` (137,4 KiB), E2E tất định 265/265. Chưa thử Gemini Live thật, micro bị chặn hay tài khoản chưa mở Live trên development. Live rớt giữa chừng thì mở phiên chữ mới cùng ngữ cảnh; trong cuộc nói đó không thử Live lại.

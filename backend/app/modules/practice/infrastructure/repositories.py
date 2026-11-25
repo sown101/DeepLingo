@@ -47,11 +47,21 @@ class ReviewDeckRepository(V3Repository):
         return data
 
     def submit_answer(self, user_id: UUID, concept_id: UUID, transition: dict | None, log: dict) -> dict[str, Any]:
-        data = self._rpc("submit_review_answer", {"p_user_id": str(user_id), "p_concept_id": str(concept_id),
-                                                  "p_transition": transition, "p_log": log})
+        params = {"p_user_id": str(user_id), "p_concept_id": str(concept_id), "p_transition": transition}
+        if "receipt" in log:
+            params["p_log"] = {key: value for key, value in log.items() if key != "receipt"}
+            params["p_receipt"] = log["receipt"]
+            data = self._rpc("submit_review_answer_with_receipt", params)
+        else:
+            data = self._rpc("submit_review_answer", {**params, "p_log": log})
         if not isinstance(data, dict):
             raise RuntimeError("Invalid review answer result")
         return data
+
+    def answer_receipt(self, user_id: UUID, event_id: str) -> dict[str, Any] | None:
+        rows = (self.client.schema(self.schema).table("learner_activity_log").select("outcome,detail,review_receipt")
+                .eq("user_id", str(user_id)).eq("client_event_id", event_id).limit(1).execute().data or [])
+        return rows[0] if rows else None
 
     def latest_pronunciation(self, user_id: UUID, concept_id: UUID) -> dict[str, Any] | None:
         """The newest pronunciation row of one saved word in the learning log (written by submit_review_answer)."""

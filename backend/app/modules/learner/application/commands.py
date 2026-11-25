@@ -28,10 +28,8 @@ class LearnerLanguageProfileUpdate(BaseModel):
 
     learning_language: str
     support_language: str
-    # L1a: the learner's own level (CEFR for English, HSK for Chinese; "" clears it) and how many
-    # backlog words the daily gate activates (1 to 50).
+    # The learner's level (CEFR for English, HSK for Chinese). An empty string clears it.
     declared_level: str | None = None
-    daily_new_limit: int | None = None
 
     @field_validator("learning_language", "support_language")
     @classmethod

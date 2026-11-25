@@ -61,7 +61,7 @@ class ClaimedSegments(TranscriptSegmentRepository):
     def upsert_many(self, segments):
         if not segments:
             return []
-        rows = fenced_rpc(self.client, "write_claimed_transcript_segments", self.claim, p_segments=segments)
+        rows = fenced_rpc(self.client, "replace_claimed_transcript_segments", self.claim, p_segments=segments)
         return sorted([TranscriptSegment(**row) for row in rows], key=lambda row: row.sequence_number)
 
 
@@ -113,7 +113,7 @@ class ClaimedLearningObjects(LearningObjectRepository):
 
 class ClaimedDictionaryEntries(DictionaryEntryRepository):
     def upsert_by_lookup(self, data):
-        # The async factory uses NoopDictionaryProvider. New reference creation
+        # The claimed worker does not configure a dictionary provider. Reference creation
         # is not part of this execution contract; fail closed if wiring changes.
         raise RuntimeError("Async preparation cannot mutate dictionary reference")
 
@@ -141,3 +141,6 @@ class ClaimedRegionQuestions:
     def write(self, *, status: str, questions: list[dict]) -> int:
         return int(fenced_rpc(self.client, "write_claimed_region_questions", self.claim,
                               p_status=status, p_questions=questions) or 0)
+
+    def defer(self) -> None:
+        fenced_rpc(self.client, "defer_claimed_region_questions", self.claim)

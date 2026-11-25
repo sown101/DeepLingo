@@ -301,7 +301,7 @@ def test_the_agent_can_create_a_request_only_for_a_point_or_word_that_exists_in_
     assert made.response == {"created": True, "already_open": False}
     # The learner sees it on screen (and can dismiss it in the notebook).
     assert made.events == [{"type": "study_request", "kind": "grammar_redo", "item": POINT, "title": None}]
-    assert len(requests.rows[0].reason) == 300 and requests.rows[0].created_by == "agent"
+    assert requests.rows[0].reason is None and requests.rows[0].created_by == "agent"
     # An identical open request is not added again, even from a later conversation.
     again = call(tools, tool_session(), "create_study_request", {"kind": "grammar_redo", "item": POINT})
     assert again == {"created": False, "already_open": True} and len(requests.rows) == 1

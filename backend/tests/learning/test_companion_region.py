@@ -42,7 +42,7 @@ def region_service(*, outputs=(turn_output(),), region=REGION, reader=None, item
     if reader is None:
         reader = Mock()
         reader.for_learner.return_value = region
-    service.regions = reader
+    service.setup.regions = reader
     return service
 
 
@@ -56,13 +56,13 @@ def test_a_study_region_is_the_conversation_context_as_delimited_lines():
     service = region_service()
     view = service.start(USER, CompanionEntry.VIDEO, ITEM_ID)
 
-    service.regions.for_learner.assert_called_once_with(OWNER, ITEM_ID)
+    service.setup.regions.for_learner.assert_called_once_with(OWNER, ITEM_ID)
     prompt = service.model.prompts[0]
     assert "<video_part>\n(before) It was raining a lot.\n[s1 00:08] I missed my train this morning." in prompt
     assert "[s2 00:12] So I ended up taking a taxi.\n(after) The taxi was expensive.\n</video_part>" in prompt
     assert "<excerpt>\n" not in prompt
     # Region items first.
-    call = service.catalog.calls[0]
+    call = service.setup.catalog.calls[0]
     assert call["segment_ids"] == {UUID(SEG_A), UUID(SEG_B)}
     lines = service.load(USER, view.session_ticket).ticket.region_lines
     assert [(line.ref, line.segment_id, line.start_ms, line.end_ms) for line in lines] == [
@@ -79,7 +79,7 @@ def test_a_suggestion_on_an_offered_line_is_shown_with_that_line_and_never_opens
     assert (shown.tool, str(shown.segment_id), shown.start_ms, shown.end_ms) == ("dictation", SEG_B, 12_000, 15_500)
     assert shown.reason == "Bạn nói chưa nghe rõ câu này."
     # The region still reaches the next turn through the stored conversation, without a re-read.
-    service.regions.for_learner.assert_called_once()
+    service.setup.regions.for_learner.assert_called_once()
     assert "[s2 00:12]" in service.model.prompts[1]
     assert "suggest_practice" in service.model.calls[1][1]  # offered on a turn, not on the opening
     assert service.load(USER, view.session_ticket).ticket.region_lines[1].segment_id == SEG_B
@@ -123,9 +123,9 @@ def test_a_chosen_part_is_enough_even_when_the_whole_video_is_not_prepared():
 
 def test_a_region_without_prepared_items_offers_the_video_items():
     service = region_service()
-    service.catalog.for_learner = Mock(side_effect=[[], [FLY]])
+    service.setup.catalog.for_learner = Mock(side_effect=[[], [FLY]])
     service.start(USER, CompanionEntry.VIDEO, ITEM_ID)
-    first, second = service.catalog.for_learner.call_args_list
+    first, second = service.setup.catalog.for_learner.call_args_list
     assert "segment_ids" in first.kwargs and "segment_ids" not in second.kwargs
     assert "- fly |" in service.model.prompts[0]
 
@@ -133,7 +133,7 @@ def test_a_region_without_prepared_items_offers_the_video_items():
 def test_home_and_review_conversations_never_read_a_region():
     service = region_service()
     service.start(USER, CompanionEntry.HOME, None)
-    service.regions.for_learner.assert_not_called()
+    service.setup.regions.for_learner.assert_not_called()
     assert "<video_part>\n" not in service.model.prompts[0]
 
 
@@ -189,7 +189,8 @@ def test_the_region_excerpt_is_bounded_and_keeps_refs_of_included_lines_only():
 
 def _adapter(*, owned=True, region=(2, 3), transcript_matches=True, count=6):
     track_id = uuid4()
-    rows = [SimpleNamespace(id=uuid4(), sequence_number=i, start_ms=i * 1000, end_ms=i * 1000 + 900, text=f"Line {i}")
+    rows = [SimpleNamespace(id=uuid4(), transcript_id=track_id, sequence_number=i,
+                            start_ms=i * 1000, end_ms=i * 1000 + 900, text=f"Line {i}")
             for i in range(1, count + 1)]
     library, workspaces, videos, transcripts, segments = Mock(), Mock(), Mock(), Mock(), Mock()
     library.get_for_user.return_value = SimpleNamespace(video_id=VIDEO_ID) if owned else None
@@ -198,7 +199,10 @@ def _adapter(*, owned=True, region=(2, 3), transcript_matches=True, count=6):
         region_start_segment_id=rows[region[0] - 1].id, region_end_segment_id=rows[region[1] - 1].id)
     videos.get_by_id.return_value = SimpleNamespace(id=VIDEO_ID, original_language_code="en")
     transcripts.list_for_video.return_value = [SimpleNamespace(id=track_id, is_original=True, language_code="en")]
-    segments.list_for_transcript.return_value = list(reversed(rows))
+    segments.get_by_id.side_effect = {row.id: row for row in rows}.get
+    segments.in_sequence_range.side_effect = lambda track, first, last: [
+        row for row in rows if row.transcript_id == track and first <= row.sequence_number <= last
+    ]
     return _StudyRegions(workspaces=workspaces, library=library, videos=videos, transcripts=transcripts,
                          segments=segments), rows
 
@@ -254,14 +258,14 @@ def real_catalog(occurrences):
 
 def test_a_prepared_part_is_enough_with_the_real_catalog_when_the_video_is_not_ready():
     service = region_service(video_status="processing")
-    service.catalog, taxi = real_catalog([SEG_B])
+    service.setup.catalog, taxi = real_catalog([SEG_B])
     view = service.start(USER, CompanionEntry.VIDEO, ITEM_ID)
     assert view.reply and "- end up |" in service.model.prompts[0]
 
 
 def test_with_the_real_catalog_an_unprepared_part_of_an_unready_video_has_nothing_to_offer():
     service = region_service(video_status="processing")
-    service.catalog, _ = real_catalog([str(uuid4())])  # the only occurrence is outside the part
+    service.setup.catalog, _ = real_catalog([str(uuid4())])  # the only occurrence is outside the part
     assert error_of(lambda: service.start(USER, CompanionEntry.VIDEO, ITEM_ID)) == ("conflict", "companion_no_items")
     no_part = region_service(region=None, video_status="processing")
     no_part.catalog, _ = real_catalog([SEG_B])

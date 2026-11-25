@@ -53,7 +53,7 @@ def test_a_saved_word_starts_active_and_lists_with_its_target_fields(api):
             body["level_label"]) == ("active", True, True, 0, 100, False, "A2")
     listed = api.client.get(f"{URL}?language_code=en", headers=api.headers).json()
     assert [row["status"] for row in listed["words"]] == ["active"]
-    assert listed["summary"]["backlog"] == 0 and listed["summary"]["active"] == 1 and listed["summary"]["daily_new_limit"] == 10
+    assert listed["summary"] == {"active": 1, "suspended": 0, "declared_level": "A2"}
     assert listed["summary"]["declared_level"] == "A2"
 
 
@@ -74,12 +74,12 @@ def test_clients_cannot_choose_status_priority_or_rung_when_saving(api, forged):
     assert response.status_code == 422 and not api.env.targets.rows
 
 
-def test_the_learner_can_activate_pause_and_return_a_word(api):
+def test_the_learner_can_pause_and_resume_a_word(api):
     api.client.post(URL, json=occurrence_body(), headers=api.headers)
     concept_id = api.resolved["concept"].id
-    for status in ("active", "suspended", "backlog"):
+    for status in ("active", "suspended", "active"):
         response = api.client.put(f"{URL}/{concept_id}/status", json={"status": status}, headers=api.headers)
-        assert response.status_code == 200 and response.json()["status"] == ("active" if status == "backlog" else status)
+        assert response.status_code == 200 and response.json()["status"] == status
     assert api.client.put(f"{URL}/{concept_id}/status", json={"status": "known"}, headers=api.headers).status_code == 422
     assert api.client.put(f"{URL}/{concept_id}/status", json={"status": "active", "x": 1},
                           headers=api.headers).status_code == 422
@@ -98,14 +98,14 @@ def test_the_daily_activation_route_is_removed(api):
     assert "/api/v1/v3/learner/me/words/activate-today" not in paths
 
 
-def test_legacy_backlog_is_reported_as_active_without_rewriting_storage(api):
+def test_the_retired_backlog_status_is_rejected_without_changing_the_word(api):
     api.client.post(URL, json=occurrence_body(), headers=api.headers)
-    row = api.env.targets.rows[api.resolved["concept"].id]
-    row["status"], row["activated_at"] = "backlog", None
+    concept_id = api.resolved["concept"].id
+    refused = api.client.put(f"{URL}/{concept_id}/status", json={"status": "backlog"}, headers=api.headers)
+    assert refused.status_code == 422
     listed = api.client.get(f"{URL}?language_code=en", headers=api.headers).json()
     assert listed["words"][0]["status"] == "active"
-    assert listed["summary"]["backlog"] == 0 and listed["summary"]["active"] == 1
-    assert row["status"] == "backlog" and row["activated_at"] is None
+    assert listed["summary"] == {"active": 1, "suspended": 0, "declared_level": "A2"}
 
 
 def test_the_new_routes_need_a_signed_in_learner(api):

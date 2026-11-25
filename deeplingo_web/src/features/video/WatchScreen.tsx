@@ -62,12 +62,16 @@ function VideoWorkspace({ libraryItemId }: { libraryItemId: string }) {
   const t = useT();
   const { playback } = useContainer();
   const agentPanel = useContext(AgentPanelContext);
+  const [searchParams, setSearchParams] = useSearchParams();
+  const prepareWholeVideo = !searchParams.has("region") && !searchParams.has("at");
 
   const playableQuery = useQuery({
-    queryKey: ["playable", libraryItemId],
-    queryFn: () => playback.getPlayableVideo(libraryItemId),
+    queryKey: ["playable", libraryItemId, prepareWholeVideo],
+    queryFn: () => playback.getPlayableVideo(libraryItemId, prepareWholeVideo),
     enabled: libraryItemId.length > 0,
     retry: false,
+    refetchInterval: (query) =>
+      ["processing", "busy"].includes(query.state.data?.preparation ?? "") ? 30_000 : false,
   });
   const transcriptQuery = useQuery({
     queryKey: ["transcript", libraryItemId],
@@ -75,6 +79,18 @@ function VideoWorkspace({ libraryItemId }: { libraryItemId: string }) {
     enabled: libraryItemId.length > 0,
     retry: false,
   });
+  const preparation = playableQuery.data?.preparation;
+  const awaitedPreparation = useRef(false);
+  const { refetch: refetchTranscript } = transcriptQuery;
+  useEffect(() => {
+    if (preparation === "processing") {
+      awaitedPreparation.current = true;
+    } else if (preparation === "ready" && awaitedPreparation.current) {
+      awaitedPreparation.current = false;
+      void refetchTranscript();
+    }
+  }, [preparation, refetchTranscript]);
+
   // Always read fresh: the resume point may have moved on another tab or device. A failed
   // read is retried in the background; until one succeeds nothing is saved.
   const workspaceQuery = useQuery({
@@ -110,7 +126,6 @@ function VideoWorkspace({ libraryItemId }: { libraryItemId: string }) {
   const { positionMs, pause, seek } = player;
   // The agent paused the video for the learner; it stays paused until they resume it.
   const [agentHold, setAgentHold] = useState(false);
-  const [searchParams, setSearchParams] = useSearchParams();
   const tab = tabOf(searchParams.get("mode"));
   // M1 S7d: "Xem ngữ cảnh" from Quick review opens the video at that sentence (?at=ms).
   const atMs = contextStart(searchParams.get("at"));

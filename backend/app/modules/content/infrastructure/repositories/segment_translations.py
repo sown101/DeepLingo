@@ -7,6 +7,23 @@ from app.platform.persistence import V3Repository, cached_read
 class SegmentTranslationRepository(V3Repository):
     table_name = "segment_translations"
 
+    def claim(self, transcript_id: UUID, language_code: str) -> str | None:
+        return self.client.schema(self.schema).rpc("claim_segment_translation", {
+            "p_transcript_id": str(transcript_id), "p_language_code": language_code,
+        }).execute().data
+
+    def release(self, transcript_id: UUID, language_code: str, token: str) -> None:
+        self.client.schema(self.schema).rpc("release_segment_translation", {
+            "p_transcript_id": str(transcript_id), "p_language_code": language_code, "p_token": token,
+        }).execute()
+
+    def store_claimed(self, transcript_id: UUID, language_code: str, token: str, rows: list[dict]) -> int:
+        if not rows:
+            return 0
+        return int(self.client.schema(self.schema).rpc("store_claimed_segment_translations", {
+            "p_transcript_id": str(transcript_id), "p_language_code": language_code, "p_token": token, "p_rows": rows,
+        }).execute().data or 0)
+
     @cached_read
     def get_by_segment_language(self, transcript_segment_id, language_code: str) -> SegmentTranslation | None:
         result = (

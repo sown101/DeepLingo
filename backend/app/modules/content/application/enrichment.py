@@ -1,4 +1,5 @@
 from datetime import UTC, datetime
+from hashlib import sha256
 from uuid import UUID
 
 from app.modules.content.domain.knowledge import (
@@ -49,7 +50,7 @@ SUPPORTED_DIFFICULTY_LEVELS = {
     },
     "HSK": {
         "languages": {"zh"},
-        "levels": {"HSK1", "HSK2", "HSK3", "HSK4", "HSK5", "HSK6"},
+        "levels": {"HSK1", "HSK2", "HSK3", "HSK4", "HSK5", "HSK6", "HSK7"},
     },
     "JLPT": {
         "languages": {"ja"},
@@ -99,10 +100,6 @@ class LearningObjectEnrichmentService:
         concept = self.concepts.get_by_id(learning_object.concept_id)
         if concept is None:
             raise LearningObjectEnrichmentError("Concept not found for LearningObject")
-        existing = _existing_enrichment(learning_object, target_language_code, concept)
-        if existing and not force:
-            return _result_from_existing(learning_object, existing, "reused")
-
         segment = self.segments.get_by_id(learning_object.transcript_segment_id)
         if segment is None:
             raise LearningObjectEnrichmentError("TranscriptSegment not found for LearningObject")
@@ -126,9 +123,18 @@ class LearningObjectEnrichmentService:
             target_language_code,
         )
         dictionary_entries = self._dictionary_entries_for_concept(concept.id)
+        senses = self._offered_senses(dictionary_entries, transcript.language_code)
+        entry_id = concept.metadata.get("dictionary_entry_id")
+        sense_id = concept.metadata.get("dictionary_sense_id")
+        if entry_id and sense_id:
+            senses = [(sense, entry) for sense, entry in senses
+                      if str(entry.id) == str(entry_id) and sense["sense_id"] == sense_id]
+            if not senses:
+                self._record_sense_mismatch(learning_object, target_language_code, concept, [])
+                raise DictionarySenseMismatch("The concept's dictionary sense is unavailable")
         offered = _rank_senses(
-            self._offered_senses(dictionary_entries, transcript.language_code),
-            f"{concept.sense_key} {concept.canonical_text}",
+            senses,
+            f"{concept.metadata.get('sense_gloss') or concept.sense_key} {concept.canonical_text}",
         )
 
         prompt = build_learning_object_enrichment_prompt(
@@ -146,13 +152,33 @@ class LearningObjectEnrichmentService:
             difficulty_framework=_default_framework_for_language(transcript.language_code),
             difficulty_levels=_difficulty_levels(transcript.language_code),
         )
+        source_context_hash = sha256(f"{transcript.id}\n{prompt}".encode("utf-8")).hexdigest()
+        offered_by_id = {sense["sense_id"]: (sense, entry) for sense, entry in offered}
+        existing = _existing_enrichment(learning_object, target_language_code, concept, source_context_hash)
+        if existing and not force:
+            return _result_from_existing(learning_object, existing, "reused")
+        if not force:
+            legacy = _existing_enrichment(learning_object, target_language_code, concept, None)
+            if (legacy and legacy.get("source_language_code") == transcript.language_code
+                    and legacy.get("translation") == (translation.text if translation else None)
+                    and legacy.get("translation_source") == (translation.source if translation else None)):
+                legacy_sense = legacy.get("sense_id")
+                current_sense = offered_by_id.get(legacy_sense)
+                sense_matches = (legacy_sense is None and not offered_by_id) or (
+                    current_sense is not None and _sense_reference(*current_sense) == legacy.get("dictionary_sense"))
+                if sense_matches:
+                    enrichment = {**legacy, "source_context_hash": source_context_hash}
+                    try:
+                        self._save_enrichment(learning_object, target_language_code, enrichment)
+                    except Exception as exc:
+                        logger.warning("existing enrichment hash not stored error=%s", type(exc).__name__)
+                    return _result_from_existing(learning_object, legacy, "reused")
 
         try:
             ai_output = self.provider.enrich(prompt)
         except LLMProviderError as exc:
             raise LearningObjectEnrichmentError(str(exc)) from exc
 
-        offered_by_id = {sense["sense_id"]: (sense, entry) for sense, entry in offered}
         if ai_output.sense_id is not None and ai_output.sense_id not in offered_by_id:
             raise LearningObjectEnrichmentError("Enrichment selected a dictionary sense that was not offered")
         if offered and ai_output.sense_id is None:
@@ -181,12 +207,23 @@ class LearningObjectEnrichmentService:
             "provider": self.provider.provider_name,
             "model": self.provider.model_name,
             "prompt_version": LEARNING_OBJECT_ENRICHMENT_PROMPT_VERSION,
+            "source_context_hash": source_context_hash,
             "generated_at": datetime.now(UTC).isoformat(),
             "dictionary_entry_ids": [str(entry.id) for entry in dictionary_entries if entry.id],
             "sense_id": ai_output.sense_id,
             "dictionary_sense": _sense_reference(*offered_by_id[ai_output.sense_id]) if ai_output.sense_id else None,
             "meaning_provenance": MEANING_FROM_SENSE if ai_output.sense_id else MEANING_UNVERIFIED,
         }
+        updated = self._save_enrichment(learning_object, target_language_code, enrichment)
+        if updated is None:
+            raise LearningObjectEnrichmentError("LearningObject enrichment update returned no row")
+        # M1 S7b: a competing claim may have stored a valid result while this worker was preparing it.
+        stored = _existing_enrichment(updated, target_language_code, concept, source_context_hash)
+        if stored is not None and stored.get("generated_at") != enrichment["generated_at"]:
+            return _result_from_existing(updated, stored, "reused")
+        return _result_from_existing(updated, enrichment, "updated" if force else "created")
+
+    def _save_enrichment(self, learning_object, target_language_code, enrichment):
         raw_ai_diagnostics = dict(learning_object.raw_ai_diagnostics or {})
         per_language = dict(raw_ai_diagnostics.get("enrichments") or {})
         legacy = raw_ai_diagnostics.get("enrichment")
@@ -197,23 +234,15 @@ class LearningObjectEnrichmentService:
         # Retain the last-written legacy field for older internal consumers.
         raw_ai_diagnostics["enrichment"] = enrichment
 
-        updated = self.learning_objects.update_enrichment(
+        return self.learning_objects.update_enrichment(
             learning_object.id,
             {
-                "difficulty_score": difficulty.score,
-                "learning_value_score": ai_output.learning_value.score,
-                "ai_confidence": ai_output.confidence,
+                "difficulty_score": enrichment["difficulty"]["score"],
+                "learning_value_score": enrichment["learning_value"]["score"],
+                "ai_confidence": enrichment["confidence"],
                 "raw_ai_diagnostics": raw_ai_diagnostics,
             },
         )
-        if updated is None:
-            raise LearningObjectEnrichmentError("LearningObject enrichment update returned no row")
-        # M1 S7b: under a claim the first meaning of this prompt version wins (overlapping regions
-        # or the Video and a region may enrich the same occurrence); report what is stored.
-        stored = _existing_enrichment(updated, target_language_code, concept)
-        if stored is not None and stored.get("generated_at") != enrichment["generated_at"]:
-            return _result_from_existing(updated, stored, "reused")
-        return _result_from_existing(updated, enrichment, "updated" if force else "created")
 
     def _dictionary_entries_for_concept(self, concept_id: UUID | None) -> list[DictionaryEntry]:
         if concept_id is None:
@@ -292,7 +321,7 @@ class LearningObjectEnrichmentService:
 
 
 def _existing_enrichment(
-    learning_object: LearningObject, target_language_code: str, concept: Concept,
+    learning_object: LearningObject, target_language_code: str, concept: Concept, source_context_hash: str | None,
 ) -> dict | None:
     diagnostics = learning_object.raw_ai_diagnostics or {}
     per_language = diagnostics.get("enrichments")
@@ -307,6 +336,8 @@ def _existing_enrichment(
         return None
     # M1 S7b: a meaning made with another prompt version is made again, never reused.
     if enrichment.get("prompt_version") != LEARNING_OBJECT_ENRICHMENT_PROMPT_VERSION:
+        return None
+    if enrichment.get("source_context_hash") != source_context_hash:
         return None
     return enrichment
 
@@ -369,17 +400,25 @@ def _difficulty_with_authoritative_priority(
 
 
 def _difficulty_with_word_list_level(difficulty: EnrichmentDifficulty, entry: DictionaryEntry) -> EnrichmentDifficulty:
-    """A curated word-list level (CEFR-J, recorded on the dictionary entry) replaces the AI's level.
+    """Use the curated CEFR-J or HSK word-list band when there is no concept-level authority."""
+    framework = difficulty.framework.upper()
+    metadata_key = {"CEFR": "cefr_j", "HSK": "hsk"}.get(framework)
+    if difficulty.provenance == "concept" or metadata_key is None:
+        return difficulty
+    raw_level = (entry.provider_metadata or {}).get(metadata_key)
+    if not isinstance(raw_level, str):
+        return difficulty
+    level = _word_level(framework, raw_level)
+    if level not in SUPPORTED_DIFFICULTY_LEVELS[framework]["levels"]:
+        return difficulty
+    return difficulty.model_copy(update={"level": level, "provenance": f"{metadata_key}_headword"})
 
-    Concept-level authority still wins. The level belongs to the headword, not the exact sense,
-    so the provenance says so; the AI score is kept.
-    """
-    level = (entry.provider_metadata or {}).get("cefr_j")
-    if difficulty.provenance == "concept" or difficulty.framework.upper() != "CEFR" or not isinstance(level, str):
-        return difficulty
-    if level.upper() not in SUPPORTED_DIFFICULTY_LEVELS["CEFR"]["levels"]:
-        return difficulty
-    return difficulty.model_copy(update={"level": level.upper(), "provenance": "cefr_j_headword"})
+
+def _word_level(framework: str, level: str) -> str:
+    cleaned = level.strip().upper().replace(" ", "")
+    if framework == "HSK" and cleaned in {"HSK8", "HSK9", "HSK7-9", "HSK7–9", "HSK8-9", "HSK8–9"}:
+        return "HSK7"
+    return cleaned
 
 
 def _default_framework_for_language(language_code: str) -> str | None:
@@ -408,11 +447,12 @@ def _validate_difficulty(difficulty: EnrichmentDifficulty, source_language_code:
         raise LearningObjectEnrichmentError(
             f"Difficulty framework {framework} is not supported for language {source_language_code}"
         )
-    if difficulty.level and difficulty.level.upper() not in config["levels"]:
+    level = _word_level(framework, difficulty.level) if difficulty.level else None
+    if level and level not in config["levels"]:
         raise LearningObjectEnrichmentError(f"Unsupported difficulty level: {difficulty.level}")
     difficulty.framework = framework
-    if difficulty.level:
-        difficulty.level = difficulty.level.upper()
+    if level:
+        difficulty.level = level
 
 
 _CASEFOLD_LANGUAGES = {"en", "fr", "de", "es", "it", "pt"}

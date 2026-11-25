@@ -118,16 +118,24 @@ class SpeechTranscriptService:
             indexes = [index for session, index in refs if session == session_id]
             found += self.store.list_turns(user_id, session_id=session_id, turn_indexes=indexes,
                                            since=retention_cutoff(self.clock()))
+        if not self.may_keep(user_id):
+            return []
         return sorted(found, key=lambda row: (row.occurred_at, row.turn_index))
 
-    def page(self, user_id: UUID, *, before: datetime | None = None, limit: int = DEFAULT_PAGE) -> TranscriptPageView:
+    def page(self, user_id: UUID, *, before: datetime | None = None, limit: int = DEFAULT_PAGE,
+             before_id: UUID | None = None) -> TranscriptPageView:
         # Shown whatever the consents say, so a learner who revoked can still look and delete.
         limit = max(1, min(limit, MAX_PAGE))
-        rows = self.store.list_page(user_id, since=retention_cutoff(self.clock()), before=before, limit=limit + 1)
-        more = len(rows) > limit
-        rows = rows[:limit]
-        return TranscriptPageView(transcripts=[_view(row) for row in rows],
-                                  next_before=rows[-1].occurred_at.isoformat() if more and rows else None)
+        position = {"before_id": before_id} if before_id is not None else {}
+        rows = self.store.list_page(user_id, since=retention_cutoff(self.clock()), before=before,
+                                    limit=limit + 1, **position)
+        cursor = None
+        if len(rows) > limit:
+            last = rows[limit - 1]
+            cursor = last.occurred_at.isoformat()
+            if rows[limit].occurred_at == last.occurred_at:
+                cursor = f"{cursor}|{last.id}"
+        return TranscriptPageView(transcripts=[_view(row) for row in rows[:limit]], next_before=cursor)
 
     def delete_one(self, user_id: UUID, transcript_id: UUID) -> bool:
         return self.store.delete_one(user_id, transcript_id)

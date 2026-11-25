@@ -111,6 +111,7 @@ const END_REASON: Record<string, string> = {
   consent_revoked: "The conversation ended because voice processing was turned off.",
   policy: "The conversation was stopped because a reply broke the practice rules.",
   provider_closed: "The connection to the companion closed.",
+  internal_error: "The conversation stopped unexpectedly. Please try again.",
   invalid_audio: "The microphone sent audio we could not use.",
 };
 

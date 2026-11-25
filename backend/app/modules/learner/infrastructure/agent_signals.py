@@ -56,6 +56,14 @@ class PersonalizationSignalRepository(V3Repository):
             "p_code": code, "p_replace_kind": replace_kind,
         }).execute()
 
+    def record_consented(self, user_id: UUID, *, language_code: str, kind: SignalKind, code: str,
+                         replace_kind: bool) -> bool:
+        result = self.client.schema(self.schema).rpc("record_consented_personalization_signal", {
+            "p_user_id": str(user_id), "p_language_code": language_code, "p_kind": kind.value,
+            "p_code": code, "p_replace_kind": replace_kind,
+        }).execute()
+        return result.data is True
+
     def delete_one(self, user_id: UUID, signal_id: UUID) -> bool:
         result = self.table().delete().eq("user_id", str(user_id)).eq("id", str(signal_id)).execute()
         return bool(result.data)

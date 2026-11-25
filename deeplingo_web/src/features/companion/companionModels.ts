@@ -27,7 +27,7 @@ export type CompanionRequest = "hint" | "explain" | "natural" | "suggest";
 export type AgentAction =
   | { action: "open_review"; language_code: string; concept_ids: string[] }
   | { action: "open_video_region"; library_item_id: string; region_id: string; title: string | null; start_ms: number }
-  | { action: "today_edited"; change: "added" | "removed"; item_id: string; kind: PlanItemKind; minutes: number; title: string | null };
+  | { action: "today_edited"; change: "added" | "removed"; item_id: string; edit_id?: string; kind: PlanItemKind; minutes: number; title: string | null };
 
 const LANGUAGE_RE = /^[a-z]{2,8}$/;
 const REGION_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}_[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
@@ -56,8 +56,10 @@ export function parseAgentAction(raw: unknown): AgentAction | null {
       const item = text(r.item_id, "plan item");
       const minutes = int(r.minutes, "minutes");
       if (!UUID_RE.test(item) || minutes < 1) return null;
+      const edit = nullableText(r.edit_id, "edit");
+      if (edit !== null && !UUID_RE.test(edit)) return null;
       return { action: "today_edited", change: oneOf(r.change, ["added", "removed"] as const, "change"), item_id: item,
-               kind: oneOf(r.kind, PLAN_KINDS, "task kind"), minutes, title: nullableText(r.title, "title") };
+               ...(edit ? { edit_id: edit } : {}), kind: oneOf(r.kind, PLAN_KINDS, "task kind"), minutes, title: nullableText(r.title, "title") };
     }
   } catch {
     // Malformed: dropped.

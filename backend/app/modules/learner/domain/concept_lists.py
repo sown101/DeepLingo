@@ -6,9 +6,10 @@ from __future__ import annotations
 
 from datetime import datetime
 from enum import Enum
+from typing import Literal
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, field_validator
 
 
 class ConceptList(str, Enum):
@@ -32,10 +33,15 @@ class SavedWord(BaseModel):
     save_source: SaveSource | None = None
     created_at: datetime | None = None
     # L1a: the same row is the learner's target (status, priority, level, ladder rung).
-    status: str = "active"
+    status: Literal["active", "suspended"] = "active"
     explicit: bool = True
     priority: int = 0
     level_label: str | None = None
     rung: int = 0
     activated_at: datetime | None = None
     language_code: str | None = None
+
+    @field_validator("status", mode="before")
+    @classmethod
+    def read_legacy_status(cls, value):
+        return "active" if value == "backlog" else value

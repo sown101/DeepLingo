@@ -22,6 +22,7 @@ from app.modules.learning.application.study_plan_prompts import (
     PlanTextOutput,
     build_study_plan_prompt,
 )
+from app.modules.learning.domain.plan_wording import plan_wording_templates
 from app.modules.learning.domain.study_plan import (
     AGENT_ADDABLE_KINDS,
     MAX_INTRO_CHARS,
@@ -190,17 +191,25 @@ class PlanEdit:
     kind: str
     minutes: int
     video_title: str | None = None
+    edit_id: UUID | None = None
 
 
-def _edit(change: Literal["added", "removed"], item: StoredPlanItem) -> PlanEdit:
+@dataclass(frozen=True)
+class PlanEditOperation:
+    id: UUID
+    scope: tuple[str | None, ...]
+
+
+def _edit(change: Literal["added", "removed"], item: StoredPlanItem, edit_id: UUID | None = None) -> PlanEdit:
     return PlanEdit(change=change, item_id=item.id, kind=item.kind.value, minutes=item.minutes,
-                    video_title=item.video_title)
+                    video_title=item.video_title, edit_id=edit_id)
 
 
 class PlanEditBody(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     change: Literal["added", "removed"]
+    edit_id: UUID | None = None
 
 
 # --- Service ---------------------------------------------------------------------------
@@ -209,7 +218,12 @@ class StudyPlanService:
     def __init__(self, *, preferences, library, videos, reviews: ReviewReadiness, saved_words: SavedWordCount,
                  recurring, model: StructuredTextModel | None, store: StudyPlanStore,
                  resume: ResumeReader | None = None, speaking=None,
-                 clock: Callable[[], datetime] = lambda: datetime.now(UTC)):
+                 clock: Callable[[], datetime] = lambda: datetime.now(UTC), apply_bound_edit=None, undo_bound_edit=None,
+                 commit_timed_edit=None, read_edit_receipt=None, wording_cache=None):
+        self.apply_bound_edit = apply_bound_edit
+        self.undo_bound_edit = undo_bound_edit
+        self.commit_timed_edit = commit_timed_edit
+        self.read_edit_receipt = read_edit_receipt
         self.preferences = preferences
         self.library = library
         self.videos = videos
@@ -218,6 +232,7 @@ class StudyPlanService:
         # The learner's recurring kinds of grammar mistake (closed codes), only under their stored consent.
         self.recurring = recurring
         self.model = model
+        self.wording_cache = wording_cache
         self.store = store
         self.resume = resume
         self.speaking = speaking
@@ -230,10 +245,14 @@ class StudyPlanService:
             raise StudyPlanError("invalid_input", "plan_day_invalid", "The plan day must be today.")
         language, support = self._languages(user)
         stored = self.store.get_plan(user.id, language_code=language, plan_day=day)
+        notes = None
         if stored is None:
             signals, notes = self._signals(user, language)
             items = compose_plan(signals)
-            intro, items, source = self._wording(items, signals, notes, language, support)
+            if self.wording_cache is None:
+                intro, items, source = self._wording(items, signals, notes, language, support)
+            else:
+                intro, source = template_intro(signals), "template"
             self.store.create_plan(
                 user.id, language_code=language, plan_day=day, intro=intro, text_source=source,
                 model=self.model.model_name if source == "model" and self.model is not None else None,
@@ -242,8 +261,13 @@ class StudyPlanService:
             stored = self.store.get_plan(user.id, language_code=language, plan_day=day)
             if stored is None:
                 raise StudyPlanError("unavailable", "plan_unavailable", "Your plan is not available right now.")
+        intro = stored.intro
+        items = [_item_view(item) for item in stored.items]
+        if self.wording_cache is not None:
+            intro, reasons = self._localized_wording(user, stored, support, notes)
+            items = [item.model_copy(update={"reason": reasons[str(item.id)]}) for item in items]
         return StudyPlanView(plan_id=stored.id, day=stored.plan_day, language_code=stored.language_code,
-                             intro=stored.intro, items=[_item_view(item) for item in stored.items],
+                             intro=intro, items=items,
                              yesterday=self._yesterday(user, day, utc_offset_minutes, stored.language_code))
 
     def _yesterday(self, user, day: date, utc_offset_minutes: int, language: str) -> YesterdaySpeaking | None:
@@ -286,7 +310,46 @@ class StudyPlanService:
 
     # --- Edits the agent makes for the learner (PRD 8.12 point 4) ---------------------------
 
-    def add_item(self, user, day: date, *, kind: str, library_item_id: UUID | None = None) -> PlanEdit:
+    def edit_before(self, user, day: date, *, change: str, kind: str,
+                    library_item_id: UUID | None, deadline: datetime,
+                    operation: PlanEditOperation | None = None) -> PlanEdit:
+        if change == "add":
+            return self.add_item(user, day, kind=kind, library_item_id=library_item_id,
+                                 deadline=deadline, operation=operation)
+        if change == "remove":
+            return self.remove_item(user, day, kind=kind, library_item_id=library_item_id,
+                                    deadline=deadline, operation=operation)
+        raise StudyPlanError("invalid_input", "plan_edit_invalid", "Choose add or remove.")
+
+    def edit_with_receipt(self, user, day: date, *, change: str, kind: str, library_item_id: UUID | None,
+                          deadline: datetime, operation_id: UUID) -> PlanEdit:
+        operation = PlanEditOperation(operation_id, (
+            day.isoformat(), change, kind, str(library_item_id) if library_item_id is not None else None,
+        ))
+        receipt = self._received_edit(user.id, change, operation)
+        if receipt is not None:
+            return receipt
+        try:
+            return self.edit_before(user, day, change=change, kind=kind, library_item_id=library_item_id,
+                                    deadline=deadline, operation=operation)
+        except Exception:
+            receipt = self._received_edit(user.id, change, operation)
+            if receipt is not None:
+                return receipt
+            raise
+
+    def _received_edit(self, user_id: UUID, change: str, operation: PlanEditOperation) -> PlanEdit | None:
+        receipt = self.read_edit_receipt(user_id, operation) if self.read_edit_receipt is not None else None
+        if receipt is None:
+            return None
+        item_id, edit_id = receipt
+        item = self.store.get_item(user_id, item_id)
+        if item is None:
+            raise StudyPlanError("not_found", "plan_item_not_found", "This task was not found.")
+        return _edit("added" if change == "add" else "removed", item, edit_id)
+
+    def add_item(self, user, day: date, *, kind: str, library_item_id: UUID | None = None,
+                 deadline: datetime | None = None, operation: PlanEditOperation | None = None) -> PlanEdit:
         """One proposal added to the day's existing plan (a dismissed one is reopened). Refusals raise StudyPlanError."""
         plan, language = self._edit_plan(user, day)
         try:
@@ -308,27 +371,58 @@ class StudyPlanService:
             raise StudyPlanError("conflict", "plan_nothing_to_add", "There is nothing for this task yet.")
         same = next((item for item in plan.items if _same_target(item, draft)), None)
         if same is not None:
-            if same.status == PlanItemStatus.DISMISSED and self.store.reopen(user.id, same.id):
-                return _edit("added", same)
+            if same.status == PlanItemStatus.DISMISSED:
+                if self.apply_bound_edit is not None or (deadline is not None and self.commit_timed_edit is not None):
+                    return self._apply_edit(user.id, plan.id, same, "added", deadline, operation)
+                if self.store.reopen(user.id, same.id):
+                    return _edit("added", same)
             raise StudyPlanError("conflict", "plan_item_exists", "This task is already in today's plan.")
+        if deadline is not None and self.commit_timed_edit is not None:
+            result = self.commit_timed_edit(user.id, plan.id, item_id=None, change="added",
+                                            previous=PlanItemStatus.OPEN, draft=draft, deadline=deadline,
+                                            **({"operation": operation} if operation else {}))
+            if result is None:
+                raise StudyPlanError("conflict", "plan_full", "Today's plan changed or is full.")
+            item_id, edit_id = result
+            return PlanEdit(change="added", item_id=item_id, kind=draft.kind.value, minutes=draft.minutes,
+                            video_title=draft.video_title, edit_id=edit_id)
         added = self.store.append_items(user.id, plan.id, [draft])
         stored = self.store.get_item(user.id, added[0]) if added else None
         if stored is None:
             raise StudyPlanError("conflict", "plan_full", "Today's plan is full.")
+        if self.apply_bound_edit is not None:
+            return self._apply_edit(user.id, plan.id, stored, "added", deadline, operation)
         return _edit("added", stored)
 
-    def remove_item(self, user, day: date, *, kind: str, library_item_id: UUID | None = None) -> PlanEdit:
+    def _apply_edit(self, user_id, plan_id, item, change, deadline, operation):
+        if deadline is not None and self.commit_timed_edit is not None:
+            result = self.commit_timed_edit(user_id, plan_id, item_id=item.id, change=change,
+                                            previous=item.status, draft=None, deadline=deadline,
+                                            **({"operation": operation} if operation else {}))
+            if result is not None and result[0] != item.id:
+                item = self.store.get_item(user_id, result[0])
+            edit_id = result[1] if result is not None else None
+        else:
+            edit_id = self.apply_bound_edit(user_id, item.id, change, item.status)
+        if edit_id is None or item is None:
+            raise StudyPlanError("conflict", "plan_item_decided", "This task changed. Open today's plan again.")
+        return _edit(change, item, edit_id)
+
+    def remove_item(self, user, day: date, *, kind: str, library_item_id: UUID | None = None,
+                    deadline: datetime | None = None, operation: PlanEditOperation | None = None) -> PlanEdit:
         """The first open proposal of this kind (and video) is dismissed. Refusals raise StudyPlanError."""
         plan, _ = self._edit_plan(user, day)
         match = next((item for item in plan.items if item.status == PlanItemStatus.OPEN and item.kind.value == kind
                       and (library_item_id is None or item.library_item_id == library_item_id)), None)
         if match is None:
             raise StudyPlanError("not_found", "plan_item_not_found", "That task is not in today's plan.")
+        if self.apply_bound_edit is not None or (deadline is not None and self.commit_timed_edit is not None):
+            return self._apply_edit(user.id, plan.id, match, "removed", deadline, operation)
         if not self.store.decide(user.id, match.id, status=PlanItemStatus.DISMISSED):
             raise StudyPlanError("conflict", "plan_item_decided", "You already chose for this task.")
         return _edit("removed", match)
 
-    def undo_edit(self, user, item_id: UUID, change: str) -> StudyPlanItemView:
+    def undo_edit(self, user, item_id: UUID, change: str, *, edit_id: UUID | None = None) -> StudyPlanItemView:
         """Reverses exactly one agent edit of one item: an added task is dismissed, a removed one is open again.
         Repeating it is harmless; a task the learner already started cannot be taken back."""
         item = self.store.get_item(user.id, item_id)
@@ -336,6 +430,13 @@ class StudyPlanService:
             raise StudyPlanError("not_found", "plan_item_not_found", "This task was not found.")
         if (self.clock().date() - item.plan_day).days > 1:
             raise StudyPlanError("conflict", "plan_item_expired", "This task is from an earlier day.")
+        if self.undo_bound_edit is not None:
+            if edit_id is None or not self.undo_bound_edit(user.id, item_id, edit_id, change):
+                raise StudyPlanError("conflict", "plan_edit_changed", "This change is no longer available to undo.")
+            updated = self.store.get_item(user.id, item_id)
+            if updated is None:
+                raise StudyPlanError("not_found", "plan_item_not_found", "This task was not found.")
+            return _item_view(updated)
         if change == "added":
             if item.status == PlanItemStatus.OPEN:
                 self.store.decide(user.id, item_id, status=PlanItemStatus.DISMISSED)
@@ -418,9 +519,47 @@ class StudyPlanService:
 
     def _wording(self, items: list[PlanItemDraft], signals: PlanSignals, notes: list[str], language: str,
                  support: str) -> tuple[str, list[PlanItemDraft], str]:
-        intro = template_intro(signals)
+        generated = self._generate_wording(items, notes, language, support)
+        return (*generated, "model") if generated is not None else (template_intro(signals), items, "template")
+
+    def _localized_wording(self, user, plan: StoredPlan, support: str,
+                           notes: list[str] | None) -> tuple[str, dict[str, str]]:
+        intro, templates = plan_wording_templates(support)
+        reasons = {str(item.id): templates[item.kind] for item in plan.items}
+        if self.model is None or not plan.items:
+            return intro, reasons
+        args = (user.id, plan.id, support)
+        cached = self.wording_cache.get(*args)
+        if cached is None:
+            token = self.wording_cache.claim(*args)
+            if token is None:
+                cached = self.wording_cache.get(*args)
+                if cached is None:
+                    return intro, reasons
+            else:
+                worded = list(plan.items[:10])
+                drafts = [PlanItemDraft(
+                    kind=item.kind, minutes=item.minutes, reason=reasons[str(item.id)],
+                    library_item_id=item.library_item_id, video_title=item.video_title,
+                    companion_entry=item.companion_entry, item_count=item.item_count,
+                ) for item in worded]
+                if notes is None:
+                    notes = self._error_notes(user, plan.language_code)
+                generated = self._generate_wording(drafts, notes, plan.language_code, support)
+                if generated is None:
+                    return intro, reasons  # the lease expires before another provider attempt
+                text, drafts = generated
+                revised = {str(item.id): draft.reason for item, draft in zip(worded, drafts, strict=True)}
+                self.wording_cache.store(*args, token, text, revised)
+                cached = text, revised
+        intro, wording = cached
+        reasons.update((key, reason) for key, reason in wording.items() if key in reasons and isinstance(reason, str))
+        return intro, reasons
+
+    def _generate_wording(self, items: list[PlanItemDraft], notes: list[str],
+                          language: str, support: str) -> tuple[str, list[PlanItemDraft]] | None:
         if self.model is None or not items:
-            return intro, items, "template"
+            return None
         try:
             output = self.model.generate_structured(
                 build_study_plan_prompt(learning_language=language, support_language=support, items=items,
@@ -430,13 +569,13 @@ class StudyPlanService:
         except Exception as exc:
             # Bodies are never logged; the plan keeps its template wording.
             logger.warning("study plan wording unavailable error=%s", type(exc).__name__)
-            return intro, items, "template"
+            return None
         reasons = {reason.index: reason.reason for reason in output.reasons if reason.index < len(items)}
         if not acceptable_text(output.intro, max_chars=MAX_INTRO_CHARS) or set(reasons) != set(range(len(items))):
             logger.warning("study plan wording rejected")
-            return intro, items, "template"
+            return None
         worded = with_reasons(items, reasons)
-        return " ".join(output.intro.split()), worded, "model"
+        return " ".join(output.intro.split()), worded
 
     def _languages(self, user) -> tuple[str, str]:
         profile = self.preferences.get_profile_for_user(user.id)

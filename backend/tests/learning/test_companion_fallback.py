@@ -74,3 +74,11 @@ def test_a_typed_session_logs_its_turns_but_never_a_speaking_session():
     assert closed.analysis is None and closed.weak_words == []
     kinds = [call.args[0].kind for call in service.learning_log.record.call_args_list]
     assert kinds == ["speaking_turn"]
+
+def test_finishing_twice_with_the_same_ticket_replays_an_empty_closure():
+    service = make_service(outputs=[turn_output(), turn_output()])
+    opened = service.start(USER, CompanionEntry.VIDEO, ITEM_ID)
+    answered = service.turn(USER, opened.session_ticket, text="I enjoy flying")
+    service.finish(USER, answered.session_ticket)
+    replay = service.finish(USER, answered.session_ticket)
+    assert replay.analysis is None and replay.weak_words == [] and replay.follow_ups == []

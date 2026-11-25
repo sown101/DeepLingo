@@ -22,4 +22,4 @@ def test_real_companion_factory_receives_selected_targets(monkeypatch):
     finally:
         for cached in (agent.get_learner_facts, agent.get_agent_memory, agent.get_context_builder):
             cached.cache_clear()  # nothing built on the stand-in client outlives this test
-    assert isinstance(companion.target_catalog, SelectedTargetCatalog)
+    assert isinstance(companion.setup.target_catalog, SelectedTargetCatalog)

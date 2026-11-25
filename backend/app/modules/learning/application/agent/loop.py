@@ -16,10 +16,11 @@ import logging
 import time
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
+from datetime import UTC, datetime, timedelta
 
 from app.modules.learning.application.agent.core import MAX_TOOL_CALLS, AgentCore  # noqa: F401 (re-exported)
 from app.modules.learning.application.agent.session import AgentSession
-from app.modules.learning.application.agent.tools import ToolRegistry, ToolSpec
+from app.modules.learning.application.agent.tools import ToolRegistry, ToolSpec, tool_deadline
 from app.platform.llm.port import ToolCallingModel, ToolDefinition
 from app.platform.observability.port import current_turn
 
@@ -108,7 +109,17 @@ class AgentLoop:
                     {"id": call.id, "name": call.name, "arguments": call.arguments,
                      "provider_data": call.provider_data} for call in reply.tool_calls]})
                 # The core runs the batch: reads at once, the rest in order, repeats once, missing arguments named.
-                outcomes = await core.run_calls(session, [(call.name, call.arguments) for call in reply.tool_calls])
+                remaining = deadline - self.clock()
+                if remaining <= 0:
+                    raise AgentLoopError("timeout", step)
+                token = tool_deadline.set(datetime.now(UTC) + timedelta(seconds=remaining))
+                try:
+                    outcomes = await asyncio.wait_for(
+                        core.run_calls(session, [(call.name, call.arguments) for call in reply.tool_calls]), remaining)
+                except TimeoutError as exc:
+                    raise AgentLoopError("timeout", step) from exc
+                finally:
+                    tool_deadline.reset(token)
                 for call, outcome in zip(reply.tool_calls, outcomes):
                     if outcome.refused:
                         content = json.dumps(outcome.response)

@@ -23,9 +23,9 @@ def test_explicit_empty_due_notebook_stays_the_selected_topic(other_words_due):
 def test_free_conversation_with_an_explicit_empty_focus_does_not_fall_back_to_unrelated_words():
     service = make_service()
     topic_id = uuid4()
-    service.focus = Mock()
-    service.focus.choose.return_value = SimpleNamespace(title='Chosen', topic_id=topic_id, items=[])
-    prepared = service.prepare(USER, CompanionEntry.HOME, None, topic_id=topic_id)
+    service.setup.focus = Mock()
+    service.setup.focus.choose.return_value = SimpleNamespace(title='Chosen', topic_id=topic_id, items=[])
+    prepared = service.setup.prepare(USER, CompanionEntry.HOME, None, topic_id=topic_id)
     assert prepared.ticket.topic == 'Chosen'
     assert prepared.ticket.items == ()
     assert not prepared.focused

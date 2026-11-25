@@ -35,7 +35,7 @@ class FakeCards:
     def __init__(self, cards: list[WordCard]):
         self.by_id = {card.concept_id: card for card in cards}
 
-    def cards(self, user_id, language_code, concept_ids):
+    def cards(self, user_id, language_code, concept_ids, *, include_examples=True):
         return {concept_id: self.by_id[concept_id] for concept_id in concept_ids
                 if concept_id in self.by_id and self.by_id[concept_id].language_code == language_code}
 

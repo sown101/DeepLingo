@@ -11,12 +11,19 @@ from app.bootstrap.wiring.agent import get_agent_memory
 from app.modules.identity.api.dependencies import require_authenticated_user
 from app.modules.identity.contracts import CurrentUser
 from app.modules.learning.application.agent.context import ContextBuilder
-from app.modules.learning.application.agent.ports import AgentMemory
+from app.modules.learning.application.agent.ports import AgentMemory, AgentMemoryUnavailable
 
 router = APIRouter()
 
 MAX_LISTED = 40  # the most rows a learner can have
 _NO_STORE = {"Cache-Control": "no-store"}
+
+
+def _unavailable() -> HTTPException:
+    return HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                         detail={"code": "agent_memory_unavailable",
+                                 "message": "Your memory is temporarily unavailable. Please try again."},
+                         headers=_NO_STORE)
 
 
 class AgentMemoryItem(BaseModel):
@@ -38,7 +45,11 @@ def read_agent_memory(
     memory: AgentMemory = Depends(get_agent_memory),
 ) -> AgentMemoryView:
     response.headers.update(_NO_STORE)
-    return AgentMemoryView(items=[AgentMemoryItem(**row) for row in memory.list_for_learner(user.id, limit=MAX_LISTED)])
+    try:
+        rows = memory.list_for_learner(user.id, limit=MAX_LISTED)
+    except AgentMemoryUnavailable as exc:
+        raise _unavailable() from exc
+    return AgentMemoryView(items=[AgentMemoryItem(**row) for row in rows])
 
 
 @router.delete("/learner/me/agent/memory/{memory_id}", status_code=status.HTTP_204_NO_CONTENT)
@@ -47,7 +58,10 @@ def delete_agent_memory_item(
     user: CurrentUser = Depends(require_authenticated_user),
     memory: AgentMemory = Depends(get_agent_memory),
 ) -> None:
-    deleted = memory.delete_one(user.id, memory_id)
+    try:
+        deleted = memory.delete_one(user.id, memory_id)
+    except AgentMemoryUnavailable as exc:
+        raise _unavailable() from exc
     ContextBuilder.forget_learner(user.id)  # the agent's cached context may still carry this note
     if not deleted:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND,

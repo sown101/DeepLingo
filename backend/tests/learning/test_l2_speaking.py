@@ -17,7 +17,7 @@ from tests.learning.test_realtime_companion import service, FakeChannel, auth, T
 FIRST, SECOND = uuid4(), uuid4()
 
 
-def catalog(statuses=("active", "backlog")):
+def catalog(statuses=("active", "active")):
     targets = Mock()
     targets.list_for_user.return_value = [{"concept_id": str(cid), "status": state}
                                           for cid, state in zip((FIRST, SECOND), statuses)]
@@ -36,7 +36,7 @@ def select(reader, ids):
     return reader.select(OWNER, ids, language_code="en", support_language_code="vi")
 
 
-def test_backlog_is_allowed_only_as_an_explicit_owned_selection_and_keeps_its_order():
+def test_explicit_owned_selection_keeps_its_order():
     reader = catalog()
     items = select(reader, [SECOND, FIRST])
     assert [item.concept_id for item in items] == [str(SECOND), str(FIRST)]
@@ -55,7 +55,7 @@ def test_bad_selection_is_rejected_before_content_reads(ids):
 
 
 @pytest.mark.parametrize("statuses,ids", [
-    (("active", "backlog"), [uuid4()]),
+    (("active", "active"), [uuid4()]),
     (("active", "suspended"), [SECOND]),
 ])
 def test_other_learners_and_paused_words_are_not_offered(statuses, ids):
@@ -89,26 +89,26 @@ def test_cached_meaning_and_owned_video_form_are_used_without_a_model():
 
 def test_selected_words_work_without_any_video_and_do_not_read_the_legacy_catalog():
     companion = make_service()
-    companion.target_catalog = Mock()
-    companion.target_catalog.select.return_value = [LearnedItem(str(SECOND), "travel", "vocabulary", None,
+    companion.setup.target_catalog = Mock()
+    companion.setup.target_catalog.select.return_value = [LearnedItem(str(SECOND), "travel", "vocabulary", None,
                                                                "selected", ("travel",))]
-    prepared = companion.prepare_selected(USER, CompanionEntry.HOME, None, [SECOND])
+    prepared = companion.setup.prepare_selected(USER, CompanionEntry.HOME, None, [SECOND])
     assert [item.item_id for item in prepared.ticket.items] == [str(SECOND)]
-    assert companion.catalog.calls == []
+    assert companion.setup.catalog.calls == []
     assert companion.model.prompts == []
 
 
 def test_video_context_is_owned_and_keeps_explicit_sense_identities():
     companion = make_service()
-    companion.target_catalog = Mock()
-    companion.target_catalog.select.return_value = [LearnedItem(str(cid), "bank", "vocabulary", meaning,
+    companion.setup.target_catalog = Mock()
+    companion.setup.target_catalog.select.return_value = [LearnedItem(str(cid), "bank", "vocabulary", meaning,
                                                                "selected", ("bank",))
                                                    for cid, meaning in ((FIRST, "river"), (SECOND, "money"))]
-    prepared = companion.prepare_selected(USER, CompanionEntry.VIDEO, ITEM_ID, [FIRST, SECOND])
+    prepared = companion.setup.prepare_selected(USER, CompanionEntry.VIDEO, ITEM_ID, [FIRST, SECOND])
     assert [item.item_id for item in prepared.ticket.items] == [str(FIRST), str(SECOND)]
     assert "I love flying." in prepared.ticket.excerpt
     with pytest.raises(SpeakingPracticeError):
-        companion.prepare_selected(USER, CompanionEntry.VIDEO, uuid4(), [FIRST])
+        companion.setup.prepare_selected(USER, CompanionEntry.VIDEO, uuid4(), [FIRST])
 
 
 def test_relay_practises_the_words_the_agent_chose_without_writing_followups():

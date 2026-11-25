@@ -18,6 +18,8 @@ import {
   type RegionQuestionsView,
 } from "./questions/questionModels";
 
+type WholeVideoPreparation = "processing" | "ready" | "busy" | "failed" | "no_content" | "budget_exhausted" | "not_started";
+
 export class PlaybackApi {
   constructor(private readonly client: ApiClient) {}
 
@@ -27,10 +29,18 @@ export class PlaybackApi {
     }), segmentId, scope);
   }
 
-  async getPlayableVideo(libraryItemId: string): Promise<PlayableVideo> {
-    return parsePlayableVideo(
-      await this.client.get<unknown>(`/learner/me/library/videos/${libraryItemId}/playback`),
-    );
+  async getPlayableVideo(
+    libraryItemId: string, prepareWholeVideo = false,
+  ): Promise<PlayableVideo & { preparation?: WholeVideoPreparation }> {
+    const path = "/learner/me/library/videos/" + encodeURIComponent(libraryItemId);
+    const video = parsePlayableVideo(await this.client.get<unknown>(path + "/playback"));
+    if (!prepareWholeVideo) return video;
+    try {
+      const { status } = await this.client.post<{ status: WholeVideoPreparation }>(path + "/learning-preparation", {});
+      return { ...video, preparation: status };
+    } catch {
+      return video;
+    }
   }
 
   async getTranscript(libraryItemId: string): Promise<VideoTranscriptView> {

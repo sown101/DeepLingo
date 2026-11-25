@@ -30,7 +30,7 @@ export function WordListScreen() {
 function notebookWords(list: ListDetail): NotebookWord[] {
   return list.words.map(word => ({
     conceptId: word.conceptId, languageCode: list.languageCode, text: word.text, traditional: word.traditional, reading: word.reading,
-    gloss: word.gloss, note: word.note, favorite: word.favorite, status: word.status === "backlog" ? "active" : word.status, rung: word.rung,
+    gloss: word.gloss, note: word.note, favorite: word.favorite, status: word.status, rung: word.rung,
     levelLabel: word.levelLabel, aboveLevel: word.aboveLevel, saved: true, nextReviewAt: null,
   }));
 }

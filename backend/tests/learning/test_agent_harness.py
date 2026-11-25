@@ -196,10 +196,20 @@ def test_go_away_continues_the_same_session_on_a_new_connection():
 def test_a_dropped_connection_is_resumed_with_the_latest_handle():
     voice, channel = resuming_session([
         ResumptionUpdate(handle="h-1", resumable=True), ResumptionUpdate(handle="h-2", resumable=True),
-        ResumptionUpdate(handle=None, resumable=False),  # mid-turn: the last good handle is kept
         RealtimeUnavailable("network"),
     ])
     assert voice.handles == [None, "h-2"] and channel.json[-1]["reason"] == "learner_ended"
+
+
+def test_a_provider_update_can_invalidate_the_previous_resume_handle():
+    voice, channel = resuming_session([
+        ResumptionUpdate(handle="old", resumable=True),
+        ResumptionUpdate(handle=None, resumable=False),
+        RealtimeUnavailable("network"),
+    ])
+    assert voice.handles == [None]
+    assert "resumed" not in channel.types()
+    assert channel.json[-1]["reason"] == "provider_closed"
 
 
 def test_without_a_handle_or_when_resuming_fails_the_session_ends_as_before():
@@ -459,7 +469,8 @@ def test_the_repository_stores_evidence_and_falls_back_where_the_new_function_is
     class OldDatabase(FakeClient):
         def rpc(self, name, params):
             if name == "add_agent_memory_with_evidence":
-                raise RuntimeError("function does not exist")
+                from postgrest.exceptions import APIError
+                raise APIError({"message": "function does not exist", "code": "PGRST202"})
             return super().rpc(name, params)
 
     old = OldDatabase(added=str(uuid4()))

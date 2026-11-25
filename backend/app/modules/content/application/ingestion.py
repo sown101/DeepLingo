@@ -25,7 +25,6 @@ from app.modules.content.application.store_ports import (
     LanguageStore,
     RomanizationSystemStore,
     SegmentRomanizationStore,
-    SegmentTranslationStore,
     TranscriptSegmentStore,
     VideoStore,
     VideoTranscriptStore,
@@ -35,7 +34,7 @@ from app.modules.content.application.store_ports import (
 logger = logging.getLogger(__name__)
 
 
-_FAILURE_MESSAGES = {
+FAILURE_MESSAGES = {
     ContentProcessingFailureCode.INVALID_VIDEO_URL: "Enter a valid YouTube video URL.",
     ContentProcessingFailureCode.VIDEO_UNAVAILABLE: "This YouTube video is unavailable.",
     ContentProcessingFailureCode.TRANSCRIPT_UNAVAILABLE: "A usable transcript is not available for this video.",
@@ -55,7 +54,7 @@ class ContentIngestionError(Exception):
         self.code = code
         self.retryable = retryable
         self.status_code = status_code
-        self.public_message = _FAILURE_MESSAGES[code]
+        self.public_message = FAILURE_MESSAGES[code]
         super().__init__(self.public_message)
 
 
@@ -72,7 +71,6 @@ class ContentIngestionService:
         videos: VideoStore,
         transcripts: VideoTranscriptStore,
         segments: TranscriptSegmentStore,
-        translations: SegmentTranslationStore,
         romanization_systems: RomanizationSystemStore,
         romanizations: SegmentRomanizationStore,
         work_intents: VideoWorkIntentStore | None = None,
@@ -86,7 +84,6 @@ class ContentIngestionService:
         self.videos = videos
         self.transcripts = transcripts
         self.segments = segments
-        self.translations = translations
         self.romanization_systems = romanization_systems
         self.romanizations = romanizations
         self.work_intents = work_intents
@@ -125,117 +122,42 @@ class ContentIngestionService:
             return existing, False
         return self._persist_video(metadata)
 
-    def ingest_video(self, url: str, target_language: str | None = None) -> ContentIngestionResult:
-        video, _ = self.prepare_video(url)
-        return self.process_video(video.id, target_language=target_language)
-
-    def process_video(
-        self,
-        video_id: UUID,
-        *,
-        target_language: str | None = None,
-        processing_already_claimed: bool = False,
-        work_intent_id: UUID | None = None,
-        execution_claim: ContentClaim | None = None,
-    ) -> ContentIngestionResult:
-        if work_intent_id is not None and execution_claim is None:
-            raise RuntimeError("Async Content work requires fenced ownership")
-        if execution_claim is not None and (
-            execution_claim.intent_id != work_intent_id or execution_claim.video_id != video_id
-            or execution_claim.stage != "transcript" or target_language is not None
-        ):
-            raise ValueError("Invalid transcript execution context")
-        video = self.videos.get_by_id(video_id)
+    def process_video(self, claim: ContentClaim) -> ContentIngestionResult:
+        if claim.stage != "transcript" or self.work_intents is None:
+            raise ValueError("Transcript processing requires a transcript claim")
+        video = self.videos.get_by_id(claim.video_id)
         if video is None:
             raise ContentIngestionError(
-                ContentProcessingFailureCode.VIDEO_UNAVAILABLE,
-                retryable=False,
-                status_code=404,
+                ContentProcessingFailureCode.VIDEO_UNAVAILABLE, retryable=False, status_code=404,
             )
         try:
             self._require_supported_language(video.original_language_code)
-            if target_language:
-                self._require_supported_language(target_language)
-            if not processing_already_claimed:
-                video = self.videos.update_status(video.id, "processing") or video
             source_track = self.transcript_provider.get_original_transcript(
-                video.external_video_id,
-                video.original_language_code,
+                video.external_video_id, video.original_language_code,
             )
             transcript, persisted_segments = self._persist_transcript(video, source_track)
-
-            translation_count = 0
-            if target_language and target_language != video.original_language_code:
-                translated_track = self.transcript_provider.get_translated_transcript(
-                    video.external_video_id,
-                    target_language,
-                )
-                if translated_track:
-                    translation_count = self._persist_translations(
-                        persisted_segments,
-                        translated_track,
-                    )
-
-            romanization_count = self._persist_romanizations(
-                persisted_segments,
-                video.original_language_code,
-            )
-            if work_intent_id is not None:
-                if self.work_intents is None:
-                    raise RuntimeError("Content work intent repository is unavailable")
-                video, _ = self.work_intents.complete_transcript(execution_claim)
-            else:
-                video = self.videos.update_status(video.id, "transcript_ready") or video
+            romanization_count = self._persist_romanizations(persisted_segments, video.original_language_code)
+            video, _ = self.work_intents.complete_transcript(claim)
             logger.info(
-                "v3 content ingestion complete source=%s external_video_id=%s segments=%s translations=%s romanizations=%s",
-                video.source,
-                video.external_video_id,
-                len(persisted_segments),
-                translation_count,
-                romanization_count,
+                "v3 content ingestion complete source=%s external_video_id=%s segments=%s romanizations=%s",
+                video.source, video.external_video_id, len(persisted_segments), romanization_count,
             )
-            return ContentIngestionResult(
-                video=video,
-                transcript=transcript,
-                segments=persisted_segments,
-                translation_count=translation_count,
-                romanization_count=romanization_count,
-            )
-        except StaleContentClaim:
-            raise
-        except ContentIngestionError as exc:
-            if execution_claim is None:
-                self._mark_failed(video.id, exc)
+            return ContentIngestionResult(video=video, transcript=transcript, segments=persisted_segments,
+                                          romanization_count=romanization_count)
+        except (StaleContentClaim, ContentIngestionError):
             raise
         except SourceProviderError as exc:
-            failure = _provider_error(exc, transcript_stage=True)
-            if execution_claim is None:
-                self._mark_failed(video.id, failure)
-            raise failure from exc
+            raise _provider_error(exc, transcript_stage=True) from exc
         except (TranscriptNormalizationError, ValueError) as exc:
-            failure = ContentIngestionError(
-                ContentProcessingFailureCode.TRANSCRIPT_UNAVAILABLE,
-                retryable=False,
-                status_code=422,
-            )
-            if execution_claim is None:
-                self._mark_failed(video.id, failure)
-            raise failure from exc
+            raise ContentIngestionError(
+                ContentProcessingFailureCode.TRANSCRIPT_UNAVAILABLE, retryable=False, status_code=422,
+            ) from exc
         except Exception as exc:
-            failure = ContentIngestionError(
-                ContentProcessingFailureCode.PROCESSING_FAILED,
-                retryable=True,
-                status_code=503,
-            )
-            if execution_claim is None:
-                self._mark_failed(video.id, failure)
-            logger.error(
-                "v3 content ingestion failed source=%s external_video_id=%s",
-                video.source,
-                video.external_video_id,
-                exc_info=execution_claim is None,
-            )
-            raise failure from exc
+            logger.error("v3 content ingestion failed source=%s external_video_id=%s error=%s",
+                         video.source, video.external_video_id, type(exc).__name__)
+            raise ContentIngestionError(
+                ContentProcessingFailureCode.PROCESSING_FAILED, retryable=True, status_code=503,
+            ) from exc
 
     def _persist_video(self, metadata: SourceVideoMetadata) -> tuple[Video, bool]:
         channel_id = None
@@ -266,15 +188,6 @@ class ContentIngestionService:
             }
         )
 
-    def _mark_failed(self, video_id: UUID, error: ContentIngestionError) -> None:
-        self.videos.update_status(
-            video_id,
-            "failed",
-            failure_code=error.code.value,
-            retryable=error.retryable,
-            expected_status="processing",
-        )
-
     def _persist_transcript(
         self,
         video: Video,
@@ -303,28 +216,6 @@ class ContentIngestionService:
             for segment in normalized
         ]
         return transcript, self.segments.upsert_many(rows)
-
-    def _persist_translations(
-        self,
-        persisted_segments: list[TranscriptSegment],
-        translated_track: SourceTranscriptTrack,
-    ) -> int:
-        normalized = self.normalizer.normalize(translated_track.segments)
-        by_sequence = {segment.sequence_number: segment for segment in normalized}
-        rows = []
-        for segment in persisted_segments:
-            translated = by_sequence.get(segment.sequence_number)
-            if translated:
-                rows.append(
-                    {
-                        "transcript_segment_id": str(segment.id),
-                        "language_code": translated_track.language_code,
-                        "text": translated.text,
-                        "source": translated_track.source,
-                        "provider_metadata": translated_track.provider_metadata,
-                    }
-                )
-        return len(self.translations.upsert_many(rows))
 
     def _persist_romanizations(
         self,

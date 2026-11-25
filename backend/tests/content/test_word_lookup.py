@@ -56,13 +56,14 @@ class FakeProvider:
 
 def service(text, *entries, outputs=({"sense_id": None, "meaning": "x", "note": None},), language="en"):
     segment = SimpleNamespace(id=uuid4(), transcript_id=TRANSCRIPT, text=text)
+    track = SimpleNamespace(id=TRANSCRIPT, video_id=VIDEO, language_code=language, is_current=True)
     library = SimpleNamespace(get_for_user=lambda library_item_id, user_id: (
         SimpleNamespace(video_id=VIDEO) if (library_item_id, user_id) == (ITEM, OWNER) else None))
     built = WordLookupService(
         library=library,
         videos=SimpleNamespace(get_by_id=lambda video_id: SimpleNamespace(id=VIDEO) if video_id == VIDEO else None),
-        transcripts=SimpleNamespace(get_by_id=lambda transcript_id: SimpleNamespace(
-            id=TRANSCRIPT, video_id=VIDEO, language_code=language) if transcript_id == TRANSCRIPT else None),
+        transcripts=SimpleNamespace(get_by_id=lambda transcript_id: track if transcript_id == TRANSCRIPT else None),
+        selected_track=lambda _transcripts, _video: track,
         segments=SimpleNamespace(get_by_id=lambda segment_id: segment if segment_id == segment.id else None),
         preferences=SimpleNamespace(get_by_language_for_user=lambda **_: SimpleNamespace(support_language_code="vi")),
         dictionary=FakeDictionary(*entries), provider=FakeProvider(*outputs),

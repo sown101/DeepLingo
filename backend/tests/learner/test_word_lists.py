@@ -71,7 +71,8 @@ class FakeRows:
     def __init__(self):
         self.rows: dict[UUID, dict] = {}
 
-    def add(self, group_id, user_id, *, position, raw_text, user_gloss, resolution, candidates):
+    def add(self, group_id, user_id, *, raw_text, user_gloss, resolution, candidates):
+        position = max((row["position"] for row in self._in(group_id)), default=0) + 1
         row = {"id": str(uuid4()), "group_id": group_id, "position": position, "raw_text": raw_text,
                "user_gloss": user_gloss, "resolution": resolution, "candidates": candidates}
         self.rows[UUID(row["id"])] = row
@@ -95,9 +96,6 @@ class FakeRows:
 
     def counts(self, group_ids):
         return {item: len(self._in(item)) for item in group_ids}
-
-    def next_position(self, group_id):
-        return max((row["position"] for row in self._in(group_id)), default=0) + 1
 
     def raw_words(self, group_id):
         return {row["raw_text"].casefold() for row in self._in(group_id)}

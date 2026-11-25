@@ -2,7 +2,7 @@
 from types import SimpleNamespace
 from uuid import uuid4
 
-from app.modules.content.infrastructure.repositories.saved_concepts import MAX_LISTED, SavedConceptRepository
+from app.modules.learner.infrastructure.saved_concepts import MAX_LISTED, SavedConceptRepository
 from app.modules.practice.infrastructure.repositories import GrammarProgressRepository
 import pytest
 

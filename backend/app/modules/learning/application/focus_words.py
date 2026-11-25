@@ -29,16 +29,17 @@ class FocusChoice:
 
 
 class FocusWordChooser:
-    def __init__(self, *, due, groups, group_items, targets, catalog, video_topics=None):
+    def __init__(self, *, due, groups, group_items, targets, catalog, video_topics=None, membership=None):
         self.due, self.groups, self.group_items = due, groups, group_items
         self.targets, self.catalog = targets, catalog
         # Best effort: the title of the video a word was met in, to group words that are in no notebook.
         self.video_topics = video_topics
+        self.membership = membership
 
     def choose(self, user_id: UUID, *, language_code: str, support_language_code: str,
                topic_id: UUID | None = None) -> FocusChoice | None:
         rows = [row for row in self.targets.list_for_user(user_id, language_code=language_code)
-                if row.get("status") in {"active", "backlog"}]
+                if row.get("status") == "active"]
         concept_of = {str(row["id"]): str(row["concept_id"]) for row in rows}
         saved = set(concept_of.values())
         # Due order is kept: the most overdue word first.
@@ -53,8 +54,13 @@ class FocusWordChooser:
                 return FocusChoice(title=str(notebooks[str(topic_id)].get("name") or GENERAL_TOPIC),
                                    topic_id=topic_id, items=[])
             return None
-        members = {group_id: {concept_of[str(saved_id)] for saved_id in self.group_items.saved_ids(UUID(group_id))
-                              if str(saved_id) in concept_of} for group_id in notebooks}
+        group_ids = [topic_id] if topic_id is not None else [UUID(group_id) for group_id in notebooks]
+        if self.membership is not None:
+            stored_members = self.membership(group_ids)
+        else:
+            stored_members = {str(group_id): self.group_items.saved_ids(group_id) for group_id in group_ids}
+        members = {group_id: {concept_of[str(saved_id)] for saved_id in saved_ids if str(saved_id) in concept_of}
+                   for group_id, saved_ids in stored_members.items()}
         due_in = {group_id: [value for value in due if value in concept_ids]
                   for group_id, concept_ids in members.items()}
         chosen = str(topic_id) if topic_id is not None else None

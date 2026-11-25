@@ -30,6 +30,8 @@ for (const scenario of [
         } else if (path.endsWith("/playback")) {
           body = { library_item_id: ITEM, video_id: ITEM, provider: "youtube", external_video_id: "jNQXAC9IVRw",
             title: "Grammar video", language_code: scenario.language, duration_ms: 3000 };
+        } else if (path.endsWith("/learning-preparation") && request.method() === "POST") {
+          body = { status: "ready" };
         } else if (path.endsWith("/transcript")) {
           body = { library_item_id: ITEM, language_code: scenario.language, translation_language_code: "vi", segments: [{
             segment_id: SEG, sequence: 1, text: scenario.sentence, start_ms: 0, end_ms: 3000,

@@ -128,7 +128,7 @@ def transcript_breach(reply: str, language_code: str) -> str | None:
 
 
 def language_slip(reply: str, language_code: str, *, support_language_code: str,
-                  explains_in_support: bool) -> str | None:
+                  explains_in_support: bool, check_vietnamese_script: bool = False) -> str | None:
     """A stable code when a companion turn is outside the language policy, else None (grading is not checked here).
 
     The policy is the text loop's (`LevelPolicy.explains_in_support`, PRD 8.12 point 2): below B1 / HSK3 the agent
@@ -143,7 +143,10 @@ def language_slip(reply: str, language_code: str, *, support_language_code: str,
     support = primary_language(support_language_code)
     if not reply_in_learning_script(text) and support in ("en", "zh"):
         return "support_language"  # accented letters (pinyin) are not this support language
-    if primary_language(language_code) != "zh" and _CJK.search(text) and support != "zh":
+    learning = primary_language(language_code)
+    if check_vietnamese_script and learning == "zh" and support == "vi" and code == "wrong_language":
+        return code  # Latin text without Vietnamese marks is not a grounded Vietnamese explanation.
+    if learning != "zh" and _CJK.search(text) and support != "zh":
         return "wrong_language"
     return None  # the learning language, or the support language explaining
 

@@ -6,6 +6,7 @@ expire on a clock the test controls. `down = True` makes every command fail as a
 """
 from __future__ import annotations
 
+import json
 import threading
 
 from redis.exceptions import ConnectionError as RedisConnectionError
@@ -55,6 +56,24 @@ class FakeRedis:
             if ex is not None:
                 self.expiry[key] = self.clock() + ex
             return True
+
+    def eval(self, script, numkeys, key, previous_token, next_token, value, ttl):
+        from app.modules.learning.infrastructure.agent_state import _COMMIT_TURN
+
+        assert script == _COMMIT_TURN and numkeys == 1
+        with self._lock:
+            self._check("EVAL")
+            current = self._live(key)
+            if current is None:
+                return 0
+            token = json.loads(current)["token"]
+            if token == next_token:
+                return 1
+            if token != previous_token:
+                return 0
+            self.data[key] = value
+            self.expiry[key] = self.clock() + ttl
+            return 1
 
     def delete(self, *keys):
         with self._lock:

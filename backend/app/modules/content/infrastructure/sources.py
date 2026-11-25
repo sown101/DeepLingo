@@ -57,31 +57,6 @@ class YouTubeContentProvider:
         )
         return self._track_from_raw(raw, language_code=language_code, is_original=True)
 
-    def get_translated_transcript(
-        self,
-        external_video_id: str,
-        target_language_code: str,
-    ) -> SourceTranscriptTrack | None:
-        available = self.youtube.list_available_transcripts(external_video_id)
-        matched = next(
-            (
-                item["language_code"]
-                for item in available
-                if item["language_code"] == target_language_code
-                or item["language_code"].startswith(f"{target_language_code}-")
-            ),
-            None,
-        )
-        if not matched:
-            return None
-        raw = self.youtube.get_transcript_detailed(external_video_id, languages=[matched])
-        return self._track_from_raw(
-            raw,
-            language_code=target_language_code,
-            is_original=False,
-            provider_metadata={"source_language_code": matched},
-        )
-
     def _track_from_raw(
         self,
         raw: list[dict],
@@ -110,14 +85,14 @@ class YouTubeContentProvider:
     def _language_priority(self, language_code: str) -> list[str]:
         lang = (language_code or "en").lower()
         if lang == "zh":
-            return ["zh-Hans", "zh-CN", "zh", "zh-Hant", "zh-TW", "en"]
+            return ["zh-Hans", "zh-CN", "zh", "zh-Hant", "zh-TW"]
         if lang == "ja":
-            return ["ja", "en"]
+            return ["ja"]
         if lang == "ko":
-            return ["ko", "en"]
+            return ["ko"]
         if lang == "vi":
-            return ["vi", "en"]
-        return ["en", "en-US", "en-GB"]
+            return ["vi"]
+        return ["en", "en-US", "en-GB"] if lang == "en" else [lang]
 
 
 class LocalRomanizationProvider:

@@ -287,9 +287,8 @@ def test_transcript_success_dispatches_background_learning(monkeypatch):
     class Content:
         videos = ContentVideos()
 
-        def process_video(self, video_id, *, processing_already_claimed, work_intent_id, execution_claim):
-            assert processing_already_claimed is True
-            assert work_intent_id == VIDEO_ID
+        def process_video(self, claim):
+            assert (claim.video_id, claim.intent_id, claim.stage) == (VIDEO_ID, VIDEO_ID, "transcript")
             return SimpleNamespace(segments=[SEGMENT_1])
 
     monkeypatch.setattr(worker, "supabase_service", object())
@@ -319,7 +318,7 @@ def test_committed_transcript_handoff_survives_fast_path_lookup_failure(monkeypa
     class Content:
         videos = object()
 
-        def process_video(self, video_id, *, processing_already_claimed, work_intent_id, execution_claim):
+        def process_video(self, claim):
             return SimpleNamespace(segments=[SEGMENT_1])
 
     monkeypatch.setattr(worker, "supabase_service", object())

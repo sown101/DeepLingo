@@ -60,13 +60,14 @@ def fixture():
         SimpleNamespace(video_id=video_id) if library_item_id == item and user_id == owner else None)
     learning_objects.get_by_id.side_effect = objects.get
     segments.get_by_id.side_effect = lambda value: segment if value == segment_id else None
-    transcripts.get_by_id.side_effect = lambda value: transcript if value == transcript_id else None
+    transcripts.list_for_video.side_effect = lambda value: [transcript] if value == video_id else []
     concepts.get_by_id.side_effect = concepts_by_id.get
     preferences.get_by_language_for_user.side_effect = lambda user_id, language_code: (
         SimpleNamespace(support_language_code="vi") if user_id == owner and language_code == "en" else None)
     service = ConceptInteractionService(
         library=library, learning_objects=learning_objects, segments=segments,
         transcripts=transcripts, concepts=concepts, preferences=preferences,
+        videos=SimpleNamespace(get_by_id=lambda value: SimpleNamespace(id=value, original_language_code="en")),
     )
     verifier = Mock()
     verifier.verify.side_effect = lambda token: CurrentUser(id=other if token == "other.test.jwt" else owner)
@@ -78,7 +79,7 @@ def fixture():
             client=client, url=f"/api/v1/v3/learner/me/library/videos/{item}/learning-objects",
             owner=owner, other=other, item=item, video_id=video_id, segment=segment,
             finance=finance, river=river, delay=delay, objects=objects,
-            library=library, learning_objects=learning_objects, preferences=preferences,
+            library=library, learning_objects=learning_objects, preferences=preferences, transcripts=transcripts,
         )
     finally:
         app.dependency_overrides.clear()
@@ -252,3 +253,15 @@ def test_overlong_dictionary_text_is_clipped_not_dropped(fixture):
     sense = _get(fixture, object_id).json()["dictionary_sense"]
 
     assert len(sense["definition"]) == 1000 and sense["definition"].endswith("…")
+
+
+def test_a_published_but_replaced_track_is_not_visible(fixture):
+    item = next(iter(fixture.objects))
+    selected = fixture.transcripts.list_for_video(fixture.video_id)[0]
+    replacement = selected.model_copy(update={"id": uuid4(), "source": "caption_track"})
+    fixture.transcripts.list_for_video.side_effect = None
+    fixture.transcripts.list_for_video.return_value = [
+        selected.model_copy(update={"is_current": False}), replacement,
+    ]
+    response = fixture.client.get(f"{fixture.url}/{item}/concept", headers={"Authorization": "Bearer owner.test.jwt"})
+    assert response.status_code == 404

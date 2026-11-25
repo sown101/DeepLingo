@@ -7,8 +7,8 @@ loop: Gemini Live calls the core's tools natively and every call goes through To
 loop's (PRD 8.12): the agent may help unasked; a help button is an explicit request sent to the agent as a short
 message; Scaffolding reports hesitation (which stall, how many in a row) and the agent chooses the help; the
 instruction states the same language policy. After each agent turn the transcript is checked: a grading claim ends
-the session, a turn outside the language policy is sent back to the agent to say again (the session ends after
-MAX_LANGUAGE_SLIPS in a row). With the learner's separate transcript consent (FR-3.11) the learner's turns are
+the session, and a language slip is reported to the agent as context for its next turn.
+With the learner's separate transcript consent (FR-3.11) the learner's turns are
 kept as text after the session. No audio or transcript is logged.
 """
 from __future__ import annotations
@@ -26,9 +26,11 @@ from uuid import UUID
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from app.modules.activity.contracts import log_activity
+from app.modules.identity.contracts import AuthenticationUnavailable
 from app.modules.learning.application.agent.choices import opening_choices, starts_open
 from app.modules.learning.application.agent.context import ContextBuilder
-from app.modules.learning.application.agent.core import MAX_LANGUAGE_SLIPS, AgentCore  # noqa: F401 (re-exported)
+from app.modules.learning.application.agent.core import AgentCore
+from app.modules.learning.domain.speaking import PronunciationResult
 from app.modules.learning.application.agent.realtime_port import (  # noqa: F401 (re-exported for the adapters)
     AudioOut,
     ClientChannel,
@@ -76,7 +78,7 @@ from app.modules.learning.application.conversation_pronunciation import (
 )
 from app.modules.learning.application.learned_items import LearnedItem
 from app.modules.learning.application.session_events import (
-    LearnerTurn, SelectedWord, SessionEventsService, SessionText, contains_form,
+    LearnerTurn, SelectedWord, SessionEventsService, SessionText,
 )
 from app.modules.learning.application.speaking_activity import record_pronunciation
 from app.modules.learning.application.speaking_ports import NoSpeechDetected, SpeakingPracticeError, SpeechProviderFailure
@@ -173,9 +175,10 @@ class VoiceSession(AgentSession):
     # Pronunciation feedback: this turn's audio lives in memory only, until it is scored and dropped.
     score_speech: bool = False
     audio: TurnAudioBuffer = field(default_factory=TurnAudioBuffer)
+    audio_started: bool = False
     turn_audio: tuple[bytes, bool] | None = None
     pron_tasks: list = field(default_factory=list)
-    pron_results: list = field(default_factory=list)
+    pron_turns: list[tuple[PronunciationResult, str]] = field(default_factory=list)
     output_rate: int | None = None
     audio_in_s: float = 0.0
     audio_out_s: float = 0.0
@@ -232,8 +235,9 @@ class VoiceChannel:
     def __init__(self, *, setup: ConversationSetup, voice: RealtimeVoice | None, gate: RealtimeGate,
                  verifier: TokenVerifier, policy: VoicePolicy,
                  session_events: SessionEventsService | None = None, pronunciation=None, signals=None,
-                 consent=None, transcripts=None, tasks=None, scores=None, consolidator=None,
+                 consent=None, transcripts=None, tasks=None, scores=None, consolidator=None, wait_for_revocation=None,
                  learning_log=None, facts=None, memory=None, plan=None, video_regions=None,
+                 context_builder: ContextBuilder | None = None,
                  monotonic: Callable[[], float] = time.monotonic):
         self.setup = setup
         self.voice = voice
@@ -244,6 +248,7 @@ class VoiceChannel:
         self.pronunciation = pronunciation
         self.signals = signals
         self.consent = consent
+        self.wait_for_revocation = wait_for_revocation
         self.transcripts = transcripts
         self.consolidator = consolidator  # MemoryConsolidator: the agent's notes from the kept turns, after the session
         self.tasks = tasks  # (user, day) -> today's plan items as JSON-ready dicts; None when not wired
@@ -254,6 +259,8 @@ class VoiceChannel:
         self.monotonic = monotonic
         self.live = RUNNING  # this process's running sessions, by id (reattach), shared by every channel object
         self.facts = facts
+        if context_builder is not None:
+            self.context_builder = context_builder
 
     @property
     def facts(self):
@@ -362,6 +369,9 @@ class VoiceChannel:
             return None
         try:
             return await asyncio.to_thread(self.verifier.verify, auth.token.strip())
+        except AuthenticationUnavailable:
+            await self._refuse(channel, 1011, "authentication_unavailable", "Sign-in is temporarily unavailable.")
+            return None
         except Exception:
             await self._refuse(channel, 4401, "authentication_required", "Sign in again.")
             return None
@@ -420,6 +430,9 @@ class VoiceChannel:
         instruction += roleplay_instruction(ticket.scenario_id, ticket.swap_roles)
         open_args = dict(language_code=ticket.language_code, instruction=instruction,
                          silence_ms=self.policy.limits.end_of_turn_silence_ms)
+        if not await self._refresh_consent(session):
+            await self._refuse(channel, 1008, "voice_consent_required", "Enable voice processing to start a conversation.")
+            return
         try:
             # One conversation across provider connections: resumed on goAway or a dropped connection.
             connection = ResumableConnection(self.voice, await self.voice.open(**open_args), open_args=open_args)
@@ -443,6 +456,12 @@ class VoiceChannel:
             done, _ = await asyncio.wait(set(tasks), timeout=budget, return_when=asyncio.FIRST_COMPLETED)
             if not done:
                 session.end_reason = session.end_reason or "time_limit"
+            for task in done:
+                error = None if task.cancelled() else task.exception()
+                if error is not None:
+                    logger.warning("realtime relay failed error=%s", type(error).__name__)
+                    reason = "provider_closed" if isinstance(error, RealtimeUnavailable) else "internal_error"
+                    session.end_reason = session.end_reason or reason
         finally:
             for task in tasks:
                 task.cancel()
@@ -461,13 +480,30 @@ class VoiceChannel:
         self._trace(session)
 
     async def _watch_consent(self, session: VoiceSession) -> None:
-        """Audio stops soon after the learner revokes; a consent that cannot be read counts as not given."""
-        while True:
-            await asyncio.sleep(CONSENT_RECHECK_S)
-            if not await self._has_consent(session.user):
-                session.score_speech = False  # the turn in progress must not go to Azure
-                session.end_reason = session.end_reason or "consent_revoked"
-                return
+        """Stop on a revocation notification or an authoritative database check."""
+        notification = (asyncio.create_task(self.wait_for_revocation(session.user.id))
+                        if self.wait_for_revocation is not None else None)
+        try:
+            while True:
+                if notification is None:
+                    await asyncio.sleep(CONSENT_RECHECK_S)
+                else:
+                    done, _ = await asyncio.wait({notification}, timeout=CONSENT_RECHECK_S)
+                    if done:
+                        try:
+                            notification.result()
+                        except Exception as exc:
+                            logger.warning("voice revocation subscription unavailable error=%s", type(exc).__name__)
+                            notification = None
+                        else:
+                            self._revoke_consent(session)
+                            return
+                if not await self._refresh_consent(session):
+                    return
+        finally:
+            if notification is not None:
+                notification.cancel()
+                await asyncio.gather(notification, return_exceptions=True)
 
     async def _scaffold(self, connection: RealtimeConnection, session: VoiceSession) -> None:
         """Five seconds of silence after the learner heard a question is reported to the agent, which chooses."""
@@ -528,6 +564,9 @@ class VoiceChannel:
             if not valid_audio_frame(data):
                 session.end_reason = "invalid_audio"
                 return
+            if not session.consented or (not session.audio_started and not await self._refresh_consent(session)):
+                return
+            session.audio_started = True
             session.audio_in_s += len(data) / 2 / INPUT_SAMPLE_RATE
             session.audio.add(data)  # memory only, bounded; dropped after each turn
             if session.scaffolding.waiting_since is not None and _voiced(data):
@@ -545,6 +584,7 @@ class VoiceChannel:
         if session.learner_turn or session.companion_turn:
             await self._flush_turn(session, channel)  # what was said before the typing is its own turn
         session.audio.clear()  # audio from before the typing belongs to no turn
+        session.audio_started = False
         session.scaffolding.pause()
         session.learner_spoke()
         session.typed_turns.append(said)
@@ -565,12 +605,16 @@ class VoiceChannel:
         language = session.ticket.language_code
         try:
             async for event in connection.events():
+                if not session.consented:
+                    return
                 if isinstance(event, AudioOut):
                     if event.sample_rate != session.output_rate:
                         # Binary frames carry no header: say the format before the first one, and on change.
                         session.output_rate = event.sample_rate
                         await channel.send_json({"type": "audio_format", "sample_rate": event.sample_rate,
                                                  "encoding": "pcm_s16le", "channels": 1})
+                        if not session.consented:
+                            return
                     seconds = len(event.pcm) / 2 / event.sample_rate
                     session.audio_out_s += seconds
                     if session.turn_audio_started is None:
@@ -593,16 +637,20 @@ class VoiceChannel:
                     await channel.send_json({"type": "interrupted"})
                 elif isinstance(event, TurnComplete):
                     reply = "".join(session.companion_turn)
-                    stalled = await self._flush_turn(session, channel)
-                    await channel.send_json({"type": "turn_complete"})
                     core = self._core(session)
                     core.begin_turn(session)
                     verdict = core.voice_reply(session, reply)
                     if verdict.end:
+                        session.companion_turn.clear()
+                        self._playback_ends(session)
+                        await channel.send_json({"type": "interrupted"})
+                    stalled = await self._flush_turn(session, channel)
+                    await channel.send_json({"type": "turn_complete"})
+                    if verdict.end:
                         session.breach, session.end_reason = verdict.breach, "policy"
                         return
                     if verdict.note:
-                        await connection.send_text(verdict.note)
+                        await connection.send_context(verdict.note)
                     if session.pace_pending:
                         # Context for the next replies, not a cue: the model does not answer it by itself.
                         note, session.pace_pending = session.pace_pending, None
@@ -690,7 +738,7 @@ class VoiceChannel:
                     "grammar_notes": grammar_notes(session.error_codes, session.ticket.language_code,
                                                    session.ticket.support_language_code)}
                    if session.error_codes else {}),
-                **({"weak_words": weak} if (weak := weak_words(session.pron_results)) else {}),
+                **({"weak_words": weak} if (weak := weak_words(result for result, _ in session.pron_turns)) else {}),
                 **({"study_requests": session.study_requests} if session.study_requests else {})}
 
     async def _flush_turn(self, session: VoiceSession, channel: ClientChannel | None = None) -> tuple[str, int] | None:
@@ -700,6 +748,12 @@ class VoiceChannel:
         reply = " ".join("".join(session.companion_turn).split())
         audio = session.turn_audio if session.turn_audio is not None else session.audio.take()
         session.turn_audio = None
+        session.audio_started = False
+        if said and not await self._refresh_consent(session):
+            session.audio.clear()
+            session.learner_turn, session.companion_turn = [], []
+            session.marker_carry.clear()
+            return None
         stalled = None
         if said:
             streak = session.scaffolding.learner_said(said, session.ticket.language_code)
@@ -782,6 +836,8 @@ class VoiceChannel:
 
     async def _assess(self, session: VoiceSession, clip: SpeechAudio, said: str, language: str,
                       kept: KeptTurn | None = None, channel: ClientChannel | None = None, turn: int = 0) -> None:
+        if not await self._refresh_consent(session):
+            return
         try:
             result = await asyncio.to_thread(self.pronunciation.assess, clip, reference_text=said,
                                              language_code=language)
@@ -790,7 +846,9 @@ class VoiceChannel:
         except Exception as exc:
             logger.warning("conversation pronunciation unavailable error=%s", type(exc).__name__)
             return
-        session.pron_results.append(result)
+        if not await self._refresh_consent(session):
+            return
+        session.pron_turns.append((result, said))
         if kept is not None:
             kept.pronunciation = result
         if channel is not None and session.score_speech:
@@ -807,6 +865,18 @@ class VoiceChannel:
         except Exception as exc:
             logger.warning("voice consent unavailable error=%s", type(exc).__name__)
             return False  # no answer is not a yes
+
+    async def _refresh_consent(self, session: VoiceSession) -> bool:
+        if (getattr(session, "consented", True) and await self._has_consent(session.user)
+                and getattr(session, "consented", True)):
+            return True
+        self._revoke_consent(session)
+        return False
+
+    @staticmethod
+    def _revoke_consent(session: VoiceSession) -> None:
+        session.consented = session.score_speech = False
+        session.end_reason = session.end_reason or "consent_revoked"
 
     async def _may_keep_transcripts(self, user) -> bool:
         if self.transcripts is None:
@@ -849,7 +919,7 @@ class VoiceChannel:
             for task in pending:
                 task.cancel()
         if not session.consented:
-            session.pron_results.clear()
+            session.pron_turns.clear()
         session.audio.clear()
         session.turn_audio = None
 
@@ -881,8 +951,9 @@ class VoiceChannel:
     async def _finish(self, session: VoiceSession) -> list:
         """Wrap-up: what the learner allowed is remembered; the follow-ups for today's plan are returned."""
         # Revoking consent stops analysis, scoring and remembering, even for a conversation already running.
-        session.consented = await self._has_consent(session.user)
+        session.consented = session.consented and await self._has_consent(session.user)
         await self._finish_scoring(session)
+        session.consented = session.consented and await self._has_consent(session.user)
         ticket = session.ticket
         if session.consented:
             await self._remember_signals(session)
@@ -890,7 +961,8 @@ class VoiceChannel:
             await self._record_written_use(session)
             await asyncio.to_thread(record_pronunciation, self.scores, session.user.id,
                                     language_code=ticket.language_code, source="conversation",
-                                    results=list(session.pron_results))
+                                    results=[result for result, _ in session.pron_turns],
+                                    reference_texts=[text for _, text in session.pron_turns])
             if session.learner_turns:
                 seconds = session.spoken_ms // 1000  # what the learner said, not how long the call lasted
                 await asyncio.to_thread(
@@ -933,13 +1005,13 @@ class VoiceChannel:
             return
         ticket = session.ticket
         try:
-            saved = await asyncio.to_thread(catalog.saved_items, session.user.id, language_code=ticket.language_code,
-                                            support_language_code=ticket.support_language_code)
+            used = await asyncio.to_thread(
+                catalog.saved_items, session.user.id, language_code=ticket.language_code,
+                support_language_code=ticket.support_language_code, utterances=session.typed_turns, with_meanings=False,
+            )
         except Exception as exc:
             logger.warning("saved words unavailable for written use error=%s", type(exc).__name__)
             return
-        used = [word for word in saved if any(contains_form(text, form, ticket.language_code)
-                                              for text in session.typed_turns for form in word.forms)]
         for word in used[:MAX_WRITTEN_WORDS]:
             await asyncio.to_thread(
                 log_activity, self.learning_log, user_id=session.user.id, language_code=ticket.language_code,
@@ -954,8 +1026,11 @@ class VoiceChannel:
                     for item in ticket.items] if session.transient else []
         catalog = self.setup.target_catalog
         try:
-            saved = list(catalog.saved_items(session.user.id, language_code=ticket.language_code,
-                                             support_language_code=ticket.support_language_code)) if catalog else []
+            saved = list(catalog.saved_items(
+                session.user.id, language_code=ticket.language_code,
+                support_language_code=ticket.support_language_code,
+                utterances=[turn.text for turn in session.analysis_turns],
+            )) if catalog else []
         except Exception:
             if not selected:
                 raise

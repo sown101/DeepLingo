@@ -100,6 +100,7 @@ class WordSpeechService:
             raise SpeakingPracticeError("invalid_input", "no_speech_detected", "No speech was detected.") from exc
         except SpeechProviderFailure as exc:
             raise provider_failure_error(exc) from exc
+        require_voice_consent(self.consent, user.id)
         band = feedback_band(result.scores.pronunciation)
         # Every assessment is a new attempt: nothing the client sends identifies a retry of one.
         log_activity(self.learning_log, user_id=user.id, language_code=language_code,
@@ -107,5 +108,6 @@ class WordSpeechService:
                      outcome=outcome_from_band(band), score=result.scores.pronunciation,
                      detail={"text": cleaned, "accuracy": result.scores.accuracy, "fluency": result.scores.fluency,
                              "seconds": audio.duration_ms // 1000})
-        record_pronunciation(self.scores, user.id, language_code=language_code, source="shadowing", results=[result])
+        record_pronunciation(self.scores, user.id, language_code=language_code, source="word",
+                             results=[result], reference_text=cleaned if saved else "")
         return cleaned, band, result

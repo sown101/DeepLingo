@@ -1,5 +1,5 @@
 from app.modules.content.domain.knowledge import Concept
-from app.platform.persistence import V3Repository, cached_read
+from app.platform.persistence import IN_CHUNK, V3Repository, cached_read
 
 
 class ConceptRepository(V3Repository):
@@ -7,10 +7,12 @@ class ConceptRepository(V3Repository):
 
     @cached_read
     def list_by_ids(self, concept_ids: list) -> list[Concept]:
-        if not concept_ids:
-            return []
-        result = self.table().select("*").in_("id", [str(item) for item in concept_ids]).execute()
-        return [Concept(**row) for row in (result.data or [])]
+        ids = list(dict.fromkeys(str(item) for item in concept_ids))
+        concepts: list[Concept] = []
+        for start in range(0, len(ids), IN_CHUNK):
+            rows = self.table().select("*").in_("id", ids[start:start + IN_CHUNK]).execute().data or []
+            concepts.extend(Concept(**row) for row in rows)
+        return concepts
 
     @cached_read
     def get_by_id(self, concept_id) -> Concept | None:
@@ -46,6 +48,12 @@ class ConceptRepository(V3Repository):
             .execute()
         )
         return Concept(**result.data[0])
+
+    def find_verified_legacy(self, language: str, normalized: str, entry_id, sense_id: str) -> Concept | None:
+        rows = (self.table().select("*").eq("language_code", language).eq("normalized_text", normalized)
+                .eq("metadata->>dictionary_entry_id", str(entry_id)).eq("metadata->>dictionary_sense_id", sense_id)
+                .eq("metadata->>dictionary_sense_verified_from", "legacy_occurrences").limit(2).execute().data or [])
+        return Concept(**rows[0]) if len(rows) == 1 else None
 
     def sample_sense_glosses(self, *, language_code: str, limit: int = 200) -> list[tuple[str, str]]:
         """(normalized_text, sense gloss) of dictionary-sense Concepts, for wrong answer options."""

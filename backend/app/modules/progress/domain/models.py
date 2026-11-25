@@ -51,6 +51,7 @@ class CardRow:
     language_code: str
     state: str
     due_at: datetime | None
+    eligible: bool = True
 
 
 class _View(BaseModel):
@@ -215,7 +216,7 @@ def totals_from_rows(rows: list[LogRow], cards: list[CardRow], pronunciation: li
     for card in cards:
         deck = decks[card.language_code]
         deck[card.state] += 1
-        if card.due_at is not None and as_utc(card.due_at) <= now:
+        if card.eligible and card.due_at is not None and as_utc(card.due_at) <= now:
             deck["due"] += 1
     scores: dict[date, list[PronunciationRow]] = defaultdict(list)
     weak: Counter = Counter()

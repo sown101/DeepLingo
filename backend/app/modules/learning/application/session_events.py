@@ -11,6 +11,7 @@ from uuid import UUID
 from pydantic import BaseModel, ConfigDict, Field
 
 from app.modules.learning.application.speaking_ports import StructuredTextModel
+from app.modules.learning.domain.speaking import contains_form, normalize_for_matching
 
 logger = logging.getLogger(__name__)
 TEXT_TTL_SECONDS = 900
@@ -64,10 +65,12 @@ class ExtractedUses(Strict):
 class SessionEventStore(Protocol):
     def create(self, data: SessionText) -> bool: ...
     def get(self, session_id: UUID, user_id: UUID | None = None) -> dict | None: ...
-    def claim(self, session_id: UUID) -> bool: ...
-    def fail(self, session_id: UUID, code: str) -> None: ...
-    def complete(self, session_id: UUID, uses: list[dict], model: str) -> list[dict]: ...
-    def projected(self, session_id: UUID) -> None: ...
+    def claim(self, session_id: UUID) -> UUID | None: ...
+    def fail(self, session_id: UUID, code: str, *, claim: UUID | None = None) -> None: ...
+    def complete(self, session_id: UUID, uses: list[dict], model: str, *, claim: UUID) -> list[dict]: ...
+    def claim_projection(self, session_id: UUID) -> UUID | None: ...
+    def finish_projection(self, session_id: UUID, token: UUID, *, success: bool) -> str | None: ...
+    def recoverable(self) -> list[UUID]: ...
 
 
 class TransientText(Protocol):
@@ -92,11 +95,6 @@ def normalized(text: str) -> str:
     return " ".join(re.findall(r"[^\W_]+", unicodedata.normalize("NFKC", text).casefold()))
 
 
-def contains_form(text: str, form: str, language: str) -> bool:
-    text, form = (unicodedata.normalize("NFKC", value).casefold() for value in (text, form))
-    return bool(form and (form in text if language == "zh" else re.search(r"(?<!\w)" + re.escape(form) + r"(?!\w)", text)))
-
-
 def quote_is_grounded(quote: str, turn_text: str, language: str) -> bool:
     """The quote must be the learner's own words: the whole turn, or whole words (a clause for Chinese) inside it.
     The model often quotes only the sentence holding the word, and Chinese transcripts carry stray spaces."""
@@ -115,16 +113,17 @@ def confirmed_uses(data: SessionText, output: ExtractedUses) -> list[dict]:
     alone: one the server cannot ground (a foreign word, a fabricated quote, a bad time) is dropped and the others
     are still checked, so one slip of the judge does not discard the session's real uses."""
     words = {word.concept_id: word for word in data.targets}
-    seen, accepted = set(), []
+    accepted = {}
     for use in output.uses:
-        if use.concept_id in seen or use.concept_id not in words or use.turn >= len(data.turns):
-            continue  # a duplicate, an unselected word or a turn that does not exist
-        seen.add(use.concept_id)
+        previous = accepted.get(use.concept_id)
+        if ((previous and previous["kind"] == "spontaneous_use")
+                or use.concept_id not in words or use.turn >= len(data.turns)):
+            continue
         word, turn = words[use.concept_id], data.turns[use.turn]
         if not quote_is_grounded(use.quote, turn.text, data.language_code) \
                 or not contains_form(use.quote, use.used_form, data.language_code):
             continue  # not the learner's words
-        if use.used_form.casefold() not in {form.casefold() for form in word.forms} \
+        if normalize_for_matching(use.used_form) not in {normalize_for_matching(form) for form in word.forms} \
                 or not contains_form(turn.text, use.used_form, data.language_code):
             continue  # not a form of this word
         quote = normalized(turn.text)
@@ -134,9 +133,10 @@ def confirmed_uses(data: SessionText, output: ExtractedUses) -> list[dict]:
         when = turn.occurred_at or data.ended_at
         if not when.tzinfo or not 0 <= (data.ended_at - when).total_seconds() <= 1800:
             continue  # outside this session
-        accepted.append({"concept_id": str(word.concept_id), "occurred_at": when.isoformat(),
-                         "kind": "framed_use" if word.concept_id in turn.assisted_ids else "spontaneous_use"})
-    return accepted
+        kind = "framed_use" if word.concept_id in turn.assisted_ids else "spontaneous_use"
+        if previous is None or kind == "spontaneous_use":
+            accepted[use.concept_id] = {"concept_id": str(word.concept_id), "occurred_at": when.isoformat(), "kind": kind}
+    return list(accepted.values())
 
 
 SYSTEM = """Extract reliable word-use evidence from the learner's own speech transcripts.
@@ -187,12 +187,14 @@ class SessionEventsService:
         existing = self.store.get(session_id)
         if existing and existing["status"] == "projecting":
             return self._project(session_id, existing)  # Durable events suffice; never re-open text/model.
-        if not self.store.claim(session_id):
-            return {"status": "not_claimed"}  # Duplicate deliveries never call the model twice.
+        claim = self.store.claim(session_id)
+        if not claim:
+            return {"status": "not_claimed"}
+        discard = True
         try:
             raw = self.text.get(session_id)
             if raw is None:
-                self.store.fail(session_id, "expired")
+                self.store.fail(session_id, "expired", claim=claim)
                 return {"status": "expired"}
             data = SessionText.model_validate_json(raw)
             stored = self.store.get(session_id)
@@ -200,30 +202,37 @@ class SessionEventsService:
                 raise ValueError("analysis_owner_mismatch")
             # Leave a whole hard task limit before text's absolute retention deadline.
             if self.clock() >= data.ended_at + timedelta(seconds=TEXT_TTL_SECONDS - 60):
-                self.store.fail(session_id, "expired")
+                self.store.fail(session_id, "expired", claim=claim)
                 return {"status": "expired"}
             if self.model is None:
                 raise RuntimeError("analysis_model_unavailable")
             if self._consent_withdrawn(data):
-                self._fail(session_id, "consent_revoked")
+                self._fail(session_id, "consent_revoked", claim=claim)
                 return {"status": "failed"}
             output = self.model.generate_structured(
                 data.model_dump_json(exclude={"user_id", "id", "library_item_id", "context_key", "ended_at"}),
                 ExtractedUses, system_prompt=SYSTEM, temperature=0.0, max_tokens=2000,
             )
             if self._consent_withdrawn(data):
-                self._fail(session_id, "consent_revoked")
+                self._fail(session_id, "consent_revoked", claim=claim)
                 return {"status": "failed"}
             uses = confirmed_uses(data, output)
-            self.text.delete(session_id)  # Discard raw text before any durable evidence write.
-            self.store.complete(session_id, uses, self.model.model_name)
-            return self._project(session_id, self.store.get(session_id))
+            self.store.complete(session_id, uses, self.model.model_name, claim=claim)
+            row = self.store.get(session_id)
+            if row and row["status"] == "processing":
+                # This worker's lease expired. The new worker may still need the transient text.
+                discard = False
+                return {"status": "not_claimed"}
+            self._discard(session_id)
+            discard = False
+            return self._project(session_id, row) if row else {"status": "not_claimed"}
         except Exception:
-            self._fail(session_id, "analysis_failed")
+            self._fail(session_id, "analysis_failed", claim=claim)
             logger.warning("speaking analysis failed")  # No exception body/arguments or learner text.
             return {"status": "failed"}
         finally:
-            self._discard(session_id)
+            if discard:
+                self._discard(session_id)
 
     def _consent_withdrawn(self, data: SessionText) -> bool:
         return self.consent is not None and not self.consent.has_consent(data.user_id)
@@ -231,26 +240,35 @@ class SessionEventsService:
     def _project(self, session_id: UUID, row: dict) -> dict:
         if row["status"] != "projecting":
             return {"status": row["status"]}
+        token = self.store.claim_projection(session_id)
+        if token is None:
+            return {"status": "not_claimed"}
         try:
             for use in row["events"]:
                 if self.reviews is not None and use['kind'] == 'spontaneous_use':
                     self.reviews.apply(session_id, UUID(row['user_id']), UUID(use['concept_id']))
                 self.rungs.refresh_rung(UUID(row["user_id"]), UUID(use["concept_id"]), strict=True)
-            self.store.projected(session_id)
-            return {"status": "completed", "events": len(row["events"])}
         except Exception:
-            logger.warning("speaking word-use projection pending")
-            return {"status": "projection_pending"}
+            status = self.store.finish_projection(session_id, token, success=False)
+            logger.warning("speaking word-use projection failed status=%s", status)
+            return {"status": "failed" if status == "failed" else "projection_pending"}
+        status = self.store.finish_projection(session_id, token, success=True)
+        if status == "completed":
+            return {"status": status, "events": len(row["events"])}
+        return {"status": "not_claimed"}
 
-    def fail_projection(self, session_id: UUID) -> None:
-        self._fail(session_id, "analysis_failed")
+    def reconcile(self) -> int:
+        sessions = self.store.recoverable()
+        for session_id in sessions:
+            self.queue.submit(session_id)
+        return len(sessions)
 
     def result(self, user_id: UUID, session_id: UUID) -> dict | None:
         row = self.store.get(session_id, user_id)
         if row is None:
             return None
         status = row["status"]
-        if status in {"queued", "processing", "projecting"} and self.clock() >= datetime.fromisoformat(row["expires_at"].replace("Z", "+00:00")):
+        if status in {"queued", "processing"} and self.clock() >= datetime.fromisoformat(row["expires_at"].replace("Z", "+00:00")):
             status = "expired"
         return {"session_id": str(session_id), "status": status,
                 "events": row.get("events", []) if status == "completed" else []}
@@ -261,8 +279,8 @@ class SessionEventsService:
         except Exception:
             logger.warning("transient speaking text cleanup deferred to expiry")
 
-    def _fail(self, session_id, code):
+    def _fail(self, session_id, code, **options):
         try:
-            self.store.fail(session_id, code)
+            self.store.fail(session_id, code, **options)
         except Exception:
             logger.warning("speaking analysis status could not be updated")

@@ -6,7 +6,10 @@ from pydantic import ValidationError
 
 from app.modules.identity.contracts import CurrentUser
 from app.modules.content.application.concept_interaction_views import ConceptInteractionView, DictionarySenseView
+from app.modules.content.application.library import LearnerLibraryError
+from app.modules.content.application.playback import original_track
 from app.modules.content.domain.dictionary_sources import DICTIONARY_SOURCES
+from app.modules.content.domain.occurrence_spans import is_trusted_occurrence
 from app.modules.content.domain.prepared_context import prepared_context
 
 
@@ -30,8 +33,9 @@ def _context_unavailable() -> ConceptInteractionError:
 
 
 class ConceptInteractionService:
-    def __init__(self, *, library, learning_objects, segments, transcripts, concepts, preferences):
+    def __init__(self, *, library, learning_objects, segments, transcripts, concepts, preferences, videos):
         self.library = library
+        self.videos = videos
         self.learning_objects = learning_objects
         self.segments = segments
         self.transcripts = transcripts
@@ -51,16 +55,24 @@ class ConceptInteractionService:
         segment = self.segments.get_by_id(learning_object.transcript_segment_id)
         if segment is None:
             raise _not_found()
-        transcript = self.transcripts.get_by_id(segment.transcript_id)
+        video = self.videos.get_by_id(association.video_id)
+        if video is None:
+            raise _not_found()
+        try:
+            transcript = original_track(self.transcripts, video)
+        except LearnerLibraryError as exc:
+            raise _not_found() from exc
+        if transcript.id != segment.transcript_id:
+            raise _not_found()
         concept = self.concepts.get_by_id(learning_object.concept_id)
         if (transcript is None or concept is None or concept.id is None
                 or transcript.video_id != association.video_id
                 or concept.language_code != transcript.language_code):
             raise _not_found()
-        start, end = learning_object.start_codepoint, learning_object.end_codepoint
-        if (start is None or end is None or not 0 <= start < end <= len(segment.text)
-                or segment.text[start:end] != learning_object.evidence_text):
+        if not is_trusted_occurrence(learning_object, video_id=association.video_id,
+                                     transcript_id=transcript.id, segment_for=lambda _: segment):
             raise _not_found()
+        start, end = learning_object.start_codepoint, learning_object.end_codepoint
 
         preference = self.preferences.get_by_language_for_user(
             user_id=user.id, language_code=transcript.language_code,

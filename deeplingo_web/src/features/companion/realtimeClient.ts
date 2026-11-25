@@ -163,6 +163,7 @@ export function parseRealtimeEvent(raw: string): RealtimeEvent | null {
         ? { type: "transcript", role: message.role, text: message.text, ...(message.typed === true ? { typed: true } : {}) }
         : null;
     case "turn_complete":
+      return { type: message.type };
     case "interrupted":
       return { type: message.type };
     case "choices": {

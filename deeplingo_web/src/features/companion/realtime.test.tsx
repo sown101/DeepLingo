@@ -292,6 +292,33 @@ describe("RealtimeScreen", () => {
     expect(screen.getByRole("button", { name: "Start again" })).toBeInTheDocument();
   });
 
+  it("keeps Live audio and transcript through completed turns", async () => {
+    renderAt("/companion/realtime?entry=home");
+    await userEvent.click(await screen.findByRole("button", { name: "Start talking" }));
+    const socket = FakeSocket.last!;
+    act(() => {
+      socket.open();
+      socket.receive({ type: "ready", max_seconds: 600, language_code: "en", topic: "Practice" });
+      socket.receive({ type: "transcript", role: "companion", text: "An earlier question." });
+      socket.receive({ type: "turn_complete" });
+      socket.receive({ type: "transcript", role: "learner", text: "I would like to practise." });
+      socket.receive(new Int16Array(4).buffer);
+      socket.receive({ type: "transcript", role: "companion", text: "你今天想做什么？" });
+    });
+    expect(player.enqueue).toHaveBeenCalled();
+    expect(screen.getByText("你今天想做什么？")).toBeInTheDocument();
+
+    act(() => {
+      socket.receive({ type: "turn_complete" });
+      socket.receive({ type: "transcript", role: "companion", text: "What would you like to do?" });
+    });
+    expect(player.flush).not.toHaveBeenCalled();
+    expect(screen.getByText("你今天想做什么？")).toBeInTheDocument();
+    expect(screen.getByText("An earlier question.")).toBeInTheDocument();
+    expect(screen.getByText("I would like to practise.")).toBeInTheDocument();
+    expect(screen.getByText("What would you like to do?")).toBeInTheDocument();
+  });
+
   it("goes on typed on the same stage when Live is refused: microphone disabled with its reason, typing uses the text channel", async () => {
     const companion = typedCompanion();
     renderAt("/companion/realtime?entry=home", companion);

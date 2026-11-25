@@ -12,12 +12,14 @@ channel shows the learner, so voice and text share one implementation.
 from __future__ import annotations
 
 import asyncio
+import json
 import logging
 from collections.abc import Callable
+from contextvars import ContextVar
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from functools import partial
-from uuid import UUID
+from uuid import NAMESPACE_URL, UUID, uuid5
 
 from app.modules.activity.contracts import ACTIVITY_KINDS, log_activity
 from app.modules.learner.contracts import ERROR_TYPE_CODES, SIGNAL_CODES
@@ -39,6 +41,7 @@ from app.modules.learning.domain.roleplay import SCENARIOS, find_scenario, rolep
 logger = logging.getLogger(__name__)
 
 LOOKUP_TIMEOUT_S = 2.0  # the conversation waits for a read, so a slow store must not hold it up
+tool_deadline: ContextVar[datetime | None] = ContextVar("tool_deadline", default=None)
 MAX_ACTIVITY_ROWS = 10
 MAX_STUDY_REQUESTS_PER_SESSION = 3
 MAX_MEMORIES_PER_SESSION = 3
@@ -95,7 +98,7 @@ TOOL_SPECS: tuple[ToolSpec, ...] = (
     ToolSpec("get_study_requests", "read", "The practice already given to the learner and still open."),
     ToolSpec("get_grammar_lesson", "read", "One approved grammar lesson.", _object({
         "grammar_point": _string("A key from the reference grammar points.")}, ["grammar_point"])),
-    ToolSpec("lookup_word", "read", "Look up the dictionary meaning of a word the learner asked about.", _object({
+    ToolSpec("lookup_word", "action", "Look up a word the learner asked about and record the lookup.", _object({
         "word": _string("The word exactly as the learner said it.")}, ["word"])),
     ToolSpec("recall", "read", "Read again what the learner said in an earlier conversation that one thing you remember "
              "came from, when its details matter now. Only for a remembered item marked (recall).", _object({
@@ -108,7 +111,7 @@ TOOL_SPECS: tuple[ToolSpec, ...] = (
         "frame": _string("A sentence frame in the learning language with ___ for the learner's words."),
         "frame_reason": _string("Why the frame works, in the support language."),
         "model_sentence": _string("One model answer in the learning language.")}, ["question"])),
-    ToolSpec("show_correction", "display", "Show the learner a correction of what they just said.", _object({
+    ToolSpec("show_correction", "action", "Show a correction of what the learner said and offer practice for an approved grammar point.", _object({
         "quote": _string("The learner's words, copied exactly from what they just said."),
         "suggestion": _string("The corrected form."),
         "note": _string("A short note in the support language inviting them to try again."),
@@ -134,7 +137,7 @@ TOOL_SPECS: tuple[ToolSpec, ...] = (
                  "kind": {"type": "string", "enum": ["grammar_redo", "word_review"]},
                  "item": _string("For grammar_redo a key from the reference grammar points; for word_review the id "
                                  "of a word from the app's list."),
-                 "reason": _string("One short reason in the support language.")}, ["kind", "item"])),
+                 "reason": _string("Deprecated. Leave this field out.")}, ["kind", "item"])),
     ToolSpec("start_roleplay", "action", "Start a roleplay here, when the learner asks for one.", _object({
         "scenario": {"type": "string", "description": "The situation.", "enum": sorted(item.id for item in SCENARIOS)},
         "swap_roles": {"type": "boolean", "description": "True when the learner wants the other role."}},
@@ -197,6 +200,19 @@ class ToolResult:
     events: list[dict] = field(default_factory=list)
     correction: dict | None = None  # a shown correction, for the learner's kept transcript (FR-3.11)
     refused: bool = False  # the call did not run (AgentCore: not offered, over a limit, arguments missing)
+
+
+def _write_budget(seconds: float) -> tuple[datetime, float]:
+    now = datetime.now(UTC)
+    own_deadline = now + timedelta(seconds=seconds)
+    deadline = min(tool_deadline.get() or own_deadline, own_deadline)
+    return deadline, (deadline - now).total_seconds()
+
+
+def _operation_id(session: AgentSession, action: str, *scope) -> UUID:
+    turn = getattr(session, "token_id", None) or (session.learner_turns, len(getattr(session, "typed_turns", ())))
+    key = json.dumps([str(session.id), turn, action, *scope], separators=(",", ":"), default=str)
+    return uuid5(NAMESPACE_URL, key)
 
 
 def _text(value) -> str | None:
@@ -346,6 +362,9 @@ class ToolRegistry:
         wanted = _text(args.get("id"))
         row = next((row for row in (session.context.memory if session.context else ())
                     if wanted and str(row.get("id")) == wanted), None)
+        if row is not None and self.memory is not None:
+            fresh = await self._read("recall_note", lambda: self.memory.list_for_learner(session.user.id, limit=40))
+            row = next((note for note in fresh or [] if str(note.get("id")) == wanted), None)
         refs = []
         for item in (row or {}).get("evidence") or []:
             try:
@@ -441,22 +460,21 @@ class ToolRegistry:
         response: dict = {"shown": True}
         point = args.get("grammar_point")
         if isinstance(point, str) and session.lesson_menu and point in session.lesson_menu.lessons:
-            outcome, event = await self._grammar_redo(session, point, f"{quote} → {suggestion}")
+            outcome, event = await self._grammar_redo(session, point)
             response["study_request"] = outcome
             events += [event] if event else []
         return ToolResult(response, events, correction={"quote": quote, "suggestion": suggestion,
                                                         "note": note or None, "error_type": kind})
 
-    async def _grammar_redo(self, session: AgentSession, point: str, reason: str) -> tuple[str, dict | None]:
+    async def _grammar_redo(self, session: AgentSession, point: str) -> tuple[str, dict | None]:
         """A corrected mistake on an approved grammar point becomes practice in the notebook (PRD 8.10)."""
         if point in session.redo_points:
             return "exists", None
         if self.facts is None or session.study_requests >= MAX_STUDY_REQUESTS_PER_SESSION:
             return "not_created", None
-        ticket = session.ticket
-        outcome = await self._read("create_study_request", lambda: self.facts.create_request(
-            session.user.id, ticket.language_code, ticket.support_language_code, kind="grammar_redo",
-            item_id=point, reason=reason[:300]))
+        outcome = await self._request_practice(session, "grammar_redo", point)
+        if outcome == "unknown":
+            return "unknown", None
         if outcome not in ("created", "exists"):
             return "not_created", None
         session.redo_points.add(point)
@@ -507,14 +525,10 @@ class ToolRegistry:
         if (self.facts is None or kind not in ("grammar_redo", "word_review") or item is None
                 or len(item) > 120 or session.study_requests >= MAX_STUDY_REQUESTS_PER_SESSION):
             return ToolResult({"created": False})
-        reason = _text(args.get("reason"))
-        ticket = session.ticket
-        try:
-            outcome = await asyncio.wait_for(asyncio.to_thread(
-                self.facts.create_request, session.user.id, ticket.language_code, ticket.support_language_code,
-                kind=kind, item_id=item, reason=reason[:300] if reason else None), LOOKUP_TIMEOUT_S)
-        except Exception as exc:
-            logger.warning("study request unavailable error=%s", type(exc).__name__)
+        outcome = await self._request_practice(session, kind, item)
+        if outcome == "unknown":
+            return ToolResult({"created": None, "reason": "outcome_unknown"})
+        if outcome is None:
             return ToolResult({"created": False})
         events = []
         if outcome == "created":
@@ -523,6 +537,32 @@ class ToolRegistry:
                      if kind == "grammar_redo" and session.lesson_menu and item in session.lesson_menu.lessons else None)
             events.append({"type": "study_request", "kind": kind, "item": item, "title": title})
         return ToolResult({"created": outcome == "created", "already_open": outcome == "exists"}, events)
+
+    async def _request_practice(self, session: AgentSession, kind: str, item: str):
+        deadline, remaining = _write_budget(LOOKUP_TIMEOUT_S)
+        if remaining <= 0:
+            return None
+        ticket = session.ticket
+        args = (session.user.id, ticket.language_code, ticket.support_language_code)
+        timed = None
+        try:
+            timed = getattr(self.facts, "create_request_before", None)
+            session.turn_write_started = True
+            with_receipt = getattr(self.facts, "create_request_with_receipt", None)
+            if with_receipt is not None:
+                timed = with_receipt
+                write = asyncio.to_thread(
+                    with_receipt, *args, kind=kind, item_id=item, deadline=deadline,
+                    operation_id=_operation_id(session, "study_request", ticket.language_code, kind, item),
+                )
+            elif timed is None:
+                write = asyncio.to_thread(self.facts.create_request, *args, kind=kind, item_id=item, reason=None)
+            else:
+                write = asyncio.to_thread(timed, *args, kind=kind, item_id=item, deadline=deadline)
+            return await asyncio.wait_for(write, remaining)
+        except Exception as exc:
+            logger.warning("study request unavailable error=%s", type(exc).__name__)
+            return "unknown" if timed is not None else None
 
     async def _start_roleplay(self, session: AgentSession, args: dict) -> ToolResult:
         scenario = find_scenario(_text(args.get("scenario")))
@@ -597,20 +637,43 @@ class ToolRegistry:
             return ToolResult({"edited": False, "reason": "invalid"})
         if session.today_edits >= MAX_TODAY_EDITS_PER_SESSION:
             return ToolResult({"edited": False, "reason": "limit"})
+        deadline, remaining = _write_budget(LOOKUP_TIMEOUT_S * 3)
+        if remaining <= 0:
+            return ToolResult({"edited": False, "reason": "timeout"})
+        timed_edit = None
         try:
-            edit_item = self.plan.add_item if change == "add" else self.plan.remove_item
-            edit = await asyncio.wait_for(asyncio.to_thread(
-                edit_item, session.user, session.day, kind=kind, library_item_id=library_item_id),
-                LOOKUP_TIMEOUT_S * 3)
+            timed_edit = getattr(self.plan, "edit_before", None)
+            session.turn_write_started = True
+            with_receipt = getattr(self.plan, "edit_with_receipt", None)
+            if with_receipt is not None:
+                timed_edit = with_receipt
+                write = asyncio.to_thread(
+                    with_receipt, session.user, session.day, change=change, kind=kind, library_item_id=library_item_id,
+                    deadline=deadline, operation_id=_operation_id(
+                        session, "plan_edit", session.day, change, kind, library_item_id,
+                    ),
+                )
+            elif timed_edit is None:
+                edit_item = self.plan.add_item if change == "add" else self.plan.remove_item
+                write = asyncio.to_thread(edit_item, session.user, session.day, kind=kind, library_item_id=library_item_id)
+            else:
+                write = asyncio.to_thread(timed_edit, session.user, session.day, change=change, kind=kind,
+                                          library_item_id=library_item_id, deadline=deadline)
+            edit = await asyncio.wait_for(write, remaining)
         except StudyPlanError as exc:
             return ToolResult({"edited": False, "reason": exc.code})
         except Exception as exc:
             logger.warning("today edit unavailable error=%s", type(exc).__name__)
+            if timed_edit is not None:
+                return ToolResult({"edited": None, "reason": "outcome_unknown"})
             return ToolResult({"edited": False, "reason": "unavailable"})
         session.today_edits += 1
-        return ToolResult({"edited": True, "change": edit.change, "kind": edit.kind}, [{
-            "type": "action", "action": "today_edited", "change": edit.change, "item_id": str(edit.item_id),
-            "kind": edit.kind, "minutes": edit.minutes, "title": edit.video_title}])
+        event = {"type": "action", "action": "today_edited", "change": edit.change, "item_id": str(edit.item_id),
+                 "kind": edit.kind, "minutes": edit.minutes, "title": edit.video_title}
+        edit_id = getattr(edit, "edit_id", None)
+        if edit_id is not None:
+            event["edit_id"] = str(edit_id)
+        return ToolResult({"edited": True, "change": edit.change, "kind": edit.kind}, [event])
 
     async def _offer_activity(self, session: AgentSession, args: dict) -> ToolResult:
         kind = args.get("kind")
