@@ -123,6 +123,10 @@
   border-radius: var(--radius-sm);
   background: var(--blue-tint);
 }
+.resume-note .dl-btn--secondary {
+  background: var(--card);
+  box-shadow: var(--shadow-card);
+}
 
 .transcript-row.in-region {
   background: color-mix(in srgb, var(--blue-tint) 55%, transparent);

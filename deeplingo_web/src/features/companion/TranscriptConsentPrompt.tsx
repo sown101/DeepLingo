@@ -24,7 +24,7 @@ export function TranscriptConsentPrompt() {
       </p>
       <div className="row">
         <button type="button" className="dl-btn dl-btn--primary dl-btn--sm" disabled={decide.isPending} onClick={() => decide.mutate(true)}><T>Allow keeping transcripts</T></button>
-        <button type="button" className="dl-btn dl-btn--plain dl-btn--sm" disabled={decide.isPending} onClick={() => decide.mutate(false)}><T>Not now</T></button>
+        <button type="button" className="dl-btn dl-btn--secondary dl-btn--sm" disabled={decide.isPending} onClick={() => decide.mutate(false)}><T>Not now</T></button>
       </div>
       {decide.isError ? <p className="error small" role="alert"><T>That could not be saved. Please try again.</T></p> : null}
     </div>

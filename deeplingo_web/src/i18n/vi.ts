@@ -842,4 +842,8 @@ export const VI: Record<string, string> = {
   "Allow microphone access to speak. You can still type.": "Hãy cho phép dùng micro để nói. Bạn vẫn gõ được.",
   "No microphone is available. You can still type.": "Không có micro. Bạn vẫn gõ được.",
   "Speaking is not available right now. You can still type.": "Chưa nói được lúc này. Bạn vẫn gõ được.",
+  "Session results": "Kết quả buổi luyện nói",
+  "Spoken turns": "Lượt nói",
+  "Corrections": "Sửa lỗi",
+  "Hints & ideas": "Gợi ý & ý tưởng",
 };

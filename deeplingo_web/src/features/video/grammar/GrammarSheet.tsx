@@ -1,5 +1,10 @@
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
+import { Badge } from "@astryxdesign/core/Badge";
+import { Card } from "@astryxdesign/core/Card";
+import { Divider } from "@astryxdesign/core/Divider";
+import "@astryxdesign/core/astryx.css";
+import X from "lucide-react/icons/x";
 import { useContainer } from "../../../app/container";
 import { useT } from "../../../i18n/i18n";
 import { useModalDialog } from "../../../lib/modalA11y";
@@ -24,8 +29,11 @@ export function GrammarSheet({ libraryItemId, segmentId, span, initialScope, sup
       aria-labelledby="grammar-sheet-title" tabIndex={-1}>
       <div className="row between">
         <h2 id="grammar-sheet-title">{t("Grammar explanation")}</h2>
-        <button type="button" className="dl-btn dl-btn--secondary dl-btn--sm" onClick={onClose} aria-label={t("Close grammar explanation")}>{t("Close")}</button>
+        <button type="button" className="dl-icon-btn" onClick={onClose} aria-label={t("Close grammar explanation")} title={t("Close")}>
+          <X size={18} aria-hidden="true" />
+        </button>
       </div>
+      <Divider variant="subtle" />
       {query.isLoading ? <p role="status">{t("Analysing the selected part…")}</p> : null}
       {query.isError ? <div>
         <p role="alert">{t("This part could not be explained. Choose a shorter part or try again.")}</p>
@@ -33,12 +41,18 @@ export function GrammarSheet({ libraryItemId, segmentId, span, initialScope, sup
       </div> : null}
       {data ? <>
         <blockquote>{data.source_text}</blockquote>
-        <p className="small muted" role="note">{data.source === "ai_unverified"
-          ? t("AI explanation, unverified") : t("Prepared content, not yet approved")}</p>
-        {(["sentence_structure", "grammar", "important_words"] as const).map(key => <section key={key}>
-          <h3>{data.explanation[key].title}</h3>
-          <p style={{ whiteSpace: "pre-line" }}>{data.explanation[key].text}</p>
-        </section>)}
+        <div role="note">
+          <Badge variant="neutral" label={data.source === "ai_unverified"
+            ? t("AI explanation, unverified") : t("Prepared content, not yet approved")} />
+        </div>
+        {(["sentence_structure", "grammar", "important_words"] as const).map(key => (
+          <Card key={key} variant="muted" className="stack tight">
+            <section>
+              <h3>{data.explanation[key].title}</h3>
+              <p style={{ whiteSpace: "pre-line" }}>{data.explanation[key].text}</p>
+            </section>
+          </Card>
+        ))}
       </> : null}
       {scope === "selection" ? <button type="button" className="dl-btn dl-btn--secondary" disabled={query.isLoading}
         onClick={() => setScope("sentence")}>{t("Analyse the whole sentence")}</button> : null}

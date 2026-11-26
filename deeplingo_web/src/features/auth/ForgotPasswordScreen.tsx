@@ -41,7 +41,7 @@ export function ForgotPasswordScreen() {
           <p className="notice" role="status">
             <T>If an account exists for this email, a reset link has been sent.</T>
           </p>
-          <button type="button" className="dl-btn dl-btn--plain" onClick={() => setSubmitted(false)}>
+          <button type="button" className="dl-btn dl-btn--secondary" onClick={() => setSubmitted(false)}>
             <T>Use a different email</T>
           </button>
           <Link className="dl-btn dl-btn--secondary" to="/signin">
