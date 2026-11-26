@@ -27,6 +27,7 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from app.modules.activity.contracts import log_activity
 from app.modules.identity.contracts import AuthenticationUnavailable
+from app.modules.learning.application.agent.channel_base import ChannelBase
 from app.modules.learning.application.agent.choices import opening_choices, starts_open
 from app.modules.learning.application.agent.context import ContextBuilder
 from app.modules.learning.application.agent.core import AgentCore
@@ -72,7 +73,7 @@ from app.modules.learning.application.agent.prompts import (
 from app.modules.learning.application.agent.scaffolding import stall_kind
 from app.modules.learning.application.agent.session import AgentSession, Phase
 from app.modules.learning.application.agent.setup import ConversationSetup
-from app.modules.learning.application.agent.tools import TOOL_SPECS, ToolRegistry
+from app.modules.learning.application.agent.tools import TOOL_SPECS
 from app.modules.learning.application.conversation_pronunciation import (
     MAX_SCORED_TURNS, MAX_TURN_AUDIO_MS, MAX_TURN_TEXT_CHARS, TurnAudioBuffer, weak_words,
 )
@@ -231,7 +232,7 @@ def _client_field(data, name: str) -> str | None:
     return value if isinstance(value, str) else None
 
 
-class VoiceChannel:
+class VoiceChannel(ChannelBase):
     def __init__(self, *, setup: ConversationSetup, voice: RealtimeVoice | None, gate: RealtimeGate,
                  verifier: TokenVerifier, policy: VoicePolicy,
                  session_events: SessionEventsService | None = None, pronunciation=None, signals=None,
@@ -261,21 +262,6 @@ class VoiceChannel:
         self.facts = facts
         if context_builder is not None:
             self.context_builder = context_builder
-
-    @property
-    def facts(self):
-        return self._facts
-
-    @facts.setter
-    def facts(self, value) -> None:
-        self._facts = value
-        self.context_builder = ContextBuilder(value, memory=self.memory)
-
-    @property
-    def tools(self) -> ToolRegistry:
-        return ToolRegistry(facts=self.facts, word_lookup=self.setup.word_lookup,
-                            tasks=self.tasks, learning_log=self.learning_log, memory=self.memory,
-                            plan=self.plan, video_regions=self.video_regions, transcripts=self.transcripts)
 
     async def run(self, channel: ClientChannel) -> None:
         user = await self._authenticate(channel)
@@ -396,19 +382,16 @@ class VoiceChannel:
 
     async def _load_context(self, session: VoiceSession) -> None:
         """What the agent knows about the learner (ContextBuilder) and the approved grammar points it may name."""
-        ticket = session.ticket
         try:
-            session.context = await asyncio.wait_for(asyncio.to_thread(
-                self.context_builder.build, session.user.id, ticket.language_code, ticket.support_language_code,
-                region_id=ticket.region_id), CONTEXT_TIMEOUT_S)
+            session.context = await asyncio.wait_for(asyncio.to_thread(self._learner_context, session),
+                                                     CONTEXT_TIMEOUT_S)
         except Exception as exc:
             logger.warning("agent context unavailable error=%s", type(exc).__name__)
         if self.facts is None:
             return
         try:
-            session.lesson_menu = await asyncio.wait_for(asyncio.to_thread(
-                self.facts.grammar_menu, session.user.id, ticket.language_code, ticket.support_language_code),
-                CONTEXT_TIMEOUT_S) or False
+            session.lesson_menu = await asyncio.wait_for(asyncio.to_thread(self._lesson_menu, session),
+                                                         CONTEXT_TIMEOUT_S) or False
         except Exception as exc:
             logger.warning("approved lessons unavailable error=%s", type(exc).__name__)
             session.lesson_menu = False
@@ -858,13 +841,7 @@ class VoiceChannel:
                 "weak_words": weak_words([result])[:3]}))
 
     async def _has_consent(self, user) -> bool:
-        if self.consent is None:
-            return False
-        try:
-            return bool(await asyncio.to_thread(self.consent.has_consent, user.id))
-        except Exception as exc:
-            logger.warning("voice consent unavailable error=%s", type(exc).__name__)
-            return False  # no answer is not a yes
+        return await asyncio.to_thread(self._consent_given, user.id)
 
     async def _refresh_consent(self, session: VoiceSession) -> bool:
         if (getattr(session, "consented", True) and await self._has_consent(session.user)

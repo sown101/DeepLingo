@@ -26,6 +26,7 @@ from functools import wraps
 from uuid import UUID
 
 from app.modules.activity.contracts import log_activity
+from app.modules.learning.application.agent.channel_base import ChannelBase
 from app.modules.learning.application.agent.choices import opening_choices, starts_open
 from app.modules.learning.application.agent.context import ContextBuilder, practice_lines
 from app.modules.learning.application.agent.core import AgentCore, split_reply
@@ -155,10 +156,7 @@ def _run(coroutine):
             loop.close()  # shuts its executor down without waiting for running threads
 
 
-class TextChannel:
-    plan = None  # TodayPlanEditor: edits today's tasks for the agent (set by the constructor)
-    video_regions = None  # VideoRegionChecker: checks a video part the agent wants to open
-
+class TextChannel(ChannelBase):
     def __init__(self, *, setup: ConversationSetup, model: ToolCallingModel | None,
                  synthesizer: SpeechSynthesizer | None, tickets: CompanionTicketCodec | None,
                  sessions: SessionStore | None = None, consent=None,
@@ -180,21 +178,6 @@ class TextChannel:
         self.facts = facts
         if context_builder is not None:
             self.context_builder = context_builder  # shared across requests, so its short cache is used
-
-    @property
-    def facts(self):
-        return self._facts
-
-    @facts.setter
-    def facts(self, value) -> None:
-        self._facts = value
-        self.context_builder = ContextBuilder(value, memory=self.memory)
-
-    @property
-    def tools(self) -> ToolRegistry:
-        return ToolRegistry(facts=self.facts, word_lookup=self.setup.word_lookup,
-                            learning_log=self.learning_log, memory=self.memory,
-                            plan=self.plan, video_regions=self.video_regions)
 
     # --- Start -----------------------------------------------------------------------------
 
@@ -525,23 +508,16 @@ class TextChannel:
 
     def _with_context(self, session: TextSession) -> TextSession:
         """What the agent knows about the learner, read per request (ContextBuilder caches it briefly)."""
-        ticket = session.ticket
-        session.context = self.context_builder.build(session.user.id, ticket.language_code,
-                                                     ticket.support_language_code, region_id=ticket.region_id,
-                                                     include_memory=not session.text_only)
+        session.context = self._learner_context(session, include_memory=not session.text_only)
         if self.facts is not None:
             try:
-                session.lesson_menu = self.facts.grammar_menu(session.user.id, ticket.language_code,
-                                                              ticket.support_language_code)
+                session.lesson_menu = self._lesson_menu(session)
             except Exception as exc:
                 logger.warning("approved lessons unavailable error=%s", type(exc).__name__)
         return session
 
     def _has_consent(self, user_id: UUID) -> bool:
-        try:
-            return self.consent is not None and self.consent.has_consent(user_id) is True
-        except Exception:
-            return False
+        return self._consent_given(user_id)
 
     def _require_consent(self, user_id: UUID) -> None:
         if not self._has_consent(user_id):
