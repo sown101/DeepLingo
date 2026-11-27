@@ -45,7 +45,9 @@ def voice_policy() -> VoicePolicy:
         except ValueError:
             continue
     enabled = "voice" in agent_channels() and settings.ENVIRONMENT in _VOICE_ENVIRONMENTS
-    return VoicePolicy(enabled=enabled, allowed_user_ids=frozenset(allowed), limits=realtime_limits())
+    from app.platform.ai_budget import live_guest_allowance
+    return VoicePolicy(enabled=enabled, allowed_user_ids=frozenset(allowed), limits=realtime_limits(),
+                       guest_allowance=live_guest_allowance())
 
 
 @lru_cache(maxsize=1)

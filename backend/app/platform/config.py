@@ -137,6 +137,9 @@ class Settings(BaseSettings):
     COMPANION_SESSION_TEXT_REDIS_URL: str = ""
     COMPANION_SESSION_EVENTS_MODEL: str = ""
     COMPANION_REALTIME_ALLOWED_USERS: str = ""
+    # Owner, 2026-11-27: each learner outside the list may spend this much on Live in total (not per day), on top of
+    # the system cap (AI_DAILY_BUDGET_USD). 0 keeps Live for the listed learners only.
+    COMPANION_REALTIME_GUEST_USD: float = Field(default=0.0, ge=0, le=100)
     COMPANION_REALTIME_PROJECT: str = ""
     COMPANION_REALTIME_REGION: str = Field(default="us-central1", pattern=r"^[a-z0-9]+(-[a-z0-9]+)*$")
     COMPANION_REALTIME_MODEL: str = Field(default="gemini-3.8-live", pattern=r"^[a-z0-9][a-z0-9.\-]{1,62}$")

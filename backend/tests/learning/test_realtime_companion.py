@@ -235,6 +235,67 @@ def test_only_listed_learners_with_the_switch_on():
         assert channel.closed == 4403 and channel.json[-1]["code"] == "realtime_not_available"
 
 
+class GuestAllowance:
+    """One learner's own Live allowance outside the list, recording what the relay asks of it."""
+
+    def __init__(self, left=True):
+        self.left, self.calls = left, []
+
+    def allows(self):
+        self.calls.append("allows")
+        return self.left
+
+    def reserve(self, usd):
+        self.calls.append("reserve")
+        return SimpleNamespace(key="ai:spend:live-guests:today", amount=1) if self.left else None
+
+    def charge(self, usd, *, reservation=None):
+        self.calls.append("charge")
+
+
+def guest_relay(allowance, *, allowed=()):
+    relay = service(allowed=allowed)
+    asked = relay.asked_for = []
+    relay.policy = VoicePolicy(enabled=True, allowed_user_ids=frozenset(allowed), limits=RealtimeLimits(),
+                               guest_allowance=lambda user_id: asked.append(user_id) or allowance)
+    relay.setup.end_conversation = lambda user, prepared, history, day: []
+    return relay
+
+
+def converse(relay):
+    channel = FakeChannel([auth(), start()])
+
+    async def scenario():
+        task = asyncio.create_task(relay.run(channel))
+        await asyncio.sleep(0.05)
+        await channel.inbound.put(("text", '{"type": "end"}'))
+        await task
+
+    run(scenario())
+    return channel
+
+
+def test_learners_outside_the_list_talk_from_their_own_allowance():
+    allowance = GuestAllowance()
+    relay = guest_relay(allowance)
+    channel = converse(relay)
+    assert relay.voice.opened and channel.json[0]["type"] == "ready"
+    assert allowance.calls == ["allows", "reserve", "charge"] and relay.asked_for == [OWNER]
+
+
+def test_a_spent_guest_allowance_refuses_guests_but_not_listed_learners():
+    spent = GuestAllowance(left=False)
+    relay = guest_relay(spent)
+    channel = FakeChannel([auth(), start()])
+    run(relay.run(channel))
+    assert channel.closed == 4429 and channel.json[-1]["code"] == "realtime_limit" and relay.voice.opened == []
+    assert relay.gate.acquire(OWNER) is not None  # no slot was taken
+
+    listed = guest_relay(spent, allowed=(OWNER,))
+    channel = converse(listed)
+    assert listed.voice.opened and listed.asked_for == [] and spent.calls == ["allows"]
+
+
 def test_limit_reached_and_wrong_video_are_refused_without_a_provider_session():
     relay = service(limits=RealtimeLimits(max_concurrent_sessions=1))
     relay.gate.acquire(OWNER)  # another session is running

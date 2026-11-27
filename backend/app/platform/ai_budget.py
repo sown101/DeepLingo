@@ -31,6 +31,7 @@ AZURE_SPEECH_PER_HOUR = 1.30  # real-time recognition 1.00 + pronunciation asses
 AZURE_TTS_PER_MILLION_CHARACTERS = 15.0  # neural voices, list price
 MICRO = 1_000_000  # the counter holds micro-dollars
 _RETENTION_SECONDS = 3 * 24 * 3600
+_TOTAL_RETENTION_SECONDS = 400 * 24 * 3600  # a counter that is not per day outlives the project
 _RESERVE_SCRIPT = """
 local used = tonumber(redis.call('GET', KEYS[1]) or '0')
 local amount = tonumber(ARGV[1])
@@ -67,14 +68,15 @@ class SpendReservation:
 
 class DailyBudget:
     def __init__(self, *, cap_usd: float, redis=None, require_redis: bool = False,
-                 today=lambda: datetime.now(UTC).date()):
-        self.cap_usd, self.redis, self.today = cap_usd, redis, today
+                 today=lambda: datetime.now(UTC).date(), prefix: str = "ai:spend", daily: bool = True):
+        self.cap_usd, self.redis, self.today, self.prefix, self.daily = cap_usd, redis, today, prefix, daily
+        self.retention = _RETENTION_SECONDS if daily else _TOTAL_RETENTION_SECONDS
         self.require_redis = require_redis
         self._local: dict[str, int] = {}
         self._lock = threading.Lock()
 
     def _key(self) -> str:
-        return f"ai:spend:{self.today().isoformat()}"
+        return f"{self.prefix}:{self.today().isoformat()}" if self.daily else self.prefix
 
     def spent(self) -> float:
         key = self._key()
@@ -101,7 +103,7 @@ class DailyBudget:
         cap = round(self.cap_usd * MICRO)
         if self.redis is not None:
             try:
-                accepted = self.redis.eval(_RESERVE_SCRIPT, 1, key, amount, cap, _RETENTION_SECONDS)
+                accepted = self.redis.eval(_RESERVE_SCRIPT, 1, key, amount, cap, self.retention)
             except Exception as exc:
                 logger.warning("ai budget reservation failed error=%s", type(exc).__name__)
                 return None
@@ -123,7 +125,7 @@ class DailyBudget:
         if self.redis is not None:
             try:
                 self.redis.incrby(key, amount)
-                self.redis.expire(key, _RETENTION_SECONDS)
+                self.redis.expire(key, self.retention)
             except Exception as exc:
                 logger.warning("ai budget write failed error=%s", type(exc).__name__)
             return
@@ -133,9 +135,7 @@ class DailyBudget:
             self._local = {key: self._local.get(key, 0) + amount}
 
 
-@lru_cache(maxsize=1)
-def daily_budget() -> DailyBudget:
-    from app.platform.config import settings
+def _counter_store(settings):
     redis = None
     if settings.REDIS_URL:
         try:
@@ -144,4 +144,30 @@ def daily_budget() -> DailyBudget:
         except Exception as exc:
             logger.warning("ai budget redis unavailable error=%s", type(exc).__name__)
     shared = bool(settings.REDIS_URL) or settings.ENVIRONMENT in {"staging", "production"}
+    return redis, shared
+
+
+@lru_cache(maxsize=1)
+def daily_budget() -> DailyBudget:
+    from app.platform.config import settings
+    redis, shared = _counter_store(settings)
     return DailyBudget(cap_usd=settings.AI_DAILY_BUDGET_USD, redis=redis, require_redis=shared)
+
+
+@lru_cache(maxsize=1)
+def live_guest_allowance():
+    """Live for learners outside the allow-list: user id -> that learner's own counter, capped in total (not per
+    day); None while the setting is 0 (no guests)."""
+    from app.platform.config import settings
+    cap = settings.COMPANION_REALTIME_GUEST_USD
+    if cap <= 0:
+        return None
+    redis, shared = _counter_store(settings)
+    counters: dict = {}
+    lock = threading.Lock()
+
+    def for_learner(user_id) -> DailyBudget:
+        with lock:
+            return counters.setdefault(user_id, DailyBudget(
+                cap_usd=cap, redis=redis, require_redis=shared, prefix=f"ai:spend:live-guest:{user_id}", daily=False))
+    return for_learner

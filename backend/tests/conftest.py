@@ -10,6 +10,9 @@ from app.platform.config import settings
 def _no_shared_ai_state(monkeypatch):
     monkeypatch.setattr(settings, "AI_USAGE_LEDGER_ENABLED", False)
     monkeypatch.setattr(settings, "REDIS_URL", "")
+    monkeypatch.setattr(settings, "COMPANION_REALTIME_GUEST_USD", 0.0)
     ai_budget.daily_budget.cache_clear()
+    ai_budget.live_guest_allowance.cache_clear()
     yield
     getattr(ai_budget.daily_budget, "cache_clear", lambda: None)()
+    getattr(ai_budget.live_guest_allowance, "cache_clear", lambda: None)()
