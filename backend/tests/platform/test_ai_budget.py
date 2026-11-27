@@ -8,6 +8,7 @@ from unittest.mock import Mock
 
 import pytest
 
+from app.platform import ai_budget
 from app.platform.ai_budget import DailyBudget, live_cost, speech_cost, text_cost, tts_cost
 from app.platform.llm.port import LLMProviderError, LLMProviderFailureCategory
 
@@ -60,6 +61,31 @@ def test_processes_share_the_counter_through_redis_and_refuse_when_it_fails():
     assert not lonely.allows()
     assert lonely.reserve(0.1) is None
     assert DailyBudget(cap_usd=1.0, require_redis=True).reserve(0.1) is None
+
+
+def test_each_guest_has_a_total_live_allowance_apart_from_the_daily_system_cap(monkeypatch):
+    from app.platform.config import settings
+    assert ai_budget.live_guest_allowance() is None  # 0: Live stays with the listed learners
+    ai_budget.live_guest_allowance.cache_clear()
+    monkeypatch.setattr(settings, "COMPANION_REALTIME_GUEST_USD", 0.5)
+    allowance = ai_budget.live_guest_allowance()
+    first, second = allowance("learner-1"), allowance("learner-2")
+    assert allowance("learner-1") is first and first.cap_usd == 0.5
+
+    day = [date(2026, 11, 27)]
+    first.today = lambda: day[0]
+    first.charge(0.5)
+    assert not first.allows() and second.allows()
+    day[0] = date(2026, 11, 28)
+    assert not first.allows()  # not reset the next day: 0.5 USD in total for this account
+
+    shared = FakeRedis()
+    total = DailyBudget(cap_usd=0.5, redis=shared, prefix="ai:spend:live-guest:learner-1", daily=False)
+    system = DailyBudget(cap_usd=2.0, redis=shared, today=lambda: date(2026, 11, 27))
+    total.charge(0.2)
+    system.charge(0.1)
+    assert set(shared.values) == {"ai:spend:live-guest:learner-1", "ai:spend:2026-11-27"}
+    assert shared.expiry["ai:spend:live-guest:learner-1"] > 365 * 24 * 3600
 
 
 def test_concurrent_reservations_share_the_cap_and_reconcile_to_actual_cost():

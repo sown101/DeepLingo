@@ -209,10 +209,12 @@ class VoiceSession(AgentSession):
 
 @dataclass(frozen=True)
 class VoicePolicy:
-    """Channel configuration: voice is on when AGENT_CHANNELS lists it, for the listed learners only."""
+    """Channel configuration: voice is on when AGENT_CHANNELS lists it, for the listed learners, and for everyone
+    else only within `guest_allowance`: each learner's own total allowance, on top of the system cap."""
     enabled: bool
     allowed_user_ids: frozenset[UUID]
     limits: RealtimeLimits
+    guest_allowance: object | None = None  # user id -> DailyBudget; None = listed learners only
 
 
 def _client_action(data) -> str | None:
@@ -267,7 +269,8 @@ class VoiceChannel(ChannelBase):
         user = await self._authenticate(channel)
         if user is None:
             return
-        if not self.policy.enabled or self.voice is None or user.id not in self.policy.allowed_user_ids:
+        guest = user.id not in self.policy.allowed_user_ids
+        if not self.policy.enabled or self.voice is None or (guest and self.policy.guest_allowance is None):
             await self._refuse(channel, 4403, "realtime_not_available",
                                "Realtime conversation is not available for this account.")
             return
@@ -282,7 +285,9 @@ class VoiceChannel(ChannelBase):
                                "Allow voice processing in Profile to talk with the agent.")
             return
         spending = daily_budget()
-        if not await asyncio.to_thread(spending.allows):
+        guest_spending = self.policy.guest_allowance(user.id) if guest else None
+        if not await asyncio.to_thread(spending.allows) or (
+                guest_spending is not None and not await asyncio.to_thread(guest_spending.allows)):
             await self._refuse(channel, 4429, "realtime_limit",
                                "You have reached the realtime limit for now. Try the regular conversation.")
             return
@@ -297,10 +302,12 @@ class VoiceChannel(ChannelBase):
                                "You have reached the realtime limit for now. Try the regular conversation.")
             return
         session = None
-        reservation = None
+        reservation = guest_reservation = None
         try:
             reservation = await asyncio.to_thread(spending.reserve, live_cost(budget, budget))
-            if reservation is None:
+            if reservation is not None and guest_spending is not None:
+                guest_reservation = await asyncio.to_thread(guest_spending.reserve, live_cost(budget, budget))
+            if reservation is None or (guest_spending is not None and guest_reservation is None):
                 await self._refuse(channel, 4429, "realtime_limit",
                                    "You have reached the realtime limit for now. Try the regular conversation.")
                 return
@@ -338,9 +345,11 @@ class VoiceChannel(ChannelBase):
         finally:
             await asyncio.to_thread(self.gate.release, user.id,
                                     time.monotonic() - session.started if session else 0.0, budget)
+            cost = live_cost(session.audio_in_s, session.audio_out_s) if session else 0.0
             if reservation is not None:
-                cost = live_cost(session.audio_in_s, session.audio_out_s) if session else 0.0
                 await asyncio.to_thread(spending.charge, cost, reservation=reservation)
+            if guest_reservation is not None:
+                await asyncio.to_thread(guest_spending.charge, cost, reservation=guest_reservation)
 
     # --- Steps -------------------------------------------------------------------------------
 
