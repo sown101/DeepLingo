@@ -20,9 +20,9 @@ _VERTEX_LOCATION = re.compile(r"^[a-z0-9]+(-[a-z0-9]+)*$")
 _AZURE_SPEECH_REGION = re.compile(r"^[a-z0-9]{3,40}$")
 
 
-def _valid_http_url(value: str) -> bool:
+def _valid_https_url(value: str) -> bool:
     parsed = urlparse(value)
-    return parsed.scheme in {"http", "https"} and bool(parsed.netloc)
+    return parsed.scheme == "https" and bool(parsed.hostname) and parsed.username is None
 
 
 def _is_free_router_model(model: str) -> bool:
@@ -88,8 +88,6 @@ class Settings(BaseSettings):
     REGION_PREPARATION_LIMIT: int = Field(default=60, ge=1, le=1000)
     REGION_PREPARATION_WINDOW_HOURS: int = Field(default=24, ge=1, le=720)
     AI_PREPARATION_MAX_CANDIDATES_PER_SEGMENT: int = Field(default=2, ge=1, le=8)
-    AI_ACTIVITY_GENERATION_MODEL: str = ""
-    AI_SEMANTIC_ASSESSMENT_MODEL: str = ""
     AI_PROVIDER_MODE: Literal["openai_compatible"] = "openai_compatible"
     AI_STRUCTURED_OUTPUT_MODE: Literal["json_schema"] = "json_schema"
     # 2026-11-05: token counts of every structured model call go to v3.ai_usage_events (no learner data).
@@ -176,14 +174,6 @@ class Settings(BaseSettings):
         return [code.strip().lower() for code in self.CONTENT_TRANSCRIPTION_LANGUAGES.split(",") if code.strip()]
 
     @property
-    def cors_origin_list(self) -> list[str]:
-        return [
-            origin.strip()
-            for origin in self.BACKEND_CORS_ORIGINS.split(",")
-            if origin.strip()
-        ]
-
-    @property
     def ai_provider_deployment_class(self) -> ProviderDeploymentClass | None:
         if self.AI_PROVIDER == "fake":
             return "development_only"
@@ -198,10 +188,10 @@ class Settings(BaseSettings):
             model for model in (
                 self.AI_MODEL_NAME,
                 self.AI_EXTRACTION_MODEL,
-                self.AI_ACTIVITY_GENERATION_MODEL,
-                self.AI_SEMANTIC_ASSESSMENT_MODEL,
                 self.SPEAKING_TRANSCRIPTION_MODEL,
                 self.SPEAKING_COACH_MODEL,
+                self.COMPANION_MODEL,
+                self.COMPANION_SESSION_EVENTS_MODEL,
             ) if model.strip()
         )
 
@@ -279,17 +269,12 @@ class Settings(BaseSettings):
         if not resolved_api_key and not self.ai_uses_application_default_credentials:
             raise ValueError(f"A semantic provider API key is required when ENVIRONMENT={environment}")
         if not self.ai_uses_application_default_credentials and (
-            "AI_BASE_URL" not in self.model_fields_set or not _valid_http_url(self.AI_BASE_URL)
+            "AI_BASE_URL" not in self.model_fields_set or not _valid_https_url(self.AI_BASE_URL)
         ):
             raise ValueError(
-                f"An explicit valid AI_BASE_URL is required when ENVIRONMENT={environment}"
+                f"An explicit valid AI_BASE_URL is required over HTTPS when ENVIRONMENT={environment}"
             )
-        explicit_model = (
-            self.AI_SEMANTIC_ASSESSMENT_MODEL
-            if "AI_SEMANTIC_ASSESSMENT_MODEL" in self.model_fields_set
-            else self.AI_MODEL_NAME if "AI_MODEL_NAME" in self.model_fields_set else ""
-        )
-        if not explicit_model.strip():
+        if "AI_MODEL_NAME" not in self.model_fields_set or not self.AI_MODEL_NAME.strip():
             raise ValueError(
                 f"An explicit semantic provider model is required when ENVIRONMENT={environment}"
             )

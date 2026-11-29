@@ -2,6 +2,7 @@
 
 The tests run with the in-memory store and with the Redis store over `tests/fake_redis.py` (no Redis server).
 """
+import json
 import logging
 import time
 from datetime import UTC, datetime
@@ -66,9 +67,13 @@ def test_the_state_is_gone_after_finish_and_the_ticket_cannot_continue(kind):
 
     assert service.sessions.get(conversation, OWNER) is None
     assert error_of(lambda: service.turn(USER, view.session_ticket, text="Hello")) == EXPIRED
-    assert error_of(lambda: service.finish(USER, view.session_ticket)) == EXPIRED
-    if kind == "redis":  # only the spent-ticket markers stay, and they expire with the conversation
-        assert [key for key in fake.data if ":used:" not in key] == []
+    assert service.finish(USER, view.session_ticket).model_dump() == {"follow_ups": [], "analysis": None, "weak_words": []}
+    if kind == "redis":
+        key, = [key for key in fake.data if ":used:" not in key]
+        marker = json.loads(fake.data[key])
+        assert set(marker) == {"token", "closure"}
+        assert set(marker["closure"]) == {"token_id", "key", "operation"}
+        assert 0 < fake.ttl_of(key) <= 120
         assert all(0 < fake.ttl_of(key) <= 901 for key in fake.data)
 
 

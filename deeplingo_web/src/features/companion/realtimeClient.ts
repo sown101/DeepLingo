@@ -119,7 +119,7 @@ export type RealtimeEvent =
   | { type: "tasks"; items: PlanItem[] }
   | { type: "offer"; kind: OfferKind }
   | { type: "roleplay"; title: string }
-  | { type: "interrupted" }
+  | { type: "interrupted"; reason?: "language_policy" }
   | { type: "hint"; hint: RealtimeHint }
   | { type: "suggestions"; items: RealtimeSuggestion[] }
   | { type: "natural"; items: RealtimeSuggestion[] }
@@ -163,8 +163,9 @@ export function parseRealtimeEvent(raw: string): RealtimeEvent | null {
         ? { type: "transcript", role: message.role, text: message.text, ...(message.typed === true ? { typed: true } : {}) }
         : null;
     case "turn_complete":
-    case "interrupted":
       return { type: message.type };
+    case "interrupted":
+      return { type: message.type, ...(message.reason === "language_policy" ? { reason: message.reason } : {}) };
     case "choices": {
       const ids = ["video", "words", "roleplay", "free"];
       const items = (Array.isArray(message.items) ? message.items : []).flatMap((item) => {

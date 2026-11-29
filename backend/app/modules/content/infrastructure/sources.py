@@ -110,14 +110,14 @@ class YouTubeContentProvider:
     def _language_priority(self, language_code: str) -> list[str]:
         lang = (language_code or "en").lower()
         if lang == "zh":
-            return ["zh-Hans", "zh-CN", "zh", "zh-Hant", "zh-TW", "en"]
+            return ["zh-Hans", "zh-CN", "zh", "zh-Hant", "zh-TW"]
         if lang == "ja":
-            return ["ja", "en"]
+            return ["ja"]
         if lang == "ko":
-            return ["ko", "en"]
+            return ["ko"]
         if lang == "vi":
-            return ["vi", "en"]
-        return ["en", "en-US", "en-GB"]
+            return ["vi"]
+        return ["en", "en-US", "en-GB"] if lang == "en" else [lang]
 
 
 class LocalRomanizationProvider:

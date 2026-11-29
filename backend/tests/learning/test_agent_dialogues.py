@@ -4,7 +4,7 @@ A well-behaved fake agent passes every rule for every persona; agents that break
 """
 import pytest
 
-from app.modules.learning.application.agent.dialogues import PERSONAS, run_dialogue, score_dialogue, stalled
+from scripts.agent.dialogues import PERSONAS, run_dialogue, score_dialogue, stalled
 from tests.learning.test_companion import FakeModel, Turn
 
 OPENING = Turn("Hello! What would you like to talk about?", "Xin chào! Bạn muốn nói về gì?")
@@ -85,5 +85,5 @@ def test_the_same_reply_twice_in_a_row_is_caught():
 
 
 def test_a_chinese_question_without_a_question_mark_still_asks():
-    from app.modules.learning.application.agent.dialogues import asks
+    from scripts.agent.dialogues import asks
     assert asks("你今天喝茶了吗") and asks("你呢。") and asks("Where?") and not asks("绿茶很好喝！")

@@ -213,6 +213,7 @@ Trạng thái: *Đã chốt, chưa làm* = chủ dự án đã quyết định h
 - Server giới hạn vị trí trong độ dài video. Vị trí xem **không phải** bằng chứng học hay dấu hoàn thành.
 - Vùng học là khoảng câu của transcript hiện tại của video thuộc thư viện người học.
 - Người học có thể bật pinyin có dấu thanh cho phụ đề tiếng Trung. Với video cũ chưa có phiên âm, server tạo pinyin từ câu phụ đề khi đọc.
+- Khi phụ đề đã công bố được xử lý lại, bản đang chạy vẫn dùng được trong lúc chuẩn bị. Các lượt học mới dùng bản vừa công bố. Hoạt động đã ghi giữ liên kết với câu của bản cũ.
 - Giới hạn tần suất lưu: vị trí 720 lần/giờ, vùng học 120 lần/giờ cho mỗi người.
 - Home có thẻ "Continue learning" dựa trên không gian làm việc được lưu gần nhất của video đã sẵn sàng.
 
@@ -225,6 +226,10 @@ Trạng thái: *Đã chốt, chưa làm* = chủ dự án đã quyết định h
 **Bạn duyệt (2026-10-29):** ☑ Giữ
 
 **Cập nhật giai đoạn 3 (2026-11-14, theo 8.10).** Phụ đề song ngữ và luyện theo vùng học: xem mục 8.10. Màn xem có khung "Luyện vùng" (Dictation, Shadowing, Câu hỏi trên các câu của vùng đang chọn), nút "Kết quả đoạn"/"Hoàn tất" hiện thẻ kết quả vùng. Nút Finish không còn gọi `session-summary` trên web.
+
+Thư viện chỉ báo "Sẵn sàng luyện tập" khi nội dung chuẩn bị toàn video khớp ngôn ngữ hỗ trợ trong hồ sơ. Khi đổi ngôn ngữ hỗ trợ, người học vẫn mở video đã có phụ đề và chuẩn bị theo vùng bằng ngôn ngữ mới.
+
+Câu hỏi mới chỉ được công bố khi trích dẫn thuộc đúng vùng và một lượt kiểm độc lập chọn được cùng đáp án từ trích dẫn đó. Khi dịch vụ tạo hoặc kiểm câu hỏi gặp lỗi tạm thời, phần từ vựng đã chuẩn bị vẫn dùng được. Câu hỏi hiển thị đang chuẩn bị trong thời gian chờ tối đa hai lượt thử lại. Mỗi lượt dùng đúng phụ đề và ngôn ngữ hỗ trợ của vùng đã lưu.
 
 **Sửa sau phản hồi bản dev (2026-11-14).** Dictation, Shadowing và nút nghe câu của Câu hỏi phát đúng câu: đoạn phát rộng thêm 0,15 giây trước và 0,2 giây sau câu (hằng số trong `clipTiming.ts`), bỏ qua vị trí cũ player còn báo ngay sau khi tua, và dừng theo đồng hồ tính từ vị trí mới nhất và tốc độ phát (không chờ lần báo vị trí sau). Enter để chốt chữ của bộ gõ (pinyin, Telex) không còn nộp bài Dictation. Trên màn xem, thanh Tata cố định đổi thành "Nói về đoạn N" và mở agent ở vùng học; không còn nút "Nói về đoạn này với Tata" riêng. Thẻ kết quả vùng mở trong khung bên phải thay cho transcript hoặc bài tập, không bị thanh Tata che; khung bên phải không cuộn ngang.
 
@@ -239,7 +244,8 @@ Trạng thái: *Đã chốt, chưa làm* = chủ dự án đã quyết định h
 5. Từ hoặc cụm từ vừa tra lưu được vào sổ tay (cả từ lẻ lẫn cụm bôi đen); lượt tra và lượt lưu gắn với vùng học đang luyện để vào thẻ kết quả vùng (giai đoạn 3).
 
 **Quy tắc.**
-- **Nghĩa lấy từ từ điển.** Mô hình chỉ chọn một nghĩa (`sense_id`) trong số nghĩa được đưa ra rồi diễn đạt sang ngôn ngữ hỗ trợ. Nhãn nguồn nghĩa: `translated_from_sense` (từ điển + dịch), `ai_unverified` (không có mục từ điển, AI tự giải thích, chưa kiểm chứng), `dictionary_only` (mô hình không khả dụng, chỉ có chú giải từ điển), `unavailable`.
+- **Nghĩa lấy từ từ điển.** Mô hình chỉ chọn một nghĩa (`sense_id`) trong số nghĩa được đưa ra rồi diễn đạt sang ngôn ngữ hỗ trợ. Khi chú giải của occurrence khớp duy nhất một nghĩa từ điển, worker dùng cùng mã concept với luồng lưu từ và chỉ đưa nghĩa đó vào bước diễn giải. Nhãn nguồn nghĩa: `translated_from_sense` (từ điển + dịch), `ai_unverified` (không có mục từ điển, AI tự giải thích, chưa kiểm chứng), `dictionary_only` (mô hình không khả dụng, chỉ có chú giải từ điển), `unavailable`.
+- Giữ nguyên ID concept và lịch sử ôn cũ. Chỉ nối một concept cũ với nghĩa từ điển khi mọi lần xuất hiện của nó đều có bằng chứng hợp lệ và cùng chỉ đến một nghĩa. Các trường hợp chưa đủ bằng chứng tiếp tục giữ định danh cũ.
 - Client không tự đặt nghĩa chuẩn; server tự lấy câu từ transcript tin cậy và vị trí chọn.
 - Tra nghĩa **không ghi** trạng thái học. Một từ tra ra đúng một nghĩa còn được ghi nhận ở nền thành *ứng viên cho Quick review* (có hạn).
 - Giới hạn: 120 lượt tra/giờ cho mỗi người. Có thêm tra từ điển thủ công theo từ khóa (tối đa 80 ký tự) và xem/tạo câu ví dụ cho từ đã lưu (20 lượt/giờ).
@@ -303,8 +309,7 @@ Hướng đã chốt ngày 2026-10-29: từ người học lưu nằm trong **s�
 3. Từ có thẻ ôn FSRS ngay.
 
 **Quy tắc.**
-- **Đã chốt, chưa làm:** mọi từ đã lưu vào lịch ôn ngay; không có bước "chờ" và **không có giới hạn từ mới mỗi ngày**.
-- **Hiện có (sẽ bỏ):** từ mới vào `backlog`; chỉ `active` mới có thẻ ôn; hệ thống kích hoạt mỗi ngày tối đa 10 từ (đổi được trong khoảng 1–50) theo mức ưu tiên (lưu chủ động 100, từ tra 50, nhập danh sách 40, gợi ý từ nội dung 10). Người học cũng có thể tự chuyển một từ sang đang học, tạm dừng hoặc xóa.
+- Từ lưu chủ động vào lịch ôn ngay. Người học có thể tạm dừng, tiếp tục ôn hoặc xóa từ.
 - Không còn khái niệm "đã biết": known check, bảng và mã đã xóa 2026-11-16 (xem 8.8).
 - Lưu lặp không tạo trùng, không xóa hay làm lùi bằng chứng đã có. Từ lưu trong ngữ cảnh một video được liên kết riêng với video đó (một từ có thể gắn nhiều video); xóa từ hoặc video thì xóa liên kết, không xóa nội dung dùng chung.
 
@@ -312,7 +317,7 @@ Hướng đã chốt ngày 2026-10-29: từ người học lưu nằm trong **s�
 
 **Ngoài phạm vi.** Tự gán "đã biết"; gộp các nghĩa khác nhau của cùng mặt chữ.
 
-**Trạng thái.** Hành vi hiện có: Dev. Thay đổi (bỏ chờ/kích hoạt, mọi từ vào FSRS ngay): **code written, tested locally** ở backend (chỉ từ lưu có chủ ý; đọc `backlog` cũ như `active`, không migration); giao diện bỏ giới hạn/chờ: **code written, tested locally**.
+**Trạng thái.** API và web chỉ nhận hai trạng thái đang học và tạm dừng. Migration chuyển từ chờ cũ sang đang học, giữ bậc sử dụng và bỏ thiết lập giới hạn từ mới.
 **Đã chốt (2026-10-29):** giữ trạng thái **tạm dừng**; **bỏ mức ưu tiên** (thẻ mới đã sắp theo lưu gần nhất, FR-5.2). **Cần chốt.** Không.
 **Rủi ro đã biết.** Anki và Mochi đặt giới hạn thẻ mới mỗi ngày vì lưu nhiều từ cùng lúc làm thẻ đến hạn dồn thành núi ở các ngày sau. Quyết định là bỏ giới hạn và đo sau (xem mục 13).
 
@@ -448,7 +453,7 @@ Giao diện ghi âm từng lượt dùng toàn bộ chiều rộng vùng hội t
 
 **Ngoài phạm vi.** Thi thử; lưu bản ghi để nghe lại. Phản hồi phát âm luyện tập được mô tả tại FR-3.8, không phải điểm trình độ.
 
-**Trạng thái.** Live mặc định trong panel Tata ở video và các màn học, cùng một component dùng chung; người học có thể chọn gửi từng lượt trong công cụ bổ sung hoặc khi Live lỗi. Luồng dự phòng kiểm tra quyền trước khi mở phiên và nhận audio, kiểm tra lại sau xử lý và khi kết thúc; giữ ngữ cảnh câu đang xem/chủ đề khi có selector hợp lệ. Kết thúc phiên gửi bằng chứng từ đã lưu sang cùng bộ phân tích và trả trạng thái để web đọc kết quả; chấm phát âm trả từ nên luyện ở cuối phiên. **code written**, **tested locally** với dịch vụ giả; chưa **verified in a real environment** cho thay đổi này, không tự bật Live/Azure hay thay cờ môi trường thật. Hội thoại nhập chữ chưa có trên web và đang tạm hoãn theo quyết định 2026-11-01. Chưa thử giọng người thật hay micro điện thoại.
+**Trạng thái.** Live mặc định trong panel Tata ở video và các màn học, cùng một component dùng chung; người học có thể chọn gửi từng lượt trong công cụ bổ sung hoặc khi Live lỗi. Luồng dự phòng kiểm tra quyền trước khi mở phiên và nhận audio, kiểm tra lại sau xử lý và khi kết thúc; giữ ngữ cảnh câu đang xem/chủ đề khi có selector hợp lệ. Kết thúc phiên gửi bằng chứng từ đã lưu sang cùng bộ phân tích và trả trạng thái để web đọc kết quả; chấm phát âm trả từ nên luyện ở cuối phiên. **code written**, **tested locally** với dịch vụ giả; chưa **verified in a real environment** cho thay đổi này, không tự bật Live/Azure hay thay cờ môi trường thật. Web có phiên chỉ dùng chữ và ô nhập chữ trong Live. Phiên chỉ dùng chữ không cần đồng ý giọng nói. Ô nhập trong Live thuộc phiên giọng nói đã có đồng ý. Chưa thử giọng người thật hay micro điện thoại.
 
 **Bạn duyệt (2026-10-29):** ☑ Giữ
 
@@ -485,11 +490,19 @@ Nói với agent khi đang xem **tính vào bậc từ** như mọi cuộc nói 
 
 **Quy tắc.** Đồng ý giọng nói bao gồm việc gửi âm thanh cho Azure khi chấm phát âm ở Shadowing và hội thoại (FR-3.8). Đồng ý xử lý tạm không đồng nghĩa cho lưu bản ghi để nghe lại, làm tập hiệu chuẩn hay xuất transcript ra log; lưu bản ghi chữ để hiệu chuẩn cần đồng ý riêng (FR-3.11). Điều khoản lưu giữ của nhà cung cấp AI cần được rà riêng.
 
-Hội thoại giọng nói kiểm tra lại quyền trước khi xử lý audio và trước khi trả kết quả hoặc ghi hoạt động. Nếu quyền đã bị thu hồi hoặc không đọc được, không tiếp tục bước xử lý kế tiếp và không trả kết quả vừa xử lý; quyền trên ticket cũ không thay thế quyền hiện tại.
+**Đã chốt E21 (2026-11-24).** Live phát audio ngay. Khi kiểm transcript cuối lượt phát hiện vi phạm, trình duyệt dừng phần audio đang chờ và bỏ bản chữ của lượt lỗi. Với lỗi ngôn ngữ, server yêu cầu agent nói lại và giữ giới hạn số lần liên tiếp. Phần audio đã phát có thể đã được nghe.
+
+Hội thoại giọng nói kiểm tra lại quyền trước khi xử lý audio và trước khi trả kết quả hoặc ghi hoạt động. Khi Profile lưu thay đổi thu hồi quyền, phiên Live nhận tín hiệu dừng. Phiên cũng định kỳ kiểm quyền trong DB để xử lý trường hợp tín hiệu đến trễ hoặc bị mất. Nếu quyền đã bị thu hồi hoặc không đọc được, không tiếp tục bước xử lý kế tiếp và không trả kết quả vừa xử lý; quyền trên ticket cũ không thay thế quyền hiện tại.
 
 **Hiện có (code written, tested locally).** Một bản ghi đồng ý của người học (`ask`, `granted`, `revoked`). **Server kiểm tra bản ghi này trước mỗi phiên giọng nói** và từ chối (`voice_consent_required`) khi chưa cho; cờ đồng ý do client gửi đã bỏ. Màn hội thoại hỏi một lần ngay trên màn (nút "Allow voice processing"), Profile có công tắc bật/tắt. Thu hồi giữa phiên thì khi kết thúc phiên không phân tích từ, không chấm phát âm, không ghi tín hiệu, không ghi chuỗi ngày. Thu hồi không xóa tín hiệu đã lưu; người học xóa ở Profile.
 
+Server kiểm tra đồng ý tại giao dịch ghi tín hiệu, lưu bản ghi và ghi bằng chứng phiên nói. Yêu cầu học do agent tạo chỉ giữ loại bài và mã nội dung. Câu gốc và câu sửa được hiển thị trong phiên. Khi cả hai đồng ý đang bật, chúng có thể xuất hiện trong bản ghi chữ của phiên.
+
 Phiên chỉ dùng chữ giữ ngữ cảnh tạm bằng ticket, xóa trạng thái khi kết thúc hoặc hết hạn và không đọc hay ghi ghi chú bộ nhớ. Phiên này không gửi dữ liệu tới dịch vụ giọng nói, không tạo bản ghi lời nói hay bằng chứng phát âm hoặc sử dụng từ khi nói. Trong phiên có micro, chỉ những lượt thu âm mới được dùng làm bằng chứng nói. Đồng ý lưu bản ghi chữ của lời nói vẫn là quyền riêng theo FR-3.11.
+
+Khi phiên theo lượt còn mở, gửi lại đúng yêu cầu của lượt vừa hoàn thành bằng vé cũ sẽ trả lại phản hồi và vé kế tiếp đã lưu. Lượt ghi âm kiểm lại quyền micro và chỉ đối chiếu dấu kiểm của audio. Khi đóng phiên, hệ thống xóa nội dung và biên nhận có nội dung ngay. Trong tối đa hai phút, gửi lại đúng yêu cầu chỉ nhận xác nhận phiên đã đóng.
+
+Thao tác thêm hoặc bỏ mục kế hoạch và tạo yêu cầu học có biên nhận kỹ thuật gắn với lượt và thao tác. Gửi lại cùng mã thao tác có thể lấy kết quả đã ghi. Biên nhận chứa định danh và trạng thái nghiệp vụ, hết hạn sau một ngày.
 
 **Hiện có (2026-11-08, code written, tested locally).** Trong khi đang nói, server đọc lại đồng ý mỗi 5 giây; đã thu hồi hoặc không đọc được thì dừng cuộc nói, ngừng gửi âm thanh và ngừng chấm phát âm. Worker phân tích cũng đọc lại đồng ý trước và sau khi gọi mô hình, đã thu hồi thì không ghi bằng chứng.
 
@@ -632,6 +645,8 @@ Phiên chỉ dùng chữ giữ ngữ cảnh tạm bằng ticket, xóa trạng th
 
 **Cập nhật giai đoạn 5 (2026-11-14, theo 8.10, code written, tested locally).** Tab Tiến bộ trên web được làm lại trên một endpoint `GET /learner/me/progress?language=` (không có `language` là mọi ngôn ngữ), chỉ tính từ nhật ký học tập và trạng thái thẻ ôn của chính người học: chuỗi ngày (ngày có ít nhất một dòng nhật ký, theo múi giờ của người học), heatmap 365 ngày, số thẻ theo trạng thái FSRS mỗi bộ ngôn ngữ, độ chính xác theo loại bài, điểm phát âm theo ngày, số điểm ngữ pháp đã học và đã làm đúng, số vùng học đã luyện, số phút nói. Trang có bộ lọc ngôn ngữ; thẻ tóm tắt ở Home và ô số liệu ở Tài khoản dùng cùng endpoint. Danh sách từ theo bậc R0–R5 và lịch từ đến hạn 7 ngày không còn trên Tiến bộ và Home (thay bằng số thẻ theo trạng thái FSRS). Danh sách "từ yếu" vẫn không hiện.
 
+Bản nâng cấp quyền riêng tư xóa danh sách nhãn từ yếu cũ thiếu nguồn kiểm chứng và lý do tự do cũ của yêu cầu học do agent tạo. Điểm tổng hợp, ngày ghi và yêu cầu học vẫn được giữ.
+
 **Sửa sau phản hồi của chủ dự án (2026-11-14, code written, tested locally).** Tiến bộ phải dùng biểu đồ, không chỉ số: số liệu chỉ còn là bốn ô tóm tắt trên cùng. Trang có heatmap hoạt động (1 tháng, 3 tháng, 1 năm), biểu đồ cột hoạt động theo ngày (30 ngày) hoặc theo tuần (26 tuần), thẻ theo trạng thái FSRS một thanh chồng cho mỗi ngôn ngữ, độ chính xác theo loại bài dạng thanh ngang, phút nói theo tuần (12 tuần) và phần Phát âm như bản cũ: tổng điểm, độ chính xác, độ trôi chảy, độ đầy đủ, ngữ điệu (mỗi điểm một biểu đồ đường theo ngày), số buổi nói theo ngày và danh sách từ yếu nhất. `GET /learner/me/progress` nay đọc điểm phát âm từ bảng `learner_pronunciation_scores` (không còn từ cột `score` của nhật ký): `pronunciation` là danh sách theo ngày `{date, pronunciation, accuracy, fluency, completeness, prosody, sessions}` (điểm không có là `null`), thêm `weak_words` và `speaking.weeks` (`week_start` là thứ Hai, `minutes`). Bộ lọc ngôn ngữ áp cho cả phần này. Flutter không đọc endpoint này; các lớp chuyển tiếp của Flutter giữ nguyên. Không có migration.
 
 **Chủ dự án chốt (2026-11-18): "Thời gian nói" là số phút người học thật sự nói.** Cả kênh giọng (Live) và kênh chữ/ghi âm từng lượt cùng đo phần có tiếng nói trong lượt của người học (phát hiện giọng nói theo năng lượng), không tính thời gian chờ hay lúc nghe Tata. Phiên chỉ gõ chữ không cộng phút nói.
@@ -674,6 +689,7 @@ Phiên chỉ dùng chữ giữ ngữ cảnh tạm bằng ticket, xóa trạng th
 
 **Hiện có.**
 - API `/learner/me/plan` soạn tối đa 3 đề xuất mỗi ngày (ôn tập, trò chuyện, luyện video, từ của tôi, thêm video) theo ngân sách 15 phút; thứ tự do server quyết định, mô hình chỉ viết lại lời giải thích; người học chấp nhận hoặc bỏ qua từng đề xuất.
+- Đổi ngôn ngữ hỗ trợ đổi lời dẫn và lời giải thích, đồng thời giữ nguyên kế hoạch, mã đề xuất và lựa chọn đã ghi. Các lượt mở đồng thời dùng chung một lần tạo lời dẫn cho mỗi ngôn ngữ. Khi đang chờ hoặc kho lời dẫn không khả dụng, giao diện dùng mẫu theo ngôn ngữ hỗ trợ.
 - Home hiển thị các đề xuất của kế hoạch, lịch tuần và từ đang luyện; không hiển thị đoạn intro, nút đọc lời chào và chuỗi ngày dạng dòng chữ. Lỗi đọc chuỗi ngày không chặn đề xuất; khi chưa đọc được đề xuất thì hiện lỗi có thể thử lại, không suy ra người học đã hoàn thành mọi việc.
 
 **Đã chốt (2026-10-29).**
@@ -957,7 +973,7 @@ Chủ dự án yêu cầu 2026-11-09: Thẻ ghi nhớ và Học là hai màn ri�
 
 **Sổ tay theo bản mẫu đã duyệt (Đã chốt 2026-11-09).** Tab Sổ tay theo bố cục và luồng của bản mẫu chủ dự án đã duyệt, dùng thương hiệu DeepLingo và Tata. Màu chủ đạo toàn app: Xanh ngọc.
 - **Kệ sổ tay:** biểu đồ số từ theo mức và theo trạng thái, nút ôn từ đến hạn, sổ tay chia theo ngôn ngữ, bộ từ có sẵn HSK 1–7-9 và CEFR A1–C2 lấy từ dữ liệu từ điển. Chọn từ trong bộ có sẵn để thêm vào sổ của mình.
-- **Trong một sổ:** từ kèm phiên âm, loa đọc, ghi chú riêng, xem kèm ảnh tìm trên Openverse (mỗi từ một ảnh dùng chung, đổi được ảnh khác), chọn nhiều để xóa, sửa ghi chú hoặc chuyển sổ; thẻ chi tiết từ có nghĩa, chữ Hán, ví dụ và từ ghép.
+- **Trong một sổ:** từ kèm phiên âm, loa đọc, ghi chú riêng và ảnh từ Openverse. Mỗi từ có ảnh mặc định dùng chung. Khi người học đổi ảnh, lựa chọn mới chỉ áp dụng cho tài khoản đó. Ảnh đã lưu vẫn hiển thị khi hết hạn mức tìm ảnh. Người học có thể chọn nhiều từ để xóa, sửa ghi chú hoặc chuyển sổ. Thẻ chi tiết từ có nghĩa, chữ Hán, ví dụ và từ ghép.
 - **Flashcard chỉ còn một phần đánh giá (Đã chốt 2026-11-15, thay quyết định hai phần của 2026-11-09):** *Ghi nhớ* (Chưa thuộc, Không chắc, Đã thuộc) đổi lịch ôn FSRS. Phần *Dùng được* (Chưa dùng, Cần gợi ý, Tự dùng được) đã bỏ hẳn khỏi web và server; cột `saved_concepts.self_usage` còn trong DB nhưng không dùng nữa (migration dọn sẽ quyết định sau). Quyết định này thay quy tắc Flashcard chỉ đọc ở FR-5.1. Cách chấm theo Hanzii (Đã chốt 2026-11-10): chấm *Ghi nhớ* được ngay ở mặt trước, không có nút Tiếp; Quay lại một bước để chấm lại thẻ vừa chấm. Lần chấm cuối được giữ trên máy và chỉ gửi khi chấm thẻ sau, khi hết bộ thẻ hoặc khi rời trang, nên mỗi thẻ đổi lịch FSRS một lần.
 - **Ôn tập:** Chọn đáp án và Điền từ do server chấm và tính vào lịch ôn. Bật cả hai (Đã chốt 2026-11-10): chạy Chọn đáp án trước, xong thì có nút sang Điền từ trên cùng nhóm từ; mỗi kiểu giữ lịch riêng. Ghép cặp, Sắp xếp, Viết, Phát âm là luyện thêm, chấm trên máy và không đổi lịch ôn hay bậc từ. *Thay bởi 8.10, giai đoạn 2:* trên web mọi cách luyện (thẻ ghi nhớ, chọn nghĩa, nghe, điền, viết, phát âm) chạy trong một phiên ôn, server chấm và mỗi thẻ đổi lịch tối đa một lần mỗi lượt; Ghép cặp và Sắp xếp câu đã bỏ; thẻ ghi nhớ chấm bốn mức trong phiên thay cho cách chấm kiểu Hanzii. *Thay lại theo phản hồi 2026-11-14 (8.10):* giao diện và luồng Sổ tay đã duyệt được khôi phục, Flashcard chấm kiểu Hanzii như trên; Ôn tập có Ghép cặp và Sắp xếp trở lại, nay do server chấm.
 - **Ngữ pháp trong Sổ tay (Đã chốt 2026-11-10):** nút Ngữ pháp thay nội dung kệ ngay tại chỗ, không mở trang khác. Bố cục như kệ: bên trái là trình độ, vòng tiến độ và nút Luyện ngay; bên phải là các điểm ngữ pháp theo chủ đề. Bấm một điểm thì bài học hiện ngay trong cột phải, kèm nút luyện riêng điểm đó; câu hỏi cũng hiện ở cột phải, server chấm như trước. Trang ngữ pháp riêng cũ (`/review/quick?mode=grammar`) và nút Ngữ pháp của Tata đều mở tab này.
@@ -1001,6 +1017,8 @@ Chủ dự án chốt hướng ngày 2026-11-14. Khi một quy tắc cũ trong m
 - **Theo Hanzii:** trong một sổ có bốn lối: **Ôn tập**, **Phát âm**, **Luyện viết**, **Flashcard**. Ôn tập mở bảng cài đặt: chọn từ ("Chọn tất cả"), bật/tắt Hiển thị đáp án ngay, Hình ảnh, Bính âm/phiên âm, và các kiểu câu Chọn đáp án (chọn nghĩa và nghe chọn từ), Ghép cặp, Sắp xếp (câu, hoặc các chữ của từ tiếng Trung), Phát âm, Viết (chỉ khi sổ có chữ Hán); rồi Bắt đầu. Lượt ôn trộn các kiểu đã bật, có thanh tiến độ ("1/9"). Mọi câu do server sinh và chấm (`GET /learner/me/review/{language}/due?types=...`, `POST /learner/me/review/answers`); Ghép cặp gửi từng cặp như nghĩa chọn cho từ đó. "Ôn ngay" trên kệ mở bảng cài đặt với các từ đến hạn; bộ thẻ theo ngôn ngữ (`/review/{language}`) giữ nguyên.
 - **Quy tắc FSRS:** chỉ Ôn tập (Chọn đáp án, Ghép cặp, Sắp xếp) và Flashcard đổi lịch ôn, mỗi thẻ tối đa một lần mỗi lượt. Phát âm và Luyện viết, kể cả câu phát âm/viết trong Ôn tập, không bao giờ đổi lịch: vẫn được server chấm và ghi nhật ký học tập.
 - **Phát âm:** chấm theo từ đã lưu (theo id, không cần từ có trong từ điển); hiện đủ kết quả Azure: điểm tổng và mức, độ chính xác, độ trôi chảy, độ đầy đủ, ngữ điệu (khi Azure chấm, hiện là tiếng Anh), từng âm tiết/chữ với loại lỗi và điểm từng âm vị. Kết quả gần nhất của mỗi từ lưu trong dòng nhật ký và hiện ở thẻ từ và hộp Phát âm (`GET /learner/me/words/{id}/pronunciation`).
+- Khi nộp bài, web gửi mã phiên bản của đề. Nếu nội dung dùng để chấm đã đổi, server yêu cầu mở lại lượt ôn. Thẻ nghe chỉ đưa ra âm thanh và các lựa chọn trước khi nộp bài.
+- Nhật ký phát âm giữ điểm và phản hồi âm vị của các từ khớp với từ mẫu đã lưu. Nội dung ngoài từ mẫu chỉ thuộc phản hồi tức thời hoặc bản ghi chữ nếu người học đã đồng ý lưu.
 - **Âm thanh:** mọi từ đã lưu đều đọc được: từ điển trước, rồi đọc theo id từ (TTS) khi từ điển không có. Lỗi "Từ này chưa có âm thanh" là do giới hạn tần suất `word_audio` chưa được khai báo nên mọi yêu cầu âm thanh đều lỗi.
 - Bỏ mục "Tất cả từ"; các mức của biểu đồ kệ vẫn mở được (`/words?level=N`). Bộ thẻ ôn tách theo ngôn ngữ giữ nguyên.
 - Migration `20261114150000_review_match_order.sql` thêm hai loại nhật ký `match`, `order`.
@@ -1040,6 +1058,7 @@ Chủ dự án chốt năm điểm sau, thay các ràng buộc cũ của 8.3 ở
 - Điểm 1, 2, 5: một vòng lặp agent với gọi hàm gốc cho kênh chữ (`agent/loop.py`); kênh giọng nói dùng chung prompt, bộ tool và chính sách ngôn ngữ. Nút trợ giúp là lời người học nhờ agent; ngập ngừng là sự kiện (tối đa 3 lần mỗi câu hỏi); trượt ngôn ngữ được nhắc sửa, 3 lượt liên tiếp mới kết thúc phiên. Câu kiểu chấm điểm vẫn kết thúc phiên giọng nói (**Cần chốt**).
 - Điểm 3: bảng `v3.learner_agent_memory` (migration nháp `20261116095000`, chưa áp), tool `remember` (tối đa 3 mỗi cuộc) và `forget`, tối đa 40 mục mỗi người; người học xem và xóa ở Hồ sơ (`GET/DELETE /learner/me/agent/memory`); có trong bản xuất dữ liệu, mất cùng tài khoản. **Cần chốt:** có cần công tắc đồng ý riêng không, và thời hạn giữ; thông báo quyền riêng tư chưa cập nhật.
 - Điểm 4: tool `open_review`, `open_video_region` (chuẩn bị một thẻ có một nút; web không tự chuyển trang), `edit_today` (ghi ngay, tối đa 3 lần mỗi cuộc, có Hoàn tác qua `POST /learner/me/plan/items/{item_id}/undo`). Kênh chữ có bốn nút Gợi ý, Ý tưởng, Giải thích, Nói tự nhiên (trường `request` của `POST /learner/me/companion/turns`).
+- Chỉnh sửa kế hoạch tạo mã Hoàn tác trong cùng giao dịch. PostgreSQL kiểm tra lại thời hạn sau khi ghi và hủy giao dịch nếu đã hết hạn ở bước đó.
 - Trạng thái phiên ở server: kênh chữ giữ cuộc nói ở server (vé chỉ còn là tham chiếu ký, dùng một lần); hạn mức giọng nói và giới hạn tần suất đếm chung qua Redis khi có `REDIS_URL`, không có thì đếm trong tiến trình. Cổng giọng nói từ chối phiên mới khi Redis đã cấu hình mà không nối được.
 - Sửa lỗi: bộ đếm im lặng 5 giây tính từ lúc ước tính loa người học phát xong.
 
@@ -1074,7 +1093,7 @@ Không suy ra mục 5 từ tổng số từ, trung bình bậc, điểm Quick re
 
 Hiện có trong code: bậc có thể nhảy thẳng tới bậc của bằng chứng (R0 → R3); hai lần sai liên tiếp ở bậc đó hoặc thấp hơn thì hạ một bậc;
 một lần dùng độc lập sai đưa R5 về R4. Các ngưỡng này là đề xuất chưa được hiệu chuẩn (chính code cũng ghi vậy); giữ hay đổi là quyết định của chủ dự án (Q2).
-Hiện có: một từ có thể đang ở `backlog` mà đã R3, hợp lệ. Khi FR-2.1 được làm thì không còn trạng thái chờ; bậc và lịch ôn vẫn là hai thứ độc lập.
+Bậc sử dụng và lịch ôn là hai phần độc lập. Tạm dừng ôn giữ nguyên bậc sử dụng đã đạt.
 
 **Thang trình độ (Đã chốt):** CEFR cho tiếng Anh, HSK cho tiếng Trung; code không quy đổi giữa hai thang. Mọi nhãn CEFR hiển thị cho người học hoãn đến khi nghiên cứu hiệu chuẩn đạt.
 IELTS/HSK chỉ là chế độ luyện tập, không bao giờ hiện như điểm thi chính thức. **Đã chốt (Q1, 2026-10-29):** hiện nhãn cấp độ của từ (dữ kiện từ danh sách từ vựng) và mức người học tự khai (dữ liệu họ nhập); **không bao giờ** hiện kết luận kiểu "trình độ của bạn là…" do hệ thống đưa ra cho tới khi hiệu chuẩn.

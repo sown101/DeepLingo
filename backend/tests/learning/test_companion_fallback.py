@@ -34,7 +34,7 @@ def test_finish_submits_owned_word_use_with_prior_support_and_pronunciation():
     service.session_events = Mock()
     service.session_events.submit.side_effect = lambda data: {"session_id": str(data.id), "status": "queued"}
     service.pronunciation = FakeAssessor()
-    service.target_catalog = SimpleNamespace(saved_items=lambda *args, **kwargs: [FLY])
+    service.setup.target_catalog = SimpleNamespace(saved_items=lambda *args, **kwargs: [FLY])
     opened = service.start(USER, CompanionEntry.VIDEO, ITEM_ID)
     answered = service.turn(USER, opened.session_ticket, speech())
     assert not service.session_events.submit.called
@@ -46,8 +46,8 @@ def test_finish_submits_owned_word_use_with_prior_support_and_pronunciation():
     assert data.targets[0].concept_id in data.turns[0].assisted_ids
     assert closed.analysis["status"] == "queued"
     assert closed.weak_words == ["travel"]
-    with pytest.raises(SpeakingPracticeError):
-        service.finish(USER, answered.session_ticket)
+    replay = service.finish(USER, answered.session_ticket)
+    assert replay.analysis is None and replay.weak_words == [] and replay.follow_ups == []
     assert service.session_events.submit.call_count == 1
 
 
@@ -77,7 +77,7 @@ def test_only_saved_words_are_submitted_and_later_support_does_not_change_earlie
     service = make_service(outputs=[turn_output(reply="Tell me about your trip."), turn_output()], texts=["I enjoy flying"])
     service.session_events = Mock()
     service.session_events.submit.return_value = {"session_id": "unused", "status": "queued"}
-    service.target_catalog = SimpleNamespace(saved_items=lambda *args, **kwargs: [FLY])
+    service.setup.target_catalog = SimpleNamespace(saved_items=lambda *args, **kwargs: [FLY])
     opened = service.start(USER, CompanionEntry.VIDEO, ITEM_ID)
     answered = service.turn(USER, opened.session_ticket, speech())
     service.finish(USER, answered.session_ticket)
@@ -121,7 +121,7 @@ def test_text_only_never_uses_speech_or_memory_and_always_refuses_audio(has_voic
 def test_a_typed_reply_in_a_microphone_session_is_never_speaking_evidence():
     service = make_service(outputs=[turn_output(), turn_output()])
     service.session_events = Mock()
-    service.target_catalog = SimpleNamespace(saved_items=lambda *args, **kwargs: [FLY])
+    service.setup.target_catalog = SimpleNamespace(saved_items=lambda *args, **kwargs: [FLY])
     opened = service.start(USER, CompanionEntry.VIDEO, ITEM_ID)
     answered = service.turn(USER, opened.session_ticket, text="I enjoy flying every summer")
 

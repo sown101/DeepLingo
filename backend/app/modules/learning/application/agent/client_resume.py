@@ -31,6 +31,7 @@ class ReattachableChannel:
         self.seq = 0
         self.kept: deque[tuple[int, dict]] = deque(maxlen=MAX_KEPT_EVENTS)
         self.reattaches = 0
+        self._attach_lock = asyncio.Lock()
         self._attached = asyncio.Event()
         self._attached.set()
         self.finished = asyncio.Event()  # the session is over; a reattached socket's handler may return
@@ -73,6 +74,8 @@ class ReattachableChannel:
                     return "closed", None
                 continue
             kind, data = await channel.receive()
+            if self.current is not channel:
+                continue
             if kind != "closed":
                 return kind, data
             self._detach(channel)
@@ -93,20 +96,30 @@ class ReattachableChannel:
 
     async def attach(self, channel: ClientChannel, last_seq: int) -> bool:
         """A new socket of the same learner takes over; the events after `last_seq` are sent again on it."""
-        if self.finished.is_set():
-            return False
-        old, self.current = self.current, None
-        self._attached.clear()
-        if old is not None:
-            # The client noticed the drop before the server did: the old socket goes, its reader moves on.
-            try:
-                await old.close(4000)
-            except Exception:
-                pass
-        for seq, message in list(self.kept):
-            if seq > last_seq:
-                await channel.send_json(message)
-        self.current = channel
-        self.reattaches += 1
-        self._attached.set()
-        return True
+        async with self._attach_lock:
+            if (self.finished.is_set() or not 0 <= last_seq <= self.seq
+                    or (self.kept and last_seq < self.kept[0][0] - 1)):
+                return False
+            old, self.current = self.current, None
+            self._attached.clear()
+            if old is not None:
+                try:
+                    await old.close(4000)
+                except Exception:
+                    pass
+            while last_seq < self.seq:
+                if self.finished.is_set() or last_seq < self.kept[0][0] - 1:
+                    return False
+                try:
+                    for seq, message in list(self.kept):
+                        if seq > last_seq:
+                            await channel.send_json(message)
+                            last_seq = seq
+                except Exception:
+                    return False
+            if self.finished.is_set():
+                return False
+            self.current = channel
+            self.reattaches += 1
+            self._attached.set()
+            return True

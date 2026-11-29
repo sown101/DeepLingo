@@ -49,7 +49,6 @@ from app.modules.content.infrastructure.repositories.video_work_intents import (
     VideoWorkIntentRepository,
 )
 from app.modules.content.worker.dispatch import ContentWorkDispatcher
-from app.modules.content.infrastructure.repositories.new_video_import_budget import NewVideoImportBudgetRepository
 from app.modules.content.application.concept_interaction import ConceptInteractionService
 from app.modules.content.application.playback import VideoPlaybackService
 from app.modules.content.infrastructure.repositories.playback_transcripts import (
@@ -86,17 +85,19 @@ def get_learner_library_service() -> LearnerLibraryService:
             detail="Server-side content service is not configured",
         )
     ingestion = build_content_ingestion_service(supabase_service)
-    intents = VideoWorkIntentRepository(supabase_service)
+    intents = VideoWorkIntentRepository(
+        supabase_service, import_limit=settings.NEW_VIDEO_IMPORT_LIMIT,
+        import_window_seconds=settings.NEW_VIDEO_IMPORT_WINDOW_HOURS * 3600,
+    )
+    library = LearnerVideoRepository(supabase_service)
     return LearnerLibraryService(
-        library=LearnerVideoRepository(supabase_service),
+        library=library, all_items=library.all_for_user,
+        preferences=UserLanguagePreferenceRepository(supabase_service),
         videos=ingestion.videos,
         transcripts=ingestion.transcripts,
         ingestion=ingestion,
         work_intents=intents,
         dispatcher=ContentWorkDispatcher(intents),
-        import_budget=NewVideoImportBudgetRepository(
-            supabase_service, limit=settings.NEW_VIDEO_IMPORT_LIMIT,
-            window_seconds=settings.NEW_VIDEO_IMPORT_WINDOW_HOURS * 3600),
     )
 
 
@@ -105,12 +106,13 @@ def get_transcript_grammar_service():
     from app.modules.content.infrastructure.repositories.transcript_grammar import TranscriptGrammarCache
     if not supabase_service:
         raise HTTPException(503, "Grammar service is temporarily unavailable.")
+    aggregate = PlaybackTranscriptRepository(supabase_service)
     return TranscriptGrammarService(
         library=LearnerVideoRepository(supabase_service), videos=VideoRepository(supabase_service),
-        transcripts=VideoTranscriptRepository(supabase_service), aggregate=PlaybackTranscriptRepository(supabase_service),
+        transcripts=VideoTranscriptRepository(supabase_service), aggregate=aggregate,
         preferences=UserLanguagePreferenceRepository(supabase_service),
         grammar_points=GrammarPointRepository(supabase_service), cache=TranscriptGrammarCache(supabase_service),
-        provider=OpenAICompatibleLLMProvider(),
+        provider_factory=OpenAICompatibleLLMProvider, read_window=aggregate.grammar_window,
     )
 
 
@@ -131,11 +133,12 @@ def get_segment_translation_service():
     from app.modules.content.application.segment_translation import SegmentTranslationService
     if not supabase_service:
         raise HTTPException(503, "Video service is temporarily unavailable.")
+    translations = SegmentTranslationRepository(supabase_service)
     return SegmentTranslationService(
         library=LearnerVideoRepository(supabase_service), videos=VideoRepository(supabase_service),
         transcripts=VideoTranscriptRepository(supabase_service), segments=TranscriptSegmentRepository(supabase_service),
         preferences=UserLanguagePreferenceRepository(supabase_service),
-        translations=SegmentTranslationRepository(supabase_service), provider=OpenAICompatibleLLMProvider(),
+        translations=translations, provider=OpenAICompatibleLLMProvider(), translation_leases=translations,
     )
 
 
@@ -165,11 +168,13 @@ def get_video_workspace_service():
     if not supabase_service:
         raise HTTPException(503, "Video service is temporarily unavailable.")
     intents = VideoWorkIntentRepository(supabase_service)
+    workspaces = LearnerVideoWorkspaceRepository(supabase_service)
     return VideoWorkspaceService(
         library=LearnerVideoRepository(supabase_service), videos=VideoRepository(supabase_service),
         transcripts=VideoTranscriptRepository(supabase_service),
         segments=TranscriptSegmentRepository(supabase_service),
-        workspaces=LearnerVideoWorkspaceRepository(supabase_service),
+        workspaces=workspaces, resume_candidates=workspaces.resume_candidates,
+        preferences=UserLanguagePreferenceRepository(supabase_service),
         regions=VideoRegionPreparationRepository(supabase_service),
         dispatcher=ContentWorkDispatcher(intents),
         preparation_policy=RegionPreparationPolicy(
@@ -201,7 +206,7 @@ def get_library_import_limiter() -> SlidingWindowLimiter:
 
 
 # Lookups call the model once each; generous for reading, bounded against loops.
-WORD_LOOKUP_LIMITS = {"lookup": (120, 3600.0), "example": (20, 3600.0)}
+WORD_LOOKUP_LIMITS = {"lookup": (120, 3600.0), "example": (20, 3600.0), "image": (120, 3600.0)}
 
 
 @lru_cache(maxsize=1)
@@ -219,23 +224,27 @@ def get_library_lexical_profiles():
     )
     if not supabase_service:
         raise HTTPException(503, "Video coverage is temporarily unavailable.")
+    store = LexicalProfileRepository(supabase_service)
     profiles = LexicalProfileService(
-        store=LexicalProfileRepository(supabase_service), segments=SegmentTextRepository(supabase_service),
-        dictionary=DictionaryEntryRepository(supabase_service))
+        store=store, segments=SegmentTextRepository(supabase_service),
+        dictionary=DictionaryEntryRepository(supabase_service), dictionary_revision=store.dictionary_revision)
     return LibraryLexicalProfiles(
         library=LearnerVideoRepository(supabase_service), videos=VideoRepository(supabase_service),
         transcripts=VideoTranscriptRepository(supabase_service), profiles=profiles)
 
 
 def get_word_lookup_service():
+    from app.modules.content.application.playback import select_original_track
     if not supabase_service:
         raise HTTPException(503, "Lookup is temporarily unavailable.")
     return WordLookupService(
         library=LearnerVideoRepository(supabase_service), videos=VideoRepository(supabase_service),
         transcripts=VideoTranscriptRepository(supabase_service), segments=TranscriptSegmentRepository(supabase_service),
         preferences=UserLanguagePreferenceRepository(supabase_service),
-        dictionary=DictionaryEntryRepository(supabase_service), provider=OpenAICompatibleLLMProvider(),
+        dictionary=DictionaryEntryRepository(supabase_service), provider_factory=OpenAICompatibleLLMProvider,
         translations=_sense_translations(),
+        selected_track=lambda tracks, video: select_original_track(
+            tracks.list_for_video(video.id), video.original_language_code),
     )
 
 
@@ -252,10 +261,13 @@ def get_word_concept_service():
     )
     if not supabase_service:
         raise HTTPException(503, "Words are temporarily unavailable.")
+    objects = LearningObjectRepository(supabase_service)
+    concepts = ConceptRepository(supabase_service)
     return WordConceptService(
-        lookup=get_word_lookup_service(), learning_objects=LearningObjectRepository(supabase_service),
-        concepts=ConceptRepository(supabase_service), dictionary=DictionaryEntryRepository(supabase_service),
+        lookup=get_word_lookup_service(), learning_objects=objects, lookup_occurrences=objects.for_lookup,
+        concepts=concepts, dictionary=DictionaryEntryRepository(supabase_service),
         links=ConceptDictionaryLinkRepository(supabase_service),
+        find_verified_legacy=concepts.find_verified_legacy,
     )
 
 
@@ -274,8 +286,9 @@ def get_word_reference_service():
     from app.modules.content.infrastructure.repositories.concepts import ConceptRepository
     from app.modules.content.infrastructure.repositories.dictionary_entries import DictionaryEntryRepository
     client = supabase_service
+    images = ConceptImageRepository(client)
     return WordReferenceService(dictionary=DictionaryEntryRepository(client), concepts=ConceptRepository(client),
-                                images=ConceptImageRepository(client),
+                                images=images, image_leases=images,
                                 image_search=OpenverseImageSearch(_openverse_http_client()))
 
 
@@ -284,13 +297,14 @@ def get_example_sentence_service():
     from app.modules.content.application.example_sentences import ExampleSentenceService
     from app.modules.content.infrastructure.repositories.corpus_sentences import CorpusSentenceRepository
     from app.modules.content.infrastructure.repositories.example_sentences import ExampleSentenceRepository
-    from app.modules.content.infrastructure.repositories.saved_concepts import SavedConceptRepository
+    from app.modules.learner.infrastructure.saved_concepts import SavedConceptRepository
     if not supabase_service:
         raise HTTPException(503, "Examples are temporarily unavailable.")
+    examples = ExampleSentenceRepository(supabase_service)
     return ExampleSentenceService(
         saved=SavedConceptRepository(supabase_service), concepts=ConceptRepository(supabase_service),
         dictionary=DictionaryEntryRepository(supabase_service),
-        examples=ExampleSentenceRepository(supabase_service),
+        examples=examples, localized_examples=examples.for_language,
         preferences=UserLanguagePreferenceRepository(supabase_service), provider=OpenAICompatibleLLMProvider(),
         corpus=CorpusSentenceRepository(supabase_service),
     )
@@ -326,10 +340,9 @@ def build_content_ingestion_service(supabase_client, *, claim=None) -> ContentIn
         videos=VideoRepository(supabase_client),
         transcripts=ClaimedTranscripts(supabase_client, claim) if claim else VideoTranscriptRepository(supabase_client),
         segments=ClaimedSegments(supabase_client, claim) if claim else TranscriptSegmentRepository(supabase_client),
-        translations=SegmentTranslationRepository(supabase_client),
         romanization_systems=RomanizationSystemRepository(supabase_client),
         romanizations=ClaimedRomanizations(supabase_client, claim) if claim else SegmentRomanizationRepository(supabase_client),
-        work_intents=VideoWorkIntentRepository(supabase_client),
+        work_intents=VideoWorkIntentRepository(supabase_client) if claim else None,
     )
 
 
@@ -396,6 +409,8 @@ def _preparation_collaborators(supabase_client, claim):
             dictionary_entries=entries,
             concept_dictionary_links=links,
             learning_objects=learning_objects,
+            allocate_in_database=claim is not None,
+            find_verified_legacy=concepts.find_verified_legacy,
         ),
     )
     enrichment = LearningObjectEnrichmentService(
@@ -437,16 +452,38 @@ def build_region_preparation_service(supabase_client, *, claim):
         raise ValueError("Region preparation requires a region claim")
     videos, transcripts, segments, learning_objects, resolution, enrichment = _preparation_collaborators(
         supabase_client, claim)
+    questions = ClaimedRegionQuestions(supabase_client, claim)
+    question_model = OpenAICompatibleRegionQuestionProvider()
     return RegionPreparationService(
         videos=videos, transcripts=transcripts, segments=segments, learning_objects=learning_objects,
         regions=VideoRegionPreparationRepository(supabase_client), resolution=resolution,
         enrichment=enrichment, propagate_failures=True,
+        read_segment_range=segments.in_sequence_range, read_region_objects=learning_objects.in_segments,
         questions=RegionQuestionGenerationService(
-            provider=OpenAICompatibleRegionQuestionProvider(),
-            writer=ClaimedRegionQuestions(supabase_client, claim),
+            provider=question_model, writer=questions, defer=questions.defer, check_answers=question_model.check_answers,
         ),
     )
 
 
 def build_work_intents(supabase_client) -> VideoWorkIntentRepository:
     return VideoWorkIntentRepository(supabase_client)
+
+
+def build_region_question_retries(client):
+    from app.modules.content.application.region_questions import RegionQuestionGenerationService, RegionQuestionRetryService
+    from app.modules.content.infrastructure.llm_region_questions import OpenAICompatibleRegionQuestionProvider
+    from app.modules.content.infrastructure.repositories.video_region_preparations import (
+        RetriedRegionQuestions, VideoRegionPreparationRepository,
+    )
+
+    def generator_for(region_id, token):
+        writer = RetriedRegionQuestions(client, region_id, token)
+        provider = OpenAICompatibleRegionQuestionProvider()
+        return RegionQuestionGenerationService(
+            provider=provider, writer=writer, defer=writer.defer, check_answers=provider.check_answers,
+        )
+
+    return RegionQuestionRetryService(
+        regions=VideoRegionPreparationRepository(client), transcripts=VideoTranscriptRepository(client),
+        segments=TranscriptSegmentRepository(client), generator_for=generator_for,
+    )

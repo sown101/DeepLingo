@@ -31,14 +31,16 @@ def test_review_state_identity_includes_user_concept_and_review_mode():
     state = ReviewState(
         user_id=USER_A,
         concept_id=CONCEPT_ID,
-        review_mode=ReviewMode.AUDIO_TO_TEXT,
+        review_mode=ReviewMode.CONCEPT_TO_MEANING,
         due_at=due,
         fsrs_state=FSRSState.NEW,
     )
 
     assert state.user_id == USER_A
     assert state.concept_id == CONCEPT_ID
-    assert state.review_mode == ReviewMode.AUDIO_TO_TEXT
+    assert state.review_mode == ReviewMode.CONCEPT_TO_MEANING
+    with pytest.raises(ValidationError):
+        ReviewState(user_id=USER_A, concept_id=CONCEPT_ID, review_mode="audio_to_text", due_at=due)
     assert state.state == FSRSState.NEW
 
 
@@ -132,7 +134,6 @@ def test_review_event_is_append_only_and_rejects_answer_prompt_leakage():
     event = ReviewEvent(
         review_state_id=uuid4(),
         assessment_id=uuid4(),
-        attempt_id=uuid4(),
         review_mode=ReviewMode.CONCEPT_TO_MEANING,
         rating=ReviewRating.GOOD,
         previous_scheduling_state={"fsrs_state": "new", "reps": 0},
@@ -144,6 +145,7 @@ def test_review_event_is_append_only_and_rejects_answer_prompt_leakage():
 
     assert payload["rating"] == 3
     assert "review_state_id" in payload
+    assert "attempt_id" not in payload
     assert "answer" not in payload["previous_scheduling_state"]
     with pytest.raises(ValidationError):
         ReviewEvent(

@@ -73,13 +73,13 @@ class V3Repository:
 PAGE_SIZE = 1000  # PostgREST returns at most this many rows per request, whatever `limit` asks for
 
 
-def fetch_pages(query: Any, limit: int) -> list[dict]:
-    """Rows of `query` in pages of PAGE_SIZE, until a short page or `limit` rows. Order the query first when the
+def fetch_pages(query: Any, limit: int, *, page_size: int = PAGE_SIZE) -> list[dict]:
+    """Rows of `query` in pages of up to page_size, until a short page or `limit` rows. Order the query first when the
     result must not depend on the store's own order."""
     rows: list[dict] = []
     while len(rows) < limit:
         start = len(rows)
-        size = min(PAGE_SIZE, limit - start)
+        size = min(PAGE_SIZE, page_size, limit - start)
         page = query.range(start, start + size - 1).execute().data or []
         rows.extend(page)
         if len(page) < size:
@@ -95,22 +95,49 @@ class SelectTooLarge(RuntimeError):
     """More rows than `select_rows` may return: refused rather than silently cut."""
 
 
+class ExportSnapshot:
+    """Projected rows captured together by the export RPC."""
+
+    def __init__(self, tables: dict[str, list[dict]]):
+        self.tables = tables
+
+    def project(self, table: str, columns: str, filters: dict[str, str],
+                in_filter: tuple[str, list[str]] | None, order_by: tuple[str, ...], limit: int) -> list[dict]:
+        rows = [row for row in self.tables[table] if all(str(row[key]) == value for key, value in filters.items())]
+        if in_filter is not None:
+            column, values = in_filter
+            ids = set(values)
+            rows = [row for row in rows if str(row[column]) in ids]
+        if len(rows) > limit:
+            raise SelectTooLarge(table)
+        if order_by:
+            rows.sort(key=lambda row: tuple(row[key] for key in order_by))
+        fields = columns.split(",")
+        return [{field: row[field] for field in fields} for row in rows]
+
+
 def select_rows(client: Any, table: str, columns: str, *, filters: dict[str, str], limit: int = MAX_SELECT_ROWS,
-                in_filter: tuple[str, list[str]] | None = None, schema: str = "v3") -> list[dict]:
+                in_filter: tuple[str, list[str]] | None = None, schema: str = "v3",
+                order_by: tuple[str, ...] = ()) -> list[dict]:
     """Plain filtered read used by per-module data exports; every filter is an equality. Every row is returned (a
     long `in` list is read in chunks); more than `limit` rows raise SelectTooLarge instead of being cut."""
+    if isinstance(client, ExportSnapshot):
+        return client.project(table, columns, filters, in_filter, order_by, limit)
+
     def query():
         built = (client.schema(schema).table(table) if hasattr(client, "schema")
                  else client.table(f"{schema}.{table}")).select(columns)
         for column, value in filters.items():
             built = built.eq(column, value)
+        for column in order_by:
+            built = built.order(column)
         return built
 
     if in_filter is None:
         chunks: list = [None]
     else:
         column, values = in_filter
-        # An empty `in` list makes no chunk and so returns no rows.
+        values = list(dict.fromkeys(values))
         chunks = [values[start:start + IN_CHUNK] for start in range(0, len(values), IN_CHUNK)]
     rows: list[dict] = []
     for chunk in chunks:
@@ -121,10 +148,11 @@ def select_rows(client: Any, table: str, columns: str, *, filters: dict[str, str
     return rows
 
 
-def select_optional_rows(client: Any, table: str, columns: str, *, filters: dict[str, str]) -> list[dict]:
+def select_optional_rows(client: Any, table: str, columns: str, *, filters: dict[str, str],
+                         order_by: tuple[str, ...] = ()) -> list[dict]:
     """Allow an older schema to omit a section, while propagating incomplete reads and outages."""
     try:
-        return select_rows(client, table, columns, filters=filters)
+        return select_rows(client, table, columns, filters=filters, order_by=order_by)
     except APIError as exc:
         if exc.code not in {"42P01", "42703", "PGRST205"}:
             raise

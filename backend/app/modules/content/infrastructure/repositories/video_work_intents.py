@@ -6,6 +6,7 @@ from uuid import UUID
 
 from app.modules.content.domain.library import LearnerVideo
 from app.modules.content.domain.catalog import Video
+from app.modules.content.application.library import LearnerLibraryError
 from app.modules.content.application.store_ports import ContentWorkAdmissionConflict, ContentWorkBackpressure
 from app.modules.content.domain.work_claims import ContentClaim
 from app.modules.content.domain.work_intents import AdmittedVideoWork, VideoWorkIntent
@@ -22,17 +23,25 @@ def _row(data: Any) -> dict[str, Any] | None:
 class VideoWorkIntentRepository(V3Repository):
     table_name = "video_work_intents"
 
+    def __init__(self, client, *, import_limit: int | None = None, import_window_seconds: int | None = None):
+        super().__init__(client)
+        self.import_limit = import_limit
+        self.import_window_seconds = import_window_seconds
+
     def admit(
         self, *, user_id: UUID, video_id: UUID, action: str,
         library_item_id: UUID | None = None,
     ) -> AdmittedVideoWork:
+        parameters = {"p_user_id": str(user_id), "p_video_id": str(video_id)}
+        budgeted = action == "import" and self.import_limit is not None
+        if budgeted:
+            name = "admit_budgeted_video_import"
+            parameters.update(p_limit=self.import_limit, p_window_seconds=self.import_window_seconds)
+        else:
+            name = "admit_video_content_work"
+            parameters.update(p_action=action, p_library_item_id=str(library_item_id) if library_item_id else None)
         try:
-            result = self.client.rpc("admit_video_content_work", {
-                "p_user_id": str(user_id),
-                "p_video_id": str(video_id),
-                "p_action": action,
-                "p_library_item_id": str(library_item_id) if library_item_id else None,
-            }).execute()
+            result = self.client.rpc(name, parameters).execute()
         except Exception as exc:
             if str(getattr(exc, "code", "")) == "DL002":
                 raise ContentWorkBackpressure("Content admission temporarily unavailable") from exc
@@ -42,6 +51,15 @@ class VideoWorkIntentRepository(V3Repository):
         data = _row(result.data)
         if data is None:
             raise RuntimeError("Content work admission returned no row")
+        if not data.get("association") and (budget := data.get("budget")) is not None:
+            reset = budget.get("reset_at")
+            wait = (max(1, int((datetime.fromisoformat(reset) - datetime.now(UTC)).total_seconds()))
+                    if reset else None)
+            raise LearnerLibraryError(
+                f"You have imported {int(budget['used'])} new videos recently, which is the limit for now. "
+                "Videos that are already prepared are not counted. Please try again later.",
+                status_code=429, code="new_video_budget_exhausted", retry_after_seconds=wait,
+            )
         return AdmittedVideoWork(
             association=LearnerVideo(**data["association"]),
             video=Video(**data["video"]),

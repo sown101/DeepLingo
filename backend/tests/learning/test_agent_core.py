@@ -17,7 +17,7 @@ from app.main import app
 from app.modules.identity.contracts import CurrentUser
 from app.modules.learning.application.agent import voice as voice_module
 from app.modules.learning.application.agent.context import ContextBuilder, practice_lines, progress_summary
-from app.modules.learning.application.agent.evals import AIRPORT_ID, LEARNER, PAST_SIMPLE, EvalFacts
+from scripts.agent.evals import AIRPORT_ID, LEARNER, PAST_SIMPLE, EvalFacts
 from app.modules.learning.application.agent.ports import DictionarySense, DictionaryWord
 from app.modules.learning.application.agent.prompts import hesitation_event, language_policy
 from app.modules.learning.application.agent.scaffolding import SILENCE_SECONDS, Scaffolding, asks_question

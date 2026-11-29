@@ -121,7 +121,7 @@ class CorpusSearch(Protocol):
 
 class ExampleSentenceService:
     def __init__(self, *, saved: SavedWords, concepts, dictionary, examples: ExampleStore, preferences,
-                 provider: LLMProvider, corpus: CorpusSearch | None = None):
+                 provider: LLMProvider, corpus: CorpusSearch | None = None, localized_examples=None):
         self.corpus = corpus
         self.saved = saved
         self.concepts = concepts
@@ -129,38 +129,49 @@ class ExampleSentenceService:
         self.examples = examples
         self.preferences = preferences
         self.provider = provider
+        self.localized_examples = localized_examples
 
     def list(self, user, concept_id: UUID, *, read_only: bool = False) -> ExampleSentencesView:
         """Stored examples; read_only also prevents seeding the dictionary example."""
         concept = self._saved_concept(user, concept_id)
-        stored = self.examples.list_for_concept(concept_id)
+        support = self._support(user, concept)
+        stored = self._stored(concept_id, support)
         if not read_only and not any(item.source_kind == ExampleSourceKind.DICTIONARY for item in stored):
             added = self._dictionary_example(concept)
             if added is not None:
-                stored = self.examples.list_for_concept(concept_id)
-        return self._view(concept_id, stored)
+                stored = self._stored(concept_id, support)
+        return self._view(concept_id, stored, support)
 
     def generate(self, user, concept_id: UUID) -> ExampleSentencesView:
         """Writes AI examples when the word has none yet. Fails closed; learner state is untouched."""
         concept = self._saved_concept(user, concept_id)
-        stored = self.examples.list_for_concept(concept_id)
+        support = self._support(user, concept)
+        stored = self._stored(concept_id, support)
         if not stored:
             self._dictionary_example(concept)
-            stored = self.examples.list_for_concept(concept_id)
-        if stored:
-            return self._view(concept_id, stored)
-        self._write(user, concept)
-        return self._view(concept_id, self.examples.list_for_concept(concept_id))
+            stored = self._stored(concept_id, support)
+        if any(item.source_kind == ExampleSourceKind.DICTIONARY or item.translation_language_code == support
+               for item in stored):
+            return self._view(concept_id, stored, support)
+        self._write(concept, support)
+        return self._view(concept_id, self._stored(concept_id, support), support)
 
     # -- internals ---------------------------------------------------------------------------
 
-    def _write(self, user, concept: Concept) -> None:
+    def _support(self, user, concept: Concept) -> str:
+        profile = self.preferences.get_by_language_for_user(user_id=user.id, language_code=concept.language_code)
+        return (profile.support_language_code if profile else None) or DEFAULT_SUPPORT_LANGUAGE
+
+    def _stored(self, concept_id: UUID, support: str) -> list[ExampleSentence]:
+        if self.localized_examples is not None:
+            return self.localized_examples(concept_id, support)
+        return self.examples.list_for_concept(concept_id)
+
+    def _write(self, concept: Concept, support: str) -> None:
         gloss = (concept.metadata or {}).get("sense_gloss")
         if not isinstance(gloss, str) or not gloss.strip():
             raise ExampleSentenceError("This word has no dictionary meaning to write an example for.",
                                        status_code=422, code="no_dictionary_sense")
-        profile = self.preferences.get_by_language_for_user(user_id=user.id, language_code=concept.language_code)
-        support = (profile.support_language_code if profile else None) or DEFAULT_SUPPORT_LANGUAGE
         accepted = self._corpus(concept, gloss, support) or self._generate(concept, gloss, support)
         if not accepted:
             raise ExampleSentenceError("An example could not be written right now.",
@@ -318,12 +329,18 @@ class ExampleSentenceService:
             ))
         return accepted
 
-    def _view(self, concept_id: UUID, stored: list[ExampleSentence]) -> ExampleSentencesView:
+    def _view(self, concept_id: UUID, stored: list[ExampleSentence], support: str) -> ExampleSentencesView:
         # Human-written examples first (dictionary, then corpus), AI-written ones last.
         order = {ExampleSourceKind.DICTIONARY: 0, ExampleSourceKind.CORPUS: 1}
         ordered = sorted(stored, key=lambda item: order.get(item.source_kind, 2))
-        return ExampleSentencesView(concept_id=concept_id, examples=[self._example_view(item) for item in ordered
-                                                                      if item.id is not None])
+        examples = []
+        for item in ordered:
+            if item.id is None:
+                continue
+            if item.translation_language_code != support:
+                item = item.model_copy(update={"translation": None, "translation_language_code": None})
+            examples.append(self._example_view(item))
+        return ExampleSentencesView(concept_id=concept_id, examples=examples)
 
     def _example_view(self, item: ExampleSentence) -> ExampleSentenceView:
         credit = None

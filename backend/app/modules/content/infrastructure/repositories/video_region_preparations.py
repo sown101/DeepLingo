@@ -2,6 +2,7 @@ from typing import Any
 from uuid import UUID
 
 from app.modules.content.domain.region_preparation import RegionAdmission, RegionPreparation
+from app.modules.content.domain.work_claims import StaleContentClaim
 from app.platform.persistence import V3Repository
 
 
@@ -70,3 +71,31 @@ class VideoRegionPreparationRepository(V3Repository):
             .execute()
         )
         return [RegionPreparation(**row) for row in result.data or []]
+
+    def claim_question_retry(self) -> tuple[RegionPreparation, UUID] | None:
+        row = _row(self.client.schema(self.schema).rpc("claim_region_questions_retry", {}).execute().data)
+        if row is None:
+            return None
+        return RegionPreparation(**row), UUID(row["questions_retry_token"])
+
+
+class RetriedRegionQuestions:
+    def __init__(self, client, region_id: UUID, token: UUID):
+        self.client = client
+        self.region_id = region_id
+        self.token = token
+
+    def write(self, *, status: str, questions: list[dict]) -> int:
+        self._finish(status, questions, retryable=False)
+        return len(questions)
+
+    def defer(self) -> None:
+        self._finish("failed", [], retryable=True)
+
+    def _finish(self, status: str, questions: list[dict], *, retryable: bool) -> None:
+        saved = self.client.schema("v3").rpc("finish_region_questions_retry", {
+            "p_region_id": str(self.region_id), "p_token": str(self.token), "p_status": status,
+            "p_questions": questions, "p_retryable": retryable,
+        }).execute().data
+        if saved is not True:
+            raise StaleContentClaim("Region question retry ownership lost")

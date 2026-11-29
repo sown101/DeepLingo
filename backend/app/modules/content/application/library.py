@@ -15,7 +15,7 @@ from app.modules.content.domain.library import (
     ProductVideoProcessingStatus,
 )
 from app.modules.content.domain.catalog import Video
-from app.modules.content.application.ingestion import ContentIngestionService
+from app.modules.content.application.ingestion import FAILURE_MESSAGES, ContentIngestionService
 from app.modules.content.application.store_ports import (
     ContentWorkAdmissionConflict,
     ContentWorkBackpressure,
@@ -27,15 +27,6 @@ from app.modules.content.application.store_ports import (
 
 
 logger = logging.getLogger(__name__)
-
-
-_FAILURE_MESSAGES = {
-    ContentProcessingFailureCode.INVALID_VIDEO_URL: "Enter a valid YouTube video URL.",
-    ContentProcessingFailureCode.VIDEO_UNAVAILABLE: "This YouTube video is unavailable.",
-    ContentProcessingFailureCode.TRANSCRIPT_UNAVAILABLE: "A usable transcript is not available for this video.",
-    ContentProcessingFailureCode.UNSUPPORTED_CONTENT: "This video is not supported for learning yet.",
-    ContentProcessingFailureCode.PROCESSING_FAILED: "Video processing failed. Try again later.",
-}
 
 
 class LearnerLibraryError(ValueError):
@@ -71,15 +62,19 @@ class LearnerLibraryService:
         ingestion: ContentIngestionService,
         work_intents: VideoWorkIntentStore,
         dispatcher,
-        import_budget: NewVideoImportBudget,
+        import_budget: NewVideoImportBudget | None = None,
+        all_items=None,
+        preferences=None,
     ):
         self.import_budget = import_budget
         self.library = library
+        self.all_items = all_items
         self.videos = videos
         self.transcripts = transcripts
         self.ingestion = ingestion
         self.work_intents = work_intents
         self.dispatcher = dispatcher
+        self.preferences = preferences
 
     def import_video(self, current_user: CurrentUser, url: str) -> LearnerVideoImportResponse:
         video, _ = self.ingestion.prepare_video(url)
@@ -89,7 +84,8 @@ class LearnerLibraryService:
                 status_code=503,
                 code="video_identity_unavailable",
             )
-        self._charge_import(current_user, video)
+        if self.import_budget is not None:
+            self._charge_import(current_user, video)
         admitted = self._admit(
             user_id=current_user.id, video_id=video.id, action="import",
         )
@@ -97,7 +93,7 @@ class LearnerLibraryService:
             self._dispatch_best_effort(admitted.intent_id)
         return LearnerVideoImportResponse(
             command_status=admitted.command_status,
-            item=self._detail(admitted.association, admitted.video),
+            item=self._detail(current_user.id, admitted.association, admitted.video),
         )
 
     def retry_video(
@@ -126,22 +122,30 @@ class LearnerLibraryService:
             self._dispatch_best_effort(admitted.intent_id)
         return LearnerVideoImportResponse(
             command_status=admitted.command_status,
-            item=self._detail(admitted.association, admitted.video),
+            item=self._detail(current_user.id, admitted.association, admitted.video),
         )
 
     def list_videos(self, current_user: CurrentUser) -> list[LibraryVideoSummary]:
         summaries: list[LibraryVideoSummary] = []
-        associations = self.library.list_for_user(current_user.id)
+        associations = (self.all_items(current_user.id) if self.all_items is not None
+                        else self.library.list_for_user(current_user.id))
         videos = self.videos.get_many_by_ids([association.video_id for association in associations])
+        languages = {}
+        if self.preferences is not None and any(video.learning_status == "ready" for video in videos.values()):
+            try:
+                languages = {row.language_code: row.support_language_code
+                             for row in self.preferences.list_for_user(current_user.id)}
+            except Exception as exc:
+                logger.warning("Library support language unavailable error=%s", type(exc).__name__)
         for association in associations:
             video = videos.get(association.video_id)
             if video is not None:
-                summaries.append(self._summary(association, video))
+                summaries.append(self._summary(association, video, languages.get(video.original_language_code)))
         return summaries
 
     def get_video(self, current_user: CurrentUser, library_item_id: UUID) -> LibraryVideoDetail:
         association = self._association_for_user(current_user, library_item_id)
-        return self._detail(association, self._video(association.video_id))
+        return self._detail(current_user.id, association, self._video(association.video_id))
 
     def retry_learning(self, current_user: CurrentUser, library_item_id: UUID) -> LearnerVideoImportResponse:
         association = self._association_for_user(current_user, library_item_id)
@@ -167,7 +171,7 @@ class LearnerLibraryService:
             self._dispatch_best_effort(admitted.intent_id)
         return LearnerVideoImportResponse(
             command_status=admitted.command_status,
-            item=self._detail(admitted.association, admitted.video),
+            item=self._detail(current_user.id, admitted.association, admitted.video),
         )
 
     def _charge_import(self, current_user: CurrentUser, video: Video) -> None:
@@ -226,8 +230,15 @@ class LearnerLibraryService:
             # cannot turn accepted work into a failed/forgotten business state.
             logger.error("Content work immediate dispatch unavailable intent_id=%s", intent_id)
 
-    def _detail(self, association, video: Video) -> LibraryVideoDetail:
-        summary = self._summary(association, video)
+    def _detail(self, user_id: UUID, association, video: Video) -> LibraryVideoDetail:
+        profile = None
+        if self.preferences is not None and video.learning_status == "ready":
+            try:
+                profile = self.preferences.get_by_language_for_user(user_id=user_id,
+                                                                     language_code=video.original_language_code)
+            except Exception as exc:
+                logger.warning("Library support language unavailable error=%s", type(exc).__name__)
+        summary = self._summary(association, video, profile.support_language_code if profile else None)
         transcript_available = bool(self.transcripts.list_for_video(video.id))
         return LibraryVideoDetail(
             **summary.model_dump(),
@@ -235,7 +246,9 @@ class LearnerLibraryService:
             transcript_available=transcript_available,
         )
 
-    def _summary(self, association, video: Video) -> LibraryVideoSummary:
+    def _summary(self, association, video: Video, support_language: str | None) -> LibraryVideoSummary:
+        practice_ready_elsewhere = (video.learning_status == "ready" and self.preferences is not None
+                                    and (not support_language or video.learning_prepared_language_code != support_language))
         return LibraryVideoSummary(
             library_item_id=association.id,
             video_id=video.id,
@@ -244,8 +257,9 @@ class LearnerLibraryService:
             duration_ms=video.duration_ms,
             source=video.source,
             processing_status=_product_status(video.processing_status),
-            learning_status=LearningPreparationStatus(video.learning_status),
-            learning_object_count=video.learning_object_count,
+            learning_status=(LearningPreparationStatus.NOT_STARTED if practice_ready_elsewhere
+                             else LearningPreparationStatus(video.learning_status)),
+            learning_object_count=0 if practice_ready_elsewhere else video.learning_object_count,
             learning_prepared_language_code=video.learning_prepared_language_code,
             language_code=video.original_language_code,
             added_at=association.created_at,
@@ -281,5 +295,5 @@ def _safe_failure(video: Video) -> LibraryVideoFailure | None:
     return LibraryVideoFailure(
         code=code,
         retryable=video.processing_retryable,
-        message=_FAILURE_MESSAGES[code],
+        message=FAILURE_MESSAGES[code],
     )

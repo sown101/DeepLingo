@@ -6,6 +6,7 @@ here changes mastery, skills or review; the view only reads them.
 """
 from __future__ import annotations
 
+import logging
 from datetime import datetime
 from typing import Annotated, Literal, Protocol
 from uuid import UUID
@@ -21,6 +22,9 @@ from app.modules.learner.application.word_targets import TargetSummary, WordTarg
 from app.modules.learner.domain.concept_lists import ConceptList, SavedWord, SaveSource
 from app.modules.learner.domain.levels import is_above_level
 from app.modules.learner.domain.word_targets import PRIORITY_EXPLICIT, TargetStatus
+
+
+logger = logging.getLogger(__name__)
 
 
 class MyWordsError(ValueError):
@@ -82,7 +86,7 @@ class MyWordView(BaseModel):
     added_at: datetime | None
     next_review_at: datetime | None
     # L1a: the target's lifecycle.
-    status: Literal["backlog", "active", "suspended"] = "active"
+    status: Literal["active", "suspended"] = "active"
     explicit: bool = True
     priority: int = 0
     level_label: str | None = None
@@ -135,16 +139,30 @@ class MyWordsService:
     def __init__(self, *, saved: SavedConceptStore, resolver: WordConceptResolver,
                  concepts: ConceptListReader, reviews: NextReviewReader,
                  preferences: LanguagePreferenceStore, targets: WordTargetsService | None = None,
-                 video_words: VideoWordLinks | None = None, readings=None, learning_log=None):
+                 video_words: VideoWordLinks | None = None, readings=None, learning_log=None, is_region_source=None):
         self.learning_log = learning_log  # the learning log (activity module); None = not recording
         self.readings = readings
         self.video_words = video_words
         self.targets = targets
         self.saved = saved
         self.resolver = resolver
+        self.is_region_source = is_region_source
         self.concepts = concepts
         self.reviews = reviews
         self.preferences = preferences
+
+    def _region_source(self, user, request) -> dict:
+        source = _region_source(request)
+        if not source or self.is_region_source is None:
+            return source
+        try:
+            valid = self.is_region_source(user, request.library_item_id, source["source_id"],
+                                          segment_id=getattr(request, "segment_id", None),
+                                          learning_object_id=getattr(request, "learning_object_id", None))
+        except Exception as exc:
+            logger.warning("word save region unavailable error=%s", type(exc).__name__)
+            return {}
+        return source if valid else {}
 
     def save(self, user: CurrentUser, request: SaveFromLookup | SaveFromDictionary | SaveFromOccurrence) -> MyWordView:
         try:
@@ -199,7 +217,7 @@ class MyWordsService:
         log_activity(self.learning_log, user_id=user.id, language_code=concept.language_code,
                      client_event_id=f"word_saved:{concept.id}", kind="word_saved", outcome="done",
                      item_type="concept", item_id=str(concept.id), detail={"save_source": source.value},
-                     **_region_source(request))
+                     **self._region_source(user, request))
         return self._views([saved], {concept.id: concept}, user)[0]
 
     def remove(self, user: CurrentUser, concept_id: UUID) -> None:
@@ -208,7 +226,7 @@ class MyWordsService:
             raise MyWordsError("Word not found.", status_code=404, code="word_not_found")
 
     def set_status(self, user: CurrentUser, concept_id: UUID, status: TargetStatus) -> MyWordView:
-        """Pause a word or resume it; legacy backlog requests mean active."""
+        """Pause or resume a saved word."""
         if self.targets is None:
             raise MyWordsError("Word status is not available.", status_code=503, code="targets_unavailable")
         try:
@@ -242,6 +260,15 @@ class MyWordsService:
             summary = self.targets.summary(
                 user.id, language, [item.status for item in saved if item.language_code == language])
         return MyWordsView(words=views, summary=summary)
+
+    def saved_to_practise(self, user: CurrentUser, *, language_code: str) -> int:
+        """Count words in the plan's language without assembling the notebook view."""
+        saved = [SavedWord(**row) for row in self.saved.list_for_user(user.id)]
+        ids = list(dict.fromkeys(item.concept_id for item in saved))
+        if not ids:
+            return 0
+        language = language_code.strip().casefold()
+        return sum(concept.language_code == language for concept in self.concepts.list_by_ids(ids))
 
     def _readings(self, concepts) -> dict[UUID, tuple[str | None, str | None]]:
         if self.readings is None:
@@ -289,7 +316,7 @@ class MyWordsService:
                 saved=entry is not None and entry.explicit, save_source=entry.save_source if entry else None,
                 added_at=entry.created_at if entry else None,
                 next_review_at=due.get(concept_id),
-                status="active" if entry is None or entry.status == "backlog" else entry.status,
+                status=entry.status if entry else "active",
                 explicit=entry.explicit if entry else False, priority=entry.priority if entry else 0,
                 level_label=entry.level_label if entry else None, rung=entry.rung if entry else 0,
                 above_level=bool(entry and is_above_level(concept.language_code, entry.level_label,

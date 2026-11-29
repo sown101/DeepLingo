@@ -184,13 +184,22 @@ def update_transcript_consent(
 @router.get("/learner/me/agent/transcripts", response_model=TranscriptPageView)
 def read_transcripts(
     response: Response,
-    before: datetime | None = Query(default=None),
+    before: str | None = Query(default=None, max_length=100),
     limit: int = Query(default=50, ge=1, le=MAX_TRANSCRIPT_PAGE),
     current_user: CurrentUser = Depends(require_authenticated_user),
     service: SpeechTranscriptService = Depends(get_speech_transcripts_service),
 ) -> TranscriptPageView:
     response.headers.update(_NO_STORE)
-    return service.page(current_user.id, before=before, limit=limit)
+    moment, row_id = None, None
+    if before is not None:
+        stamp, separator, identifier = before.partition("|")
+        try:
+            moment = datetime.fromisoformat(stamp)
+            row_id = UUID(identifier) if separator else None
+        except ValueError as exc:
+            raise HTTPException(422, "Invalid transcript cursor.") from exc
+    options = {"before_id": row_id} if row_id is not None else {}
+    return service.page(current_user.id, before=moment, limit=limit, **options)
 
 
 @router.delete("/learner/me/agent/transcripts/{transcript_id}", status_code=status.HTTP_204_NO_CONTENT)
@@ -266,11 +275,7 @@ def list_my_words(
     service: MyWordsService = Depends(get_my_words_service),
 ) -> MyWordsView:
     """The learner's saved words, optionally scoped to an owned Library video."""
-    if recognition_only:
-        return _words_call(service.list, current_user, language_code, library_item_id, recognition_only=True)
-    if library_item_id is not None:
-        return _words_call(service.list, current_user, language_code, library_item_id)
-    return _words_call(service.list, current_user, language_code)
+    return _words_call(service.list, current_user, language_code, library_item_id, recognition_only=recognition_only)
 
 
 @router.post("/learner/me/words", response_model=MyWordView)
@@ -296,7 +301,7 @@ def set_my_word_status(
     current_user: CurrentUser = Depends(require_authenticated_user),
     service: MyWordsService = Depends(get_my_words_service),
 ) -> MyWordView:
-    """Pause or resume a word; legacy backlog requests mean active."""
+    """Pause or resume a word."""
     return _words_call(service.set_status, current_user, concept_id, update.status)
 
 

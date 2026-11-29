@@ -19,6 +19,22 @@ class ExampleSentenceRepository(V3Repository):
         )
         return [ExampleSentence(**row) for row in rows]
 
+    def for_language(self, concept_id: UUID, support_language: str) -> list[ExampleSentence]:
+        rows = (
+            self.table().select("*,example_sentence_translations(language_code,text)")
+            .eq("concept_id", str(concept_id))
+            .eq("example_sentence_translations.language_code", support_language)
+            .order("created_at").order("id").limit(MAX_LISTED).execute().data or []
+        )
+        examples = []
+        for row in rows:
+            values = dict(row)
+            translated = values.pop("example_sentence_translations", [])
+            if translated:
+                values.update(translation=translated[0]["text"], translation_language_code=support_language)
+            examples.append(ExampleSentence(**values))
+        return examples
+
     def list_for_concepts(self, concept_ids: list[UUID]) -> dict[UUID, list[ExampleSentence]]:
         """Keep the per-concept limit and ordering in PostgREST's embedded query."""
         ids = list(dict.fromkeys(str(concept_id) for concept_id in concept_ids))
@@ -43,4 +59,10 @@ class ExampleSentenceRepository(V3Repository):
             .eq("source_kind", sentence.source_kind.value).eq("text_key", sentence.text_key)
             .limit(1).execute().data or []
         )
-        return ExampleSentence(**rows[0])
+        stored = ExampleSentence(**rows[0])
+        if sentence.translation and sentence.translation_language_code:
+            self.client.schema(self.schema).table("example_sentence_translations").upsert({
+                "example_sentence_id": str(stored.id), "language_code": sentence.translation_language_code,
+                "text": sentence.translation,
+            }, on_conflict="example_sentence_id,language_code", ignore_duplicates=True).execute()
+        return stored

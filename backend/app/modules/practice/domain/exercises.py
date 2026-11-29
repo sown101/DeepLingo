@@ -275,13 +275,13 @@ def grade_choice(card: WordCard, answer: dict[str, Any]) -> Graded:
 
 
 def grade_listening(card: WordCard, answer: dict[str, Any]) -> Graded:
-    option = answer.get("option")
+    option = None if answer.get("dont_know") else answer.get("option")
     return _graded(isinstance(option, str) and fold(option) in {fold(card.text), *map(fold, card.other_forms)},
                    card.text)
 
 
 def grade_cloze(card: WordCard, answer: dict[str, Any]) -> Graded:
-    text = answer.get("text")
+    text = None if answer.get("dont_know") else answer.get("text")
     forms = {card.text, *card.other_forms, *([card.sentence.target_form] if card.sentence else [])}
     expected = card.sentence.target_form if card.sentence else card.text
     return _graded(isinstance(text, str) and _fold_written(text, card.language_code)
@@ -291,7 +291,7 @@ def grade_cloze(card: WordCard, answer: dict[str, Any]) -> Graded:
 def grade_writing(card: WordCard, answer: dict[str, Any]) -> Graded:
     if base_language(card.language_code) not in STROKE_LANGUAGES:
         raise ExerciseUnavailable("not_han_characters")
-    text = answer.get("text")
+    text = None if answer.get("dont_know") else answer.get("text")
     forms = {_fold_written(form, card.language_code) for form in (card.text, *card.other_forms)}
     correct = isinstance(text, str) and _fold_written(text, card.language_code) in forms
     mistakes = answer.get("mistakes")
@@ -304,11 +304,19 @@ def grade_writing(card: WordCard, answer: dict[str, Any]) -> Graded:
 MAX_STORED_ASSESSMENT_CHARS = 1100  # the learning log keeps a small detail object (2 KB in the database)
 
 
-def compact_assessment(assessment: dict[str, Any]) -> dict[str, Any]:
-    """The assessment as the learning log keeps it: no recognised text; phonemes, then words, are dropped when it
-    would not fit."""
-    kept = {key: value for key, value in assessment.items() if key != "recognized_text"}
-    size = lambda value: len(json.dumps(value, ensure_ascii=False))  # noqa: E731
+def compact_assessment(assessment: dict[str, Any], reference_text: str = "") -> dict[str, Any]:
+    """Keep scores and bounded phoneme feedback for tokens in the expected answer."""
+    kept = {key: assessment[key] for key in ("band", "scores") if key in assessment}
+    labels = {token.casefold(): token for token in re.findall(r"[^\W_]+(?:['’-][^\W_]+)*", reference_text)}
+    labels.update({character: character for character in reference_text if _is_han(character)})
+    if "words" in assessment:
+        kept["words"] = [
+            {"word": labels[label], **{key: word[key] for key in ("accuracy", "error_type", "phonemes") if key in word}}
+            for word in assessment["words"] or []
+            if isinstance(word, dict)
+            and (label := str(word.get("word") or "").casefold()) in labels
+        ]
+    size = lambda value: len(json.dumps(value, ensure_ascii=False).encode("utf-8"))  # noqa: E731
     if size(kept) > MAX_STORED_ASSESSMENT_CHARS:
         kept["words"] = [{**word, "phonemes": []} for word in kept.get("words") or []]
     if size(kept) > MAX_STORED_ASSESSMENT_CHARS:
@@ -324,7 +332,7 @@ def grade_pronunciation(card: WordCard, *, band: str, score: float,
     outcome = "partial" if band == "fair" else ("correct" if correct else "incorrect")
     detail: dict[str, Any] = {"band": band}
     if assessment:
-        detail["assessment"] = compact_assessment(assessment)
+        detail["assessment"] = compact_assessment(assessment, card.text)
     return Graded(correct=correct, outcome=outcome, expected=card.text, score=round(float(score), 1),
                   detail=detail)
 
@@ -333,7 +341,7 @@ def grade_order(card: WordCard, answer: dict[str, Any]) -> Graded:
     """The parts as the learner put them, joined; spacing, case and closing punctuation do not count."""
     _, parts = order_parts(card)
     expected = join_parts(parts, card.language_code)
-    text = answer.get("text")
+    text = None if answer.get("dont_know") else answer.get("text")
     correct = isinstance(text, str) and (_fold_written(text, card.language_code)
                                          == _fold_written(expected, card.language_code))
     return _graded(correct, expected)

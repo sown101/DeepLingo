@@ -3,6 +3,7 @@
 The client sends selectors and the learner's own input only (an option it was shown, typed text, a self-rating,
 audio); the server grades, schedules and logs.
 """
+import hashlib
 import re
 from datetime import datetime
 from typing import Any, Literal
@@ -60,6 +61,7 @@ class DueCardView(BaseModel):
     is_new: bool
     due_at: datetime | None
     exercise: ExerciseView
+    revision: str | None = None
 
 
 class DueView(BaseModel):
@@ -90,6 +92,7 @@ class ReviewAnswerRequest(BaseModel):
     answer: AnswerInput
     hint_used: bool = False
     response_ms: int | None = Field(default=None, ge=0, le=3_600_000)
+    revision: str | None = Field(default=None, pattern=r"^[0-9a-f]{64}$")
 
 
 class ReviewAnswerView(BaseModel):
@@ -151,7 +154,7 @@ def answer_review_card(body: ReviewAnswerRequest, user: CurrentUser = Depends(re
             user_id=user.id, concept_id=body.concept_id, language_code=body.language_code,
             exercise_type=body.exercise_type, client_event_id=body.client_event_id, pass_id=body.pass_id,
             answer=body.answer.model_dump(exclude_none=True), hint_used=body.hint_used,
-            response_ms=body.response_ms)))
+            response_ms=body.response_ms, revision=body.revision)))
     except PracticeError as exc:
         raise _fail(exc) from exc
 
@@ -162,6 +165,7 @@ def answer_review_pronunciation(
     concept_id: UUID = Form(...),
     language_code: str = Form(pattern=LANGUAGE),
     pass_id: str | None = Form(default=None, pattern=EVENT_ID),
+    revision: str | None = Form(default=None, pattern=r"^[0-9a-f]{64}$"),
     audio: UploadFile = File(...),
     user: CurrentUser = Depends(require_authenticated_user),
     service: ReviewService = Depends(get_review_service),
@@ -169,21 +173,25 @@ def answer_review_pronunciation(
     limiter=Depends(get_speaking_rate_limiter),
 ) -> ReviewAnswerView:
     """The learner says the word; Azure's score grades it (no audio is kept). Practice only: the schedule never moves.
-    The response and the log row carry Azure's whole result."""
+    The response and the log row carry bounded pronunciation feedback."""
     if not limiter.allow(str(user.id), "shadowing"):
         raise HTTPException(429, {"code": "speaking_rate_limited",
                                   "message": "Too many speaking requests. Please wait a moment."})
+    parsed = _read_audio(audio)
     request = ReviewAnswer(user_id=user.id, concept_id=concept_id, language_code=language_code,
-                           exercise_type="pronunciation", client_event_id=client_event_id, pass_id=pass_id)
+                           exercise_type="pronunciation", client_event_id=client_event_id, pass_id=pass_id,
+                           revision=revision, answer={"audio_digest": hashlib.sha256(parsed.pcm).hexdigest()})
     try:
-        text = service.pronunciation_text(request)
-        parsed = _read_audio(audio)
-        _, scored_band, result = _speech(lambda: speech.assess_result(user, language_code, text, parsed, saved=True))
+        previous = service.replay(request)
+        if previous is not None:
+            return ReviewAnswerView(**previous)
+        card = service.pronunciation_card(request)
+        _, scored_band, result = _speech(lambda: speech.assess_result(user, language_code, card.text, parsed, saved=True))
         band = str(getattr(scored_band, "value", scored_band))
         assessment = _assessment(band, result)
         view = service.answer_pronunciation(request, band=band, score=result.scores.pronunciation,
-                                            assessment=assessment)
-        return ReviewAnswerView(**view, assessment=assessment)
+                                            assessment=assessment, card=card)
+        return ReviewAnswerView(**view)
     except PracticeError as exc:
         raise _fail(exc) from exc
 

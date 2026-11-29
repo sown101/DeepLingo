@@ -45,6 +45,12 @@ def extract_speaking_events(self, session_id):
     if result["status"] == "projection_pending":
         if self.request.retries < self.max_retries:
             raise self.retry(countdown=5)
-        service.fail_projection(UUID(session_id))
-        return {"status": "failed"}
     return result
+
+
+@celery_app.task(name="deeplingo.recover_speaking_event_analysis")
+def recover_speaking_event_analysis():
+    from app.bootstrap.wiring.session_events import get_session_events_service
+
+    service = get_session_events_service()
+    return {"queued": service.reconcile() if service is not None else 0}

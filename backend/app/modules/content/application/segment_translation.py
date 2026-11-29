@@ -65,11 +65,18 @@ def _prompt(rows: list[TranscriptSegment], source: str, target: str) -> str:
     )
 
 
+def _missing_translations(rows: list[TranscriptSegment], translated_ids: set) -> tuple[list[TranscriptSegment], bool]:
+    missing = [row for row in rows[:MAX_SENTENCES] if row.id not in translated_ids]
+    outside_budget = any(row.id not in translated_ids for row in rows[MAX_SENTENCES:])
+    return missing, outside_budget
+
+
 class SegmentTranslationService:
     def __init__(self, *, library, videos, transcripts, segments, preferences, translations,
-                 provider: LLMProvider | None):
+                 provider: LLMProvider | None, translation_leases=None):
         self.library, self.videos, self.transcripts, self.segments = library, videos, transcripts, segments
         self.preferences, self.translations, self.provider = preferences, translations, provider
+        self.translation_leases = translation_leases
 
     def ensure(self, user, library_item_id: UUID) -> SegmentTranslationsView:
         video = owned_ready_video(self.library, self.videos, user, library_item_id)
@@ -79,28 +86,49 @@ class SegmentTranslationService:
         if not support or primary_language(support) == primary_language(track.language_code):
             return SegmentTranslationsView(status="not_needed")
         rows = sorted((row for row in self.segments.list_for_transcript(track.id) if row.text.strip()),
-                      key=lambda row: row.sequence_number)[:MAX_SENTENCES]
+                      key=lambda row: row.sequence_number)
         try:
             have = self.translations.translated_segment_ids([row.id for row in rows], support)
+            return self._translate_missing(track, rows, have, support)
         except Exception as exc:
-            logger.warning("Segment translations read failed transcript_id=%s error=%s", track.id, type(exc).__name__)
+            logger.warning("Segment translations unavailable transcript_id=%s error=%s", track.id, type(exc).__name__)
             return SegmentTranslationsView(status="unavailable", language_code=support)
-        missing = [row for row in rows if row.id not in have]
+
+    def _translate_missing(self, track, rows, have, support):
+        missing, incomplete = _missing_translations(rows, have)
         if not missing:
-            return SegmentTranslationsView(status="ready", language_code=support)
+            return SegmentTranslationsView(status="partial" if incomplete else "ready", language_code=support)
         if self.provider is None:
             return SegmentTranslationsView(status="unavailable", language_code=support)
+        if self.translation_leases is None:
+            return self._translate_batch(track, missing, support, incomplete)
+        token = self.translation_leases.claim(track.id, support)
+        if token is None:
+            return SegmentTranslationsView(status="partial", language_code=support)
+        try:
+            have = self.translations.translated_segment_ids([row.id for row in rows], support)
+            missing, incomplete = _missing_translations(rows, have)
+            if not missing:
+                return SegmentTranslationsView(status="partial" if incomplete else "ready", language_code=support)
+            return self._translate_batch(track, missing, support, incomplete, token=token)
+        finally:
+            try:
+                self.translation_leases.release(track.id, support, token)
+            except Exception as exc:
+                logger.warning("Segment translation lease release failed error=%s", type(exc).__name__)
+
+    def _translate_batch(self, track, missing, support, incomplete, *, token=None):
         chunks = [missing[index:index + CHUNK_SENTENCES] for index in range(0, len(missing), CHUNK_SENTENCES)]
         with ThreadPoolExecutor(max_workers=WORKERS) as pool:
-            counts = list(pool.map(
-                lambda chunk: contextvars.copy_context().run(self._translate, track, chunk, support), chunks))
-        translated = sum(counts)
+            pending = [pool.submit(contextvars.copy_context().run, self._translate, track, chunk, support, token)
+                       for chunk in chunks]
+            translated = sum(result.result() for result in pending)
         if translated == 0:
             return SegmentTranslationsView(status="unavailable", language_code=support)
-        return SegmentTranslationsView(status="ready" if translated == len(missing) else "partial",
+        return SegmentTranslationsView(status="ready" if translated == len(missing) and not incomplete else "partial",
                                        language_code=support, translated=translated)
 
-    def _translate(self, track, chunk: list[TranscriptSegment], support: str) -> int:
+    def _translate(self, track, chunk: list[TranscriptSegment], support: str, token: str | None = None) -> int:
         """Translates and stores one run of sentences; a failed or unusable answer stores nothing for it."""
         try:
             with usage_scope("segment_translation", track.id):
@@ -118,6 +146,8 @@ class SegmentTranslationService:
                  "source": "ai", "provider_metadata": {"version": VERSION}}
                 for number, row in enumerate(chunk, start=1) if number in by_number]
         try:
+            if token is not None:
+                return self.translation_leases.store_claimed(track.id, support, token, rows)
             return len(self.translations.upsert_many(rows))
         except Exception as exc:
             logger.warning("Segment translation not stored transcript_id=%s error=%s", track.id, type(exc).__name__)

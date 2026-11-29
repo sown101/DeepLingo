@@ -5,6 +5,7 @@ from uuid import UUID
 from app.platform.celery import celery_app
 from app.platform.config import settings
 from app.platform.llm.usage import usage_scope
+from app.platform.persistence import request_read_cache
 from app.platform.supabase import supabase_service
 from app.modules.content.domain.work_claims import StaleContentClaim
 from app.modules.content.domain.failures import ContentFailure, ContentFailureClass
@@ -16,6 +17,7 @@ from app.bootstrap.wiring.content import (
     build_content_ingestion_service,
     build_learning_content_preparation_service,
     build_region_preparation_service,
+    build_region_question_retries,
     build_work_intents,
 )
 
@@ -85,8 +87,7 @@ def process_prepared_video_v3(self, work_intent_id: str):
                 claim.intent_id, claim.stage, claim.generation, claim.epoch, claim.lease_expires_at.isoformat())
     try:
         service = build_content_ingestion_service(supabase_service, claim=claim)
-        result = service.process_video(claim.video_id, processing_already_claimed=True,
-                                       work_intent_id=persistent_id, execution_claim=claim)
+        result = service.process_video(claim)
     except StaleContentClaim:
         logger.info("Content stale success rejected intent_id=%s epoch=%s", persistent_id, claim.epoch)
         return _not_claimed(work_intent_id, "stale_claim")
@@ -116,7 +117,8 @@ def prepare_video_learning_content(self, work_intent_id: str):
                 claim.intent_id, claim.stage, claim.generation, claim.epoch, claim.lease_expires_at.isoformat())
     try:
         service = build_learning_content_preparation_service(supabase_service, claim=claim)
-        outcome = service.prepare_claimed(claim.video_id, persist_terminal=False)
+        with request_read_cache():
+            outcome = service.prepare_claimed(claim.video_id, persist_terminal=False)
         if outcome.status != "failed":
             intents.finish_preparation(claim, status=outcome.status, usable_count=outcome.usable_count,
                                        support_language_code=service.support_language_code if outcome.usable_count else None,
@@ -152,7 +154,8 @@ def prepare_video_region(self, work_intent_id: str):
     try:
         service = build_region_preparation_service(supabase_service, claim=claim)
         with usage_scope("region_preparation", claim.region_preparation_id):  # M1 S7 log
-            outcome = service.prepare_claimed(claim)
+            with request_read_cache():
+                outcome = service.prepare_claimed(claim)
         if outcome.status != "failed":
             intents.finish_region_preparation(claim, status=outcome.status, usable_count=outcome.usable_count,
                                               failure_code=outcome.failure_code)
@@ -177,3 +180,17 @@ def reconcile_content_work_intents():
     scanned, dispatched = ContentWorkDispatcher(intents).reconcile_due(limit=50)
     logger.info("Content reconcile recovered=%s scanned=%s dispatched=%s", recovered, scanned, dispatched)
     return {"recovered": recovered, "scanned": scanned, "dispatched": dispatched}
+
+
+@celery_app.task(name="deeplingo.retry_region_questions", soft_time_limit=58, time_limit=60)
+def retry_region_questions():
+    if not supabase_service:
+        raise RuntimeError("Supabase service client is not configured")
+    try:
+        outcome = build_region_question_retries(supabase_service).retry_due()
+    except StaleContentClaim:
+        outcome = "stale_claim"
+    except Exception as exc:
+        logger.warning("Region question retry interrupted error=%s", type(exc).__name__)
+        outcome = "lease_recovery_pending"
+    return {"status": outcome}

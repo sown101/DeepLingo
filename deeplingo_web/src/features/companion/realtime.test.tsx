@@ -274,6 +274,34 @@ describe("RealtimeScreen", () => {
     expect(screen.getByRole("button", { name: "Start again" })).toBeInTheDocument();
   });
 
+  it("interrupts audio after a language violation and keeps earlier turns", async () => {
+    renderAt("/companion/realtime?entry=home");
+    await userEvent.click(await screen.findByRole("button", { name: "Start" }));
+    const socket = FakeSocket.last!;
+    act(() => {
+      socket.open();
+      socket.receive({ type: "ready", max_seconds: 600, language_code: "en", topic: "Practice" });
+      socket.receive({ type: "transcript", role: "companion", text: "An earlier question." });
+      socket.receive({ type: "turn_complete" });
+      socket.receive({ type: "transcript", role: "learner", text: "I would like to practise." });
+      socket.receive(new Int16Array(4).buffer);
+      socket.receive({ type: "transcript", role: "companion", text: "你今天想做什么？" });
+    });
+    expect(player.enqueue).toHaveBeenCalled();
+    expect(screen.getByText("你今天想做什么？")).toBeInTheDocument();
+
+    act(() => {
+      socket.receive({ type: "interrupted", reason: "language_policy" });
+      socket.receive({ type: "turn_complete" });
+      socket.receive({ type: "transcript", role: "companion", text: "What would you like to do?" });
+    });
+    expect(player.flush).toHaveBeenCalled();
+    expect(screen.queryByText("你今天想做什么？")).not.toBeInTheDocument();
+    expect(screen.getByText("An earlier question.")).toBeInTheDocument();
+    expect(screen.getByText("I would like to practise.")).toBeInTheDocument();
+    expect(screen.getByText("What would you like to do?")).toBeInTheDocument();
+  });
+
   it("explains a refusal for an account without access", async () => {
     renderAt("/companion/realtime?entry=home");
     await userEvent.click(await screen.findByRole("button", { name: "Start" }));

@@ -10,6 +10,7 @@ still returned (`dictionary_only`).
 from __future__ import annotations
 
 import logging
+from collections.abc import Callable
 from typing import Literal, Protocol
 from uuid import UUID
 
@@ -19,13 +20,14 @@ from app.modules.content.application.knowledge_resolution import normalize_refer
 from app.modules.content.application.library import LearnerLibraryError
 from app.modules.content.application.prompts import WORD_LOOKUP_PROMPT_VERSION, build_word_lookup_prompt
 from app.modules.content.domain.dictionary_sources import DICTIONARY_SOURCES
-from app.modules.content.domain.knowledge import DictionaryEntry
+from app.modules.content.domain.knowledge import DictionaryEntry, is_sum_of_parts, real_senses
 from app.modules.content.domain.word_lookup import (
     LookupSpanError,
     Window,
     candidate_windows,
     is_unspaced,
     snap_selection,
+    tokenize,
 )
 from app.platform.llm.port import LLMProvider, LLMProviderError
 from app.platform.llm.usage import usage_scope
@@ -106,7 +108,8 @@ class LookupDictionary(Protocol):
 
 class WordLookupService:
     def __init__(self, *, library, videos, transcripts, segments, preferences, dictionary: LookupDictionary,
-                 provider: LLMProvider, translations=None):
+                 provider: LLMProvider | None = None, translations=None,
+                 provider_factory: Callable[[], LLMProvider] | None = None, selected_track=None):
         self.library = library
         self.videos = videos
         self.transcripts = transcripts
@@ -114,8 +117,13 @@ class WordLookupService:
         self.preferences = preferences
         self.dictionary = dictionary
         self.provider = provider
+        self.provider_factory = provider_factory
+        self.selected_track = selected_track
         # M1 S7d: a sense rendered in the support language is stored once for Quick review.
         self.translations = translations
+
+    def model(self) -> LLMProvider | None:
+        return self.provider or (self.provider_factory() if self.provider_factory is not None else None)
 
     def save_translations(self, rows: list[dict]) -> None:
         """Best effort: a failed write never fails a lookup or a search."""
@@ -196,6 +204,10 @@ class WordLookupService:
         if video is None or segment is None or transcript is None or transcript.video_id != video.id:
             # The same answer for another learner's video and for a missing one.
             raise LearnerLibraryError("Library item not found.", status_code=404, code="library_item_not_found")
+        if self.selected_track is not None:
+            original = self.selected_track(self.transcripts, video)
+            if original is None or original.id != transcript.id:
+                raise LearnerLibraryError("Library item not found.", status_code=404, code="library_item_not_found")
         return video, segment, transcript.language_code
 
     def best_unit(self, text: str, start: int, end: int, language: str) -> tuple[Window, list[DictionaryEntry]]:
@@ -237,15 +249,16 @@ class WordLookupService:
                 entry = found.get(key)
                 if entry is None or not real_senses(entry) or entry in entries:
                     continue
-                if window.size > 1 and _is_sum_of_parts(entry):
+                if window.size > 1 and is_sum_of_parts(entry):
                     continue  # "cup of coffee": the words carry the meaning
                 entries.append(entry)
                 if window.size > 1:
                     break  # a phrase is one entry; a word also offers its base form's senses
             if entries:
                 return window, entries
-        selection = next(window for window in windows if (window.start, window.end) == (start, end))
-        return selection, []
+        selected = text[start:end]
+        size = len(selected) if is_unspaced(language) else len(tokenize(selected))
+        return Window(start, end, selected, size), []
 
     def _entries(self, language: str, keys: list[str]) -> dict[str, DictionaryEntry]:
         unique = [key for key in dict.fromkeys(keys) if key]
@@ -278,9 +291,13 @@ class WordLookupService:
             before=before, after=after,
         )
         offered = {sense["sense_id"] for sense in senses}
+        provider = None
         for _ in range(2):
             try:
-                output = self.provider.generate_structured(prompt, LookupSenseOutput)
+                provider = provider or self.model()
+                if provider is None:
+                    return None
+                output = provider.generate_structured(prompt, LookupSenseOutput)
             except (LLMProviderError, ValidationError) as exc:
                 logger.warning("word lookup model unavailable prompt=%s error=%s",
                                WORD_LOOKUP_PROMPT_VERSION, type(exc).__name__)
@@ -295,19 +312,6 @@ def _is_english(language_code: str | None) -> bool:
     return (language_code or "").strip().casefold().split("-")[0] == "en"
 
 
-def real_senses(entry: DictionaryEntry | None) -> list[dict]:
-    if entry is None:
-        return []
-    return [sense for sense in entry.definitions
-            if isinstance(sense, dict) and sense.get("sense_id") and sense.get("text") and not sense.get("form_of")
-            and not str(sense["text"]).startswith(_LITERAL_SENSE)]
-
-
-# Wiktionary keeps sum-of-parts entries ("cup of coffee") whose only sense points back to the
-# words; such a phrase is not a dictionary unit, so the lookup falls back to the word.
-_LITERAL_SENSE = "Used other than figuratively or idiomatically"
-
-
 def _base_form(entry: DictionaryEntry | None) -> str | None:
     """The base form named by any inflection sense ("putting" -> "put"), for building phrases only."""
     if entry is None:
@@ -318,11 +322,6 @@ def _base_form(entry: DictionaryEntry | None) -> str | None:
             if forms:
                 return forms[0]
     return None
-
-
-def _is_sum_of_parts(entry: DictionaryEntry) -> bool:
-    return any(isinstance(sense, dict) and str(sense.get("text", "")).startswith(_LITERAL_SENSE)
-               for sense in entry.definitions)
 
 
 def _sense_label(sense: dict) -> str:

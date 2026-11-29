@@ -20,6 +20,7 @@ from app.modules.learning.application.study_plan import PlanEdit, StudyPlanError
 
 from app.modules.learning.application.agent.context import CONTEXT_ROWS
 from app.modules.learning.application.agent.ports import InvalidCompanionTicket, SessionToken
+from app.modules.learning.application.agent.setup import ConversationSetup
 from app.modules.learning.application.agent.text import TextChannel
 from app.modules.learning.application.learned_items import LearnedItem
 from app.modules.learning.domain.companion import CompanionEntry, reply_in_learning_script
@@ -262,9 +263,11 @@ def build_channel(model, scenario: Scenario, *, now: datetime | None = None
     logged: list = []
     profile = SimpleNamespace(language_code=scenario.language, support_language_code=scenario.support)
     channel = TextChannel(
-        preferences=SimpleNamespace(get_profile_for_user=lambda user_id: profile),
-        catalog=SimpleNamespace(for_learner=lambda user_id, **kwargs: list(_ITEMS[scenario.language])),
-        library=None, videos=None, transcripts=None, segments=None,
+        setup=ConversationSetup(
+            preferences=SimpleNamespace(get_profile_for_user=lambda user_id: profile),
+            catalog=SimpleNamespace(for_learner=lambda user_id, **kwargs: list(_ITEMS[scenario.language])),
+            library=None, videos=None, transcripts=None, segments=None,
+        ),
         model=model, transcriber=SimpleNamespace(), synthesizer=None, tickets=_Codec(),
         consent=SimpleNamespace(has_consent=lambda user_id: True),
         learning_log=SimpleNamespace(record=lambda entry: logged.append(entry) or True),

@@ -232,6 +232,12 @@ export function RealtimeScreen({ watching, fullPage = false, topicPicker = false
         break;
       case "interrupted":
         player.current?.flush();
+        if (event.reason === "language_policy") {
+          setLines((current) => {
+            const last = current[current.length - 1];
+            return last?.role === "companion" && !last.text.endsWith("\n") ? current.slice(0, -1) : current;
+          });
+        }
         break;
       case "tasks":
         setTasks(event.items);

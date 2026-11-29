@@ -177,8 +177,8 @@ def test_the_region_adapter_checks_ownership_and_that_the_region_is_well_formed_
     videos.get_by_id.return_value = SimpleNamespace(id=video_id, title=" Airport  talk ", original_language_code="en")
     transcripts = Mock()
     transcripts.list_for_video.return_value = [SimpleNamespace(id=track_id, is_original=True, language_code="en")]
-    rows = {SEGMENTS[0]: SimpleNamespace(transcript_id=track_id, sequence_number=3, start_ms=1200),
-            SEGMENTS[1]: SimpleNamespace(transcript_id=track_id, sequence_number=9, start_ms=9000)}
+    rows = {SEGMENTS[0]: SimpleNamespace(transcript_id=track_id, sequence_number=3, start_ms=1200, end_ms=1800),
+            SEGMENTS[1]: SimpleNamespace(transcript_id=track_id, sequence_number=9, start_ms=9000, end_ms=10000)}
     segments = Mock()
     segments.get_by_id.side_effect = lambda segment_id: rows.get(segment_id)
     checker = VideoRegions(library=library, videos=videos, transcripts=transcripts, segments=segments)
@@ -187,9 +187,9 @@ def test_the_region_adapter_checks_ownership_and_that_the_region_is_well_formed_
     assert checker.check(OTHER_USER, LIBRARY_ITEM, REGION) is None  # not their video
     assert checker.check(OWNER, LIBRARY_ITEM, "nonsense") is None  # not a region id
     assert checker.check(OWNER, LIBRARY_ITEM, f"{SEGMENTS[1]}_{SEGMENTS[0]}") is None  # end before start
-    rows[SEGMENTS[1]] = SimpleNamespace(transcript_id=uuid4(), sequence_number=9, start_ms=9000)
+    rows[SEGMENTS[1]] = SimpleNamespace(transcript_id=uuid4(), sequence_number=9, start_ms=9000, end_ms=10000)
     assert checker.check(OWNER, LIBRARY_ITEM, REGION) is None  # an end in another transcript
-    rows[SEGMENTS[1]] = SimpleNamespace(transcript_id=track_id, sequence_number=3 + 400, start_ms=9000)
+    rows[SEGMENTS[1]] = SimpleNamespace(transcript_id=track_id, sequence_number=3 + 400, start_ms=9000, end_ms=10000)
     assert checker.check(OWNER, LIBRARY_ITEM, REGION) is None  # longer than a study region may be
 
 

@@ -459,7 +459,8 @@ def test_the_repository_stores_evidence_and_falls_back_where_the_new_function_is
     class OldDatabase(FakeClient):
         def rpc(self, name, params):
             if name == "add_agent_memory_with_evidence":
-                raise RuntimeError("function does not exist")
+                from postgrest.exceptions import APIError
+                raise APIError({"message": "function does not exist", "code": "PGRST202"})
             return super().rpc(name, params)
 
     old = OldDatabase(added=str(uuid4()))

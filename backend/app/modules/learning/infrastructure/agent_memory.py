@@ -7,6 +7,8 @@ from __future__ import annotations
 import logging
 from uuid import UUID
 
+from postgrest.exceptions import APIError
+
 from app.platform.persistence import V3Repository
 
 logger = logging.getLogger(__name__)
@@ -36,7 +38,7 @@ class AgentMemoryRepository(V3Repository):
             evidence: list[dict] | None = None, source: str = "agent") -> bool:
         """Stores one row; past MAX_ROWS the oldest ones are removed. One database function does the insert and the
         trim in one transaction, one writer per learner at a time. False when it could not be stored. A row with
-        evidence needs the phase 5 function; where it is missing the row is stored without its evidence."""
+        evidence from consolidation requires the evidence-aware function."""
         if evidence:
             try:
                 stored = self.client.schema(self.schema).rpc("add_agent_memory_with_evidence", {
@@ -45,6 +47,9 @@ class AgentMemoryRepository(V3Repository):
                 return bool(stored)
             except Exception as exc:
                 logger.warning("agent memory evidence unavailable op=add error=%s", type(exc).__name__)
+                missing = isinstance(exc, APIError) and exc.code in {"42883", "PGRST202"}
+                if not missing or source == "consolidated":
+                    return False
         try:
             stored = self.client.schema(self.schema).rpc("add_agent_memory", {
                 "p_user_id": str(user_id), "p_kind": kind, "p_text": text, "p_language_code": language_code,

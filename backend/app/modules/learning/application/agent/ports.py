@@ -148,7 +148,16 @@ class SessionStore(Protocol):
 
     def get(self, conversation_id: UUID, user_id: UUID) -> dict | None: ...
 
+    def get_closure(self, conversation_id: UUID, user_id: UUID) -> dict | None:
+        """The short-lived acknowledgement for a closed conversation, with no conversation content."""
+        ...
+
     def put(self, conversation_id: UUID, user_id: UUID, state: dict, *, ttl_seconds: int) -> None: ...
+
+    def commit_turn(self, conversation_id: UUID, user_id: UUID, previous_token_id: str, state: dict, *,
+                    ttl_seconds: int) -> bool:
+        """Store the next state if the previous ticket is current. A retry of the same commit also succeeds."""
+        ...
 
     def delete(self, conversation_id: UUID, user_id: UUID) -> None: ...
 

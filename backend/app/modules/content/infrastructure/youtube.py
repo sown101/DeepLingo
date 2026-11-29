@@ -19,14 +19,14 @@ class YouTubeService:
     """
     Simplified YouTube service for iframe-based video playback
     No video/audio download needed - just metadata and transcripts
-    
+
     Features:
     - Extract video metadata (oEmbed API)
     - Get transcripts with auto-merging into sentences
     - Multi-language transcript support
     - Language detection
     """
-    
+
     def extract_video_id(self, url: str) -> str:
         """The 11-character video id of a YouTube watch, short, embed or youtu.be URL; ValueError for anything else
         (another host, or an id that is not a YouTube id)."""
@@ -47,7 +47,7 @@ class YouTubeService:
         if not _VIDEO_ID.fullmatch(candidate):
             raise ValueError("Invalid YouTube URL")
         return candidate
-    
+
     def get_video_metadata(self, url: str) -> dict:
         """
         Get video metadata using YouTube oEmbed API
@@ -55,21 +55,21 @@ class YouTubeService:
         """
         try:
             video_id = self.extract_video_id(url)
-            
+
             # Use oEmbed API - public, reliable, never blocked
             oembed_url = f"https://www.youtube.com/oembed?url=https://www.youtube.com/watch?v={video_id}&format=json"
-            
+
             logger.info(f"🔵 Fetching metadata for video: {video_id}")
-            
+
             response = requests.get(oembed_url, timeout=10)
             response.raise_for_status()
             data = response.json()
-            
+
             # Get additional info from thumbnail URL
             thumbnail_url = data.get('thumbnail_url', '')
-            
+
             logger.info(f"✅ Got metadata: {data.get('title', 'Unknown')}")
-            
+
             return {
                 'id': video_id,
                 'title': data.get('title', 'Unknown Title'),
@@ -82,7 +82,7 @@ class YouTubeService:
                 'iframe_url': f"https://www.youtube.com/embed/{video_id}",
                 'watch_url': f"https://www.youtube.com/watch?v={video_id}",
             }
-            
+
         except requests.exceptions.HTTPError as e:
             if e.response.status_code == 404:
                 raise SourceProviderError("Video không tồn tại hoặc đã bị xóa.")
@@ -93,18 +93,18 @@ class YouTubeService:
         except Exception as e:
             logger.error(f"❌ Error getting metadata: {e}")
             raise SourceProviderError("Link YouTube không hợp lệ hoặc video không khả dụng.")
-    
+
     def _merge_transcript_segments(self, raw_segments: list, max_duration: float = 15.0) -> list:
         """
         Merge small segments into complete sentences
-        
+
         YouTube auto-captions split text into tiny chunks (2-3 words each).
         This merges them into proper sentences for better AI analysis.
-        
+
         Args:
             raw_segments: List of raw transcript segments
             max_duration: Max duration per merged sentence (seconds)
-        
+
         Rules:
         1. Merge until we hit sentence-ending punctuation (. ! ?)
         2. Or until we reach ~15-20 words (reasonable sentence length)
@@ -113,120 +113,79 @@ class YouTubeService:
         """
         if not raw_segments:
             return []
-        
+
         merged = []
-        current_sentence = {
-            'texts': [],
-            'start': None,
-            'end': None,
-            'sequence_start': None
-        }
-        
-        sentence_enders = {'.', '!', '?', '...'}
-        max_words_per_sentence = 20
-        
-        for i, segment in enumerate(raw_segments, start=1):
-            text = segment.text.strip() if hasattr(segment, 'text') else segment.get('text', '').strip()
-            
+        texts = []
+        start = end = 0.0
+        word_count = 0
+        for segment in raw_segments:
+            text = segment.text if hasattr(segment, "text") else segment.get("text", "")
+            text = " ".join(text.split())
             if not text:
                 continue
-            
-            # Initialize if first segment
-            if current_sentence['start'] is None:
-                current_sentence['start'] = segment.start if hasattr(segment, 'start') else segment.get('start', 0)
-                current_sentence['sequence_start'] = i
-            
-            # Add text to current sentence
-            current_sentence['texts'].append(text)
-            current_sentence['end'] = (segment.start if hasattr(segment, 'start') else segment.get('start', 0)) + \
-                                      (segment.duration if hasattr(segment, 'duration') else segment.get('duration', 0))
-            
-            # Check if we should end this sentence
-            ends_with_punctuation = any(text.endswith(p) for p in sentence_enders)
-            word_count = sum(len(t.split()) for t in current_sentence['texts'])
-            duration = current_sentence['end'] - current_sentence['start']
-            is_last_segment = (i == len(raw_segments))
-            
-            should_end = (
-                ends_with_punctuation or 
-                word_count >= max_words_per_sentence or
-                duration >= max_duration or
-                is_last_segment
-            )
-            
-            if should_end:
-                # Create merged segment
-                merged_text = ' '.join(current_sentence['texts'])
-                
-                # Clean up text
-                merged_text = re.sub(r'\s+', ' ', merged_text)  # Remove extra spaces
-                merged_text = merged_text.strip()
-                
-                if merged_text:
-                    merged.append({
-                        'sequence_number': len(merged) + 1,
-                        'start': current_sentence['start'],
-                        'duration': current_sentence['end'] - current_sentence['start'],
-                        'text': merged_text,
-                        'original_segment_count': len(current_sentence['texts'])
-                    })
-                
-                # Reset for next sentence
-                current_sentence = {
-                    'texts': [],
-                    'start': None,
-                    'end': None,
-                    'sequence_start': None
-                }
-        
-        logger.info(f"📝 Merged {len(raw_segments)} segments → {len(merged)} sentences")
+            segment_start = segment.start if hasattr(segment, "start") else segment.get("start", 0)
+            duration = segment.duration if hasattr(segment, "duration") else segment.get("duration", 0)
+            if not texts:
+                start = segment_start
+            end = segment_start + duration
+            texts.append(text)
+            word_count += len(text.split())
+            if text.endswith((".", "!", "?", "。", "！", "？")) or word_count >= 20 or end - start >= max_duration:
+                merged.append({"sequence_number": len(merged) + 1, "start": start, "duration": end - start,
+                               "text": " ".join(texts), "original_segment_count": len(texts)})
+                texts = []
+                word_count = 0
+        if texts:
+            merged.append({"sequence_number": len(merged) + 1, "start": start, "duration": end - start,
+                           "text": " ".join(texts), "original_segment_count": len(texts)})
+        logger.info("Merged %s transcript fragments into %s sentences", len(raw_segments), len(merged))
         return merged
-    
-    
+
+
     def get_transcript_detailed(
-        self, 
-        video_id: str, 
+        self,
+        video_id: str,
         languages: list = None,
         max_duration: float = 15.0
     ) -> list:
         """
         Get detailed transcript with merged sentences
-        
+
         Returns complete sentences instead of tiny word fragments
-        
+
         Args:
             video_id: YouTube video ID
             languages: Preferred languages (default: ["en", "en-US", "en-GB"])
             max_duration: Max duration per sentence in seconds
-        
+
         Returns:
             List of merged sentence objects with timing info
         """
         if languages is None:
             languages = ["en", "en-US", "en-GB"]
-        
+
         try:
             logger.info(f"🔵 Fetching transcript for: {video_id}")
             logger.info(f"🌍 Preferred languages: {languages}")
-            
+
             # Get raw transcript
             ytt_api = YouTubeTranscriptApi()
             fetched = ytt_api.fetch(video_id, languages=languages)
             raw_transcript = fetched.to_raw_data()   # list[dict]: {'text','start','duration'}
-            
+
             # Convert to list if needed
             if not isinstance(raw_transcript, list):
                 raw_transcript = list(raw_transcript)
-            
+
             logger.info(f"📥 Got {len(raw_transcript)} raw segments")
-            
+
             # Merge into complete sentences
             merged_segments = self._merge_transcript_segments(raw_transcript, max_duration)
-            
+
             logger.info(f"✅ Created {len(merged_segments)} complete sentences")
-            
+
             return merged_segments
-            
+
         except TranscriptsDisabled:
             raise SourceProviderError("Video này không có phụ đề (transcripts bị tắt).")
         except NoTranscriptFound:
@@ -236,22 +195,22 @@ class YouTubeService:
         except Exception as e:
             logger.error("Transcript acquisition failed error_type=%s", type(e).__name__)
             raise SourceProviderError(f"Lỗi khi lấy transcript: {str(e)}")
-    
+
     # ============================================
     # ⭐ NEW: Language Detection & Multi-language Support
     # ============================================
-    
+
     def list_available_transcripts(self, video_id: str) -> list:
         """
         List all available transcript languages
-        
+
         Returns:
             List of available transcripts with language info
         """
         try:
             ytt_api = YouTubeTranscriptApi()
             transcript_list = ytt_api.list(video_id)
-            
+
             available = []
             for t in transcript_list:
                 available.append({
@@ -264,7 +223,7 @@ class YouTubeService:
         except Exception as e:
             logger.error(f"Error listing transcripts: {e}")
             return []
-    
+
     # Ngôn ngữ target của DeepLingo — ưu tiên theo thứ tự này
     _LANG_PRIORITY = ["zh", "ja", "ko", "en", "vi", "th", "hi", "fr", "de", "es", "pt", "ru", "ar"]
 
@@ -436,11 +395,11 @@ class YouTubeService:
             f"Language detection failed: caption track '{language_code}' could not be fetched."
         )
 
-    
+
     # ============================================
     # Channel Methods (Limited without API key)
     # ============================================
-    
+
 
 
 # ========== HELPER FUNCTIONS ==========

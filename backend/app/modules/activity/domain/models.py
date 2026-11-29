@@ -29,7 +29,6 @@ StudyRequestStatus = Literal["open", "done", "dismissed"]
 StudyRequestCreator = Literal["agent", "system"]
 
 ACTIVITY_KINDS: frozenset[str] = frozenset(ActivityKind.__args__)
-STUDY_REQUEST_STATUSES: frozenset[str] = frozenset(StudyRequestStatus.__args__)
 # The item each kind of study request is about.
 STUDY_REQUEST_ITEMS: dict[str, str] = {
     "grammar_redo": "grammar_point", "word_review": "concept", "pronunciation_retry": "concept",

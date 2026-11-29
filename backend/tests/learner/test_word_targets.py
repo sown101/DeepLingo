@@ -7,11 +7,11 @@ from uuid import UUID, uuid4
 import pytest
 
 from app.modules.content.domain.knowledge import Concept, ConceptType
-from app.modules.content.infrastructure.repositories.saved_concepts import SavedConceptRepository
+from app.modules.learner.infrastructure.saved_concepts import SavedConceptRepository
 from app.modules.identity.contracts import CurrentUser
 from app.modules.learner.application.word_targets import WordTargetsError, WordTargetsService
 from app.modules.learner.domain.ladder import EventKind, Outcome
-from app.modules.learner.domain.word_targets import PRIORITY_EXPLICIT, PRIORITY_LOOKUP, TargetStatus
+from app.modules.learner.domain.word_targets import PRIORITY_EXPLICIT, TargetStatus
 
 USER_ID = UUID("11111111-1111-1111-1111-111111111111")
 USER = CurrentUser(id=USER_ID, role="authenticated", claims={})
@@ -19,28 +19,36 @@ USER = CurrentUser(id=USER_ID, role="authenticated", claims={})
 START = datetime(2026, 10, 1, 21, 0, tzinfo=UTC)
 
 
-def test_repository_new_save_is_active_with_an_activation_time():
-    table = Mock()
-    repository = SavedConceptRepository(Mock())
-    repository.table = Mock(return_value=table)
-    repository.get = Mock(return_value={"status": "active"})
-    repository.save(USER_ID, concept_id=uuid4(), save_source="manual")
-    inserted = table.upsert.call_args.args[0]
-    assert inserted["status"] == "active"
-    assert datetime.fromisoformat(inserted["activated_at"]).tzinfo is not None
-    assert inserted["activated_at"] == inserted["updated_at"]
+def test_repository_new_save_uses_one_scoped_rpc():
+    client = Mock()
+    repository = SavedConceptRepository(client)
+    concept = uuid4()
+    response = {"id": str(uuid4()), "status": "active", "activated_at": START.isoformat()}
+    schema = client.schema.return_value
+    schema.rpc.return_value.execute.return_value = SimpleNamespace(data=response)
+
+    assert repository.save(USER_ID, concept_id=concept, save_source="manual") == response
+    assert datetime.fromisoformat(response["activated_at"]).tzinfo is not None
+    schema.rpc.assert_called_once_with("save_learner_concept", {
+        "p_user_id": str(USER_ID), "p_concept_id": str(concept), "p_save_source": "manual",
+        "p_source_learning_object_id": None, "p_language_code": None, "p_level_label": None,
+        "p_priority": 100, "p_explicit": True,
+    })
+    schema.table.assert_not_called()
 
 
-@pytest.mark.parametrize("status", ["active", "backlog", "suspended"])
-def test_repository_repeat_save_preserves_the_original_row_and_evidence(status):
-    original = {"status": status, "rung": 4, "activated_at": START.isoformat(), "save_source": "import"}
-    table = Mock()
-    repository = SavedConceptRepository(Mock())
-    repository.table = Mock(return_value=table)
-    repository.get = Mock(return_value=original)
+@pytest.mark.parametrize("status", ["active", "suspended"])
+def test_repository_repeat_save_returns_the_stored_word_and_evidence(status):
+    original = {"id": str(uuid4()), "status": status, "rung": 4,
+                "activated_at": START.isoformat(), "save_source": "import"}
+    client = Mock()
+    schema = client.schema.return_value
+    schema.rpc.return_value.execute.return_value = SimpleNamespace(data=original)
+    repository = SavedConceptRepository(client)
+
     assert repository.save(USER_ID, concept_id=uuid4(), save_source="manual") == original
-    assert table.upsert.call_args.kwargs == {"on_conflict": "user_id,concept_id", "ignore_duplicates": True}
-    assert all(set(call.args[0]) <= {"explicit", "priority"} for call in table.update.call_args_list)
+    schema.rpc.assert_called_once()
+    schema.table.assert_not_called()
 
 
 class FakeTargets:
@@ -77,23 +85,14 @@ class FakeTargets:
             row["explicit"] = row["explicit"] or explicit
         return dict(row)
 
-    def set_status(self, user_id, *, concept_id, status, now, only_from=None):
+    def set_status(self, user_id, *, concept_id, status, now):
         row = self.rows.get(concept_id)
-        if row is None or (only_from and row["status"] != only_from):
+        if row is None:
             return None
         row["status"] = status
         if status == "active":
             row["activated_at"] = now.isoformat()
         return dict(row)
-
-    def count_activated_since(self, user_id, *, language_code, since):
-        return sum(1 for row in self.rows.values() if row["language_code"] == language_code and row["activated_at"]
-                   and datetime.fromisoformat(row["activated_at"]) >= since)
-
-    def list_backlog(self, user_id, *, language_code, limit):
-        rows = [dict(row) for row in self.rows.values() if row["status"] == "backlog"
-                and row["language_code"] == language_code]
-        return sorted(rows, key=lambda row: (-row["priority"], row["created_at"]))[:limit]
 
     def set_rung(self, user_id, *, concept_id, rung):
         self.rows[concept_id]["rung"] = rung
@@ -128,10 +127,10 @@ class Env(SimpleNamespace):
     pass
 
 
-def build(*, declared="A2", limit=10):
+def build(*, declared="A2"):
     clock = {"now": START}
     targets, events = FakeTargets(), FakeEvents()
-    preference = SimpleNamespace(declared_level=declared, daily_new_limit=limit)
+    preference = SimpleNamespace(declared_level=declared)
     service = WordTargetsService(
         targets=targets, events=events,
         preferences=SimpleNamespace(get_by_language_for_user=lambda **kw: preference if kw["language_code"] in ("en", "zh") else None),
@@ -141,7 +140,7 @@ def build(*, declared="A2", limit=10):
     return Env(service=service, targets=targets, events=events, clock=clock, preference=preference)
 
 
-def add_backlog(env, count, *, priority=PRIORITY_EXPLICIT, language="en"):
+def save_words(env, count, *, priority=PRIORITY_EXPLICIT, language="en"):
     items = [concept(f"word{n}", level="A2", language=language) for n in range(count)]
     for item in items:
         env.service.register(USER, item, save_source="manual", explicit=True, priority=priority)
@@ -182,14 +181,14 @@ def test_no_warning_without_a_declared_level_a_word_level_or_when_not_above(decl
 def test_lookups_queued_by_the_system_never_ask_for_confirmation():
     env = build(declared="A2")
     hard = concept("ubiquitous", level="C1")
-    env.service.register(USER, hard, save_source="lookup", explicit=False, priority=PRIORITY_LOOKUP)
+    env.service.register(USER, hard, save_source="lookup", explicit=False, priority=50)
     assert env.targets.rows[hard.id]["explicit"] is False
 
 
 def test_saving_a_queued_lookup_explicitly_raises_its_priority_and_marks_it_explicit():
     env = build()
     word = concept("rely on", level="A2")
-    env.service.register(USER, word, save_source="lookup", explicit=False, priority=PRIORITY_LOOKUP)
+    env.service.register(USER, word, save_source="lookup", explicit=False, priority=50)
     row = env.service.register(USER, word, save_source="lookup", explicit=True, priority=PRIORITY_EXPLICIT)
     assert (row["priority"], row["explicit"]) == (PRIORITY_EXPLICIT, True)
 
@@ -198,21 +197,21 @@ def test_saving_a_queued_lookup_explicitly_raises_its_priority_and_marks_it_expl
 
 
 def test_all_saves_are_active_even_beyond_the_legacy_daily_limit():
-    env = build(limit=1)
-    words = add_backlog(env, 12)
+    env = build()
+    words = save_words(env, 12)
     assert all(env.targets.rows[word.id]["status"] == "active" for word in words)
     assert not hasattr(env.service, "activate_for_today")
 
 
 # --- The learner's own status choices ------------------------------------------------------------
 
-def test_pausing_resuming_and_legacy_backlog_requests_work():
-    env = build(limit=1)
-    words = add_backlog(env, 3)
+def test_pausing_and_resuming_work():
+    env = build()
+    words = save_words(env, 3)
     row = env.service.set_status(USER, words[2].id, TargetStatus.ACTIVE)
     assert row["status"] == "active"
     assert env.service.set_status(USER, words[2].id, TargetStatus.SUSPENDED)["status"] == "suspended"
-    assert env.service.set_status(USER, words[2].id, TargetStatus.BACKLOG)["status"] == "active"
+    assert env.service.set_status(USER, words[2].id, TargetStatus.ACTIVE)["status"] == "active"
 
 
 def test_setting_the_status_of_an_unknown_word_is_refused():
@@ -222,14 +221,12 @@ def test_setting_the_status_of_an_unknown_word_is_refused():
     assert (missing.value.status_code, missing.value.code) == (404, "word_not_found")
 
 
-def test_the_summary_treats_legacy_backlog_as_active_and_keeps_compatibility_fields():
-    env = build(limit=2)
-    words = add_backlog(env, 4)
-    env.targets.rows[words[0].id]["status"] = "backlog"
-    env.targets.rows[words[0].id]["activated_at"] = None
+def test_the_summary_counts_active_and_suspended_targets_and_preserves_the_level():
+    env = build()
+    words = save_words(env, 4)
+    env.service.set_status(USER, words[0].id, TargetStatus.SUSPENDED)
     summary = env.service.summary(USER_ID, "en", [row["status"] for row in env.targets.rows.values()])
-    assert (summary.backlog, summary.active, summary.activated_today, summary.daily_new_limit) == (0, 4, 3, 2)
-    assert summary.declared_level == "A2"
+    assert summary.model_dump() == {"active": 3, "suspended": 1, "declared_level": "A2"}
 
 
 # --- Events and the ladder -----------------------------------------------------------------------
@@ -237,7 +234,7 @@ def test_the_summary_treats_legacy_backlog_as_active_and_keeps_compatibility_fie
 def test_refreshing_the_rung_follows_the_stored_events_and_never_raises():
     """A graded Quick review answer stores its event inside the atomic commit; the rung is only a projection."""
     env = build()
-    word = add_backlog(env, 1)[0]
+    word = save_words(env, 1)[0]
     env.events.record(USER_ID, concept_id=word.id, kind=EventKind.RECOGNITION.value, outcome=Outcome.CORRECT.value,
                       event_key=f"quick_review:{uuid4()}", occurred_at=datetime.now(UTC))
     env.service.refresh_rung(USER_ID, word.id)

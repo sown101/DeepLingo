@@ -12,7 +12,7 @@ export type AttemptPhase = "idle" | "recording" | "assessing";
 const MIN_ATTEMPT_MS = 300;
 const MAX_ATTEMPT_MS = 8_000;
 
-export interface AttemptWord { conceptId: string; languageCode: string; text: string }
+export interface AttemptWord { conceptId: string; languageCode: string; text: string; revision?: string }
 
 /**
  * One saved word said aloud: record from the microphone, send the WAV to be assessed on the server, replay it. The
@@ -71,7 +71,8 @@ export function usePronunciationAttempt(passId: string | null = null) {
     const current = ++generation.current;
     try {
       const scored = await review.answerPronunciation(
-        { clientEventId: newEventId(), passId, conceptId: word.conceptId, languageCode: word.languageCode }, wav);
+        { clientEventId: newEventId(), passId, conceptId: word.conceptId, languageCode: word.languageCode,
+          revision: word.revision }, wav);
       if (current === generation.current) setResult(scored);
     } catch (cause) {
       if (current === generation.current) setError(speakingErrorMessage(cause instanceof ApiError ? cause : null));

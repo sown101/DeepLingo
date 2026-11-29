@@ -9,6 +9,7 @@ SPEAKING_TRANSCRIPTION_PROMPT_VERSION = "speaking-transcription-v1"
 _LANGUAGE_NAMES = {
     "en": "English", "vi": "Vietnamese", "ja": "Japanese", "zh": "Chinese", "ko": "Korean",
     "fr": "French", "de": "German", "es": "Spanish", "it": "Italian", "pt": "Portuguese",
+    "th": "Thai", "ar": "Arabic", "hi": "Hindi", "ru": "Russian",
 }
 
 

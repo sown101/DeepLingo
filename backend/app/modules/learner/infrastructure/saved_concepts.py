@@ -1,11 +1,12 @@
 """The learner's own Concept saves and targets (`saved_concepts`, My words, L1a). Service-role
 writes with an explicit learner filter; a save is a priority request, never learner state.
 
-Since L1a the same row is the learner's target: `status` (backlog, active, suspended), `priority`,
+Since L1a the same row is the learner's target: `status` (active, suspended), `priority`,
 `level_label`, `activated_at` and the ladder `rung`. The table name is historical."""
 from __future__ import annotations
 
-from datetime import UTC, datetime
+from collections.abc import Iterator
+from datetime import datetime
 from uuid import UUID
 
 from app.platform.persistence import V3Repository, fetch_pages
@@ -45,52 +46,53 @@ class SavedConceptRepository(V3Repository):
         )
         return {UUID(str(row["concept_id"])) for row in rows}
 
+    def active_ids(self, user_id: UUID, concept_ids: list[UUID], language_code: str) -> set[UUID]:
+        rows = (self.table().select("concept_id").eq("user_id", str(user_id)).eq("language_code", language_code)
+                .in_("concept_id", [str(value) for value in concept_ids])
+                .eq("status", "active").execute().data or [])
+        return {UUID(row["concept_id"]) for row in rows}
+
+    def matching_forms(self, user_id: UUID, language_code: str) -> Iterator[dict]:
+        after = None
+        while True:
+            page = self.client.schema(self.schema).rpc("saved_word_matching_forms", {
+                "p_user_id": str(user_id), "p_language_code": language_code, "p_after": after,
+            }).execute().data
+            if not page:
+                return
+            yield from page
+            after = page[-1]["concept_id"]
+
     def save(self, user_id: UUID, *, concept_id: UUID, save_source: str,
              source_learning_object_id: UUID | None = None, language_code: str | None = None,
              level_label: str | None = None, priority: int = 100, explicit: bool = True) -> dict:
-        """Idempotent: saving a word again keeps the first row (its status and source) but may raise its
-        priority and turns an automatic queueing into an explicit save."""
-        uid, cid = str(user_id), str(concept_id)
-        now = datetime.now(UTC).isoformat()
-        self.table().upsert(
-            {
-                "user_id": uid, "concept_id": cid, "save_source": save_source, "status": "active",
-                "explicit": explicit, "priority": priority, "language_code": language_code,
-                "level_label": level_label,
-                "source_learning_object_id": str(source_learning_object_id) if source_learning_object_id else None,
-                "activated_at": now, "updated_at": now,
-            },
-            on_conflict="user_id,concept_id", ignore_duplicates=True,
-        ).execute()
-        self.table().update({"priority": priority}).eq("user_id", uid).eq("concept_id", cid).lt("priority", priority).execute()
-        if explicit:
-            self.table().update({"explicit": True}).eq("user_id", uid).eq("concept_id", cid).eq("explicit", False).execute()
-        row = self.get(user_id, concept_id)
-        if row is None:
-            raise RuntimeError("saved concept was not stored")
-        return row
+        """Save once. Repeated saves can only raise the priority or make the save intentional."""
+        data = self.client.schema(self.schema).rpc("save_learner_concept", {
+            "p_user_id": str(user_id),
+            "p_concept_id": str(concept_id),
+            "p_save_source": save_source,
+            "p_source_learning_object_id": str(source_learning_object_id) if source_learning_object_id else None,
+            "p_language_code": language_code,
+            "p_level_label": level_label,
+            "p_priority": priority,
+            "p_explicit": explicit,
+        }).execute().data
+        if not isinstance(data, dict) or not data.get("id"):
+            raise RuntimeError("Saved concept was not stored")
+        return data
 
-    def set_status(self, user_id: UUID, *, concept_id: UUID, status: str, now: datetime,
-                   only_from: str | None = None) -> dict | None:
-        """Moves a target to `status`; with `only_from` it is a compare-and-set that returns None when the
-        row was not in that status (another request got there first)."""
+    def set_status(self, user_id: UUID, *, concept_id: UUID, status: str, now: datetime) -> dict | None:
+        """Pause or resume an existing saved target."""
         changes: dict = {"status": status, "updated_at": now.isoformat()}
         if status == "active":
             changes["activated_at"] = now.isoformat()
         query = self.table().update(changes).eq("user_id", str(user_id)).eq("concept_id", str(concept_id))
-        if only_from:
-            query = query.eq("status", only_from)
         rows = query.execute().data or []
         return rows[0] if rows else None
 
-    def count_activated_since(self, user_id: UUID, *, language_code: str, since: datetime) -> int:
-        rows = (self.table().select("concept_id").eq("user_id", str(user_id)).eq("language_code", language_code)
-                .gte("activated_at", since.isoformat()).limit(MAX_LISTED).execute().data or [])
-        return len(rows)
-
     def set_rung(self, user_id: UUID, *, concept_id: UUID, rung: int) -> None:
         (self.table().update({"rung": rung}).eq("user_id", str(user_id)).eq("concept_id", str(concept_id))
-         .neq("rung", rung).execute())
+         .lt("rung", rung).execute())
 
     def remove(self, user_id: UUID, *, concept_id: UUID) -> bool:
         result = self.table().delete().eq("user_id", str(user_id)).eq("concept_id", str(concept_id)).execute()

@@ -25,10 +25,11 @@ DEFAULT_SUPPORT = "vi"
 
 
 class GrammarService:
-    def __init__(self, *, profiles, banks, progress: "GrammarProgressRepository", requests):
+    def __init__(self, *, profiles, banks, progress: "GrammarProgressRepository", requests=None, read_redo=None):
         # profiles: the learner's language profile; banks: approved grammar banks (content);
         # requests: the activity module's study requests.
         self.profiles, self.banks, self.progress, self.requests = profiles, banks, progress, requests
+        self.read_redo = read_redo
 
     def _support(self, user_id: UUID) -> str:
         profile = self.profiles.get_profile_for_user(user_id)
@@ -78,8 +79,9 @@ class GrammarService:
         return view
 
     def _redo(self, user_id: UUID, language: str, banks: list) -> list[dict[str, Any]]:
-        rows = [row for row in self.requests.study_requests(user_id, language_code=language, status="open")
-                if row.kind == "grammar_redo"]
+        rows = (self.read_redo(user_id, language) if self.read_redo is not None else
+                [row for row in self.requests.study_requests(user_id, language_code=language, status="open")
+                 if row.kind == "grammar_redo"])
         views = []
         for row in rows:
             found = find_point(banks, row.item_id)
@@ -116,6 +118,8 @@ class GrammarService:
         stored = self.progress.record_answer(user_id, language, found.point.key, {
             "client_event_id": f"grammar_exercise:{client_event_id}", "outcome": "correct" if correct else "incorrect",
             "detail": {"question_id": found.question.id, "selected_option_id": option_id, "level": found.bank.level}})
+        if stored.get("status") == "event_conflict":
+            raise PracticeError("This answer ID was already used.", status_code=409, code="grammar_answer_conflict")
         if stored.get("status") == "duplicate":
             earlier = (stored.get("detail") or {})
             # Rows from before this engine hold no choice; they are only checked by question.
@@ -132,6 +136,8 @@ class GrammarService:
         if found is None or found[1].lesson is None:
             raise PracticeError("Unknown lesson.", status_code=404, code="grammar_lesson_unknown")
         stored = self.progress.record_lesson(user_id, language, grammar_key, f"grammar_lesson:{client_event_id}")
+        if stored.get("status") == "event_conflict":
+            raise PracticeError("This lesson ID was already used.", status_code=409, code="grammar_lesson_conflict")
         return {"grammar_key": grammar_key, "lesson_learned_at": stored.get("lesson_learned_at")}
 
 

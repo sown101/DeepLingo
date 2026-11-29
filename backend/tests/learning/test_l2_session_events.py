@@ -57,15 +57,18 @@ class Store:
     def claim(self, sid):
         row = self.rows.get(sid)
         if not row or row["status"] != "queued":
-            return False
+            return None
         row["status"] = "processing"
-        return True
-    def fail(self, sid, code):
-        if sid in self.rows and self.rows[sid]["status"] in {"queued", "processing", "projecting"}:
+        row["claim"] = uuid4()
+        return row["claim"]
+    def fail(self, sid, code, *, claim=None):
+        if (sid in self.rows and self.rows[sid]["status"] in {"queued", "processing"}
+                and (claim is None or claim == self.rows[sid].get("claim"))):
             self.rows[sid]["status"] = "expired" if code == "expired" else "failed"
     def projected(self, sid):
         self.rows[sid]["status"] = "completed"
-    def complete(self, sid, uses, model):
+    def complete(self, sid, uses, model, *, claim):
+        assert self.rows[sid]["claim"] == claim
         events = [{**use, "text": "travel"} for use in uses]
         self.rows[sid].update(status="projecting", events=events)
         for use in uses:
@@ -332,25 +335,25 @@ def test_a_long_explanation_still_leaves_later_turns_their_evidence():
 
 
 @pytest.mark.parametrize("assisted,expected_rung", [(True,3),(False,4)])
-def test_confirmed_session_use_updates_the_existing_l1_ladder_without_activating_backlog(assisted,expected_rung):
-    from tests.learner.test_word_targets import build, add_backlog, USER_ID
-    env=build();word=add_backlog(env,1)[0]
-    env.targets.rows[word.id].update(status="backlog",activated_at=None)  # a legacy row remains untouched
+def test_confirmed_session_use_updates_the_existing_l1_ladder_without_resuming_a_paused_word(assisted,expected_rung):
+    from tests.learner.test_word_targets import build, save_words, USER_ID
+    env=build();word=save_words(env,1)[0]
+    env.targets.rows[word.id].update(status="suspended")
     data=sample(user_id=USER_ID,targets=[SelectedWord(concept_id=word.id,text="travel",meaning="to journey",forms=["travel"])],
                 turns=[LearnerTurn(text="I travel with my family.",assisted_ids=[word.id] if assisted else [])])
     s,_=harness(data)
     s.rungs=env.service
     s.model.generate_structured.return_value=output(data,concept_id=word.id)
     original_complete=s.store.complete
-    def complete(sid,uses,model):
-        result=original_complete(sid,uses,model)
+    def complete(sid, uses, model, *, claim):
+        result = original_complete(sid, uses, model, claim=claim)
         for use in result:
             env.events.record(USER_ID,concept_id=word.id,kind=use["kind"],outcome="correct",event_key=f"l2:{sid}:{word.id}",occurred_at=NOW,context_key="home:travel")
         return result
     s.store.complete=complete
     s.submit(data);assert s.process(data.id)["status"]=="completed"
     assert env.targets.rows[word.id]["rung"]==expected_rung
-    assert env.targets.rows[word.id]["status"]=="backlog"
+    assert env.targets.rows[word.id]["status"]=="suspended"
 
 
 def test_projection_failure_replays_durable_events_without_repeating_the_model():
@@ -387,8 +390,8 @@ def test_worker_retries_only_projection_and_bounds_the_number_of_retries(monkeyp
     finally:tasks.extract_speaking_events.pop_request()
     tasks.extract_speaking_events.push_request(retries=2)
     try:
-        assert tasks.extract_speaking_events.run(str(sid))["status"]=="failed"
-        processor.fail_projection.assert_called_once_with(sid)
+        assert tasks.extract_speaking_events.run(str(sid))["status"] == "projection_pending"
+        processor.fail_projection.assert_not_called()
     finally:tasks.extract_speaking_events.pop_request()
 
 

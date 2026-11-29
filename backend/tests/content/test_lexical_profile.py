@@ -67,17 +67,10 @@ class FakeStore:
     def __init__(self):
         self.profile, self.items, self.writes = None, [], 0
 
-    def get(self, transcript_id):
-        return self.profile
-
-    def lexemes(self, transcript_id):
-        return list(self.items)
-
-    def get_many(self, transcript_ids):
-        return {key: self.profile for key in transcript_ids if self.profile and self.profile.transcript_id == key}
-
-    def lexemes_for_many(self, transcript_ids):
-        return {key: self.lexemes(key) for key in transcript_ids}
+    def snapshots(self, transcript_ids):
+        from app.modules.content.application.lexical_profile import LexicalProfile
+        return {key: LexicalProfile(self.profile, list(self.items))
+                for key in transcript_ids if self.profile and self.profile.transcript_id == key}
 
     def replace(self, profile, lexemes):
         self.profile, self.items, self.writes = profile, list(lexemes), self.writes + 1

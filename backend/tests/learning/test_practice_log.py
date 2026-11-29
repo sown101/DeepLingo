@@ -147,7 +147,7 @@ def test_the_companion_sees_recent_practice_in_the_region_from_the_learning_log_
     service = make_service(outputs=(turn_output(), turn_output()), texts=["I could not hear it"])
     reader = Mock()
     reader.for_learner.return_value = REGION
-    service.regions = reader
+    service.setup.regions = reader
     service.facts = FakeFacts()
     first = service.start(USER, CompanionEntry.VIDEO, ITEM_ID)
     assert "<practice>\n" not in service.model.prompts[0]
@@ -172,7 +172,7 @@ def test_a_learning_log_failure_never_fails_a_companion_turn():
     service = make_service()
     reader = Mock()
     reader.for_learner.return_value = REGION
-    service.regions = reader
+    service.setup.regions = reader
     service.facts = Broken()
     assert service.start(USER, CompanionEntry.VIDEO, ITEM_ID).reply
     assert "<practice>\n" not in service.model.prompts[0]

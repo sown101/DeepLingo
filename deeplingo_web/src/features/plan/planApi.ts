@@ -15,8 +15,9 @@ export class PlanApi {
   }
 
   /** Reverses one change the agent made to today's tasks: `added` takes the task out, `removed` puts it back. */
-  async undoEdit(itemId: string, change: "added" | "removed"): Promise<PlanItem> {
-    return parsePlanItem(await this.client.post<unknown>(`/learner/me/plan/items/${encodeURIComponent(itemId)}/undo`, { change }));
+  async undoEdit(itemId: string, change: "added" | "removed", editId?: string): Promise<PlanItem> {
+    return parsePlanItem(await this.client.post<unknown>(`/learner/me/plan/items/${encodeURIComponent(itemId)}/undo`,
+      editId ? { change, edit_id: editId } : { change }));
   }
 
   async dismiss(itemId: string): Promise<PlanItem> {

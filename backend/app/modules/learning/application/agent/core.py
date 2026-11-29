@@ -24,12 +24,13 @@ import json
 import logging
 from collections.abc import Sequence
 from dataclasses import dataclass
+from datetime import UTC, datetime, timedelta
 
 from app.modules.learning.application.agent.prompts import REPLY_END, REPLY_SEPARATOR, language_slip_note
 from app.modules.learning.application.agent.session import AgentSession
-from app.modules.learning.application.agent.tools import ToolRegistry, ToolResult, ToolSpec
+from app.modules.learning.application.agent.tools import ToolRegistry, ToolResult, ToolSpec, tool_deadline
 from app.modules.learning.application.speaking_prompts import language_name
-from app.modules.learning.domain.companion import level_policy, reply_in_learning_script, reply_within_policy
+from app.modules.learning.domain.companion import level_policy, reply_within_policy
 from app.modules.learning.domain.realtime import language_slip, makes_grading_claim, transcript_breach
 from app.modules.learning.domain.speaking import spoken_unit_count
 from app.platform.observability.port import current_turn
@@ -128,6 +129,7 @@ class AgentCore:
     def begin_turn(session: AgentSession) -> None:
         """A new agent turn: its call count starts again (the session's does not)."""
         session.turn_tool_calls = 0
+        session.turn_action_events.clear()
 
     def refusal(self, session: AgentSession, name: str) -> dict | None:
         """The error a call gets without running, or None when it may run; a counted call is charged here."""
@@ -144,6 +146,11 @@ class AgentCore:
         if refused is not None:
             return ToolResult(refused, refused=True)
         result = await self._dispatch(session, name, args)
+        if session.defer_memory:
+            session.turn_action_events.extend(
+                event for event in result.events
+                if event.get("type") == "study_request" or event.get("action") == "today_edited"
+            )
         guidance = missing_arguments(self.by_name[name], args) if _declined(result.response) else None
         if guidance is not None:
             result.response = {**result.response, **guidance}
@@ -202,10 +209,19 @@ class AgentCore:
     async def _dispatch(self, session: AgentSession, name: str, args) -> ToolResult:
         attempts = 2 if self.kind(name) == "read" else 1  # an action is never repeated: it may have happened
         for attempt in range(1, attempts + 1):
+            now = datetime.now(UTC)
+            own_deadline = now + timedelta(seconds=self.timeout_s)
+            deadline = min(tool_deadline.get() or own_deadline, own_deadline)
+            remaining = (deadline - now).total_seconds()
+            if remaining <= 0:
+                break
+            token = tool_deadline.set(deadline)
             try:
-                return await asyncio.wait_for(self.registry.call(session, name, args), self.timeout_s)
+                return await asyncio.wait_for(self.registry.call(session, name, args), remaining)
             except TimeoutError:
                 logger.warning("agent tool timed out tool=%s attempt=%s", name, attempt)
+            finally:
+                tool_deadline.reset(token)
         return ToolResult({"error": "timeout", "note": f"{name} did not answer in time. Do not call it again in this "
                                                        "turn; answer the learner without it."})
 
@@ -222,8 +238,9 @@ class AgentCore:
             return "(Your reply was empty. Answer the learner.)"
         if makes_grading_claim(reply) or makes_grading_claim(support):
             return "(Never give the learner a score, points, a grade or a level. Say it again without one.)"
-        in_script = reply_in_learning_script(reply)
-        if not in_script and not policy.explains_in_support:
+        in_script = transcript_breach(reply, ticket.language_code) is None
+        if language_slip(reply, ticket.language_code, support_language_code=ticket.support_language_code,
+                         explains_in_support=policy.explains_in_support) is not None:
             return language_slip_note(policy, learning=language_name(ticket.language_code),
                                       support=language_name(ticket.support_language_code))
         within = (reply_within_policy(reply, ticket.language_code, declared_level(session)) if in_script

@@ -284,7 +284,8 @@ def test_both_channels_declare_the_two_tools_from_the_same_specs():
     declared = {item["name"] for item in LIVE_TOOLS[0]["functionDeclarations"]}
     assert {"remember", "forget"} <= declared  # Gemini Live
     channel = TextChannel.__new__(TextChannel)
-    channel.word_lookup, channel._facts = object(), object()
+    channel.setup = SimpleNamespace(word_lookup=object())
+    channel._facts = object()
     channel.memory = Memory()
     assert {"remember", "forget"} <= {spec.name for spec in channel._specs()}  # the text loop
     channel.memory = None

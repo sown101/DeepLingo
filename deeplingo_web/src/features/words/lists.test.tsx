@@ -69,7 +69,7 @@ describe("word list models", () => {
     expect(parseListSummaries([rawSummary])[0]).toMatchObject({ name: "Travel", wordCount: 1, waitingCount: 2 });
     const detail = parseListDetail(rawDetail);
     expect(detail.waiting[0].candidates).toHaveLength(2);
-    expect(detail.words[0]).toMatchObject({ text: "airport", status: "backlog", levelLabel: "A2" });
+    expect(detail.words[0]).toMatchObject({ text: "airport", status: "active", levelLabel: "A2" });
     expect(() => parseListDetail({ ...rawDetail, waiting: [{ ...rawDetail.waiting[1], resolution: "maybe" }] })).toThrow(ApiError);
     expect(() => parseImportReport({ ...rawReport, list_full: "no" })).toThrow(ApiError);
   });

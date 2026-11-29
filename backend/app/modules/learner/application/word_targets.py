@@ -1,7 +1,6 @@
 """Intentional learner targets, level warnings and the usage ladder.
 
-All saved targets are immediately eligible for review. Daily-limit fields remain
-in the API for compatibility while the web is updated.
+All saved targets are immediately eligible for review.
 """
 from __future__ import annotations
 
@@ -22,12 +21,7 @@ from app.modules.learner.application.ports import (
 )
 from app.modules.learner.domain.ladder import EventKind, Outcome, TargetEvent, rung_from_events
 from app.modules.learner.domain.levels import is_above_level, normalize_level
-from app.modules.learner.domain.word_targets import (
-    DEFAULT_DAILY_NEW_LIMIT,
-    TargetStatus,
-    local_day_start,
-    resolve_timezone,
-)
+from app.modules.learner.domain.word_targets import TargetStatus, resolve_timezone
 
 logger = logging.getLogger(__name__)
 
@@ -44,17 +38,13 @@ class TargetSettings(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     declared_level: str | None = None
-    daily_new_limit: int = DEFAULT_DAILY_NEW_LIMIT
 
 
 class TargetSummary(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    backlog: int = 0
     active: int = 0
     suspended: int = 0
-    activated_today: int = 0
-    daily_new_limit: int = DEFAULT_DAILY_NEW_LIMIT
     declared_level: str | None = None
 
 
@@ -76,7 +66,6 @@ class WordTargetsService:
             return TargetSettings()
         return TargetSettings(
             declared_level=normalize_level(language_code, getattr(preference, "declared_level", None)),
-            daily_new_limit=getattr(preference, "daily_new_limit", None) or DEFAULT_DAILY_NEW_LIMIT,
         )
 
     @staticmethod
@@ -111,9 +100,8 @@ class WordTargetsService:
         )
 
     def set_status(self, user: CurrentUser, concept_id: UUID, status: TargetStatus) -> dict:
-        """Pause or resume a target; legacy backlog requests mean active."""
-        effective = TargetStatus.ACTIVE if status == TargetStatus.BACKLOG else status
-        row = self.targets.set_status(user.id, concept_id=concept_id, status=effective.value, now=self.clock())
+        """Pause or resume a saved target."""
+        row = self.targets.set_status(user.id, concept_id=concept_id, status=status.value, now=self.clock())
         if row is None:
             raise WordTargetsError("Word not found.", status_code=404, code="word_not_found")
         return row
@@ -122,16 +110,8 @@ class WordTargetsService:
 
     def summary(self, user_id: UUID, language_code: str, statuses: list[str]) -> TargetSummary:
         settings = self.settings(user_id, language_code)
-        since = local_day_start(self.clock(), self._timezone_name(user_id))
-        counts = {status.value: 0 for status in TargetStatus}
-        for status in statuses:
-            effective = "active" if status == "backlog" else status
-            counts[effective] = counts.get(effective, 0) + 1
-        return TargetSummary(
-            backlog=counts["backlog"], active=counts["active"], suspended=counts["suspended"],
-            activated_today=self.targets.count_activated_since(user_id, language_code=language_code, since=since),
-            daily_new_limit=settings.daily_new_limit, declared_level=settings.declared_level,
-        )
+        return TargetSummary(active=statuses.count(TargetStatus.ACTIVE),
+                             suspended=statuses.count(TargetStatus.SUSPENDED), declared_level=settings.declared_level)
 
     # --- Events and the ladder -------------------------------------------------------------
 

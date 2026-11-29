@@ -7,6 +7,7 @@ from pydantic import ValidationError
 from app.modules.identity.contracts import CurrentUser
 from app.modules.content.application.concept_interaction_views import ConceptInteractionView, DictionarySenseView
 from app.modules.content.domain.dictionary_sources import DICTIONARY_SOURCES
+from app.modules.content.domain.occurrence_spans import is_trusted_occurrence
 from app.modules.content.domain.prepared_context import prepared_context
 
 
@@ -57,10 +58,10 @@ class ConceptInteractionService:
                 or transcript.video_id != association.video_id
                 or concept.language_code != transcript.language_code):
             raise _not_found()
-        start, end = learning_object.start_codepoint, learning_object.end_codepoint
-        if (start is None or end is None or not 0 <= start < end <= len(segment.text)
-                or segment.text[start:end] != learning_object.evidence_text):
+        if not is_trusted_occurrence(learning_object, video_id=association.video_id,
+                                     transcript_id=transcript.id, segment_for=lambda _: segment):
             raise _not_found()
+        start, end = learning_object.start_codepoint, learning_object.end_codepoint
 
         preference = self.preferences.get_by_language_for_user(
             user_id=user.id, language_code=transcript.language_code,

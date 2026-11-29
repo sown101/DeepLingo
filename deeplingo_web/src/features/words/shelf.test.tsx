@@ -101,11 +101,11 @@ describe("Notebook shelf", () => {
 
   it("counts each word once in the status donut", async () => {
     mount(shelfContainer({ words: [
-      word("a", { rung: 1 }), word("b", { rung: 3 }), word("c", { status: "suspended", rung: 4 }), word("e", { status: "backlog" }),
+      word("a", { rung: 1 }), word("b", { rung: 3 }), word("c", { status: "suspended", rung: 4 }), word("e", { status: "active" }),
     ] }));
     await userEvent.click(await screen.findByRole("button", { name: "Donut chart" }));
-    for (const label of ["Learning", "Can use", "Paused"]) expect(screen.getByText(label).querySelector("b")).toHaveTextContent("1");
-    expect(screen.getByText("words", { selector: "small" }).parentElement).toHaveTextContent("3");
+    for (const [label, count] of [["Learning", "2"], ["Can use", "1"], ["Paused", "1"]]) expect(screen.getByText(label).querySelector("b")).toHaveTextContent(count);
+    expect(screen.getByText("words", { selector: "small" }).parentElement).toHaveTextContent("4");
   });
 
   it("opens the review settings with the due words chosen, keeps a deck per language, and is disabled when nothing is due", async () => {

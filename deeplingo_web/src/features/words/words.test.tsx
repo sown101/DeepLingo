@@ -354,10 +354,10 @@ describe("My words targets: models", () => {
     });
     const view = parseMyWordsView({
       words: [{ ...rawWord, status: "backlog", explicit: false, priority: 50, level_label: "B1", rung: 4, above_level: true }],
-      summary: { backlog: 4, active: 3, suspended: 1, activated_today: 3, daily_new_limit: 10, declared_level: "A2" },
+      summary: { active: 3, suspended: 1, declared_level: "A2" },
     });
-    expect(view.words[0]).toMatchObject({ status: "backlog", explicit: false, priority: 50, levelLabel: "B1", rung: 4, aboveLevel: true });
-    expect(view.summary).toEqual({ backlog: 4, active: 3, suspended: 1, activatedToday: 3, dailyNewLimit: 10, declaredLevel: "A2" });
+    expect(view.words[0]).toMatchObject({ status: "active", explicit: false, priority: 50, levelLabel: "B1", rung: 4, aboveLevel: true });
+    expect(view.summary).toEqual({ active: 3, suspended: 1, declaredLevel: "A2" });
     expect(parseMyWordsView({ words: [] }).summary).toBeNull();
   });
 
@@ -365,7 +365,7 @@ describe("My words targets: models", () => {
     expect(() => parseMyWords({ words: [{ ...rawWord, status: "mastered" }] })).toThrow(ApiError);
     expect(() => parseMyWords({ words: [{ ...rawWord, rung: 6 }] })).toThrow(ApiError);
     expect(() => parseMyWords({ words: [{ ...rawWord, rung: 1.5 }] })).toThrow(ApiError);
-    expect(() => parseMyWordsView({ words: [], summary: { backlog: -1 } })).toThrow(ApiError);
+    expect(() => parseMyWordsView({ words: [], summary: { active: -1, suspended: 0 } })).toThrow(ApiError);
   });
 
   it("recognises only the server's above-level confirmation", () => {
@@ -379,20 +379,20 @@ describe("My words targets: models", () => {
 describe("My words targets: screen", () => {
   const onboarding = {
     loadProfile: vi.fn(async () => ({
-      learning_language: "en", support_language: "vi", is_complete: true, declared_level: "A2", daily_new_limit: 10,
+      learning_language: "en", support_language: "vi", is_complete: true, declared_level: "A2",
     })),
   };
-  const summary = { backlog: 1, active: 1, suspended: 1, activatedToday: 1, dailyNewLimit: 10, declaredLevel: "A2" };
+  const summary = { active: 2, suspended: 1, declaredLevel: "A2" };
 
   function api() {
     // All on the top level of the shelf chart, the page these tests open.
-    const waiting = word({ conceptId: "w1", text: "rely on", status: "backlog", levelLabel: "B1", rung: 4, explicit: true });
+    const saved = word({ conceptId: "w1", text: "rely on", status: "active", levelLabel: "B1", rung: 4, explicit: true });
     const learning = word({ conceptId: "w2", text: "give up", status: "active", rung: 4 });
     const paused = word({ conceptId: "w3", text: "look up", status: "suspended", aboveLevel: true, levelLabel: "C1", rung: 4 });
     return {
-      list: vi.fn(async () => ({ words: [waiting, learning, paused], summary })),
+      list: vi.fn(async () => ({ words: [saved, learning, paused], summary })),
       remove: vi.fn(), search: vi.fn(), save: vi.fn(),
-      setStatus: vi.fn(async () => waiting),
+      setStatus: vi.fn(async () => saved),
     };
   }
 

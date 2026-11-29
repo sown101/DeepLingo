@@ -36,8 +36,8 @@ from tests.content.test_content_ingestion import (
     FakeRomanizationSystems,
     FakeSegments,
     FakeTranscripts,
-    FakeTranslations,
     FakeVideos,
+    process_claimed,
 )
 
 SECRET = "test-secret-key-never-in-urls"
@@ -407,16 +407,16 @@ def ingestion(source_provider):
         video_provider=source_provider, transcript_provider=source_provider,
         romanization_provider=FakeRomanizationProvider(), normalizer=TranscriptNormalizer(),
         languages=FakeLanguages(), channels=FakeChannels(), videos=FakeVideos(), transcripts=FakeTranscripts(),
-        segments=FakeSegments(), translations=FakeTranslations(), romanization_systems=FakeRomanizationSystems(),
+        segments=FakeSegments(), romanization_systems=FakeRomanizationSystems(),
         romanizations=FakeRomanizations(),
     )
 
 
 def test_ai_transcript_is_persisted_as_source_ai():
     service = ingestion(provider(result=transcription()))
-    result = service.ingest_video("https://youtu.be/vid00000000", target_language="zh")
+    result = process_claimed(service, "https://youtu.be/vid00000000")
     assert result.transcript.source == "ai" and [s.text for s in result.segments] == ["Hello there."]
-    assert result.translation_count == 0 and result.video.processing_status == "transcript_ready"
+    assert result.video.processing_status == "transcript_ready"
 
 
 def test_unsupported_video_is_rejected_before_any_transcription():
@@ -430,7 +430,7 @@ def test_unsupported_video_is_rejected_before_any_transcription():
 def test_provider_failure_is_retryable_not_content_unavailable():
     service = ingestion(provider(result=ContentProviderFailure("provider_rate_limit", transient=True)))
     with pytest.raises(ContentIngestionError) as raised:
-        service.ingest_video("https://youtu.be/vid00000000")
+        process_claimed(service, "https://youtu.be/vid00000000")
     assert raised.value.code == ContentProcessingFailureCode.PROCESSING_FAILED and raised.value.retryable
     failure = classify_content_failure(raised.value)
     assert (failure.category, failure.code) == (C.TRANSIENT, "provider_rate_limit")
@@ -439,7 +439,7 @@ def test_provider_failure_is_retryable_not_content_unavailable():
 def test_language_mismatch_is_permanent_unsupported():
     service = ingestion(provider(result=transcription(language="ja")))
     with pytest.raises(ContentIngestionError) as raised:
-        service.ingest_video("https://youtu.be/vid00000000")
+        process_claimed(service, "https://youtu.be/vid00000000")
     assert raised.value.code == ContentProcessingFailureCode.UNSUPPORTED_CONTENT and not raised.value.retryable
     assert classify_content_failure(raised.value).category == C.PERMANENT
 

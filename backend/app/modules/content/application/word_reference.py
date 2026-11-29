@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 import logging
-from typing import Protocol
+from typing import Callable, Protocol
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict
@@ -112,6 +112,18 @@ class ImageStore(Protocol):
 
     def save(self, row: dict) -> None: ...
 
+    def list_personal(self, user_id: UUID, concept_ids: list[UUID]) -> list[dict]: ...
+
+    def save_personal(self, user_id: UUID, row: dict) -> None: ...
+
+
+class ImageSearchLeases(Protocol):
+    def claim(self, concept_id: UUID, user_id: UUID | None) -> str | None: ...
+
+    def release(self, concept_id: UUID, user_id: UUID | None, token: str) -> None: ...
+
+    def store_claimed(self, concept_id: UUID, user_id: UUID | None, token: str, row: dict) -> dict | None: ...
+
 
 class ImageSearch(Protocol):
     def search(self, term: str, *, index: int) -> dict | None: ...
@@ -139,8 +151,10 @@ def _level(row: dict) -> str | None:
 class WordReferenceService:
     _counts: dict[str, int] = {}  # Set sizes change only when the dictionary is re-imported.
 
-    def __init__(self, *, dictionary: DictionaryRows, concepts: ConceptReader, images: ImageStore, image_search: ImageSearch | None):
+    def __init__(self, *, dictionary: DictionaryRows, concepts: ConceptReader, images: ImageStore,
+                 image_search: ImageSearch | None, image_leases: ImageSearchLeases | None = None):
         self.dictionary, self.concepts, self.images, self.image_search = dictionary, concepts, images, image_search
+        self.image_leases = image_leases
 
     # --- Sets -------------------------------------------------------------------------------------
 
@@ -198,9 +212,11 @@ class WordReferenceService:
 
     # --- Pictures ---------------------------------------------------------------------------------
 
-    def images_for(self, concept_ids: list[UUID], *, refresh: UUID | None = None) -> list[ConceptImageView]:
+    def images_for(self, user_id: UUID, concept_ids: list[UUID], *, refresh: UUID | None = None,
+                   allow_search: Callable[[], bool] = lambda: True) -> list[ConceptImageView]:
         ids = list(dict.fromkeys(concept_ids))[:MAX_IMAGES_PER_REQUEST]
         stored = {UUID(str(row["concept_id"])): row for row in self.images.list_for(ids)}
+        stored.update({UUID(str(row["concept_id"])): row for row in self.images.list_personal(user_id, ids)})
         missing = [concept_id for concept_id in ids if concept_id not in stored or concept_id == refresh]
         if missing and self.image_search is not None:
             concepts = {concept.id: concept for concept in self.concepts.list_by_ids(missing)}
@@ -209,24 +225,60 @@ class WordReferenceService:
                 if concept is None:
                     continue
                 previous = stored.get(concept_id)
-                row = self._fetch(concept, previous)
+                scope = user_id if concept_id == refresh else None
+                if self.image_leases is None:
+                    if not allow_search():
+                        break
+                    row = self._fetch(concept, previous, allow_search, user_id=scope)
+                else:
+                    row = self._fetch_with_lease(concept, previous, allow_search, user_id=scope)
                 if row is not None:
                     stored[concept_id] = row
         return [ConceptImageView(**{name: stored[concept_id].get(name) for name in
                                     ("image_url", "thumbnail_url", "title", "creator", "license", "source_url")},
                                  concept_id=concept_id) for concept_id in ids if concept_id in stored]
 
-    def _fetch(self, concept, previous: dict | None) -> dict | None:
+    def _fetch_with_lease(self, concept, previous, allow_search, *, user_id):
+        leases = self.image_leases
+        try:
+            token = leases.claim(concept.id, user_id)
+        except Exception as exc:
+            logger.warning("word image lease unavailable error=%s", type(exc).__name__)
+            return previous
+        if token is None:
+            return previous
+        try:
+            personal = self.images.list_personal(user_id, [concept.id]) if user_id is not None else []
+            current = next(iter(personal or self.images.list_for([concept.id])), None)
+            if current != previous or not allow_search():
+                return current
+            return self._fetch(concept, current, allow_search, user_id=user_id, token=token)
+        except Exception as exc:
+            logger.warning("word image cache unavailable error=%s", type(exc).__name__)
+            return previous
+        finally:
+            try:
+                leases.release(concept.id, user_id, token)
+            except Exception as exc:
+                logger.warning("word image lease release unavailable error=%s", type(exc).__name__)
+
+    def _fetch(self, concept, previous: dict | None, allow_search: Callable[[], bool],
+               *, user_id: UUID | None, token: str | None = None) -> dict | None:
         term = previous["search_term"] if previous else self._term(concept)
         index = previous["result_index"] + 1 if previous else 0
         try:
             found = self.image_search.search(term, index=index)
-            if found is None and index:  # Past the last result: start again.
+            if found is None and index and allow_search():  # Past the last result: start again.
                 index, found = 0, self.image_search.search(term, index=0)
             if found is None:
                 return previous
             row = {**found, "concept_id": str(concept.id), "search_term": term, "result_index": index}
-            self.images.save(row)
+            if token is not None:
+                return self.image_leases.store_claimed(concept.id, user_id, token, row) or previous
+            if user_id is None:
+                self.images.save(row)
+            else:
+                self.images.save_personal(user_id, row)
             return row
         except Exception as exc:
             logger.warning("word image unavailable error=%s", type(exc).__name__)

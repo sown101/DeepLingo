@@ -4,12 +4,12 @@ Gemini fetches the public video itself, so no YouTube page or caption request le
 DeepLingo. Each fixed clip is transcribed under a strict schema and validated; one clip
 that still fails after its bounded retry fails the whole transcript (no gapped tracks).
 """
+import asyncio
 import json
 import logging
-import threading
+import math
 import time
 from collections import Counter
-from concurrent.futures import FIRST_EXCEPTION, ThreadPoolExecutor, wait
 from dataclasses import dataclass
 from typing import Callable, Iterable
 
@@ -75,15 +75,13 @@ class _Usage:
     """Billed tokens across every attempt, including retried and rejected responses."""
 
     def __init__(self):
-        self._lock = threading.Lock()
         self.requests = self.prompt_tokens = self.output_tokens = self.thinking_tokens = 0
 
     def add(self, metadata: dict) -> None:
-        with self._lock:
-            self.requests += 1
-            self.prompt_tokens += int(metadata.get("promptTokenCount") or 0)
-            self.output_tokens += int(metadata.get("candidatesTokenCount") or 0)
-            self.thinking_tokens += int(metadata.get("thoughtsTokenCount") or 0)
+        self.requests += 1
+        self.prompt_tokens += int(metadata.get("promptTokenCount") or 0)
+        self.output_tokens += int(metadata.get("candidatesTokenCount") or 0)
+        self.thinking_tokens += int(metadata.get("thoughtsTokenCount") or 0)
 
     def as_dict(self) -> dict[str, int]:
         return {"requests": self.requests, "prompt_tokens": self.prompt_tokens,
@@ -101,7 +99,7 @@ class Transcription:
 def parse_clock(value: str) -> float:
     """Parse `MM:SS.s`, `H:MM:SS.s` or plain seconds; raises ValueError otherwise."""
     parts = [float(part) for part in str(value).strip().split(":")]
-    if not 1 <= len(parts) <= 3 or any(part < 0 for part in parts):
+    if not 1 <= len(parts) <= 3 or any(not math.isfinite(part) or part < 0 for part in parts):
         raise ValueError("invalid clock value")
     seconds = 0.0
     for part in parts:
@@ -122,7 +120,7 @@ class GeminiYouTubeTranscriber:
         max_attempts: int = 2,
         deadline_seconds: float = 900.0,
         thinking_level: str | None = None,
-        transport: httpx.BaseTransport | None = None,
+        transport: httpx.AsyncBaseTransport | None = None,
         clock: Callable[[], float] = time.monotonic,
     ):
         if not api_key or not model.strip():
@@ -140,7 +138,8 @@ class GeminiYouTubeTranscriber:
         self._languages: list[str] | None = None
         self._api_key = api_key
         self._clock = clock
-        self._client = httpx.Client(timeout=timeout_seconds, transport=transport)
+        self._timeout_seconds = timeout_seconds
+        self._transport = transport
 
     def transcribe(self, video_id: str, duration_seconds: int) -> Transcription:
         if duration_seconds <= 0:
@@ -153,19 +152,9 @@ class GeminiYouTubeTranscriber:
                  for start in range(0, duration_seconds, self.clip_seconds)]
         deadline = self._clock() + self.deadline_seconds
         usage = _Usage()
-        executor = ThreadPoolExecutor(max_workers=min(self.max_parallel, len(clips)))
         try:
-            futures = [executor.submit(self._clip_with_retry, video_id, start, end, deadline, usage)
-                       for start, end in clips]
-            done, pending = wait(futures, timeout=max(0.0, deadline - self._clock()), return_when=FIRST_EXCEPTION)
-            for future in done:
-                if future.exception() is not None:
-                    raise future.exception()
-            if pending:
-                raise ContentProviderFailure("transient_timeout", transient=True)
-            results = [future.result() for future in futures]
+            results = asyncio.run(self._transcribe_clips(video_id, clips, deadline, usage))
         finally:
-            executor.shutdown(wait=False, cancel_futures=True)
             totals = usage.as_dict()
             logger.info(
                 "gemini_transcription_usage model=%s thinking_level=%s requests=%s prompt_tokens=%s "
@@ -180,6 +169,25 @@ class GeminiYouTubeTranscriber:
         logger.info("Gemini transcription complete clips=%s segments=%s", len(clips), len(segments))
         return Transcription(language=votes.most_common(1)[0][0] if votes else None,
                              segments=segments, model_versions=versions, usage=usage.as_dict())
+
+    async def _transcribe_clips(self, video_id: str, clips: list[tuple[int, int]], deadline: float,
+                                usage: _Usage) -> list[_ClipResult]:
+        slots = asyncio.Semaphore(self.max_parallel)
+        async with httpx.AsyncClient(timeout=self._timeout_seconds, transport=self._transport) as client:
+            async def process(start: int, end: int) -> _ClipResult:
+                async with slots:
+                    return await self._clip_with_retry(client, video_id, start, end, deadline, usage)
+
+            tasks = [asyncio.create_task(process(start, end)) for start, end in clips]
+            try:
+                async with asyncio.timeout(max(0.0, deadline - self._clock())):
+                    return await asyncio.gather(*tasks)
+            except TimeoutError as exc:
+                raise ContentProviderFailure("transient_timeout", transient=True) from exc
+            finally:
+                for task in tasks:
+                    task.cancel()
+                await asyncio.gather(*tasks, return_exceptions=True)
 
     def detect_language(self, video_id: str, duration_seconds: int, *, max_clips: int = 3) -> str | None:
         """Spoken language of the first clips that contain speech, using the transcription request itself.
@@ -197,12 +205,7 @@ class GeminiYouTubeTranscriber:
         deadline = self._clock() + self.deadline_seconds
         usage = _Usage()
         try:
-            for start in range(0, min(duration_seconds, max_clips * self.clip_seconds), self.clip_seconds):
-                result = self._clip_with_retry(video_id, start, min(start + self.clip_seconds, duration_seconds),
-                                               deadline, usage)
-                if result.segments:
-                    return result.language
-            return None
+            return asyncio.run(self._first_spoken_language(video_id, duration_seconds, max_clips, deadline, usage))
         finally:
             totals = usage.as_dict()
             logger.info(
@@ -211,21 +214,44 @@ class GeminiYouTubeTranscriber:
                 totals["output_tokens"], totals["thinking_tokens"],
             )
 
-    def _clip_with_retry(self, video_id: str, start: int, end: int, deadline: float, usage: _Usage) -> _ClipResult:
+    async def _first_spoken_language(self, video_id: str, duration_seconds: int, max_clips: int, deadline: float,
+                                     usage: _Usage) -> str | None:
+        async with httpx.AsyncClient(timeout=self._timeout_seconds, transport=self._transport) as client:
+            try:
+                async with asyncio.timeout(max(0.0, deadline - self._clock())):
+                    for start in range(0, min(duration_seconds, max_clips * self.clip_seconds), self.clip_seconds):
+                        clip = await self._clip_with_retry(client, video_id, start,
+                                                           min(start + self.clip_seconds, duration_seconds), deadline,
+                                                           usage)
+                        if clip.segments:
+                            return clip.language
+            except TimeoutError as exc:
+                raise ContentProviderFailure("transient_timeout", transient=True) from exc
+        return None
+
+    async def _clip_with_retry(self, client: httpx.AsyncClient, video_id: str, start: int, end: int,
+                               deadline: float, usage: _Usage) -> _ClipResult:
         last: ContentProviderFailure | None = None
         for _ in range(self.max_attempts):
-            if self._clock() >= deadline:
+            remaining = deadline - self._clock()
+            if remaining <= 0:
                 raise ContentProviderFailure("transient_timeout", transient=True)
             try:
-                return self._clip(video_id, start, end, usage)
+                timeout = min(self._timeout_seconds, remaining)
+                async with asyncio.timeout(timeout):
+                    return await self._clip(client, video_id, start, end, usage, timeout=timeout)
+            except TimeoutError as exc:
+                last = ContentProviderFailure("transient_timeout", transient=True)
+                last.__cause__ = exc
             except ContentProviderFailure as failure:
-                if not failure.transient:
+                if not failure.transient or failure.code.startswith("ai_budget_"):
                     raise
                 last = failure
         assert last is not None
         raise last
 
-    def _clip(self, video_id: str, start: int, end: int, usage: _Usage | None = None) -> _ClipResult:
+    async def _clip(self, client: httpx.AsyncClient, video_id: str, start: int, end: int,
+                    usage: _Usage, *, timeout: float) -> _ClipResult:
         clip_length = float(end - start)
         body = {
             "contents": [{"parts": [
@@ -240,12 +266,15 @@ class GeminiYouTubeTranscriber:
             body["generationConfig"]["thinkingConfig"] = {"thinkingLevel": self.thinking_level}
         budget = daily_budget()
         prompt_estimate = len(json.dumps(body)) + int(clip_length * _ESTIMATED_VIDEO_TOKENS_PER_SECOND)
-        reservation = budget.reserve(text_cost(self.model, prompt_estimate, _CLIP_OUTPUT_TOKENS))
+        reservation = await asyncio.to_thread(budget.reserve, text_cost(self.model, prompt_estimate, _CLIP_OUTPUT_TOKENS))
         if reservation is None:
-            raise ContentProviderFailure("provider_rate_limit", transient=False)
+            spent = await asyncio.to_thread(budget.spent)
+            code = "ai_budget_exhausted" if math.isfinite(spent) else "ai_budget_unavailable"
+            raise ContentProviderFailure(code, transient=True)
         try:
-            response = self._client.post(
+            response = await client.post(
                 GEMINI_GENERATE_URL.format(model=self.model), json=body, headers={"x-goog-api-key": self._api_key},
+                timeout=timeout,
             )
         except httpx.TimeoutException as exc:
             raise ContentProviderFailure("transient_timeout", transient=True) from exc
@@ -264,11 +293,10 @@ class GeminiYouTubeTranscriber:
             if isinstance(metadata, dict):
                 prompt_tokens = metadata.get("promptTokenCount")
                 output_tokens = metadata.get("candidatesTokenCount")
+                usage.add(metadata)
                 if isinstance(prompt_tokens, int) and isinstance(output_tokens, int):
                     cost = text_cost(self.model, prompt_tokens, output_tokens + int(metadata.get("thoughtsTokenCount") or 0))
-                    budget.charge(cost, reservation=reservation)
-                if usage is not None:
-                    usage.add(metadata)
+                    await asyncio.to_thread(budget.charge, cost, reservation=reservation)
             candidate = payload["candidates"][0]
             if candidate.get("finishReason") != "STOP":
                 raise ValueError("incomplete generation")

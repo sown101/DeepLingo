@@ -137,7 +137,7 @@ class FakeFollowUps:
 
 def closing(follow_ups, *, texts=("I like my job",), outputs=None):
     service = make_service(outputs=outputs or (turn_output(), turn_output(next="close")), texts=list(texts))
-    service.follow_ups = follow_ups
+    service.setup.follow_ups = follow_ups
     return service, service.start(USER, CompanionEntry.VIDEO, ITEM_ID).session_ticket
 
 

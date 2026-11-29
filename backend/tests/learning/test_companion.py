@@ -12,6 +12,7 @@ from app.bootstrap.wiring.identity import get_jwt_verifier
 from app.bootstrap.wiring.speaking import get_companion_service, get_speaking_rate_limiter
 from app.main import app
 from app.modules.identity.contracts import CurrentUser
+from app.modules.learning.application.agent.setup import ConversationSetup
 from app.modules.learning.application.agent.text import TextChannel
 from app.modules.learning.application.agent.ports import (
     CompanionTicket,
@@ -165,8 +166,9 @@ def make_service(*, outputs=(turn_output(),), texts=(), synthesizer=None, video_
     due_reader = Mock()
     due_reader.due_concept_ids.return_value = list(due)
     service = TextChannel(
-        preferences=preferences, catalog=FakeCatalog(items), library=library, videos=videos,
-        transcripts=transcripts, segments=segments, due=due_reader, model=FakeModel(outputs),
+        setup=ConversationSetup(preferences=preferences, catalog=FakeCatalog(items), library=library, videos=videos,
+                                transcripts=transcripts, segments=segments, due=due_reader),
+        model=FakeModel(outputs),
         transcriber=FakeTranscriber(texts), synthesizer=synthesizer or FakeSynthesizer(),
         tickets=codec or SignedCompanionTicketCodec(b"k" * 32),
         consent=SimpleNamespace(has_consent=lambda _: True),
@@ -194,7 +196,7 @@ def test_video_entry_uses_only_that_owned_video_and_returns_a_spoken_opening():
 
     view = service.start(USER, CompanionEntry.VIDEO, ITEM_ID)
 
-    assert [video.id for video in service.catalog.calls[0]["owned_videos"]] == [VIDEO_ID]
+    assert [video.id for video in service.setup.catalog.calls[0]["owned_videos"]] == [VIDEO_ID]
     prompt = service.model.prompts[0]
     assert "<topic>I enjoy flying but airports are stressful</topic>" in prompt
     assert "I love flying. Airports are stressful." in prompt
@@ -225,7 +227,7 @@ def test_review_entry_offers_only_due_items_and_home_offers_recent_items():
 
     home = make_service()
     home.start(USER, CompanionEntry.HOME, None)
-    assert "video_ids" not in home.catalog.calls[0]
+    assert "video_ids" not in home.setup.catalog.calls[0]
     assert "- fly |" in home.model.prompts[0] and "- airport |" in home.model.prompts[0]
 
 
@@ -266,24 +268,24 @@ def test_a_turn_rechecks_ownership_with_one_read_and_reuses_the_signed_excerpt()
     service = make_service(outputs=(turn_output(), turn_output()), texts=["I like flying"])
     ticket = started(service)
     assert service.load(USER, ticket).ticket.excerpt == "I love flying. Airports are stressful."
-    service.transcripts.reset_mock()
-    service.segments.reset_mock()
-    service.videos.reset_mock()
-    service.library.get_for_user.reset_mock()
+    service.setup.transcripts.reset_mock()
+    service.setup.segments.reset_mock()
+    service.setup.videos.reset_mock()
+    service.setup.library.get_for_user.reset_mock()
 
     service.turn(USER, ticket, speech())
 
     assert "I love flying. Airports are stressful." in service.model.prompts[1]
-    service.library.get_for_user.assert_called_once_with(library_item_id=ITEM_ID, user_id=OWNER)
-    service.transcripts.list_for_video.assert_not_called()
-    service.segments.list_head_for_transcript.assert_not_called()
-    service.videos.get_by_id.assert_not_called()
+    service.setup.library.get_for_user.assert_called_once_with(library_item_id=ITEM_ID, user_id=OWNER)
+    service.setup.transcripts.list_for_video.assert_not_called()
+    service.setup.segments.list_head_for_transcript.assert_not_called()
+    service.setup.videos.get_by_id.assert_not_called()
 
 
 def test_a_video_removed_from_the_library_ends_the_conversation_on_the_next_turn():
     service = make_service(outputs=(turn_output(), turn_output()), texts=["I like flying"])
     ticket = started(service)
-    service.library.get_for_user.side_effect = lambda library_item_id, user_id: None
+    service.setup.library.get_for_user.side_effect = lambda library_item_id, user_id: None
 
     assert error_of(lambda: service.turn(USER, ticket, speech())) == ("not_found", "companion_video_not_found")
 
@@ -300,11 +302,14 @@ def test_the_whole_session_stays_in_the_history_the_model_sees():
     assert len(service.load(USER, ticket).history) == 2 * turns + 1
 
 
-def test_a_ticket_is_single_use_and_bound_to_its_learner():
+def test_a_ticket_replays_only_the_same_recording_and_is_bound_to_its_learner():
     service = make_service(outputs=(turn_output(), turn_output(), turn_output()), texts=["Yes", "Yes"])
     ticket = started(service)
-    service.turn(USER, ticket, speech())
-    assert error_of(lambda: service.turn(USER, ticket, speech())) == ("invalid_input", "companion_session_invalid")
+    original = service.turn(USER, ticket, speech())
+    replay = service.turn(USER, ticket, speech())
+    assert replay.session_ticket == original.session_ticket and replay.learner_transcript == original.learner_transcript
+    assert len(service.model.calls) == 2 and service.transcriber.texts == ["Yes"]
+    assert error_of(lambda: service.turn(USER, ticket, speech(2100))) == ("invalid_input", "companion_session_invalid")
     other = make_service()
     assert error_of(lambda: other.turn(CurrentUser(id=OTHER), started(other), speech()))[1] == \
         "companion_session_invalid"

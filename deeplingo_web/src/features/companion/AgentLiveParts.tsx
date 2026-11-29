@@ -125,7 +125,9 @@ function OpenCard({ card }: { card: Extract<AgentAction, { action: "open_review"
 function TodayEditCard({ card }: { card: Extract<AgentAction, { action: "today_edited" }> }) {
   const t = useT();
   const { plan } = useContainer();
-  const undo = useMutation({ mutationFn: () => plan.undoEdit(card.item_id, card.change) });
+  const undo = useMutation({ mutationFn: () => card.edit_id
+    ? plan.undoEdit(card.item_id, card.change, card.edit_id)
+    : plan.undoEdit(card.item_id, card.change) });
   return <section className="card stack" role="status" aria-label={t("Change to today's tasks")}>
     <strong>{card.change === "added" ? t("Added to today's tasks") : t("Removed from today's tasks")}</strong>
     <p className="small">{t("{task} · {minutes} min", { task: card.title ?? t(TASK_LABEL[card.kind]), minutes: card.minutes })}</p>

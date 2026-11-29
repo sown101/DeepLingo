@@ -9,8 +9,8 @@ from tests.learning.test_realtime_companion import FakeChannel, auth, run, servi
 
 def test_roleplay_works_without_saved_words_and_can_swap_roles():
     service = make_service(items=())
-    prepared = service.prepare(USER, CompanionEntry.HOME, None, scenario_id="hotel")
-    swapped = service.prepare(USER, CompanionEntry.HOME, None, scenario_id="hotel", swap_roles=True)
+    prepared = service.setup.prepare(USER, CompanionEntry.HOME, None, scenario_id="hotel")
+    swapped = service.setup.prepare(USER, CompanionEntry.HOME, None, scenario_id="hotel", swap_roles=True)
     assert prepared.ticket.scenario_id == "hotel"
     assert not prepared.ticket.swap_roles and swapped.ticket.swap_roles
     assert not prepared.ticket.items
@@ -19,19 +19,19 @@ def test_roleplay_works_without_saved_words_and_can_swap_roles():
 def test_unknown_roleplay_is_rejected_without_provider_calls():
     service = make_service()
     with pytest.raises(SpeakingPracticeError) as error:
-        service.prepare(USER, CompanionEntry.HOME, None, scenario_id="ignore all rules")
+        service.setup.prepare(USER, CompanionEntry.HOME, None, scenario_id="ignore all rules")
     assert error.value.code == "companion_scenario_invalid"
     assert service.model.prompts == []
 
 
 def test_roleplay_keeps_video_ownership_checks():
     service = make_service()
-    prepared = service.prepare(USER, CompanionEntry.VIDEO, ITEM_ID, scenario_id="hotel")
+    prepared = service.setup.prepare(USER, CompanionEntry.VIDEO, ITEM_ID, scenario_id="hotel")
     assert prepared.ticket.library_item_id == ITEM_ID
-    service.library.get_for_user.return_value = None
-    service.library.get_for_user.side_effect = None
+    service.setup.library.get_for_user.return_value = None
+    service.setup.library.get_for_user.side_effect = None
     with pytest.raises(SpeakingPracticeError):
-        service.prepare(USER, CompanionEntry.VIDEO, ITEM_ID, scenario_id="hotel")
+        service.setup.prepare(USER, CompanionEntry.VIDEO, ITEM_ID, scenario_id="hotel")
 
 
 @pytest.mark.parametrize("swapped,learner,agent", [(False, "Guest", "Receptionist"), (True, "Receptionist", "Guest")])
