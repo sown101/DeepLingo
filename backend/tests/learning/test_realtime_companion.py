@@ -688,3 +688,93 @@ def test_nothing_is_hinted_while_the_learner_has_not_chosen(monkeypatch):
     relay.monotonic = iter(range(0, 10_000, 10)).__next__  # every clock read is ten seconds later
     run(scenario())
     assert voice.connection.texts == []
+
+
+def _summary_fields(caplog) -> dict[str, str]:
+    line = next(record.message for record in caplog.records if record.message.startswith("voice_session_summary "))
+    return dict(part.split("=", 1) for part in line.split()[1:])
+
+
+def test_voice_session_summary_logs_all_required_fields(caplog):
+    caplog.set_level("INFO", logger="app.modules.learning.application.agent.voice")
+    voice = FakeVoice()
+    relay = service(voice=voice)
+    channel = FakeChannel([auth(), home()])
+    clock = iter([100.0, 100.1, 100.2, 100.5, 100.6, 100.7, 100.8, 101.0, 101.1, 101.2])
+    relay.monotonic = lambda: next(clock, 102.0)
+
+    async def scenario():
+        task = asyncio.create_task(relay.run(channel))
+        await asyncio.sleep(0.05)
+        await voice.connection.events_queue.put(TranscriptPiece("learner", "Hello Tata"))
+        await voice.connection.events_queue.put(ToolCall("c1", "show_hint", {"question": "What do you like?"}))
+        await voice.connection.events_queue.put(
+            ToolCall("c2", "show_correction", {"quote": "not said", "suggestion": "hi", "note": "Thử lại."}))
+        await voice.connection.events_queue.put(AudioOut(b"\x00\x01" * 240, 24000))
+        await voice.connection.events_queue.put(TranscriptPiece("companion", "Hi! What would you like?"))
+        await voice.connection.events_queue.put(TurnComplete())
+        await voice.connection.events_queue.put(TranscriptPiece("learner", "Wait"))
+        await voice.connection.events_queue.put(Interrupted())
+        await asyncio.sleep(0.05)
+        await channel.inbound.put(("text", '{"type": "end"}'))
+        await task
+
+    run(scenario())
+    fields = _summary_fields(caplog)
+    expected = {
+        "session", "language", "mode", "end_reason", "breach", "seconds",
+        "learner_turns", "agent_turns", "interruptions", "stalls", "hints_shown", "language_slips",
+        "tools", "tool_ms_max", "tools_rejected",
+        "reply_p50_ms", "reply_p90_ms", "reply_max_ms",
+        "interrupt_p50_ms", "interrupt_max_ms", "provider_closed", "audio_out_seconds",
+    }
+    assert expected <= set(fields)
+    assert fields["session"] != str(OWNER)
+    assert fields["end_reason"] == "learner_ended"
+    assert fields["provider_closed"] == "false"
+    assert fields["interruptions"] == "1"
+    assert fields["tools_rejected"] == "1"
+    assert "show_hint:1" in fields["tools"]
+    assert fields["reply_p50_ms"] != "null" and fields["interrupt_p50_ms"] != "null"
+
+
+def test_voice_session_summary_logs_no_learner_or_agent_content(caplog):
+    caplog.set_level("INFO", logger="app.modules.learning.application.agent.voice")
+    secret_learner = "UNIQUE_LEARNER_PHRASE_ZXQ"
+    secret_agent = "UNIQUE_AGENT_PHRASE_WVP"
+    voice = FakeVoice()
+    relay = service(voice=voice)
+    channel = FakeChannel([auth(), home()])
+
+    async def scenario():
+        task = asyncio.create_task(relay.run(channel))
+        await asyncio.sleep(0.05)
+        await voice.connection.events_queue.put(TranscriptPiece("learner", secret_learner))
+        await voice.connection.events_queue.put(AudioOut(b"\x00\x01" * 240, 24000))
+        await voice.connection.events_queue.put(TranscriptPiece("companion", secret_agent))
+        await voice.connection.events_queue.put(TurnComplete())
+        await asyncio.sleep(0.05)
+        await channel.inbound.put(("text", '{"type": "end"}'))
+        await task
+
+    run(scenario())
+    assert any(r.message.startswith("voice_session_summary ") for r in caplog.records)
+    assert secret_learner not in caplog.text and secret_agent not in caplog.text
+
+
+def test_voice_session_summary_logs_when_provider_closes_abruptly(caplog):
+    caplog.set_level("INFO", logger="app.modules.learning.application.agent.voice")
+    voice = FakeVoice()
+    relay = service(voice=voice)
+    channel = FakeChannel([auth(), home()])
+
+    async def scenario():
+        task = asyncio.create_task(relay.run(channel))
+        await asyncio.sleep(0.05)
+        await voice.connection.events_queue.put(RealtimeUnavailable("dropped"))
+        await task
+
+    run(scenario())
+    fields = _summary_fields(caplog)
+    assert fields["end_reason"] == "provider_closed"
+    assert fields["provider_closed"] == "true"

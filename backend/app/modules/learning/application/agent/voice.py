@@ -368,6 +368,17 @@ class VoiceSession(AgentSession):
     turn_audio_started: float | None = None
     turn_audio_s: float = 0.0
     language_slips: int = 0  # agent turns in a row outside the language policy
+    total_language_slips: int = 0
+    # Content-free session measurements (Phase A1.1).
+    interruptions: int = 0
+    provider_closed: bool = False
+    tool_counts: dict[str, int] = field(default_factory=dict)
+    tool_latencies_ms: list[int] = field(default_factory=list)
+    first_learner_piece_at: float | None = None
+    last_learner_piece_at: float | None = None
+    awaiting_agent_audio: bool = False
+    reply_latencies_ms: list[int] = field(default_factory=list)
+    interrupt_latencies_ms: list[int] = field(default_factory=list)
 
 
 @dataclass(frozen=True)
@@ -677,6 +688,12 @@ class VoiceChannel:
                                                  "encoding": "pcm_s16le", "channels": 1})
                     seconds = len(event.pcm) / 2 / event.sample_rate
                     session.audio_out_s += seconds
+                    if session.awaiting_agent_audio and session.last_learner_piece_at is not None:
+                        # Server-side estimate: last learner TranscriptPiece in the turn to first AudioOut frame
+                        # of the agent's next turn (does not include network or browser playback latency).
+                        session.reply_latencies_ms.append(
+                            max(0, round((self.monotonic() - session.last_learner_piece_at) * 1000)))
+                        session.awaiting_agent_audio = False
                     if session.turn_audio_started is None:
                         session.turn_audio_started = self.monotonic()
                     session.turn_audio_s += seconds
@@ -686,11 +703,19 @@ class VoiceChannel:
                 elif isinstance(event, ToolCall):
                     await self._tool_call(channel, connection, session, event)
                 elif isinstance(event, Interrupted):
+                    session.interruptions += 1
+                    if session.first_learner_piece_at is not None:
+                        # Measured from first learner TranscriptPiece in the turn to Interrupted; null if
+                        # Interrupted arrived before any learner TranscriptPiece (e.g. VAD-only barge-in).
+                        session.interrupt_latencies_ms.append(
+                            max(0, round((self.monotonic() - session.first_learner_piece_at) * 1000)))
+                        session.first_learner_piece_at = None
                     if session.tracks:
                         await self._flush_turn(session, channel)
                     session.turn_audio_started, session.turn_audio_s = None, 0.0  # the client stops playing
                     await channel.send_json({"type": "interrupted"})
                 elif isinstance(event, TurnComplete):
+                    session.awaiting_agent_audio = False
                     reply = "".join(session.companion_turn)
                     stalled = await self._flush_turn(session, channel)
                     await channel.send_json({"type": "turn_complete"})
@@ -704,6 +729,7 @@ class VoiceChannel:
                         await self._report_stall(connection, session, *stalled)
         except RealtimeUnavailable as exc:
             logger.warning("realtime provider closed error=%s", type(exc).__name__)
+        session.provider_closed = True
         session.end_reason = session.end_reason or "provider_closed"
 
     def _playback_ends(self, session: VoiceSession) -> float | None:
@@ -725,6 +751,7 @@ class VoiceChannel:
                 session.language_slips = 0
             return True
         session.language_slips += 1
+        session.total_language_slips += 1
         if session.language_slips >= MAX_LANGUAGE_SLIPS:
             session.breach, session.end_reason = slip, "policy"
             return False
@@ -742,6 +769,12 @@ class VoiceChannel:
         if not text.strip() and (held or text != usable or usable != event.text):
             return  # a provider marker or silence is not speech: no line, no turn
         session.scaffolding.pause()
+        if event.role == "learner" and text.strip():
+            now = self.monotonic()
+            if session.first_learner_piece_at is None:
+                session.first_learner_piece_at = now
+            session.last_learner_piece_at = now
+            session.awaiting_agent_audio = True
         if event.role == "learner" and not session.learner_turn:
             # Barge-in can arrive before the agent's turn-complete event.
             session.note_support("".join(session.companion_turn))
@@ -779,7 +812,10 @@ class VoiceChannel:
     async def _tool_call(self, channel: ClientChannel, connection: RealtimeConnection, session: VoiceSession,
                          call: ToolCall) -> None:
         """Every call gets a response; only validated content reaches the learner."""
+        started = self.monotonic()
         result = await self.tools.call(session, call.name, call.args)
+        session.tool_latencies_ms.append(max(0, round((self.monotonic() - started) * 1000)))
+        session.tool_counts[call.name] = session.tool_counts.get(call.name, 0) + 1
         for event in result.events:
             await channel.send_json(event)
         if result.correction is not None and session.keep_transcripts:
@@ -836,6 +872,7 @@ class VoiceChannel:
             session.turns += 1
         session.history = session.history[-MAX_HISTORY_MESSAGES:]
         session.learner_turn, session.companion_turn = [], []
+        session.first_learner_piece_at = None
         session.marker_carry.clear()
         return stalled
 
@@ -1060,6 +1097,7 @@ class VoiceChannel:
 
     def _trace(self, session: VoiceSession) -> None:
         """Content-free: durations, counts and outcome codes only."""
+        seconds = max(0.0, time.monotonic() - session.started)
         logger.info(
             "agent_voice_trace entry=%s mode=%s language=%s end=%s breach=%s slips=%s turns=%s hints=%s auto_hints=%s "
             "corrections=%s study_requests=%s rejected_calls=%s help=%s audio_in_s=%.1f audio_out_s=%.1f "
@@ -1067,9 +1105,40 @@ class VoiceChannel:
             session.ticket.entry.value, session.mode, session.ticket.language_code, session.end_reason,
             session.breach, session.language_slips, session.turns, session.hints, session.scaffolding.auto_hints, session.corrections,
             session.study_requests, session.rejected_calls, session.help_requests, session.audio_in_s,
-            session.audio_out_s, time.monotonic() - session.started, getattr(self.voice, "model_name", None),
+            session.audio_out_s, seconds, getattr(self.voice, "model_name", None),
             VOICE_PROMPT_VERSION,
         )
+        tools_text = ",".join(f"{name}:{count}" for name, count in sorted(session.tool_counts.items())) or "-"
+        tool_ms_max = max(session.tool_latencies_ms) if session.tool_latencies_ms else "null"
+        reply_p50 = _percentile_ms(session.reply_latencies_ms, 50)
+        reply_p90 = _percentile_ms(session.reply_latencies_ms, 90)
+        reply_max = max(session.reply_latencies_ms) if session.reply_latencies_ms else None
+        interrupt_p50 = _percentile_ms(session.interrupt_latencies_ms, 50)
+        interrupt_max = max(session.interrupt_latencies_ms) if session.interrupt_latencies_ms else None
+        logger.info(
+            "voice_session_summary session=%s language=%s mode=%s end_reason=%s breach=%s seconds=%.1f "
+            "learner_turns=%s agent_turns=%s interruptions=%s stalls=%s hints_shown=%s language_slips=%s "
+            "tools=%s tool_ms_max=%s tools_rejected=%s reply_p50_ms=%s reply_p90_ms=%s reply_max_ms=%s "
+            "interrupt_p50_ms=%s interrupt_max_ms=%s provider_closed=%s audio_out_seconds=%.1f",
+            session.id, session.ticket.language_code, session.mode, session.end_reason, session.breach, seconds,
+            session.learner_turns, session.turns, session.interruptions, session.scaffolding.auto_hints,
+            session.hints, session.total_language_slips, tools_text, tool_ms_max, session.rejected_calls,
+            _fmt_ms(reply_p50), _fmt_ms(reply_p90), _fmt_ms(reply_max),
+            _fmt_ms(interrupt_p50), _fmt_ms(interrupt_max),
+            "true" if session.provider_closed else "false", session.audio_out_s,
+        )
+
+
+def _percentile_ms(samples: list[int], pct: int) -> int | None:
+    if not samples:
+        return None
+    ordered = sorted(samples)
+    index = min(len(ordered) - 1, max(0, math.ceil(pct / 100 * len(ordered)) - 1))
+    return ordered[index]
+
+
+def _fmt_ms(value: int | None) -> str:
+    return "null" if value is None else str(value)
 
 
 def _voiced(frame: bytes) -> bool:
